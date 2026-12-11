@@ -1,6 +1,8 @@
 package check
 
 import (
+	"strings"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -37,6 +39,9 @@ func (c *Checker) typedQualifier(x syntax.Expr) *types.ClassSym {
 // typedMember checks x if its receiver is a class qualifier with type
 // arguments (see typedQualifier), and reports whether it did.
 func (c *Checker) typedMember(x *syntax.Member) (types.Type, bool) {
+	if c.typedPackage(x.X) {
+		return types.InvalidType, true
+	}
 	if c.typedStatic(x, nil) {
 		return types.Type{}, false
 	}
@@ -66,6 +71,10 @@ func (c *Checker) typedMember(x *syntax.Member) (types.Type, bool) {
 // reported, and left to the call's checks.
 func (c *Checker) typedCall(x *syntax.Call) (types.Type, bool) {
 	fn, ok := x.Fun.(*syntax.Member)
+	if ok && c.typedPackage(fn.X) {
+		c.args(x, nil)
+		return types.InvalidType, true
+	}
 	if !ok || fn.Paren || fn.Grouped || c.typedStatic(fn, x) || c.typedQualifier(fn.X) == nil {
 		return types.Type{}, false
 	}
@@ -74,6 +83,20 @@ func (c *Checker) typedCall(x *syntax.Call) (types.Type, bool) {
 		return types.Type{}, false
 	}
 	c.typedReceiver(fn.X)
+	if exts := c.companionExts(fn.Name); len(exts) > 0 && c.classRef(fn.X) != nil {
+		// Array<String>.f() of companion extensions of other classes:
+		// the call of a static, whose type arguments K2 reports too.
+		if p, ok := c.file.QualifierTypeArgs[fn.X]; ok {
+			c.errorf(p, "TYPE_ARGUMENTS_NOT_ALLOWED", "type arguments are not allowed when static member is accessed")
+		}
+		if len(exts) == 1 {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which is a companion extension of %s", fn.Name, exts[0].CompanionRecv.DisplayName())
+		} else {
+			c.errorf(fn.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes the receiver", len(exts), fn.Name)
+		}
+		c.args(x, nil)
+		return types.InvalidType, true
+	}
 	c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 	c.args(x, nil)
 	return types.InvalidType, true
@@ -135,7 +158,8 @@ func (c *Checker) typedStatic(x *syntax.Member, call *syntax.Call) bool {
 // staticMember reports whether x names a static member of class cls, as
 // the callee of call or as a value if call is nil: an enum entry or a
 // Java static field, a Java static method or an enum's values() or
-// valueOf(), or a nested SAM interface, whose constructor is called.
+// valueOf(), a companion extension, or a nested SAM interface, whose
+// constructor is called.
 func (c *Checker) staticMember(x *syntax.Member, cls *types.ClassSym, call *syntax.Call) bool {
 	if c.hasStatic(cls, x.Name) {
 		return true
@@ -143,9 +167,41 @@ func (c *Checker) staticMember(x *syntax.Member, cls *types.ClassSym, call *synt
 	if call == nil {
 		return false
 	}
-	if len(javaStatics(cls, x.Name)) > 0 {
-		return true
+	if len(javaStatics(cls, x.Name)) > 0 || len(c.companionExtsOf(cls, x.Name)) > 0 {
+		return true // J<Int>.f(), or C<Int>.f() of companion fun C.f()
 	}
 	n := c.classRef(x)
 	return n != nil && ensured(n).Interface && c.sam(n) != nil
+}
+
+// typedPackage reports, as K2 does, a package name written with type
+// arguments in qualifier x, kotlin<Int>.annotation: no package resolves
+// with them, so the name is unresolved. It reports whether it did.
+func (c *Checker) typedPackage(x syntax.Expr) bool {
+	for q := x; ; {
+		_, typed := c.file.QualifierTypeArgs[q]
+		if _, ok := c.file.PropTypeArgs[q]; ok {
+			typed = true
+		}
+		if typed {
+			name := c.qualifiedName(q)
+			if name == "" || !c.packageName(name) || c.classRef(q) != nil || c.lookupAlias(name) != nil {
+				return false
+			}
+			if id, ok := q.(*syntax.Ident); ok && c.isVar(id.Name) {
+				return false
+			}
+			p := q.Pos()
+			if m, ok := q.(*syntax.Member); ok {
+				p = m.P
+			}
+			c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name[strings.LastIndex(name, ".")+1:])
+			return true
+		}
+		m, ok := q.(*syntax.Member)
+		if !ok || m.Safe || m.Paren || m.Grouped {
+			return false
+		}
+		q = m.X
+	}
 }

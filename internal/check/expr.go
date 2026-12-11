@@ -459,10 +459,11 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 			x.T = want
 			return want
 		}
-		if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() && w.IsArray() && clBadNestedLiteral(x, w) {
+		if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() && w.IsArray() && (clBadNestedLiteral(x, w) || slices.ContainsFunc(x.Args, isRefElem)) {
 			// [[]] as the default value of an Array<String>: resolved by
 			// the expected type, the elements are checked by its
-			// element type, and the inner [] resolves to nothing.
+			// element type, and the inner [] resolves to nothing. So is
+			// [::skip], whose reference no function takes (see lambda).
 			et := types.VarargElem(w)
 			for _, a := range x.Args {
 				t := c.value(a, et)
@@ -6912,11 +6913,23 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 				}
 			case x.Subject != nil:
 				cw := st
-				if c.clArg(cond.X) != nil {
-					// A collection literal compared is listOf's, as with ==.
+				litArg := c.clArgOfCall(cond.X)
+				if c.clArg(cond.X) != nil || litArg {
+					// A collection literal compared is listOf's, as with
+					// ==, and so is a call that takes one, id([]).
 					cw = noWant
 				}
+				n := len(c.errs)
 				ct := c.csrCompared(cond.X, cw)
+				if litArg && slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "CANNOT_INFER_PARAMETER_TYPE" }) {
+					// id([]): K2 reports the literal that infers nothing,
+					// not the call, and the call as a condition that
+					// isn't a Boolean.
+					c.errs = append(c.errs[:n], slices.DeleteFunc(c.errs[n:], func(e *syntax.Error) bool {
+						return e.Name == "CANNOT_INFER_PARAMETER_TYPE" && e.Pos == cond.X.Pos()
+					})...)
+					c.errorf(syntax.StartPos(cond.X), "CONDITION_TYPE_MISMATCH", "type mismatch: inferred type is %s but Boolean was expected", ct)
+				}
 				c.csrAmbiguity(cond.X, st)
 				cond.OpType = types.InvalidType
 				if nt := subjType(); hasSubj && floatOf(st).K == types.Invalid && floatOf(ct).K != types.Invalid && (nt.K == types.Double || nt.K == types.Float) {
@@ -7593,4 +7606,20 @@ func (c *Checker) uninitParam(x *syntax.Ident) (types.Type, bool) {
 	// values, as versionOverloads', look at.
 	x.Sym = c.uninitParams[i].Sym
 	return x.Sym.Type, true
+}
+
+// isRefElem reports whether x is a callable reference.
+func isRefElem(x syntax.Expr) bool {
+	l, ok := x.(*syntax.Lambda)
+	return ok && l.Ref != nil
+}
+
+// clArgOfCall reports whether x is a call, not a literal, with a
+// collection literal among its arguments.
+func (c *Checker) clArgOfCall(x syntax.Expr) bool {
+	call, ok := x.(*syntax.Call)
+	if !ok || call.Literal || call.CL || !c.clOn() {
+		return false
+	}
+	return slices.ContainsFunc(call.Args, func(a syntax.Expr) bool { return c.clArg(a) != nil })
 }

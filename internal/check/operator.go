@@ -660,8 +660,9 @@ func (c *Checker) wantUnit(p syntax.Pos, name string, t types.Type) {
 // only, it is x = x.plus(v); with both and a var x, it is ambiguous.
 // recv is x read with its smart cast, of type rt, or nil if it has none.
 // It reports whether x op= v calls x.plusAssign(v), which leaves x as it
-// is.
-func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool, recv syntax.Expr, rt types.Type) bool {
+// is. dropped is the error of assigning to x, which isn't reported where
+// x op= v calls plusAssign.
+func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool, recv syntax.Expr, rt types.Type, dropped *syntax.Error) bool {
 	assignName, opName := opNames[s.Op], opNames[arithOf(s.Op)]
 	if recv == nil {
 		recv, rt = checked(s.Target, tt), tt
@@ -673,6 +674,12 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 	if fits && rt.Flex().NonNull().IsNumeric() && c.argTypes(probe)[0].K == types.Nothing {
 		// a + todo() is ambiguous among Int's plus functions, which all
 		// take a Nothing: only a.plusAssign(todo()) applies.
+		fits = false
+	}
+	if lit := c.clArg(s.Value); fits && lit != nil && !c.clOpFits(rt.NonNull(), assignName, lit) && !c.clOpFits(rt.NonNull(), opName, lit) {
+		// x += ["string"] for a MutableList<Int>: the literal fits neither
+		// plusAssign nor plus, and K2 reports its elements, as the
+		// plusAssign call's.
 		fits = false
 	}
 	switch {
@@ -716,6 +723,9 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 		}
 		c.errorf(s.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", s.Op, rt)
 		return false
+	case !mutable && dropped != nil && dropped.Name == "VAL_REASSIGNMENT":
+		// x = x.plus(v) on a val x: K2 reports the reassignment, as
+		// reassign does, and still resolves plus, with its errors.
 	case !mutable:
 		c.errorf(s.Target.Pos(), "VARIABLE_EXPECTED", "val cannot be reassigned")
 		return false
@@ -897,4 +907,42 @@ func (c *Checker) hasOperatorNamed(t types.Type, name string) bool {
 		}
 	}
 	return slices.ContainsFunc(c.extCallees(name, t), func(cl callee) bool { return cl.f.Operator })
+}
+
+// clOpFits reports whether collection literal lit fits the parameter of
+// a function name, a member or an operator extension, that takes one
+// argument on a receiver of type t, or whether that can't be told, as
+// for a parameter that mentions the function's own type parameters.
+func (c *Checker) clOpFits(t types.Type, name string, lit *syntax.Call) bool {
+	t = t.Flex()
+	fits := func(cl callee, s types.Subst) bool {
+		if len(cl.f.Params) != 1 {
+			return false
+		}
+		p := substRet(s, cl.f.Params[0].Type)
+		for _, tp := range append(slices.Clip(cl.tparams), cl.f.TypeParams...) {
+			if mentionsParam(p, tp) {
+				return true
+			}
+		}
+		return c.clFits(lit, p)
+	}
+	if cls := c.classOf(t); cls != nil {
+		cls.Ensure()
+		if cls.Missing {
+			return true
+		}
+		for _, cl := range c.memberCallees(c.accessible(cls, c.javaMethods(cls, name)), t) {
+			if fits(cl, cl.recv) {
+				return true
+			}
+		}
+	}
+	probe := &syntax.Call{Args: []syntax.Expr{lit}}
+	for _, cl := range c.extCalleesFor(name, t, probe) {
+		if cl.f.Operator && c.recvTakes(t, cl.f.Recv) && fits(cl, c.extRecvSubst(t, cl)) {
+			return true
+		}
+	}
+	return false
 }

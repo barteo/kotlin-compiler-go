@@ -1019,9 +1019,11 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	// the annotation is on, or of the outer class of a nested class's,
 	// which kotlinc reports isn't const too.
 	inner, unresolved := false, false
-	if _, lit := x.(*syntax.ClassLit); !lit {
+	if _, lit := x.(*syntax.ClassLit); !lit && !isFunLiteral(x) {
+		// A lambda's errors don't: it is never constant. Nor does a
+		// reference that no function takes (see lambda).
 		for _, e := range c.errs[before:] {
-			if e.Pos != syntax.StartPos(x) && e.Name != "INSTANCE_ACCESS_BEFORE_SUPER_CALL" && e.Name != "INACCESSIBLE_OUTER_CLASS_RECEIVER" {
+			if e.Pos != syntax.StartPos(x) && e.Name != "INSTANCE_ACCESS_BEFORE_SUPER_CALL" && e.Name != "INACCESSIBLE_OUTER_CLASS_RECEIVER" && !(e.Name == "INAPPLICABLE_CANDIDATE" && isRefAt(x, e.Pos)) {
 				inner = true
 				unresolved = unresolved || e.Name == "UNRESOLVED_REFERENCE"
 			}
@@ -1070,6 +1072,19 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		}
 	}
 	return syntax.AnnotationElem{X: x}, len(c.errs) == before
+}
+
+// isFunLiteral reports whether x is a lambda or an anonymous function,
+// not a callable reference.
+func isFunLiteral(x syntax.Expr) bool {
+	l, ok := x.(*syntax.Lambda)
+	return ok && l.Ref == nil
+}
+
+// isRefAt reports whether x is a callable reference whose name is at p.
+func isRefAt(x syntax.Expr, p syntax.Pos) bool {
+	l, ok := x.(*syntax.Lambda)
+	return ok && l.Ref != nil && l.Ref.NameP == p
 }
 
 // clArrayElemsOK checks the elements of lit, an annotation's array
@@ -1326,6 +1341,10 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 						c.jvmFieldApplicable(pd, cls)
 					}
 				}
+				// A block's modifier lists that no declaration follows,
+				// as the class body's.
+				c.annotations(m.Dangling, cls, annotSite{kind: siteUnchecked})
+				c.danglingContexts(m.DanglingContexts, cls)
 			case *syntax.InitBlock:
 				c.annotations(m.Annotations, cls, initSite)
 			case *syntax.SecondaryCtor:

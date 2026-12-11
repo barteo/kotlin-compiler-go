@@ -173,10 +173,13 @@ func (c *Checker) checkOfOverload(main *ofOverload, o ofOverload) {
 	}
 	elem := types.VarargElem(main.main.Type)
 	for i, q := range o.f.Params {
-		if q == main.main || elem.K == types.Invalid || q.Type.K == types.Invalid {
+		if q == main.main {
 			continue
 		}
-		if !c.sameType(sub.Apply(q.Type), elem) {
+		// As kotlinc, a type that doesn't resolve matches no type, not
+		// even one written alike.
+		differ := hasErrorType(elem) || hasErrorType(q.Type) || !c.sameType(sub.Apply(q.Type), elem)
+		if differ {
 			p := o.d.P
 			if i < len(o.d.Params) {
 				p = o.d.Params[i].P

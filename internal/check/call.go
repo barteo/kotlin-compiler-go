@@ -1364,8 +1364,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			t := c.resolve1(x, cands, want, sink)
 			for k, i := range drop {
-				// SPREAD_OF_NULLABLE too, of the *.
-				if at := x.Args[i].Type(); at.NonNull().IsArray() && types.MayBeNull(at) && !at.P {
+				// SPREAD_OF_NULLABLE too, of the *, and of a literal that
+				// doesn't resolve, whose error type K2 takes as nullable.
+				lit, _ := x.Args[i].(*syntax.Call)
+				unresolvedLit := lit != nil && lit.CL && x.Args[i].Type().K == types.Invalid
+				if at := x.Args[i].Type(); at.NonNull().IsArray() && types.MayBeNull(at) && !at.P || unresolvedLit {
 					c.errorf(stars[k], "SPREAD_OF_NULLABLE", "the spread operator cannot be applied to a nullable array: %s", at)
 				}
 			}

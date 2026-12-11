@@ -26,11 +26,12 @@ own tests.
     parser doesn't take type arguments without a call (`Unit<Int>`,
     `C<Int>.x`, `C<Int>?.x`); a file it rejects only for those is
     compiled from the tree of `kotlinc`'s grammar instead, as is
-    `(x)<Int>`, a call of `x`'s `invoke` that doesn't resolve. Of a
-    callable reference's, `Unit<Int>::foo`, whose selector `kotlinc`
-    reports unresolved, `kc` reports `WRONG_NUMBER_OF_TYPE_ARGUMENTS`,
-    as it takes the left side for a type. An annotation's package
-    qualifier with type arguments, `@p<Int>.q.A`, is a syntax error.
+    `(x)<Int>`, a call of `x`'s `invoke` that doesn't resolve, and a
+    package name with type arguments, `kotlin<Int>.annotation`, which
+    is unresolved, as in `kotlinc`. In an annotation's argument that
+    parser has no such fallback: there, `@A(kotlin<Int>.x.Y)` is a
+    syntax error, as is an annotation's package qualifier with type
+    arguments, `@p<Int>.q.A`.
   - Of the diagnostics that are a `_WARNING` until a language version
     makes them an `_ERROR`, `kc` reports `IMPOSSIBLE_IS_CHECK_WARNING`,
     `IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_WARNING`,
@@ -401,7 +402,8 @@ own tests.
   its companion object or companion block (a Java class's static `of`
   too), or the standard library's `listOf`, `setOf`, `arrayOf`,
   `intArrayOf` and the like, by its qualified name; without an expected
-  type, `listOf`. A literal passed to a generic or overloaded call takes
+  type, or where `Unit` is expected (`return [1]` in a function that
+  returns `Unit`), `listOf`. A literal passed to a generic or overloaded call takes
   its class from the parameter's type, or its type variable's bounds,
   after the other arguments, and makes a candidate it can't be passed to
   inapplicable; one in an `if`, `when`, elvis or `try` takes it from the
@@ -451,11 +453,8 @@ own tests.
   declared, also those of a library's class, whose companion object's
   member of the name comes first, and a companion extension is left out
   of resolution. The checks differ
-  from `kotlinc`'s in these shapes:
-  - A companion block member's modifiers `abstract`, `open` and
-    `override` aren't reported.
-  - Type arguments on a companion extension's receiver at a call
-    (`C<String>.f()`) aren't reported.
+  from `kotlinc`'s in this shape: a companion block member's modifiers
+  `abstract`, `open` and `override` aren't reported.
 
   Strict equality (`-XXLanguage:+StrictEquals`) is checked and compiled
   as `kotlinc` 2.5 does: `@EqualityBound(X::class)` on the parameter of

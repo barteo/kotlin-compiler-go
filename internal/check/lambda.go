@@ -172,6 +172,13 @@ func starParams(t types.Type) []bool {
 // but stubInference's: as in Kotlin, a builder's p = { f(it) } for a
 // (T) -> Unit p gives T f's parameter type.
 func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
+	if x.Ref != nil && (c.annotArgs > 0 || c.annotDefault) && c.clAnnotationResolution() && annotationType(want, false) {
+		// ::f, an element of an annotation's literal resolved by its
+		// expected type, which is no function type: as K2, no function
+		// of the name takes it.
+		c.errorf(x.Ref.NameP, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s for an element of type %s", refString(x.Ref), want)
+		return types.InvalidType
+	}
 	if wantsKProp(x, want) {
 		return c.kpropRef(x, want)
 	}
@@ -5323,7 +5330,8 @@ func resultRootsAt(x *syntax.Lambda, name string) bool {
 // a property's initializer or a lambda called right away, needs it
 // written (VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE).
 func (c *Checker) untypedParamName(x *syntax.Lambda, known bool) string {
-	if known || c.argLambda(x) {
+	if known || c.annotArgs > 0 && c.clAnnotationResolution() || c.argLambda(x) {
+		// An annotation's argument, @A([{ it -> }]), is a call's too.
 		return "CANNOT_INFER_VALUE_PARAMETER_TYPE"
 	}
 	return "VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE"

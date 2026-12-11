@@ -391,7 +391,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || missingType(e) || annotatedNothing(e) || namelessRef(e) || namelessFun(e.Parent()) && !prev(e).Valid() && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -543,11 +543,45 @@ func errorCallee(e psi.NodeRef) bool {
 		(has(c, psi.KindVALUE_ARGUMENT_LIST) || has(c, psi.KindLAMBDA_ARGUMENT))
 }
 
+// missingInit reports whether the psi node n, a PROPERTY or a FUN, has
+// an = with nothing after it but psi's empty error element, val x: Int =
+// or fun f(): Int =, which FIR builds without an initializer or a body.
+func missingInit(n psi.NodeRef) bool {
+	if k := n.NumericKind(); k != psi.KindPROPERTY && k != psi.KindFUN {
+		return false
+	}
+	eq := n.ChildKind(psi.KindEQ)
+	if !eq.Valid() || exprAfter(n, psi.KindEQ).Valid() {
+		return false
+	}
+	e := next(eq)
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid()
+}
+
+// missingInitError reports whether the psi node e is an error element of
+// a PROPERTY or a FUN that missingInit lowers without an initializer:
+// the empty one after =, or, in a property, one of stray tokens after it,
+// val x: Int = ? (Property getter or setter expected).
+func missingInitError(e psi.NodeRef) bool {
+	p := e.Parent()
+	if e.NumericKind() != psi.KindERROR_ELEMENT || !missingInit(p) {
+		return false
+	}
+	if prev(e).NumericKind() == psi.KindEQ {
+		return true
+	}
+	return p.NumericKind() == psi.KindPROPERTY && inertError(e) && prev(e).NumericKind() == psi.KindERROR_ELEMENT && prev(prev(e)).NumericKind() == psi.KindEQ
+}
+
 // namelessFun reports whether the psi node n is the function psi makes
 // of a block where a declaration is expected, { ... } at the top level:
-// an empty error element, then the block.
+// an empty error element, then the block, maybe after modifiers,
+// @A companion { ... } in a class without companion blocks.
 func namelessFun(n psi.NodeRef) bool {
 	e := first(n)
+	if e.NumericKind() == psi.KindMODIFIER_LIST {
+		e = next(e)
+	}
 	return n.NumericKind() == psi.KindFUN && e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() &&
 		next(e).NumericKind() == psi.KindBLOCK && !next(next(e)).Valid()
 }
@@ -612,6 +646,9 @@ func (l *lowerer) recoverable(e psi.NodeRef) bool {
 		return true
 	}
 	if unnamedSubject(p) {
+		return true
+	}
+	if namelessCtorParam(p) && prev(e).Valid() {
 		return true
 	}
 	if p.NumericKind() == psi.KindVALUE_PARAMETER && emptyParam(p) && p.Parent().NumericKind() == psi.KindVALUE_PARAMETER_LIST &&
