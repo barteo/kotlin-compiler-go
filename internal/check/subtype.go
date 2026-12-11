@@ -250,6 +250,8 @@ func (c *Checker) argFits(ta, ua types.Arg, declared types.Variance, bound types
 	if ua.V == types.Star {
 		return true
 	}
+	c.argNest++
+	defer func() { c.argNest-- }()
 	v := ua.V
 	if v == types.Inv {
 		v = declared

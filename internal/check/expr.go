@@ -3397,6 +3397,28 @@ func (c *Checker) recursiveRecv(n int, recv syntax.Expr) bool {
 	return false
 }
 
+// smartStub returns vt, the type of receiver x, for a variable declared
+// with a builder's variable for its type and smart-cast: a member of it
+// fixes the variable, as one on the variable does, and the receiver is
+// the smart cast's type and the variable's value: PTV & TargetType after
+// an assignment, IntersectionArgument & ScopeOwner after an is check, as
+// in K2.
+func (c *Checker) smartStub(x syntax.Expr, vt types.Type) types.Type {
+	id, ok := x.(*syntax.Ident)
+	if !ok || id.Sym == nil || len(c.stubs) == 0 || c.stub(vt.Flex()) != nil {
+		return vt
+	}
+	decl := id.Sym.Type
+	if c.stub(decl.Flex()) == nil {
+		return vt
+	}
+	fixed := c.fixedStub(decl)
+	if fixed == decl || fixed.K == types.Invalid || vt.K == types.Invalid || vt.HasVars() || c.subtype(vt, fixed) {
+		return vt
+	}
+	return c.intersect([]types.Type{vt, fixed})
+}
+
 // callReceiver checks the receiver of a member call, expecting want. A
 // nullable receiver can be called without ?. if extensions for nullable
 // receivers take it, as String?.isNullOrEmpty() does: callReceiver
@@ -3408,13 +3430,14 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 	nerrs := len(c.errs)
 	vt := c.value(fn.X, want)
 	c.dotRecv = nil
-	if id, ok := fn.X.(*syntax.Ident); ok && id.Sym != nil && len(c.stubs) > 0 && c.stub(vt.Flex()) == nil {
-		// A variable declared with a builder's variable for its type and
-		// smart-cast by an assignment is a PTV & TargetType: a member
-		// call on it fixes the variable, as one on the variable does.
-		c.fixedStub(id.Sym.Type)
+	vt = c.smartStub(fn.X, vt)
+	t := c.recvStub(fn.X, c.declaredIfNull(fn.X, vt))
+	if c.pclaRun() != nil && c.hasStub(vt) && !c.hasStub(t) {
+		if c.fixedRecvs == nil {
+			c.fixedRecvs = map[syntax.Expr]bool{}
+		}
+		c.fixedRecvs[fn.X] = true
 	}
-	t := c.fixedStub(c.declaredIfNull(fn.X, vt))
 	if t.K == types.Invalid {
 		if (reportedError(t) || fn.Written && c.recursiveRecv(nerrs, fn.X)) && !anyMember[fn.Name] { // K2 finds Any's members
 			if call != nil && reportedError(t) && len(c.errorRecvExts(fn.Name, call, t)) > 0 {
@@ -3426,6 +3449,9 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 		return t, nil, false
 	}
 	if c.unfixedReceiver(fn.X, t, fn.Name, fn.P) {
+		if call != nil {
+			c.stubRecvTypeParam(fn, t)
+		}
 		return types.InvalidType, nil, false
 	}
 	t = c.castView(fn.X, t, fn.Name)
@@ -3970,9 +3996,9 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 	}
 	c.dotRecv = x
 	nerrs := len(c.errs)
-	xv := c.value(x.X, noWant)
+	xv := c.smartStub(x.X, c.value(x.X, noWant))
 	c.dotRecv = nil
-	xt := c.fixedStub(c.declaredIfNull(x.X, xv))
+	xt := c.recvStub(x.X, c.declaredIfNull(x.X, xv))
 	if xt.K == types.Invalid {
 		if reportedError(xt) || x.Written && c.recursiveRecv(nerrs, x.X) {
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
@@ -4372,6 +4398,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		// A variable that can't be invoked doesn't hide functions, as in
 		// fun tag(tag: Any?) = tag(Any::class, tag).
 		_, t, isVar := c.scope.lookup(name)
+		if !isVar && c.unknownRecvCall(x, fn) {
+			return types.InvalidType
+		}
 		if _, depth := c.scope.find(name); isVar && c.invokable(t) && c.innerMemberTakes(name, x, depth) && c.recvCall(x, fn) {
 			// A member of an implicit receiver nearer than the variable
 			// comes first, as each level of scope in Kotlin: foo() in
@@ -5769,7 +5798,13 @@ func (c *Checker) index(x *syntax.Index, name string, args []syntax.Expr, want t
 	if f := call.Sym; f != nil && !f.Operator {
 		c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s' in '%s'", name, f.Owner.DisplayName())
 	}
-	if rt := chainType(x.X); safe && rt.K != types.Invalid && types.MayBeNull(rt) && !rt.P {
+	rt := chainType(x.X)
+	if safe && c.stub(rt.Flex()) != nil {
+		// A builder's variable, which the call fixed on demand: OT of
+		// otvOwner?.instance[Index] in its lambda is what it fixed.
+		rt = c.fixedStub(rt)
+	}
+	if safe && rt.K != types.Invalid && types.MayBeNull(rt) && !rt.P {
 		c.errorf(x.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", rt)
 		return types.InvalidType
 	}
@@ -6532,6 +6567,16 @@ func (c *Checker) completeBranches(pending []pendingBranch, result, want types.T
 				// coerced to: put("a", listOf(1)) at the end of buildMap's
 				// lambda doesn't make V? a Unit.
 				forced = p.free != nil && !(p.unused && target.K == types.Unit)
+			}
+		}
+		if c.hasStub(target) && (valueUsed || p.open) {
+			// A builder's variable, as Z of x = if (c) listOf() else
+			// emptySet() in buildBox { } for a Box<Z>'s var x: the
+			// branch's call joins the builder's run, as a call with
+			// the variable expected does (see stubConstraint).
+			trial := p.sys.clone()
+			if trial.sub(p.t, target); trial.ok {
+				p.sys.sub(p.t, target)
 			}
 		}
 		// The branch's lambdas, as sequence { yield(1) }'s in

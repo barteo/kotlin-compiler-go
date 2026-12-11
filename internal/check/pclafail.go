@@ -309,13 +309,16 @@ func (c *Checker) pclaWrongReceiver(x *syntax.Call, recv syntax.Expr, p syntax.P
 		}
 		rt = c.recvs[len(c.recvs)-1].sym.Type
 	} else {
+		// An explicit receiver of a builder's variable that kc fixed on
+		// demand (see fixedRecvs) contradicts the variable's constraints
+		// in K2, as this does.
 		th, ok := recv.(*syntax.This)
-		if !ok || th.Label != "" {
+		if !c.fixedRecvs[recv] && (!ok || th.Label != "") {
 			return
 		}
 		rt, at = recv.Type(), syntax.StartPos(recv)
 	}
-	if !c.hasStub(rt) {
+	if !c.hasStub(rt) && !c.fixedRecvs[recv] {
 		return
 	}
 	fs := c.wrongRecvFuns(name)

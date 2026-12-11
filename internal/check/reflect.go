@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -540,11 +541,16 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 		// A builder's variable is fixed on demand, as for a member
 		// access: otvOwner.provide()::member in a pcla lambda.
+		// One that can't be fixed yet is reported as for a member
+		// access: this.get(0)::extension of a List<R> receiver.
 		t := c.fixedStub(c.value(r.X, noWant))
 		if t.K == types.Invalid {
 			if reportedError(t) {
 				c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
 			}
+			return nil, types.InvalidType, false
+		}
+		if c.unfixedReceiver(r.X, t, r.Name, p) {
 			return nil, types.InvalidType, false
 		}
 		c.bindRef(r, t)
@@ -791,6 +797,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 					rt = r.Bound.Type
 				}
 				sub = c.memberSubst(rt, f.Owner.Outer)
+				if vs, ok := c.pclaRefSubs[r]; ok {
+					sub = maps.Clone(sub)
+					if sub == nil {
+						sub = types.Subst{}
+					}
+					maps.Copy(sub, vs) // see pclaRefVars
+				}
 			}
 			if len(f.TypeParams) > 0 {
 				rt := recvType
@@ -800,6 +813,9 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				var ok bool
 				if sub, ok = c.recvTypeArgs(f, rt); !ok && rt.K == types.Invalid && r.X == nil && r.Type == nil {
 					sub, _ = c.implicitRecvTypeArgs(f)
+				}
+				if vs, ok := c.pclaRefSubs[r]; ok {
+					sub = vs // see pclaRefVars
 				}
 			}
 			// A vararg's parameter takes its array, which the call spreads,
@@ -1246,6 +1262,8 @@ func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.
 	case len(fs) > 1:
 		c.errorf(p, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity for %s: specify the expected function type", refString(r))
 		return nil, false
+	case (len(fs[0].TypeParams) > 0 && !c.recvTypeArgsOK(fs[0], recvType, r, bound) && !c.implicitRecvTypeArgsOK(fs[0], r, recvType, bound) || fs[0].Owner != nil && len(fs[0].Owner.TypeParams) > outerParams(fs[0].Owner) && fs[0].Name == "<init>") && c.pclaRefVars(p, r, fs[0], recvType, bound):
+		return fs[0], true
 	case len(fs[0].TypeParams) > 0 && !c.recvTypeArgsOK(fs[0], recvType, r, bound) && !c.implicitRecvTypeArgsOK(fs[0], r, recvType, bound) || fs[0].Owner != nil && len(fs[0].Owner.TypeParams) > outerParams(fs[0].Owner) && fs[0].Name == "<init>":
 		c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "not enough information to infer type arguments of %s: specify the expected function type", refString(r))
 		return nil, false

@@ -475,16 +475,45 @@ type pclaState struct {
 	// pclaKept are the runs that keep the check of a lambda whose turn
 	// to be checked for good hasn't come.
 	pclaKept map[*syntax.Lambda]*stubRun
+	// builtLambdas are the builders' lambdas whose runs inferred their
+	// variables (see tvar.built).
+	builtLambdas map[*syntax.Lambda]bool
+	// frozenStubs are, for a lambda in a builder's lambda, the builder's
+	// variables that are the types of its parameters only through its
+	// call's variables, and frozenSyms those parameters: a member of one
+	// doesn't fix the variable on demand, as in K2, where the parameter's
+	// type is the call's variable (see postponedLambda).
+	frozenStubs map[*syntax.Lambda][]*types.TypeParamSym
+	frozenSyms  map[*types.VarSym]bool
+	// fixedRecvs are the explicit receivers of calls whose type was a
+	// builder's variable that the call fixed on demand (see
+	// pclaWrongReceiver).
+	fixedRecvs map[syntax.Expr]bool
+	// argNest counts the type arguments that subtype is inside of (see
+	// stubRun.anyArgs).
+	argNest int
+	// pclaRefSubs are the type arguments of the references whose
+	// function's type parameters are variables of a builder's shared
+	// system (see pclaRefVars).
+	pclaRefSubs map[*syntax.CallableRef]types.Subst
 	// uninferred are the local variables whose type has a type argument
 	// that their initializer's call couldn't infer (see uninferredArg),
 	// and uninferredRecv the lambdas whose receiver's type is a type
-	// parameter that their call couldn't infer, by its name.
+	// parameter that their call couldn't infer.
 	uninferred     map[*types.VarSym]bool
 	uninferredCall *syntax.Call // the last call that uninferredArg reported
-	uninferredRecv map[*syntax.Lambda]string
+	uninferredRecv map[*syntax.Lambda]uninferredRecv
 	// uninferredThis are the errors of this in such a lambda, reported
 	// once it is checked.
 	uninferredThis map[*syntax.Lambda][]*syntax.Error
+}
+
+// uninferredRecv is the receiver's type parameter of a lambda that its
+// call couldn't infer: its name, and whether K2 reports the receiver
+// itself (see nestedRecvVar).
+type uninferredRecv struct {
+	name   string
+	nested bool
 }
 
 // lambdaNotes holds what checking found out about a file's lambdas:

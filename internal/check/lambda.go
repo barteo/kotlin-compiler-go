@@ -757,6 +757,16 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	if x.It != nil {
 		syms = append(syms, x.It)
 	}
+	if fs := c.frozenStubs[x]; len(fs) > 0 {
+		for _, v := range syms {
+			if t := v.Type; t.K == types.TypeVar && !t.N && slices.Contains(fs, t.Param()) {
+				if c.frozenSyms == nil {
+					c.frozenSyms = map[*types.VarSym]bool{}
+				}
+				c.frozenSyms[v] = true
+			}
+		}
+	}
 
 	if x.Suspend && !x.Inline && x.Class == "" {
 		// A suspend lambda is an object of a class of its own, and so is
@@ -3232,15 +3242,44 @@ func (c *Checker) fixRelated(s *system, pl pendingLambda) {
 	mentions := func(t types.Type) bool {
 		return s.apply(t).Has(func(u types.Type) bool { return u.K == types.TypeVar && slices.Contains(open, u.Param()) })
 	}
+	// A bound with a variable another builder's lambda inferred isn't
+	// proper here: K2 fixes that variable with the call, after this
+	// lambda, so Q of select(buildList { add("") }, buildList { add(1)
+	// }) has no proper bound before the second lambda, which is checked
+	// with its own variable unfixed.
+	// So is one of a lambda's result that such a lambda's call ends: R of
+	// run { myBuildList { add("") } } in its place.
+	built := func(t types.Type) bool {
+		return t.Has(func(u types.Type) bool {
+			if u.K != types.TypeVar {
+				return false
+			}
+			o := s.byVar[u.Param()]
+			return o != nil && o.built
+		})
+	}
 	for _, tv := range s.vars {
 		if tv.fixed || slices.Contains(open, tv.v) {
 			continue
 		}
 		bounds := append(tv.lower[:len(tv.lower):len(tv.lower)], tv.upper...)
-		if slices.ContainsFunc(bounds, s.proper) && slices.ContainsFunc(bounds, mentions) {
+		if slices.ContainsFunc(bounds, s.proper) && slices.ContainsFunc(bounds, mentions) && !slices.ContainsFunc(bounds, built) {
 			s.fix(tv)
 		}
 	}
+}
+
+// builtTail reports whether lambda l ends with a call whose builder's
+// lambda inferred its variables (see tvar.built).
+func (c *Checker) builtTail(l *syntax.Lambda) bool {
+	if l.Body == nil || len(c.builtLambdas) == 0 {
+		return false
+	}
+	x, ok := tailExpr(l.Body).(*syntax.Call)
+	return ok && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
+		b, ok := a.(*syntax.Lambda)
+		return ok && c.builtLambdas[b]
+	})
 }
 
 // ownLambda reports whether lambda l, passed for variable tv, has the type
@@ -3541,6 +3580,15 @@ func (c *Checker) stubInference(s *system, l *syntax.Lambda, params []types.Type
 		for _, k := range useful {
 			s.sub(k[0], k[1])
 		}
+		for _, v := range vars {
+			if tv := s.byVar[v]; tv != nil {
+				tv.built = true
+			}
+		}
+		if c.builtLambdas == nil {
+			c.builtLambdas = map[*syntax.Lambda]bool{}
+		}
+		c.builtLambdas[l] = true
 		if pclaStats != "" {
 			// Where the call's system, with the constraints that say
 			// something, gives a variable another type than the shared one.
@@ -3715,7 +3763,10 @@ func (c *Checker) stubCheck(s *system, sl stubLambda, r *stubRun) (clean, ambigu
 	// stubs: MyPair<BV, IRR> of build's (Controller<BK>) -> MyPair<BV,
 	// IRR> gives BV the BK of c.foo { c.get() }'s MyPair<BK, T3>.
 	unfixed := func(u types.Type) bool { return u.K == types.TypeVar && s.isVar(u) }
-	if clean && bt.K != types.Invalid && bt.K != types.Unit && (ret.Has(ours) || ret.Has(unfixed) && bt.Has(ours)) {
+	// Not only a clean one's, as in K2: TargetType() that a lambda with
+	// an unresolved member ends with is below its result's variable.
+	invalid := func(u types.Type) bool { return u.K == types.Invalid }
+	if (clean || !ambiguous && r.failed.Line == 0 && !bt.Has(invalid)) && bt.K != types.Invalid && bt.K != types.Unit && (ret.Has(ours) || ret.Has(unfixed) && bt.Has(ours)) {
 		r.cons = append(r.cons, [2]types.Type{bt, ret})
 	}
 	errs = slices.Clone(c.errs[n:])
@@ -3752,6 +3803,14 @@ type stubRun struct {
 	s    *system
 	vars []*types.TypeParamSym
 	cons [][2]types.Type
+	// anyArgs are the constraints of cons on Any? that a type argument
+	// gave, as Controller<S> <: Controller<out Any?> gives S <: Any?,
+	// which infer the variable, as in K2. The others say nothing in kc:
+	// K2 counts a top-level one too, of consumeNullableAny(
+	// getTypeVariable()), but not where the receiver is smart cast, as
+	// to DerivedBuildee<*> (KT-55281), for an intersection override's
+	// result type that kc doesn't make.
+	anyArgs map[[2]types.Type]bool
 	// joined are the systems of the calls in the lambda that joined the
 	// run (see join), whose variables are stubs too.
 	joined []*system
@@ -3895,6 +3954,12 @@ func (r *stubRun) nested() bool {
 // consume(Any), not consume(DifferentType).
 func (r *stubRun) add(t, u types.Type) bool {
 	r.cons = append(r.cons, [2]types.Type{t, u})
+	if u.K == types.Any && u.N && r.s.c.argNest > 0 {
+		if r.anyArgs == nil {
+			r.anyArgs = map[[2]types.Type]bool{}
+		}
+		r.anyArgs[[2]types.Type{t, u}] = true
+	}
 	trial, _ := r.fixAll()
 	if !trial.ok || slices.ContainsFunc(trial.errs[len(r.s.errs):], func(e inferError) bool { return !strings.HasPrefix(e.msg, "cannot infer") }) {
 		r.cons = r.cons[:len(r.cons)-1]
@@ -4092,7 +4157,7 @@ func (r *stubRun) useful(trial *system) [][2]types.Type {
 	var useful, nothing [][2]types.Type
 	for _, k := range r.cons {
 		switch {
-		case (k[1].K == types.Any && k[1].N) || k[0] == k[1] || !trial.owns(k[0]) || !trial.owns(k[1]):
+		case (k[1].K == types.Any && k[1].N && !r.anyArgs[k]) || k[0] == k[1] || !trial.owns(k[0]) || !trial.owns(k[1]):
 		case k[0].K == types.Nothing:
 			nothing = append(nothing, k)
 		default:
@@ -4142,7 +4207,7 @@ func (r *stubRun) project(trial *system, useful [][2]types.Type) [][2]types.Type
 	var own [][2]types.Type
 	for _, k := range ks {
 		a, b := vals.Apply(k[0]), vals.Apply(k[1])
-		if r.s.owns(a) && r.s.owns(b) && (a.HasVars() || b.HasVars()) && !(b.K == types.Any && b.N) {
+		if r.s.owns(a) && r.s.owns(b) && (a.HasVars() || b.HasVars()) && !(b.K == types.Any && b.N && !r.anyArgs[k]) {
 			own = append(own, [2]types.Type{a, b})
 		}
 	}
@@ -4184,6 +4249,49 @@ func (c *Checker) fixedStub(t types.Type) types.Type {
 		val = val.NonNull() // x!!, or x after x != null, of a T & Any
 	}
 	return val
+}
+
+// recvStub is fixedStub of t, the type of receiver x, but for a
+// lambda's parameter whose type only a builder's variable gives (see
+// frozenStubs), which stays unfixed.
+func (c *Checker) recvStub(x syntax.Expr, t types.Type) types.Type {
+	if id, ok := x.(*syntax.Ident); ok && id.Sym != nil && c.frozenSyms[id.Sym] {
+		return t
+	}
+	if c.capturedStub(x, t) {
+		return t
+	}
+	return c.fixedStub(t)
+}
+
+// capturedStub reports whether t, the type of receiver x, is a builder's
+// variable that x's member call returns through a projection of its
+// receiver's type argument: K2's captured type, CapturedType(out OT) of
+// provide() on a TypeVariableOwner<OT, out OT> for its CT, which isn't the
+// variable, and so doesn't fix it on demand: a member of it is unresolved
+// (KT-71843).
+func (c *Checker) capturedStub(x syntax.Expr, t types.Type) bool {
+	if c.stub(t.Flex()) == nil {
+		return false
+	}
+	call, ok := x.(*syntax.Call)
+	if !ok || call.Sym == nil || call.Sym.Owner == nil || call.Invoke {
+		return false
+	}
+	m, ok := call.Fun.(*syntax.Member)
+	if !ok || m.X == nil {
+		return false
+	}
+	ret := call.Sym.Ret
+	if ret.K != types.TypeParam || ret.N {
+		return false
+	}
+	i := slices.Index(call.Sym.Owner.TypeParams, ret.Param())
+	rt := m.X.Type().Flex().NonNull()
+	if i < 0 || rt.K != types.Class || rt.A == nil || i >= rt.A.Len() || c.classOf(rt) != call.Sym.Owner {
+		return false
+	}
+	return rt.A.Get(i).V != types.Inv
 }
 
 // unfixedStub reports whether t is a variable that stubInference is
@@ -4233,7 +4341,15 @@ func (c *Checker) demandStubs(t types.Type) types.Type {
 	// And only a builder's own variable: a call's variable that is a
 	// stub because a lambda's parameter type is equal to it (see
 	// stubRelated) stays unfixed for the lambda.
-	if r := c.stub(t); r == nil || t.N || t.P || !slices.Contains(r.vars, t.Param()) {
+	r := c.stub(t)
+	if r == nil || t.N || t.P || !slices.Contains(r.vars, t.Param()) {
+		return t
+	}
+	// Nor one that only bounds from above give a type, Any of S <: Any
+	// for bar(get()): K2 checks the lambda with it unfixed, its
+	// parameter's members unresolved (myWith(get()) { it.length }), and
+	// infers it from the statements after.
+	if !r.hasLower(t.Param()) {
 		return t
 	}
 	return c.fixedStub(t)
@@ -4533,9 +4649,10 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	// transformLatest's FlowCollector<R>.(T) from its receiver.
 	c.elvisHint(s, params)
 	c.stubRelated(s, params)
-	recvVar := ""
+	recvVar, recvNested := "", false
 	if len(params) > 0 && params[0].K == types.TypeVar && !params[0].N {
 		recvVar = params[0].Param().Name
+		recvNested = nestedRecvVar(params)
 	}
 	for _, q := range params {
 		if s.known(q) && s.apply(q).HasVars() && !c.hasStub(s.apply(q)) {
@@ -4572,7 +4689,28 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		if destructured(i) {
 			params[i] = s.final(params[i])
 		} else {
+			orig := params[i]
 			params[i] = c.demandStubs(s.final(params[i]))
+			// The call's own variable, R of myWith(get()) { it.length },
+			// that only a builder's variable without a lower bound gives
+			// a type: K2 checks the lambda with R unfixed, a type
+			// variable without members, and doesn't fix the builder's
+			// variable for them (see frozenSyms).
+			// Only where the builder's variable is below R: R <: S of
+			// foo(materialize()) { it.length } in yield's argument, for a
+			// <R> foo(w: R, x: (R) -> R), is fixed to S's upper bound.
+			below := func(v *types.TypeParamSym) bool {
+				tv := s.byVar[orig.Param()]
+				return tv != nil && slices.ContainsFunc(tv.lower, func(t types.Type) bool { return t.K == types.TypeVar && t.Param() == v }) &&
+					!slices.ContainsFunc(tv.upper, func(t types.Type) bool { return t.K == types.TypeVar && t.Param() == v })
+			}
+			if r := c.stub(params[i]); r != nil && orig.K == types.TypeVar && !orig.N && orig.Param() != params[i].Param() && c.stub(orig) == nil &&
+				!params[i].N && !params[i].P && slices.Contains(r.vars, params[i].Param()) && !r.hasLower(params[i].Param()) && below(params[i].Param()) {
+				if c.frozenStubs == nil {
+					c.frozenStubs = map[*syntax.Lambda][]*types.TypeParamSym{}
+				}
+				c.frozenStubs[l] = append(c.frozenStubs[l], params[i].Param())
+			}
 		}
 		// As kotlinc, a parameter declared without a type whose variable
 		// can't be inferred is reported too: x of foo { x -> 43 } for a
@@ -4589,9 +4727,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			(tv != nil && params[i].K == types.Invalid && slices.ContainsFunc(s.errs[errs0:], func(e inferError) bool { return e.pos == tv.pos }) ||
 				recvVar != "" && params[i].K != types.Invalid && params[i].Has(invalid)) {
 			if c.uninferredRecv == nil {
-				c.uninferredRecv = map[*syntax.Lambda]string{}
+				c.uninferredRecv = map[*syntax.Lambda]uninferredRecv{}
 			}
-			c.uninferredRecv[l] = recvVar
+			c.uninferredRecv[l] = uninferredRecv{recvVar, recvNested}
 		}
 	}
 	// A composable method's lambda is composable: samTrial's.
@@ -4748,6 +4886,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			}
 			if tv := s.unfixedVar(r); tv != nil && w.ret.K == types.Invalid && s.unfixedVar(bt) != nil && !l.Anon {
 				tv.tailLow = append(tv.tailLow, bt)
+			}
+			if tv := s.unfixedVar(r); tv != nil && c.builtTail(l) {
+				tv.built = true
 			}
 		}
 	}
@@ -5497,4 +5638,26 @@ func unitMismatch(e syntax.Expr) string {
 		return "NULL_FOR_NONNULL_TYPE"
 	}
 	return "RETURN_TYPE_MISMATCH"
+}
+
+// nestedRecvVar reports whether params, a lambda's receiver type, a
+// variable, and its parameter types, have the receiver's variable in a
+// type argument of a parameter's type: K2 analyzes such a lambda as a
+// builder's, with the variable unfixed, and reports a receiver that it
+// can't infer as CANNOT_INFER_RECEIVER_PARAMETER_TYPE. Of R.() or
+// R.(R), it fixes R first and reports R's CANNOT_INFER_PARAMETER_TYPE.
+func nestedRecvVar(params []types.Type) bool {
+	return nestedRecv(params, types.TypeVar)
+}
+
+// nestedRecvParam is nestedRecvVar of a function type's declared
+// parameter types, whose receiver is a type parameter.
+func nestedRecvParam(params []types.Type) bool {
+	return nestedRecv(params, types.TypeParam)
+}
+
+func nestedRecv(params []types.Type, k types.Kind) bool {
+	r := params[0].Param()
+	is := func(u types.Type) bool { return u.K == k && u.Param() == r }
+	return slices.ContainsFunc(params[1:], func(t types.Type) bool { return !is(t) && t.Has(is) })
 }

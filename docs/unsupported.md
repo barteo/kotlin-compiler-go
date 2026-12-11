@@ -519,8 +519,7 @@ own tests.
     `NO_CONTEXT_ARGUMENT` in `kc`, where `kotlinc` resolves it by the
     expected type.
   - A name a lambda returns through a type variable that an earlier
-    `return@` leaves unconstrained stays unresolved; so does a name in a
-    builder-inferred (PCLA) lambda.
+    `return@` leaves unconstrained stays unresolved.
   - In an `if` or a `when` without an expected type, a name resolves by
     the types of the branches before its own, `Right` of
     `if (b) MySealed.Left else Right`, but not by those after it.
@@ -618,9 +617,8 @@ own tests.
     `OTv & A` after `x is A` or an assignment, is fixed for a member as
     K2 fixes it, but where nothing bounds it yet K2 reports that the
     receiver's type hasn't been inferred, and kc reports nothing there.
-    One that a projection captures is fixed too, where K2 leaves its
-    member unresolved (KT-71843). kc fixes one for `++x[i]` and
-    `x[i]++` too, which K2 doesn't (KT-71778).
+    kc fixes one for `++x[i]` and `x[i]++` too, which K2 doesn't
+    (KT-71778).
   - A call whose constraints contradict the others' in a builder's
     lambda, `baz(a, 1)` after `baz(a, w)` fixed the builder's variable
     to `T`, is that call's error, as in K2, and the builder's variables
@@ -637,10 +635,22 @@ own tests.
     end, `if (b) return@build { arg -> arg.length }`, only the errors of
     a parameter nothing infers whose member the lambda ends with were
     checked against K2.
-  - A bound reference to a generic member, `val f = v::genericFun`
-    followed by `f(x)`, is `CANNOT_INFER_PARAMETER_TYPE`, where K2
-    leaves the reference's variables to the builder's system and infers
-    them from the later call.
+  - An extension called on the lambda's receiver whose receiver type
+    contradicts the builder's variable's equality constraint,
+    `consumeBuildeeReceiver()` of a `Buildee<TargetType>` after
+    `setTypeVariable(DifferentType())`, is reported at the call as a
+    wrong receiver and leaves the variable `DifferentType`, where K2
+    infers it as `TargetType` from the receiver and also reports
+    `ARGUMENT_TYPE_MISMATCH` twice at the call (KT-59426).
+  - A builder's variable whose only bound is a top-level `Any?`, as of
+    `consumeNullableAny(getTypeVariable())`, isn't inferred, where K2
+    infers `Any?` (but not after `this as DerivedBuildee<*>`,
+    KT-55281). One that a type argument gives,
+    `Controller<S>` as a `Controller<out Any?>`, infers it, as in K2.
+  - A collection literal whose expected type is a builder's variable,
+    `getOrPut(k) { [] }`, bounds it by a `List`, where K2 postpones it:
+    after `this[0] = mutableSetOf<String>()`, the `add` of its result
+    is unresolved.
   - A fork of the constraint system over a builder's variables waits
     for its lambda's constraints. A call's variable that captures an
     `out` projection of a builder's variable is reported as uninferred,
