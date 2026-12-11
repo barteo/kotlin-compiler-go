@@ -1716,6 +1716,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			match = wide
 		}
 		match = c.notPropRefs(x, match)
+		match = conventionModifiers(x, match, func(cd *candidate) *callee { return &cd.callee })
 		if fit := slices.DeleteFunc(slices.Clone(match), func(cd *candidate) bool { return !c.refsFit(cd, x) }); len(fit) > 0 {
 			// As in Kotlin, a reference that doesn't fit a candidate's
 			// parameter makes it inapplicable.
@@ -3488,6 +3489,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 			match = wide
 		}
 		match = notLowPriority(match, func(cl *callee) *callee { return cl })
+		match = conventionModifiers(x, match, func(cl *callee) *callee { return cl })
 		match = fewestKotlinJavaSAM(match, x.Args, func(cl *callee) *callee { return cl })
 		var maximal []*callee
 		for _, cl := range match {
@@ -4849,6 +4851,25 @@ func (c *Checker) setDispatch(x *syntax.Call, cl *callee) {
 			m.DispatchThis = th
 		}
 	}
+}
+
+// conventionModifiers returns the candidates of an infix or operator call
+// x that have the modifier it needs, if any do: as in K2, one without it
+// is applicable with a convention error, which only matters if no other
+// is applicable. y plus 1 calls infix fun A.plus(Any), not the more
+// specific fun A.plus(Int) that isn't infix.
+func conventionModifiers[C any](x *syntax.Call, cs []C, cl func(C) *callee) []C {
+	if !x.Infix && !x.Operator || len(cs) < 2 {
+		return cs
+	}
+	ok := func(c C) bool {
+		f := cl(c).f
+		return (!x.Infix || f.Infix) && (!x.Operator || f.Operator)
+	}
+	if !slices.ContainsFunc(cs, ok) {
+		return cs
+	}
+	return slices.DeleteFunc(slices.Clone(cs), func(c C) bool { return !ok(c) })
 }
 
 // infixExtOnly reports whether an infix call a name b of a number's or a

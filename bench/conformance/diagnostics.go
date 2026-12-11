@@ -947,7 +947,11 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 			return r, dt
 		}
 		dt.kc = dropHelperNames(t, dropOffBackendErrors(t, cr.diags))
-		rejected = len(dt.kc) > 0
+		// A backend error the test switches off doesn't make it invalid,
+		// but kotlinc reports it: where the test is invalid without an
+		// error marked, as with two delegated members of one signature
+		// (kt34064.kt), it is what kotlinc rejects it for.
+		rejected = len(dt.kc) > 0 || dt.rejects && len(dropHelperNames(t, cr.diags)) > 0
 	}
 	// A code generation error isn't a diagnostic: kc's checker accepted
 	// the test.

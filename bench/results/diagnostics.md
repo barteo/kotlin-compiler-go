@@ -86,14 +86,14 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 28829 of the 29660 expected errors (97.2%) on their lines under kotlinc's names, and 807 (2.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 28834 of the 29660 expected errors (97.2%) on their lines under kotlinc's names, and 802 (2.7% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 435 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 319 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 53 are *mixed*.
+Of those, 435 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 314 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 53 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
 | secondary | 435 | `UNRESOLVED_REFERENCE` 79, `ARGUMENT_TYPE_MISMATCH` 55, `CANNOT_INFER_PARAMETER_TYPE` 41, `TOO_MANY_ARGUMENTS` 13, `CANNOT_INFER_VALUE_PARAMETER_TYPE` 9 |
-| other name | 319 | `UNRESOLVED_REFERENCE` 31, `ARGUMENT_TYPE_MISMATCH` 28, `NONE_APPLICABLE` 24, `INAPPLICABLE_CANDIDATE` 15, `CANNOT_INFER_PARAMETER_TYPE` 13 |
+| other name | 314 | `UNRESOLVED_REFERENCE` 31, `ARGUMENT_TYPE_MISMATCH` 28, `NONE_APPLICABLE` 24, `INAPPLICABLE_CANDIDATE` 15, `CANNOT_INFER_PARAMETER_TYPE` 13 |
 | mixed | 53 | `UNRESOLVED_REFERENCE` 7, `ARGUMENT_TYPE_MISMATCH` 4, `INAPPLICABLE_CANDIDATE` 4, `CANNOT_INFER_PARAMETER_TYPE` 3, `CANNOT_INFER_IT_PARAMETER_TYPE` 2 |
 
 The diagnostics kc reports most often under other names:
@@ -185,7 +185,7 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `CONFLICTING_OVERLOADS` | `NOTHING_TO_OVERRIDE` | 3 |
 | `CONST_VAL_WITH_NON_CONST_INITIALIZER` | `UNRESOLVED_REFERENCE` | 3 |
 | `EXPOSED_TYPEALIAS_EXPANDED_TYPE` | `INVISIBLE_REFERENCE` | 3 |
-| *428 more* | | |
+| *424 more* | | |
 
 ## Errors kotlinc doesn't report
 
@@ -198,32 +198,32 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `ARGUMENT_TYPE_MISMATCH` | 25 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 12 |
 | `INITIALIZER_TYPE_MISMATCH` | 8 |
-| `CONFLICTING_OVERLOADS` | 5 |
 | `UNRESOLVED_IMPORT` | 5 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 5 |
 | `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 4 |
 | `NONE_APPLICABLE` | 4 |
 | `SYNTAX` | 4 |
-| `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 3 |
 | `DELEGATE_SPECIAL_FUNCTION_MISSING` | 3 |
 | `NO_CONTEXT_ARGUMENT` | 3 |
-| `NO_ELSE_IN_WHEN` | 3 |
 | `UNSAFE_CALL` | 3 |
+| `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 2 |
 | `CANNOT_CHECK_FOR_ERASED` | 2 |
 | `CONFLICTING_JVM_DECLARATIONS` | 2 |
 | `INVISIBLE_REFERENCE` | 2 |
 | `MULTIPLE_VARARG_PARAMETERS` | 2 |
-| `NOT_FUNCTION_AS_OPERATOR` | 2 |
-| `NO_VALUE_FOR_PARAMETER` | 2 |
+| `NO_ELSE_IN_WHEN` | 2 |
 | `NULL_FOR_NONNULL_TYPE` | 2 |
-| `OPERATOR_MODIFIER_REQUIRED` | 2 |
 | `SMARTCAST_IMPOSSIBLE` | 2 |
 | `WRONG_MODIFIER_TARGET` | 2 |
 | `ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED` | 1 |
 | `AMBIGUOUS_COLLECTION_LITERAL` | 1 |
 | `ANNOTATION_ARGUMENT_MUST_BE_CONST` | 1 |
 | `ASSIGNMENT_TYPE_MISMATCH` | 1 |
-| *40 more* | |
+| `ASSIGN_OPERATOR_AMBIGUITY` | 1 |
+| `BOUNDS_NOT_ALLOWED_IF_BOUNDED_BY_TYPE_PARAMETER` | 1 |
+| `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 1 |
+| `CONTEXT_SENSITIVE_RESOLUTION_AMBIGUITY` | 1 |
+| *34 more* | |
 
 ## Unsupported features
 

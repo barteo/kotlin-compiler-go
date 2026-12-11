@@ -14,6 +14,9 @@ own tests.
   messages, but only where the types make them certain, so that
   `-Werror` doesn't reject what `kotlinc` compiles. `@Suppress`
   silences a warning by its name, or all of them with `"warnings"`.
+  It silences an error by its name, warning of it as `kotlinc` does
+  (`ERROR_SUPPRESSION`), only where `kc` can still generate the code: an
+  unresolved reference or a missing argument stays an error.
   These warnings that `kotlinc` 2.5.0 reports with its default
   settings are reported only in part:
   - Those of useless type arguments (KTLC-390), in part: `kc` reports

@@ -979,6 +979,11 @@ type coverage struct {
 
 // add records a condition that compares the subject with x.
 func (cv *coverage) add(x syntax.Expr) {
+	if t := x.Type(); t.K == types.Null || t.K == types.Nothing && t.N {
+		// Any value of type Nothing?, as nullableNothing(), is null.
+		cv.null = true
+		return
+	}
 	switch x := x.(type) {
 	case *syntax.NullLit:
 		cv.null = true

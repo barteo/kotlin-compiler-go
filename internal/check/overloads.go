@@ -32,7 +32,10 @@ type overload struct {
 	vararg  int // the index of the vararg parameter, or -1
 	suspend bool
 	ctor    bool
-	prop    bool // a property, which contextualShadowing compares too
+	// privateCtor is set on a private constructor, an enum class's among
+	// them: a function it conflicts with is reported only at the class.
+	privateCtor bool
+	prop        bool // a property, which contextualShadowing compares too
 	// private is set on a private one, which doesn't conflict with those
 	// of other files.
 	private bool
@@ -176,6 +179,7 @@ func (c *Checker) declOverloads(out []overload, d syntax.Decl, owner *syntax.Cla
 			o.low = lowPriorityMods(mods)
 			o.name, o.tparams, o.ctor = d.Name, d.Sym.TypeParams, true
 			o.private = ctorVisibility(f) == syntax.Private
+			o.privateCtor = o.private || d.Enum
 			o.hidden = f.Hidden
 			out = append(out, o)
 		}
@@ -433,6 +437,16 @@ func overloadConflicts(ovs []overload, reported map[any]bool) {
 				continue
 			}
 			for _, o := range []*overload{a, b} {
+				other := b
+				if o == b {
+					other = a
+				}
+				if !o.ctor && other.ctor && other.privateCtor {
+					// A function named after a class whose constructor it
+					// can't see, an enum class's: kotlinc reports only the
+					// class.
+					continue
+				}
 				if a.c != b.c && a.private != b.private && !o.private {
 					// A private one of one file, and another file's: kotlinc
 					// reports the private one.

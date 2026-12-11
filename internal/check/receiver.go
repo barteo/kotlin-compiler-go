@@ -758,18 +758,21 @@ func (c *Checker) memberFun(t types.Type, name string, x *syntax.Call) bool {
 // provideDelegate operator that call may call: hasFun's, but an
 // extension's receiver must be within its type parameter's bound, as
 // P.provideDelegate for P : MyClass isn't a String's.
+//
+// As K2, a provideDelegate that isn't an operator isn't one: the delegate
+// is the value itself, without an error.
 func (c *Checker) providesDelegate(t types.Type, call *syntax.Call) bool {
 	if !c.hasFun(t, "provideDelegate", call) {
 		return false
 	}
 	if cls := c.classOf(t.Flex()); cls != nil && !types.MayBeNull(t.Flex()) {
 		cls.Ensure()
-		if len(c.javaMethods(cls, "provideDelegate")) > 0 {
+		if slices.ContainsFunc(c.javaMethods(cls, "provideDelegate"), conventionOperator) {
 			return true
 		}
 	}
 	for _, cl := range c.extCalleesFor("provideDelegate", t.Flex(), call) {
-		if c.recvTakes(t.Flex(), cl.f.Recv) && c.mayTake(cl.f, call) {
+		if conventionOperator(cl.f) && c.recvTakes(t.Flex(), cl.f.Recv) && c.mayTake(cl.f, call) {
 			return true
 		}
 	}
@@ -1626,4 +1629,11 @@ func (c *Checker) headerFieldRead(x *syntax.Member) {
 		}
 		return
 	}
+}
+
+// conventionOperator reports whether f may be called by an operator
+// convention: it is marked operator, or is a Java method, which needs no
+// modifier.
+func conventionOperator(f *types.FunSym) bool {
+	return f.Operator || f.Owner != nil && isJavaClass(f.Owner)
 }

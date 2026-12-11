@@ -332,6 +332,9 @@ Four things differ from the test infrastructure:
   to the backend, which `kotlinc` outside the infrastructure stops on.
   `kc` reports these errors in its checker, and the harness drops them
   (by their messages, which begin as the backend's do) from such tests.
+  They still reject a test that is invalid without an error marked, as
+  `problems/kt34064.kt`'s two delegated members of one signature:
+  that error is the one `kotlinc` rejects it for.
 
 `kotlinc`'s extra and experimental checkers report only with `-Wextra`
 and `-Xuse-fir-experimental-checkers`. The infrastructure runs the extra
@@ -480,12 +483,12 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 `kc` agrees with `kotlinc` on every diagnostics test it runs.
 
-It reports 29,621 of the 29,660 expected errors (99.9%) on their
-lines, 28,648 of them (96.6%) under the names `kotlinc` gives them (the
+It reports 29,636 of the 29,660 expected errors (99.9%) on their
+lines, 28,834 of them (97.2%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,572 of the 5,634 expected warnings (98.9%), with 51 warnings on
-lines that expect none. It reports 320 errors on lines that expect
+and 5,574 of the 5,634 expected warnings (98.9%), with 52 warnings on
+lines that expect none. It reports 206 errors on lines that expect
 none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 three of them where it rejects a union type in a signature, which
 `kotlinc`'s JVM backend fails on with no error on a line.
