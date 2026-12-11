@@ -141,6 +141,15 @@ fun t() {
     val x: A<Int, Int> = foo { 1 }
 }
 `, []string{"6:ARGUMENT_TYPE_MISMATCH", "6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_PARAMETER_TYPE", "7:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "8:ARGUMENT_TYPE_MISMATCH"}},
+		// An implicit invoke of overloads that take the arguments
+		// equally, none an operator: as K2, none is applicable.
+		{"invoke of overloads that aren't operators", `
+fun Int.invoke(i: Int, a: Any) {}
+fun Int.invoke(a: Any, i: Int) {}
+fun foo(i: Int) {
+    i(1, 1)
+}
+`, []string{"5:NONE_APPLICABLE"}},
 		// A generic call that only an unresolved receiver or argument
 		// would infer: K2 reports the type parameters it can't infer,
 		// all of them for the receiver, on a receiver as written or

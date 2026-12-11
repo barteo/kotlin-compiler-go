@@ -1952,6 +1952,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			uninferred := c.clBranchFallback(x, clBranches)
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), name, strings.Join(names, ", "))
+			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
 			} else if uninferred {
 				// As kotlinc, which doesn't report the ambiguity of
 				// candidates that an if's literals, which nothing
@@ -3733,6 +3734,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 			}
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), cs[0].f.Name, strings.Join(names, ", "))
+			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
 			} else {
 				c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take (%s)", len(match), cs[0].f.Name, strings.Join(names, ", "))
 				c.ambiguities++
@@ -5594,6 +5596,24 @@ func (c *Checker) errorArgAmbiguous(x *syntax.Call, cands []callee) bool {
 		}
 	}
 	return n > 1
+}
+
+// modifierInapplicable reports, as NONE_APPLICABLE, operator or infix
+// call x whose n candidates that take its arguments, f(i), all lack the
+// modifier: K2 finds them inapplicable, not ambiguous, i(1, 1) of two
+// Int.invoke that aren't operators.
+func (c *Checker) modifierInapplicable(x *syntax.Call, n int, f func(i int) *types.FunSym) bool {
+	for i := range n {
+		if x.Operator && f(i).Operator || x.Infix && f(i).Infix || !x.Operator && !x.Infix {
+			return false
+		}
+	}
+	p := x.P
+	if x.Infix {
+		p = calleePos(x)
+	}
+	c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for '%s' is applicable", n, f(0).Name)
+	return true
 }
 
 // errorArgNonVararg returns, of candidates cs of call x, ts its
