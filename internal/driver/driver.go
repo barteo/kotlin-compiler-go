@@ -364,6 +364,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	type cpResult struct {
 		cp     *classpath.Path
 		lib    *check.Library
+		warmed func() // waits for cp's indexes: see classpath.Path.Warm
 		done   func() // called once the compile is done with cp
 		shared bool   // cp and lib's classes are opts.Libraries': see Libraries
 		err    error
@@ -392,7 +393,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 			}
 		}
 		if r.err == nil {
-			r.cp.Warm()
+			r.warmed = r.cp.Warm()
 		}
 		lib := r.lib
 		cpDone <- r
@@ -404,9 +405,12 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		close(prefetched)
 	}()
 	openCP := sync.OnceValue(func() cpResult { return <-cpDone })
+	// The compile leaves nothing running: what it started in the
+	// background ends before it returns, also when it didn't need it.
 	defer func() {
 		if r := openCP(); r.err == nil {
 			<-prefetched
+			r.warmed()
 			r.done()
 		}
 	}()

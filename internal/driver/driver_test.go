@@ -589,6 +589,12 @@ func TestParallelInlineObjects(t *testing.T) {
 // compiling again and again in one process, as these tests do, mustn't
 // make the heap grow. Each compilation used to stay reachable from the
 // process-wide intern table of type arguments, with every class it read.
+//
+// The heap is read after one collection, so that what a goroutine the
+// compilation left running holds counts as kept: the indexes of the class
+// path, built in the background (classpath.Path.Warm), were now and then
+// still being built after Compile returned, on a busy machine, and kept
+// the class path, of 8 MB with the JDK, until they were.
 func TestRetained(t *testing.T) {
 	var cp []string
 	if lib := stdlib(); lib != "" {

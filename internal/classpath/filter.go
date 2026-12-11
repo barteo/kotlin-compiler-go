@@ -1,6 +1,9 @@
 package classpath
 
-import "math/bits"
+import (
+	"math/bits"
+	"sync"
+)
 
 // A name filter answers "is there a class of this name?" without
 // building the name: lookups probe names that mostly don't exist, as
@@ -81,9 +84,16 @@ func (p *Path) filter() *nameFilter {
 // first waits for the index it needs. It is called once no more classes
 // are added (AddSource), as the compiler parses the sources, so that the
 // checker finds the indexes built.
-func (p *Path) Warm() {
-	go p.filter()
-	go p.byPackage()
+//
+// The function it returns waits for the goroutines to end. A caller that
+// drops the path calls it first: a goroutine that outlives the caller's
+// use keeps the path and its index of the class path, megabytes with a
+// JDK, from being collected until it has built an index nobody reads.
+func (p *Path) Warm() (wait func()) {
+	var wg sync.WaitGroup
+	wg.Go(func() { p.filter() })
+	wg.Go(func() { p.byPackage() })
+	return wg.Wait
 }
 
 // MayHave reports whether a class whose internal name hashes to h may be
