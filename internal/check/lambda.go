@@ -4241,7 +4241,40 @@ func (c *Checker) recvStub(x syntax.Expr, t types.Type) types.Type {
 	if id, ok := x.(*syntax.Ident); ok && id.Sym != nil && c.frozenSyms[id.Sym] {
 		return t
 	}
+	if c.capturedStub(x, t) {
+		return t
+	}
 	return c.fixedStub(t)
+}
+
+// capturedStub reports whether t, the type of receiver x, is a builder's
+// variable that x's member call returns through a projection of its
+// receiver's type argument: K2's captured type, CapturedType(out OT) of
+// provide() on a TypeVariableOwner<OT, out OT> for its CT, which isn't the
+// variable, and so doesn't fix it on demand: a member of it is unresolved
+// (KT-71843).
+func (c *Checker) capturedStub(x syntax.Expr, t types.Type) bool {
+	if c.stub(t.Flex()) == nil {
+		return false
+	}
+	call, ok := x.(*syntax.Call)
+	if !ok || call.Sym == nil || call.Sym.Owner == nil || call.Invoke {
+		return false
+	}
+	m, ok := call.Fun.(*syntax.Member)
+	if !ok || m.X == nil {
+		return false
+	}
+	ret := call.Sym.Ret
+	if ret.K != types.TypeParam || ret.N {
+		return false
+	}
+	i := slices.Index(call.Sym.Owner.TypeParams, ret.Param())
+	rt := m.X.Type().Flex().NonNull()
+	if i < 0 || rt.K != types.Class || rt.A == nil || i >= rt.A.Len() || c.classOf(rt) != call.Sym.Owner {
+		return false
+	}
+	return rt.A.Get(i).V != types.Inv
 }
 
 // unfixedStub reports whether t is a variable that stubInference is
