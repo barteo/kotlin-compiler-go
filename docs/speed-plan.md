@@ -5,14 +5,14 @@ kotlinx-coroutines-core (6,202 ms against 732 ms). 10x needs the compile
 task at 620 ms or less, 15% off. Ratios move 10–20% between sessions, so
 the plan aims at 35–40% off, about 13x.
 
-One change gets past 10x on its own, and a prototype of it measured
-10.4x in the Gradle benchmark. The other four are estimates from a
-profile.
+One change gets past 10x on its own. It is implemented
+([Writing](design.md#writing)) and measures 10.3–10.4x in the Gradle
+benchmark's build. The other four are estimates from a profile.
 
 | Step | Compile task here | vs `kotlinc` |
 |:---|---:|---:|
-| Today | 619–630 ms | 8.6–9.0x |
-| 1. Class-file creation off the critical path (measured) | 512 ms | 10.4x |
+| Before | 580–630 ms | 7.9–9.0x |
+| 1. Class-file creation off the critical path (implemented, measured) | 464–477 ms | 10.3–10.4x |
 | 2–5. Less CPU in checking and code generation (estimated) | 370–400 ms | 13–14x |
 
 None of the five raises memory. Four lower it.
@@ -36,7 +36,7 @@ The compile task, medians under Gradle:
 
 The last row doesn't show in a profile or in a run that overwrites
 existing files. The output directory is empty when a compile starts, so
-every compile creates 941 files, and on this disk a create takes
+every compile creates 903 class files (in 941 writes), and on this disk a create takes
 134–155 µs.
 
 A CPU profile of 240 compiles on `kc -serve` (15,171 samples) has 632 ms
@@ -102,11 +102,35 @@ compile:
   and `kc` prunes stale files. This doesn't help the benchmark's
   `kc -j 1`, which runs after `kotlinc` has rewritten the directory.
 
-**Memory.** About 60 KB of names per module on a server.
+**Memory.** About 60 KB of names per module on a server, for 64 output
+directories at most.
 
-**Limits.** The prototype took the names from the server's previous
-compile of the module, so it shows a warm rebuild. A server's first
-compile gains only once the names come from declarations.
+**Status.** Implemented, without the last point (`internal/driver/ahead.go`,
+[Writing](design.md#writing)). The class files of kotlinx-coroutines-core
+are byte for byte what they were, at `-j 1` and `-j 4`. Measured with
+the Gradle benchmark's build and rotation, one daemon, 12 rounds, the
+same binary with the stage off and on in turn:
+
+| Mode | Compile task, before | After | vs `kotlinc` (4,914 ms), before | After |
+|:---|---:|---:|---:|---:|
+| `kc -j 1` | 580 ms | 477 ms | 8.5x | 10.3x |
+| `kc -j 4` | 518 ms | 357 ms | 9.5x | 13.8x |
+
+A second session with `-j 1` alone gave 606 ms and 464 ms against
+`kotlinc`'s 4,800 ms: 7.9x and 10.4x.
+
+**Limits.**
+
+- The cost is that of creating files in a directory that was just
+  deleted and made again, as Gradle's task does. A process compiling
+  into a directory that never existed gains nothing (516 ms before,
+  522 ms after), and into one deleted and made again, 27 ms (578 ms to
+  551 ms).
+- A process's first compile knows only the declared classes, 426 of
+  kotlinx-coroutines-core's 903. The rest, lambdas and continuations,
+  come from the server's last compile of the module.
+- A compile that fails removes the files it created: on a server, a
+  failing compile of the library took 280 ms where it took 268 ms.
 
 ### 2. Intern names, and index tables by them
 
@@ -206,8 +230,9 @@ than today's 162 MB.
 
 ## Order of work
 
-1. Change 1, with the names taken from declarations. Measure with
-   `bench/coroutines-time.sh`. This is the step that passes 10x.
+1. Change 1, with the names taken from declarations: done. It is the
+   step that passes 10x. `bench/coroutines-time.sh` has yet to be run
+   with it, for [Benchmark](benchmark.md)'s table.
 2. Changes 3 and 5, which stay inside `classfile`, `codegen` and
    `types`.
 3. Changes 2 and 4, which touch most of `internal/check`.
@@ -222,8 +247,8 @@ Each step is done when:
 - Both builds are timed in one session, as [Benchmark](benchmark.md)
   asks.
 
-`-time` should also report how long code generation waited for the
-writers, which nothing shows today.
+`-time` reports how long code generation waited for the writers, since
+change 1, in its `write` line.
 
 ## Not proposed
 
@@ -249,8 +274,14 @@ writers, which nothing shows today.
 - The profile is `-cpuprofile` on each of 240 compiles on one
   `kc -serve`, merged. Each sample is classified by the goroutine it is
   on and by the runtime frames below the first frame of `kc`'s own.
-- The prototype of change 1 was a patch to the driver, not kept: it
-  created the files the server's last compile of the directory wrote.
+- The evidence for change 1 is from a prototype, a patch to the driver
+  that created the files the server's last compile of the directory
+  wrote. Its status is from the implementation, on the same kind of
+  machine after a restart, where `kotlinc` and `kc` were both faster.
+  The Gradle init script replaces a task's `kc -serve` when the `kc`
+  binary changes, so the two were compared as one binary with the stage
+  switched by a file, not as two binaries, which would start a server
+  each round.
 - The estimates for changes 2–5 take half to two thirds of the cost the
   profile attributes to each, and they overlap a little (string hashing
   in the constant pool is in both 2 and 3's evidence, and counted in 3).

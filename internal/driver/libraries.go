@@ -38,6 +38,65 @@ type Libraries struct {
 	list []*sharedLibrary // most recently used last
 	// Max is how many libraries no compile uses are kept; 16 if 0.
 	Max int
+	// outputs are the classes that the last compiles wrote, by output
+	// directory, most recently written last: what the next compile to a
+	// directory creates ahead (see ahead). At most maxOutputs are kept.
+	outputs []outputClasses
+}
+
+// outputClasses are the classes a compile wrote to output directory dir:
+// their internal names, each on a line.
+type outputClasses struct {
+	dir, names string
+}
+
+// maxOutputs is how many output directories' classes Libraries keeps: a
+// module's are some tens of bytes a class.
+const maxOutputs = 64
+
+// outputKey returns what identifies output directory dir across compiles.
+func outputKey(dir string) string {
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
+	}
+	return filepath.Clean(dir)
+}
+
+// lastOutputs returns the internal names of the classes that the last
+// compile to output directory dir wrote, each on a line, or "" if ls,
+// which may be nil, doesn't know them.
+func (ls *Libraries) lastOutputs(dir string) string {
+	if ls == nil {
+		return ""
+	}
+	key := outputKey(dir)
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	for _, o := range ls.outputs {
+		if o.dir == key {
+			return o.names
+		}
+	}
+	return ""
+}
+
+// setOutputs keeps names, the internal names of the classes that a
+// compile wrote to output directory dir, for the next compile to it. ls
+// may be nil.
+func (ls *Libraries) setOutputs(dir string, names []string) {
+	if ls == nil {
+		return
+	}
+	key := outputKey(dir)
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	ls.outputs = slices.DeleteFunc(ls.outputs, func(o outputClasses) bool { return o.dir == key })
+	if len(ls.outputs) >= maxOutputs {
+		ls.outputs = slices.Delete(ls.outputs, 0, len(ls.outputs)-maxOutputs+1)
+	}
+	if len(names) > 0 {
+		ls.outputs = append(ls.outputs, outputClasses{key, strings.Join(names, "\n")})
+	}
 }
 
 type sharedLibrary struct {
@@ -224,6 +283,7 @@ func (ls *Libraries) Close() {
 		s.cp.Close()
 	}
 	ls.list = nil
+	ls.outputs = nil
 }
 
 // configure sets the settings of lib that each check reads for itself,

@@ -209,6 +209,38 @@ same pass that emits code:
   sound because slots aren't reused. A `try` used as a value first spills
   the stack to locals, as inlined code does (see Inlining).
 
+### Writing
+
+Code generation hands each class to a few writer goroutines
+(`driver.classWriter`). On a disk, creating a file can cost far more
+than writing it: about 150 µs against 4 µs on ext4 in a directory that
+was just deleted and made again, which is what a Gradle task does to its
+output directory, and more when several writers create at once. At
+`-j 1`, code generation waited over 100 ms for the writers of
+kotlinx-coroutines-core's 903 class files. So one more goroutine
+(`driver.ahead`) creates the class files, empty, while the sources are
+parsed and checked, and the writers then only fill them:
+
+- It starts with the compile, with the names of the classes the last
+  compile to the directory wrote, which `Options.Libraries` keeps (a
+  `kc -serve` process has one; 64 directories at most). When the files
+  are parsed it gets the classes they declare, nested ones and file
+  facades too. Only the last compile's names include lambdas' and
+  continuations' classes, so a process's first compile creates about
+  half of the files ahead.
+- The names are a guess that nothing depends on. A class that isn't
+  among them is created when it is written. It creates only files that
+  aren't there (`O_EXCL`), and notes them and the directories it makes.
+- When the writers are done it removes the files it created that no
+  class was written to, if they are still empty, and the directories it
+  made that are left empty. A compile that fails before code generation
+  removes all of them, so it leaves the directory as it found it. A
+  `kc` that is killed can leave empty class files.
+
+`-time`'s `create` line has what it did, and the `write` line how long
+code generation waited for the writers, at their queue when it was full
+and at its end.
+
 ### The JVM ABI
 
 Codegen writes what `kotlinc` writes, so code compiled by `kotlinc`

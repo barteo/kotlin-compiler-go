@@ -209,7 +209,10 @@ module's class path, its earlier modules' class directories after the
 jars and the entries `-build-cp` names, are read anew for each compile
 over the kept jars. `kc -serve -libraries N` keeps the N class paths
 that no compile is using (16 by default), dropping the least recently
-used. The conformance tests use it
+used. It also keeps the names of the classes it last wrote to each
+output directory, and creates their files while the next compile to the
+directory is parsed and checked ([Writing](docs/design.md#writing)).
+The conformance tests use it
 ([Conformance](docs/conformance.md#long-lived-kc)), as does the Gradle
 init script below ([Benchmark](docs/benchmark.md#results)).
 
