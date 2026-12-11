@@ -722,7 +722,9 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 				return false
 			}
 		}
-		c.errorf(s.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", s.Op, rt)
+		if !c.intersectionWrongRecv(s.P, opName, rt, false) {
+			c.errorf(s.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", s.Op, rt)
+		}
 		return false
 	case !mutable && dropped != nil && dropped.Name == "VAL_REASSIGNMENT":
 		// x = x.plus(v) on a val x: K2 reports the reassignment, as

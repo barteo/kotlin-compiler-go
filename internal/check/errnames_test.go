@@ -94,6 +94,28 @@ val b = g(c, 1, 2)
 val d = g(1)
 val e = h(c)
 `, []string{"5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE", "7:NONE_APPLICABLE", "7:NO_VALUE_FOR_PARAMETER", "8:NO_VALUE_FOR_PARAMETER", "8:UNRESOLVED_REFERENCE"}},
+		// A member that isn't found on a receiver of an intersection
+		// type: K2 counts the default imports' extensions of that name
+		// as candidates that don't take the receiver, NONE_APPLICABLE,
+		// where for other types it reports the name unresolved.
+		{"intersection receivers", `
+interface A
+interface B
+class C1 : A, B
+class C2 : A, B
+fun f(x: Any, y: Boolean) {
+    val z = if (y) "" else 1
+    z.lastIndex
+    if (x is Comparable<*> && x is java.io.Serializable) {
+        x.uppercase()
+    }
+    var w = if (y) C1() else C2()
+    w.count()
+    w += 1
+    w++
+    x.uppercase()
+}
+`, []string{"10:NONE_APPLICABLE", "13:NONE_APPLICABLE", "14:NONE_APPLICABLE", "15:NONE_APPLICABLE", "16:UNRESOLVED_REFERENCE", "8:NONE_APPLICABLE"}},
 		// lateinit on an extension property, which has no field, is
 		// INAPPLICABLE_LATEINIT_MODIFIER, not a lack of accessors.
 		{"lateinit extension properties", `

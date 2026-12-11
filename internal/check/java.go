@@ -4905,7 +4905,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				c.args(x, nil)
 				return types.InvalidType
 			}
-			if c.wrongReceiver(fn.P, fn.Name, false) {
+			if c.intersectionWrongRecv(fn.P, fn.Name, rt, false) || c.wrongReceiver(fn.P, fn.Name, false) {
 				c.pclaWrongReceiver(x, fn.X, fn.P, fn.Name)
 				c.args(x, nil)
 				return c.wrongRecvRet

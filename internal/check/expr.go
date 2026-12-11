@@ -4209,7 +4209,7 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 			if k := c.classRef(x.X); k != nil && !k.Object && c.companionWrongRecv(x.P, x.Name, false) {
 				return types.InvalidType // D.p on D's companion, for a companion extension of C
 			}
-			if c.wrongReceiverProp(x.P, x.Name, false) {
+			if c.intersectionWrongRecv(x.P, x.Name, rt, true) || c.wrongReceiverProp(x.P, x.Name, false) {
 				return c.wrongRecvRet
 			}
 			if c.assignTarget != x && c.nameBasedRead != x && x.Written && len(c.wrongRecvFuns(x.Name)) > 0 {
@@ -6102,7 +6102,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 		if c.propertyCalled(x, fn, rt, false) {
 			return types.InvalidType
 		}
-		if c.wrongReceiver(fn.P, fn.Name, false) {
+		if c.intersectionWrongRecv(fn.P, fn.Name, rt, false) || c.wrongReceiver(fn.P, fn.Name, false) {
 			c.pclaWrongReceiver(x, fn.X, fn.P, fn.Name)
 			c.args(x, nil)
 			return c.wrongRecvRet
