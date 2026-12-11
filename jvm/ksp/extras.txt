@@ -1,0 +1,108 @@
+# The classes of JetBrains' Analysis API implementation that kc-aa and its
+# clients use, which no other JetBrains artifact has: kc-aa.jar bundles them,
+# as JetBrains compiled them (jvm/ksp/copy-jetbrains.sh, jvm/ksp/build.sh).
+# They are light-classes-base, the references of analysis-api-standalone-fir
+# (KtSimpleNameReference and the mainReference helpers, which clients such as
+# detekt resolve names through, and which use light-classes-base), and the
+# plain value classes of analysis-api-impl-base that clients such as KSP
+# construct directly (KaAnnotationImpl and the type projections).
+#
+# ARTIFACT CLASS SOURCE
+# The modules' mappings, by which a client's compiler finds their top-level
+# functions, such as mainReference.
+kotlin-analysis-api-implementation META-INF/org.jetbrains.kotlin_light-classes-base.kotlin_module -
+kotlin-analysis-api-standalone-implementation META-INF/org.jetbrains.kotlin_analysis-api-standalone-fir.kotlin_module -
+kotlin-analysis-api-implementation org/jetbrains/kotlin/analysis/api/impl/base/annotations/KaAnnotationImpl.class org/jetbrains/kotlin/analysis/api/impl/base/annotations/KaAnnotationImpl.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/analysis/api/impl/base/annotations/KaBaseNamedAnnotationValue.class org/jetbrains/kotlin/analysis/api/impl/base/annotations/KaBaseNamedAnnotationValue.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/analysis/api/impl/base/types/KaBaseStarTypeProjection.class org/jetbrains/kotlin/analysis/api/impl/base/types/KaBaseTypeProjection.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/analysis/api/impl/base/types/KaBaseTypeArgumentWithVariance.class org/jetbrains/kotlin/analysis/api/impl/base/types/KaBaseTypeProjection.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/ImpreciseResolveResult$WhenMappings.class org/jetbrains/kotlin/asJava/ImpreciseResolveResult.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/ImpreciseResolveResult.class org/jetbrains/kotlin/asJava/ImpreciseResolveResult.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/KotlinAsJavaSupport$Companion.class org/jetbrains/kotlin/asJava/KotlinAsJavaSupport.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/KotlinAsJavaSupport.class org/jetbrains/kotlin/asJava/KotlinAsJavaSupport.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/LightClassUtil$PropertyAccessorsPsiMethods.class org/jetbrains/kotlin/asJava/LightClassUtil.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/LightClassUtil$getPsiMethodWrappers$$inlined$filterIsInstance$1.class org/jetbrains/kotlin/asJava/LightClassUtil.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/LightClassUtil.class org/jetbrains/kotlin/asJava/LightClassUtil.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/LightClassUtilKt.class org/jetbrains/kotlin/asJava/LightClassUtil.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/LightClassUtilsKt.class org/jetbrains/kotlin/asJava/lightClassUtils.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/builder/ClsWrapperStubPsiFactory$1.class org/jetbrains/kotlin/asJava/builder/ClsWrapperStubPsiFactory.java
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/builder/ClsWrapperStubPsiFactory.class org/jetbrains/kotlin/asJava/builder/ClsWrapperStubPsiFactory.java
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/builder/LightMemberOrigin.class org/jetbrains/kotlin/asJava/builder/LightMemberOrigin.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/builder/LightMemberOriginForDeclaration.class org/jetbrains/kotlin/asJava/builder/LightMemberOrigin.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/ClassContentFinderCache$cachedMap$1.class org/jetbrains/kotlin/asJava/classes/ClassContentFinderCache.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/ClassContentFinderCache$findFieldByName$$inlined$cachedMap$1.class org/jetbrains/kotlin/asJava/classes/ClassContentFinderCache.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/ClassContentFinderCache$findInnerClassByName$$inlined$cachedMap$1.class org/jetbrains/kotlin/asJava/classes/ClassContentFinderCache.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/ClassContentFinderCache$findMethodsByName$$inlined$cachedMap$1.class org/jetbrains/kotlin/asJava/classes/ClassContentFinderCache.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/ClassContentFinderCache.class org/jetbrains/kotlin/asJava/classes/ClassContentFinderCache.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/ClassContentFinderCacheKt.class org/jetbrains/kotlin/asJava/classes/ClassContentFinderCache.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/DummyJavaPsiFactory.class org/jetbrains/kotlin/asJava/classes/KtFakeLightClass.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/ImplUtilsKt.class org/jetbrains/kotlin/asJava/classes/implUtils.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod$Companion.class org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod$Kind.class org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod$WhenMappings.class org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod$modifierList$1.class org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod$parameterList$1$valueParameter$1.class org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod.class org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethodKt.class org/jetbrains/kotlin/asJava/classes/KotlinEnumSyntheticMethod.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KotlinLightReferenceListBuilder.class org/jetbrains/kotlin/asJava/classes/KotlinLightReferenceListBuilder.java
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KotlinSuperTypeListBuilder$KotlinSuperTypeReference.class org/jetbrains/kotlin/asJava/classes/KotlinSuperTypeListBuilder.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KotlinSuperTypeListBuilder.class org/jetbrains/kotlin/asJava/classes/KotlinSuperTypeListBuilder.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KotlinSuperTypeListBuilderKt.class org/jetbrains/kotlin/asJava/classes/KotlinSuperTypeListBuilder.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KtExtensibleLightClass.class org/jetbrains/kotlin/asJava/classes/KtLightClass.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KtFakeLightClass.class org/jetbrains/kotlin/asJava/classes/KtFakeLightClass.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KtFakeLightMethod$Companion.class org/jetbrains/kotlin/asJava/classes/KtFakeLightClass.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KtFakeLightMethod.class org/jetbrains/kotlin/asJava/classes/KtFakeLightClass.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KtLightClass.class org/jetbrains/kotlin/asJava/classes/KtLightClass.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KtLightClassForFacade.class org/jetbrains/kotlin/asJava/classes/KtLightClassForFacade.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/KtLightClassForScript.class org/jetbrains/kotlin/asJava/classes/KtLightClassForScript.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/LightClassInheritanceHelper$Companion.class org/jetbrains/kotlin/asJava/classes/LightClassInheritanceHelper.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/LightClassInheritanceHelper$NoHelp.class org/jetbrains/kotlin/asJava/classes/LightClassInheritanceHelper.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/LightClassInheritanceHelper.class org/jetbrains/kotlin/asJava/classes/LightClassInheritanceHelper.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/LightClassUtilsKt.class org/jetbrains/kotlin/asJava/classes/lightClassUtils.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/classes/MethodIndicesKt.class org/jetbrains/kotlin/asJava/classes/methodIndices.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/FakeFileForLightClass.class org/jetbrains/kotlin/asJava/elements/FakeFileForLightClass.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/KotlinLightMethodUtilsKt.class org/jetbrains/kotlin/asJava/elements/KotlinLightMethodUtils.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/KtLightAbstractAnnotation.class org/jetbrains/kotlin/asJava/elements/KtLightAbstractAnnotation.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/KtLightAnnotationsValuesKt.class org/jetbrains/kotlin/asJava/elements/KtLightAnnotationsValues.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/KtLightDeclaration.class org/jetbrains/kotlin/asJava/elements/KtLightElements.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/KtLightElement.class org/jetbrains/kotlin/asJava/elements/KtLightElements.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/KtLightElementBase.class org/jetbrains/kotlin/asJava/elements/KtLightElementBase.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/KtLightField.class org/jetbrains/kotlin/asJava/elements/KtLightElements.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/KtLightFieldForSourceDeclarationSupport.class org/jetbrains/kotlin/asJava/elements/KtLightElements.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/KtLightIdentifier.class org/jetbrains/kotlin/asJava/elements/KtLightIdentifier.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/KtLightMember.class org/jetbrains/kotlin/asJava/elements/KtLightElements.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/KtLightMethod.class org/jetbrains/kotlin/asJava/elements/KtLightElements.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/KtLightParameter.class org/jetbrains/kotlin/asJava/elements/KtLightElements.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/elements/PsiElementWithOrigin.class org/jetbrains/kotlin/asJava/elements/PsiElementWithOrigin.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/finder/JavaElementFinder$Companion.class org/jetbrains/kotlin/asJava/finder/JavaElementFinder.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/finder/JavaElementFinder$sortByPreferenceToSourceFile$$inlined$sortBy$1.class org/jetbrains/kotlin/asJava/finder/JavaElementFinder.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/finder/JavaElementFinder.class org/jetbrains/kotlin/asJava/finder/JavaElementFinder.kt
+kotlin-analysis-api-implementation org/jetbrains/kotlin/asJava/finder/KtLightPackage.class org/jetbrains/kotlin/asJava/finder/KtLightPackage.java
+kotlin-analysis-api-implementation org/jetbrains/kotlin/resolve/jvm/diagnostics/JvmDeclarationOriginKind.class org/jetbrains/kotlin/resolve/jvm/diagnostics/JvmDeclarationOriginKind.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/AbstractKtReference.class org/jetbrains/kotlin/idea/references/AbstractKtReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KDocReference.class org/jetbrains/kotlin/idea/references/KDocReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KDocReferenceKt.class org/jetbrains/kotlin/idea/references/KDocReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtArrayAccessReference$Companion.class org/jetbrains/kotlin/idea/references/KtArrayAccessReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtArrayAccessReference.class org/jetbrains/kotlin/idea/references/KtArrayAccessReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtCollectionLiteralReference$Companion.class org/jetbrains/kotlin/idea/references/KtCollectionLiteralReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtCollectionLiteralReference.class org/jetbrains/kotlin/idea/references/KtCollectionLiteralReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtConstructorDelegationReference.class org/jetbrains/kotlin/idea/references/KtConstructorDelegationReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtDefaultAnnotationArgumentReference$Companion.class org/jetbrains/kotlin/idea/references/KtDefaultAnnotationArgumentReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtDefaultAnnotationArgumentReference.class org/jetbrains/kotlin/idea/references/KtDefaultAnnotationArgumentReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtDestructuringDeclarationReference.class org/jetbrains/kotlin/idea/references/KtDestructuringDeclarationReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtForLoopInReference$Companion.class org/jetbrains/kotlin/idea/references/KtForLoopInReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtForLoopInReference.class org/jetbrains/kotlin/idea/references/KtForLoopInReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtInvokeFunctionReference$Companion.class org/jetbrains/kotlin/idea/references/KtInvokeFunctionReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtInvokeFunctionReference.class org/jetbrains/kotlin/idea/references/KtInvokeFunctionReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtMultiReference.class org/jetbrains/kotlin/idea/references/AbstractKtReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtPropertyDelegationMethodsReference$Companion.class org/jetbrains/kotlin/idea/references/KtPropertyDelegationMethodsReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtPropertyDelegationMethodsReference.class org/jetbrains/kotlin/idea/references/KtPropertyDelegationMethodsReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtReferenceMutateService.class org/jetbrains/kotlin/idea/references/KtReferenceMutateService.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtSimpleNameReference$ShorteningMode.class org/jetbrains/kotlin/idea/references/KtSimpleNameReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtSimpleNameReference.class org/jetbrains/kotlin/idea/references/KtSimpleNameReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/KtSimpleReference.class org/jetbrains/kotlin/idea/references/AbstractKtReference.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/ReadWriteAccessChecker$Companion.class org/jetbrains/kotlin/idea/references/ReadWriteAccessChecker.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/ReadWriteAccessChecker.class org/jetbrains/kotlin/idea/references/ReadWriteAccessChecker.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/ReadWriteAccessCheckerKt.class org/jetbrains/kotlin/idea/references/ReadWriteAccessChecker.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/ReferenceUtilsKt.class org/jetbrains/kotlin/idea/references/referenceUtils.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/idea/references/SyntheticPropertyAccessorReference.class org/jetbrains/kotlin/idea/references/SyntheticPropertyAccessorReference.kt

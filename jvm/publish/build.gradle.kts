@@ -22,8 +22,8 @@
 //
 // The Analysis API kc-aa implements is JetBrains': kotlin-analysis-api-surface and
 // kotlin-analysis-api-platform-interface, on Maven Central. kc-aa.jar bundles the few classes of
-// JetBrains' implementation it and its clients use (jvm/kc-aa-extras's extras), which no JetBrains
-// artifact but the implementation's has.
+// JetBrains' implementation jars it and its clients use (jvm/ksp/extras.txt), which no other
+// JetBrains artifact has, as JetBrains compiled them.
 
 plugins {
     `maven-publish`

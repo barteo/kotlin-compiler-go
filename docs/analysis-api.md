@@ -120,8 +120,9 @@ the kc release's (`<kotlin>-<n>`, such as `2.5.0-1`):
   (`kc-ksp`). kc-aa.jar bundles its extras: the classes of JetBrains' implementation that kc-aa and
   its clients use and that no other JetBrains artifact has (light-classes-base, the references,
   such as `KtSimpleNameReference`, that detekt resolves names through, and the impl-base classes
-  KSP constructs, such as `KaAnnotationImpl`), which `jvm/kc-aa-extras` compiles from the Kotlin sources,
-  with a NOTICE that says so.
+  KSP constructs, such as `KaAnnotationImpl`), as JetBrains compiled them: `jvm/ksp/build.sh` copies
+  them from JetBrains' released implementation jars of the same version (`jvm/ksp/extras.txt`), and
+  their sources from those jars' sources jars, with a NOTICE that says so.
 - `kc-aa-standalone`: `jvm/kc-aa-standalone/build.sh`'s jar, JetBrains' standalone session builder
   on kc-aa ("The standalone session builder" below). Its dependencies are `kc-aa`,
   `kotlin-compiler` and `org.jetbrains.kotlin:kotlin-analysis-api-standalone-surface` 2.5.0
@@ -196,8 +197,9 @@ surface jars and kotlin-compiler 2.5.0): 14 of the platform interface, whose Jet
 `kotlin-analysis-api-standalone-implementation` and 6 of `kotlin-analysis-api-implementation`.
 `kc-aa-standalone` has those 24, by the same names and with the signatures the builder calls:
 
-- JetBrains' own sources where they need no FIR, compiled unchanged from the Kotlin commit
-  `jvm/kc-aa-extras` builds from: the service registrars and `ApplicationServiceRegistration`,
+- JetBrains' own classes where they need no FIR, as JetBrains compiled them, copied from its
+  released implementation jars of the same version (`jvm/kc-aa-standalone/jetbrains.txt`): the
+  service registrars and `ApplicationServiceRegistration`,
   `KotlinStaticProjectStructureProvider`, the library scopes and `LibraryScopeConstructionMode`,
   the package provider, the annotations resolver, the platform settings, the permission options,
   the modification tracker factory, the Java module services, the JVM index, and `LibraryUtils`

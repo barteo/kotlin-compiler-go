@@ -2,8 +2,8 @@
 # package.sh lays out the files of kc's Maven artifacts for jvm/publish,
 # which publishes them (docs/analysis-api.md, "Published artifacts"):
 #
-#	io.github.barteo.kc:kc-aa        build/kc-aa.jar (build.sh) and its sources, with
-#	                                 the extras jvm/kc-aa-extras compiles from JetBrains' sources
+#	io.github.barteo.kc:kc-aa        build/kc-aa.jar (build.sh) and its sources, with the
+#	                                 classes it copies from JetBrains' jars (jvm/ksp/extras.txt)
 #	io.github.barteo.kc:kc-aa-standalone
 #	                                 the standalone session builder's implementation on kc
 #	                                 (jvm/kc-aa-standalone/build.sh) and its sources
@@ -58,25 +58,24 @@ pack() {
 	rm -rf "$tmp" "$tmp.list"
 }
 
-kotlin_commit=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../ksp/build.sh")
-kotlin_tag=$(sed -n 's/^KOTLIN_TAG=//p' "$here/../ksp/build.sh")
+kotlin_version=$(sed -n 's/^VERSION=//p' "$here/../ksp/build.sh")
 
 # kc-aa: its classes, and its sources with the generated stubs. It bundles
-# the classes of JetBrains' Analysis API implementation that kc-aa and its
-# clients use (jvm/kc-aa-extras's extras), compiled from JetBrains' sources: the
-# license and a notice of where they come from go with both jars.
+# classes of JetBrains' Analysis API implementation jars that kc-aa and its
+# clients use (jvm/ksp/extras.txt), as JetBrains compiled them: the license
+# and a notice of where they come from go with both jars, and their sources,
+# from JetBrains' sources jars, with the sources jar.
 meta=$(mktemp -d)
 mkdir -p "$meta/META-INF"
 cp "$root/LICENSE" "$meta/META-INF/LICENSE"
 cat > "$meta/META-INF/NOTICE" <<-EOF
-kc-aa bundles classes of the Kotlin Analysis API's implementation (the
+kc-aa bundles classes of the Kotlin Analysis API's implementation, unchanged,
+as JetBrains published them in org.jetbrains.kotlin:kotlin-analysis-api-implementation
+and kotlin-analysis-api-standalone-implementation $kotlin_version: the
 light-classes-base module, a few classes of analysis-api-impl-base and the
-references of analysis-api-standalone-fir) compiled by kotlin-compiler-go's
-jvm/kc-aa-extras/build.sh from the sources of JetBrains/kotlin at $kotlin_tag
-($kotlin_commit), against org.jetbrains.kotlin:kotlin-compiler and
-JetBrains' Analysis API jars. The one change to the sources is mechanical:
-calls of the inline service() and serviceOrNull() helpers of IntelliJ core,
-whose bodies kotlin-compiler's copy doesn't have, are getService calls.
+references of analysis-api-standalone-fir (kotlin-compiler-go's
+jvm/ksp/extras.txt lists them). Their sources are those of the artifacts'
+sources jars.
 
 Copyright 2010-2025 JetBrains s.r.o. and Kotlin Programming Language
 contributors. Licensed under the Apache License, Version 2.0 (LICENSE).
@@ -90,18 +89,13 @@ cp -R "$here/../libkc/src/." "$srcs/"
 mkdir -p "$srcs/io/github/barteo/kc/aa"
 cp "$out/Stubs.kt" "$srcs/io/github/barteo/kc/aa/Stubs.kt"
 cp "$root/LICENSE" "$srcs/LICENSE"
-# The extras' sources by their packages: jvm/kc-aa-extras has them under the
-# Kotlin repository's module paths, <module>/src/<package path>.
-(cd "$aa/src" && find . -type f -path '*/src/*' | while read -r f; do
-	p=${f#*/src/}
-	mkdir -p "$srcs/$(dirname "$p")" && cp "$f" "$srcs/$p"
-done)
+cp -R "$aa/extras-src/." "$srcs/"
 pack "$dst/kc-aa-sources.jar" "$srcs" "$meta"
 rm -rf "$classes" "$classes.mf" "$srcs" "$meta"
 
-# kc-aa-standalone: its classes, and its sources, kc's and the JetBrains
-# sources it compiles unchanged, with the license and a notice of where
-# those come from.
+# kc-aa-standalone: its classes, and its sources, kc's and those of the
+# classes it copies from JetBrains' jars (jetbrains.txt), with the license and
+# a notice of where those come from.
 standalone=$here/../kc-aa-standalone
 meta=$(mktemp -d)
 mkdir -p "$meta/META-INF"
@@ -109,13 +103,15 @@ cp "$root/LICENSE" "$meta/META-INF/LICENSE"
 cat > "$meta/META-INF/NOTICE" <<-EOF
 kc-aa-standalone implements the Kotlin Analysis API's standalone session
 builder (org.jetbrains.kotlin:kotlin-analysis-api-standalone-surface) on kc.
-Some of its classes are compiled by kotlin-compiler-go's
-jvm/kc-aa-standalone/build.sh, unchanged, from the sources of
-JetBrains/kotlin at $kotlin_tag ($kotlin_commit): analysis-api-standalone-fir's
+Some of its classes are JetBrains', unchanged, as JetBrains published them in
+org.jetbrains.kotlin:kotlin-analysis-api-standalone-implementation and
+kotlin-analysis-api-implementation $kotlin_version: analysis-api-standalone-fir's
 service registration, project structure, library scopes, package provider,
 annotations resolver, Java module and JVM index classes, and
-analysis-api-impl-base's LibraryUtils and JdkClassFinder. Its
-StandaloneProjectFactory is JetBrains', changed as its header says.
+analysis-api-impl-base's LibraryUtils and JdkClassFinder (kotlin-compiler-go's
+jvm/kc-aa-standalone/jetbrains.txt lists them); their sources are those of
+the artifacts' sources jars. Its StandaloneProjectFactory is JetBrains',
+changed as its header says.
 
 Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language
 contributors. Licensed under the Apache License, Version 2.0 (LICENSE).
@@ -123,14 +119,9 @@ EOF
 classes=$(mktemp -d)
 (cd "$classes" && jar xf "$standalone/build/kc-aa-standalone.jar" && mv META-INF/MANIFEST.MF "$classes.mf")
 pack -m "$classes.mf" "$dst/kc-aa-standalone.jar" "$classes" "$meta"
-# JetBrains' sources by their packages, as kc's are: build/src has them
-# under the Kotlin repository's module paths, <module>/src/<package path>.
 srcs=$(mktemp -d)
 cp -R "$standalone/src/." "$srcs/"
-(cd "$standalone/build/src" && find . -type f -path '*/src/*' | while read -r f; do
-	p=${f#*/src/}
-	mkdir -p "$srcs/$(dirname "$p")" && cp "$f" "$srcs/$p"
-done)
+cp -R "$standalone/build/jetbrains-src/." "$srcs/"
 pack "$dst/kc-aa-standalone-sources.jar" "$srcs" "$meta"
 rm -rf "$classes" "$classes.mf" "$srcs" "$meta"
 

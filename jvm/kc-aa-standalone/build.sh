@@ -13,8 +13,9 @@
 # and kotlin-analysis-api-implementation by name. kc-aa-standalone has those
 # classes, by the same names and with the same signatures:
 #
-#   - those that need no FIR, JetBrains' own sources at the Kotlin commit
-#     jvm/kc-aa-extras builds from ($copied below), unchanged;
+#   - those that need no FIR, JetBrains' own, copied as JetBrains compiled
+#     them from its released implementation jars (jetbrains.txt,
+#     jvm/ksp/copy-jetbrains.sh);
 #   - StandaloneProjectFactory, JetBrains' without the FIR implementation's
 #     application services (src/.../StandaloneProjectFactory.kt);
 #   - FirStandaloneServiceRegistrar, which opens kc's session over the
@@ -22,9 +23,10 @@
 #     the few FIR and low-level API classes the builder names, as stand-ins
 #     (src/).
 #
-# It writes build/kc-aa-standalone.jar, compiled against kc-aa.jar (built by
-# jvm/kc-aa/build.sh when it is missing or older than kc-aa's sources) and
-# JetBrains' Analysis API jars. With "test" it then runs test/StandaloneTest.kt
+# It writes build/kc-aa-standalone.jar, kc's classes compiled against
+# kc-aa.jar (built by jvm/kc-aa/build.sh when it is missing or older than
+# kc-aa's sources) and JetBrains' Analysis API jars, and JetBrains' classes,
+# and build/jetbrains-src, the sources of JetBrains' classes. With "test" it then runs test/StandaloneTest.kt
 # (compiled against JetBrains' surface jars, as a tool such as detekt is) on
 # a class path of JetBrains' three surface jars and its platform interface
 # jar, which kc-aa depends on, kc's jars and libkc only:
@@ -41,11 +43,11 @@ MAVEN=${MAVEN_REPO:-https://repo1.maven.org/maven2}
 # The version of fastutil kc-aa-standalone depends on (jvm/publish reads it here).
 FASTUTIL_VERSION=8.5.13
 kotlin_version=$(sed -n 's/^VERSION=//p' "$here/../ksp/build.sh")
-kotlin_commit=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../ksp/build.sh")
 
 # kc-aa, and the Analysis API jars and libraries it is built with.
 kcaa=$here/../kc-aa/build/kc-aa.jar
-if [ ! -s "$kcaa" ] || [ -n "$(find "$here/../kc-aa/src" "$here/../libkc/src" "$here/../kc-aa/build.sh" -newer "$kcaa" | head -1)" ]; then
+if [ ! -s "$kcaa" ] || [ -n "$(find "$here/../kc-aa/src" "$here/../libkc/src" "$here/../kc-aa/build.sh" "$here/../ksp/build.sh" \
+	"$here/../ksp/extras.txt" "$here/../ksp/copy-jetbrains.sh" -newer "$kcaa" | head -1)" ]; then
 	"$here/../kc-aa/build.sh" >/dev/null
 fi
 lib=$here/../ksp/build/aa/m2
@@ -58,52 +60,20 @@ for m in KaImplementationDetail KaExperimentalApi KaNonPublicApi KaIdeApi KaPlat
 	optins="$optins -opt-in=org.jetbrains.kotlin.analysis.api.$m"
 done
 
-# JetBrains' sources of the classes that need no FIR: a sparse, blobless,
-# shallow checkout at the Kotlin commit of jvm/ksp/build.sh.
-src=$out/kotlin
-standalone=analysis/analysis-api-standalone/analysis-api-standalone-fir/src/org/jetbrains/kotlin/analysis/api/standalone/base
-util=analysis/analysis-api-impl-base/src/org/jetbrains/kotlin/analysis/api/impl/base/util
-copied=(
-	"$standalone/projectStructure/AnalysisApiServiceRegistrar.kt"
-	"$standalone/projectStructure/ApplicationServiceRegistration.kt"
-	"$standalone/projectStructure/KotlinStaticProjectStructureProvider.kt"
-	"$standalone/projectStructure/KaStaticModuleDependentsProvider.kt"
-	"$standalone/projectStructure/libraryScopes.kt"
-	"$standalone/KotlinStandalonePlatformSettings.kt"
-	"$standalone/permissions/KotlinStandaloneAnalysisPermissionOptions.kt"
-	"$standalone/modification/KotlinStandaloneModificationTrackerFactory.kt"
-	"$standalone/packages/KotlinStandalonePackageProvider.kt"
-	"$standalone/declarations/KotlinStandaloneAnnotationsResolver.kt"
-	"$standalone/declarations/KotlinStandaloneJvmDependenciesIndex.kt"
-	"$standalone/java/KotlinStandaloneJavaModuleAccessibilityChecker.kt"
-	"$standalone/java/KotlinStandaloneJavaModuleAnnotationsProvider.kt"
-	"$util/LibraryUtils.kt"
-	"$util/JdkClassFinder.java"
-)
-if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != "$kotlin_commit" ] || ! (for f in "${copied[@]}"; do [ -f "$src/$f" ] || exit 1; done); then
-	rm -rf "$src"
-	git init -q "$src"
-	git -C "$src" remote add origin https://github.com/JetBrains/kotlin.git
-	git -C "$src" config core.longpaths true
-	git -C "$src" sparse-checkout set --no-cone "${copied[@]/#//}"
-	git -C "$src" fetch -q --depth 1 --filter=blob:none origin "$kotlin_commit"
-	git -C "$src" checkout -q FETCH_HEAD
-fi
-gen=$out/src
-rm -rf "$gen"
-for f in "${copied[@]}"; do
-	mkdir -p "$(dirname "$gen/$f")"
-	cp "$src/$f" "$gen/$f"
-done
+# JetBrains' classes that need no FIR, from its implementation jars
+# (jvm/ksp/build.sh downloads them), and their sources.
+"$here/../ksp/copy-jetbrains.sh" "$here/jetbrains.txt" "$lib" "$out/jetbrains-classes" "$out/jetbrains-src"
 
-# The jar: JetBrains' sources and kc's.
+# The jar: kc's classes, compiled against JetBrains', and JetBrains'.
 classes=$out/classes
 rm -rf "$classes"
 mkdir -p "$classes"
-cp=$kcaa:$runtime:$aa:$lib/caffeine-2.9.3.jar:$lib/checker-qual-3.12.0.jar:$ijapi
+cp=$out/jetbrains-classes:$kcaa:$runtime:$aa:$lib/caffeine-2.9.3.jar:$lib/checker-qual-3.12.0.jar:$ijapi
+# JetBrains' classes are a friend: kc's StandaloneProjectFactory, JetBrains'
+# changed, uses their internal declarations, as JetBrains' does.
 kotlinc -cp "$cp" -d "$classes" -module-name kc-aa-standalone -jvm-target 17 -jvm-default=enable $optins -nowarn \
-	$(find "$gen" "$here/src" -name '*.kt' -o -name '*.java')
-javac -nowarn -encoding UTF-8 --release 17 -cp "$classes:$cp" -d "$classes" $(find "$gen" -name '*.java')
+	-Xfriend-paths="$out/jetbrains-classes" $(find "$here/src" -name '*.kt')
+cp -R "$out/jetbrains-classes/." "$classes/"
 version=${KC_VERSION:-$(sed -n 's/^  KOTLIN_VERSION: *//p' "$root/.github/workflows/pr-checks.yml")-SNAPSHOT}
 printf 'Implementation-Title: kc-aa-standalone\nImplementation-Version: %s\nImplementation-Vendor: kotlin-compiler-go\n' "$version" > "$out/manifest.txt"
 rm -f "$out/kc-aa-standalone.jar"

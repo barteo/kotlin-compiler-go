@@ -271,11 +271,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.14.3'
-      - name: Cache the Analysis API jar and the KSP fork
+      - name: Cache the Analysis API jars and the KSP fork
         uses: actions/cache@v6
         with:
           path: jvm/ksp/build
-          key: kc-ksp-${{ hashFiles('jvm/kc-aa-extras/build.sh', 'jvm/ksp/build.sh') }}
+          key: kc-ksp-${{ hashFiles('jvm/ksp/build.sh', 'jvm/ksp/extras.txt', 'jvm/ksp/copy-jetbrains.sh') }}
       - uses: actions/download-artifact@v8
         with:
           pattern: libkc-natives-*

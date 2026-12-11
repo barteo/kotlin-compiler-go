@@ -1,0 +1,48 @@
+# The classes of JetBrains' standalone implementation that
+# kc-aa-standalone bundles unchanged, as JetBrains compiled them
+# (jvm/ksp/copy-jetbrains.sh, jvm/kc-aa-standalone/build.sh): those of
+# analysis-api-standalone-fir's sources that need no FIR (service
+# registration, the static project structure, library scopes, the package
+# provider, the annotations resolver, the platform settings, the permission
+# options, the modification tracker factory, the Java module services and
+# the JVM index), and analysis-api-impl-base's LibraryUtils and
+# JdkClassFinder. kc's src/ has the rest of the classes the builder names.
+#
+# ARTIFACT CLASS SOURCE
+# The module's mapping, by which kc's StandaloneProjectFactory, compiled
+# with these classes as a friend, finds their top-level functions and
+# internal declarations.
+kotlin-analysis-api-standalone-implementation META-INF/org.jetbrains.kotlin_analysis-api-standalone-fir.kotlin_module -
+kotlin-analysis-api-implementation org/jetbrains/kotlin/analysis/api/impl/base/util/JdkClassFinder.class org/jetbrains/kotlin/analysis/api/impl/base/util/JdkClassFinder.java
+kotlin-analysis-api-implementation org/jetbrains/kotlin/analysis/api/impl/base/util/LibraryUtils.class org/jetbrains/kotlin/analysis/api/impl/base/util/LibraryUtils.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/KotlinStandalonePlatformSettings.class org/jetbrains/kotlin/analysis/api/standalone/base/KotlinStandalonePlatformSettings.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/declarations/KotlinStandaloneAnnotationsResolver$toClassIdSequence$1.class org/jetbrains/kotlin/analysis/api/standalone/base/declarations/KotlinStandaloneAnnotationsResolver.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/declarations/KotlinStandaloneAnnotationsResolver.class org/jetbrains/kotlin/analysis/api/standalone/base/declarations/KotlinStandaloneAnnotationsResolver.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/declarations/KotlinStandaloneAnnotationsResolverFactory.class org/jetbrains/kotlin/analysis/api/standalone/base/declarations/KotlinStandaloneAnnotationsResolver.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/declarations/KotlinStandaloneJvmDependenciesIndex$Companion.class org/jetbrains/kotlin/analysis/api/standalone/base/declarations/KotlinStandaloneJvmDependenciesIndex.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/declarations/KotlinStandaloneJvmDependenciesIndex.class org/jetbrains/kotlin/analysis/api/standalone/base/declarations/KotlinStandaloneJvmDependenciesIndex.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/java/KotlinStandaloneJavaModuleAccessibilityChecker.class org/jetbrains/kotlin/analysis/api/standalone/base/java/KotlinStandaloneJavaModuleAccessibilityChecker.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/java/KotlinStandaloneJavaModuleAnnotationsProvider.class org/jetbrains/kotlin/analysis/api/standalone/base/java/KotlinStandaloneJavaModuleAnnotationsProvider.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/modification/KotlinStandaloneModificationTrackerFactory.class org/jetbrains/kotlin/analysis/api/standalone/base/modification/KotlinStandaloneModificationTrackerFactory.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/packages/KotlinStandalonePackageProvider.class org/jetbrains/kotlin/analysis/api/standalone/base/packages/KotlinStandalonePackageProvider.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/packages/KotlinStandalonePackageProviderFactory.class org/jetbrains/kotlin/analysis/api/standalone/base/packages/KotlinStandalonePackageProvider.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/packages/KotlinStandalonePackageProviderMerger$merge$$inlined$mergeSpecificProviders$1.class org/jetbrains/kotlin/analysis/api/standalone/base/packages/KotlinStandalonePackageProvider.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/packages/KotlinStandalonePackageProviderMerger.class org/jetbrains/kotlin/analysis/api/standalone/base/packages/KotlinStandalonePackageProvider.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/permissions/KotlinStandaloneAnalysisPermissionOptions.class org/jetbrains/kotlin/analysis/api/standalone/base/permissions/KotlinStandaloneAnalysisPermissionOptions.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/AnalysisApiServiceRegistrar.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/AnalysisApiServiceRegistrar.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/AnalysisApiServiceRegistrarKt.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/AnalysisApiServiceRegistrar.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/AnalysisApiSimpleServiceRegistrar.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/AnalysisApiServiceRegistrar.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/ApplicationServiceRegistration$UserDataPropertyWithDefault.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/ApplicationServiceRegistration.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/ApplicationServiceRegistration.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/ApplicationServiceRegistration.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/EnumerationLibrarySearchScope.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/libraryScopes.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/KaStaticModuleDependentsProviderKt$buildDependentsMap$1$dependents$1.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/KaStaticModuleDependentsProvider.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/KaStaticModuleDependentsProviderKt.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/KaStaticModuleDependentsProvider.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/KotlinStaticProjectStructureProvider.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/KotlinStaticProjectStructureProvider.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/KtStaticModuleDependentsProvider.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/KaStaticModuleDependentsProvider.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/LibraryScopeConstructionMode.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/libraryScopes.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/LibraryScopesKt$WhenMappings.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/libraryScopes.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/LibraryScopesKt.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/libraryScopes.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/ParentTraversalLibrarySearchScope.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/libraryScopes.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/SimpleTrie$TrieNode.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/libraryScopes.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/SimpleTrie.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/libraryScopes.kt
+kotlin-analysis-api-standalone-implementation org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/TrieLibrarySearchScope.class org/jetbrains/kotlin/analysis/api/standalone/base/projectStructure/libraryScopes.kt
