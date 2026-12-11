@@ -195,6 +195,9 @@ func (c *Checker) checkBoundKinds(d *syntax.TypeParam, refs []*syntax.TypeRef, c
 	for i, b := range d.Sym.Bounds {
 		switch {
 		case cyclic != nil && cyclic[i]:
+		case b.IsParam() && inlineOnlyOwner(d.Sym):
+			// As K2, an @InlineOnly function may: the standard library's
+			// C.ifEmpty(f: () -> R) where C : Collection<*>, C : R.
 		case b.IsParam():
 			c.errorf(refs[i].P, "BOUNDS_NOT_ALLOWED_IF_BOUNDED_BY_TYPE_PARAMETER", "type parameter cannot have any other bounds if it's bounded by another type parameter")
 		case classUpperBound(b):
@@ -203,6 +206,17 @@ func (c *Checker) checkBoundKinds(d *syntax.TypeParam, refs []*syntax.TypeRef, c
 			}
 		}
 	}
+}
+
+// inlineOnlyOwner reports whether type parameter p is of a function
+// annotated @kotlin.internal.InlineOnly.
+func inlineOnlyOwner(p *types.TypeParamSym) bool {
+	f, ok := p.Owner.(*types.FunSym)
+	if !ok {
+		return false
+	}
+	d, ok := f.Decl.(*syntax.FunDecl)
+	return ok && (d.Find("", "InlineOnly") != nil || d.Find("", "kotlin.internal.InlineOnly") != nil)
 }
 
 // resolveClassBounds resolves the bounds of class type parameters, which

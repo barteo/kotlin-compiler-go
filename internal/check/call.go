@@ -5203,9 +5203,11 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 	if c.unstableFits(a, from, want) {
 		return
 	}
-	if want.K == types.Nothing && !want.N && c.sameCaptureArg(x, cl, i) {
+	if (want.K == types.Nothing && !want.N || want.K == types.Null && want.P) && c.sameCaptureArg(x, cl, i) {
 		// A read of the projection the parameter's Nothing stands for,
-		// from the same stable receiver: one capture to K2.
+		// from the same stable receiver: one capture to K2. A Java
+		// method's T!, Nothing! there, too: c.setSimple(c.getSimple())
+		// of a Container<*>.
 		return
 	}
 	name := projectedOut(x, cl, i, want)

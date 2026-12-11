@@ -620,7 +620,6 @@ tests/resolve/invoke/errors/ambiguityForInvoke.kt	ambiguityForInvoke.kt:8	NONE_A
 tests/resolve/invoke/errors/receiverPresenceErrorForInvoke.kt	receiverPresenceErrorForInvoke.kt:13	TOO_MANY_ARGUMENTS	NO_RECEIVER_ALLOWED
 tests/resolve/invoke/errors/wrongReceiverTypeForInvoke.kt	wrongReceiverTypeForInvoke.kt:9	UNRESOLVED_REFERENCE_WRONG_RECEIVER	FUNCTION_EXPECTED
 tests/resolve/invoke/invokeAndSmartCast.kt	invokeAndSmartCast.kt:15	NO_VALUE_FOR_PARAMETER	UNSAFE_IMPLICIT_INVOKE_CALL
-tests/resolve/invoke/invokeAndSmartCast.kt	invokeAndSmartCast.kt:18	NO_VALUE_FOR_PARAMETER	UNSAFE_IMPLICIT_INVOKE_CALL
 tests/resolve/invoke/invokeOnRedeclaredProperty.kt	invokeOnRedeclaredProperty.kt:10	FUNCTION_EXPECTED	INVISIBLE_REFERENCE
 tests/resolve/invoke/invokeOnVariableWithExtensionFunctionType.kt	1.kt:26	TOO_MANY_ARGUMENTS	UNRESOLVED_REFERENCE_WRONG_RECEIVER
 tests/resolve/invoke/invokeOnVariableWithExtensionFunctionType.kt	2.kt:18	FUNCTION_CALL_EXPECTED	UNRESOLVED_REFERENCE

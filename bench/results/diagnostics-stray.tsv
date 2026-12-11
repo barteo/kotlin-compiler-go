@@ -3,9 +3,7 @@ tests/BinaryCallsOnNullableValues.kt	rejects invalid	BinaryCallsOnNullableValues
 tests/BinaryCallsOnNullableValues.kt	rejects invalid	BinaryCallsOnNullableValues.kt:26	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int? but Int was expected
 tests/BreakContinue.kt	rejects invalid	BreakContinue.kt:88	MULTIPLE_LABELS_ARE_FORBIDDEN	multiple labels are forbidden
 tests/InvokeAndRecursiveResolve.kt	rejects invalid	InvokeAndRecursiveResolve.kt:16	TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM	type checking has run into a recursive problem; specify the type of 'test'
-tests/PackageQualified.kt	rejects invalid	a.kt:3	UNRESOLVED_IMPORT	unresolved import: java.*
 tests/ReserveYieldNoMore2.kt	rejects invalid	1.kt:6	SYNTAX	expected newline or ';', found '@'
-tests/ResolveToJava.kt	rejects invalid	a.kt:2	UNRESOLVED_IMPORT	unresolved import: java.*
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:6	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
@@ -126,11 +124,8 @@ tests/inference/pcla/stubTypes/stubTypeReceiverRestriction.kt	rejects invalid	st
 tests/inference/pcla/stubTypes/stubTypeReceiverRestriction.kt	rejects invalid	stubTypeReceiverRestriction.kt:60	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/inference/pcla/stubTypes/stubTypeReceiverRestriction.kt	rejects invalid	stubTypeReceiverRestriction.kt:71	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/inference/substitutions/hideFlexibleLocalTypeInPublicPosition.kt	rejects invalid	main.kt:13	UNSAFE_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type I?
-tests/inference/upperBounds/typeParameterAsUpperBound.kt	rejects invalid	typeParameterAsUpperBound.kt:6	BOUNDS_NOT_ALLOWED_IF_BOUNDED_BY_TYPE_PARAMETER	type parameter cannot have any other bounds if it's bounded by another type parameter
 tests/inner/innerConstructorsFromQualifiersWithIrrelevantCandidate.kt	rejects invalid	Outer.kt:22	INNER_CLASS_CONSTRUCTOR_NO_RECEIVER	constructor of inner class Outer.Inner can be called only with receiver of containing class
 tests/innerClasses/inCallableReferenceLHS/withInvokeCall.kt	rejects invalid	withInvokeCall.kt:10	SYNTAX	expected expression, found ')'
-tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	UNRESOLVED_REFERENCE_WRONG_RECEIVER	unresolved reference: foo, which needs a receiver of type Long
-tests/integerLiterals/IltAsExtensionReceiver.kt	rejects invalid	IltAsExtensionReceiver.kt:18	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is String but Int was expected
 tests/intersectedVisibilitiesAccessorDifferences_Useful1.kt	rejects invalid	intersectedVisibilitiesAccessorDifferences_Useful1.kt:21	VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR	object overrides 'var' property 'x' of C with inherited 'val' property 'x' of I
 tests/invalidAnnotation.kt	rejects invalid	invalidAnnotation.kt:8	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'X' is not abstract and does not implement abstract member 'close'
 tests/invisibleClassInsteadOfFun.kt	rejects invalid	Main.kt:4	INVISIBLE_REFERENCE	cannot access 'QueryPagingSource': it is internal in module
@@ -154,7 +149,6 @@ tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:116	ARGUMENT_TYPE_MISMAT
 tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:116	NO_THIS	'this' is not defined in this context
 tests/resolve/dslMarker/dslMarkerWithTypealiasRecursion.kt	rejects invalid	dslMarkerWithTypealiasRecursion.kt:15	UNRESOLVED_REFERENCE	unresolved reference: body
 tests/resolve/dslMarker/threeImplicitReceivers2.kt	rejects invalid	threeImplicitReceivers2.kt:58	UNRESOLVED_REFERENCE	unresolved reference: x
-tests/resolve/invoke/invokeAndSmartCast.kt	rejects invalid	invokeAndSmartCast.kt:7	UNSAFE_IMPLICIT_INVOKE_CALL	reference has a nullable type '(String.() -> Unit)?', use explicit '?.invoke()' to make a function-like call instead
 tests/resolve/invoke/invokeOnVariableWithExtensionFunctionType.kt	rejects invalid	1.kt:14	UNRESOLVED_REFERENCE	unresolved reference: foo
 tests/resolve/lambdaAgainstTypeVariableWithConstraintAfter.kt	rejects invalid	lambdaAgainstTypeVariableWithConstraintAfter.kt:82	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is () -> String but String was expected
 tests/resolve/lambdaAgainstTypeVariableWithConstraintAfter.kt	rejects invalid	lambdaAgainstTypeVariableWithConstraintAfter.kt:122	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is () -> String but CharSequence was expected
@@ -167,15 +161,11 @@ tests/richErrors/samConversionToUnionType.kt	rejects invalid	test.kt:7	-	the JVM
 tests/richErrors/typealiasToRichError.kt	rejects invalid	test.kt:5	-	the JVM back end can't write a union type in the signature of function 'test'
 tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	A.kt:2	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (getScope()Ljava/lang/String;)
 tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	A.kt:7	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (getScope()Ljava/lang/String;)
-tests/scopes/kt1080.kt	rejects invalid	a.kt:7	UNRESOLVED_IMPORT	unresolved import: b.*
 tests/scopes/protectedVisibility/kt7971.kt	rejects invalid	module2/main.kt:13	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<Int!> but CheckTypeInv<String> was expected
 tests/sealed/NeverEnum.kt	rejects invalid	NeverEnum.kt:6	FINAL_SUPERTYPE	this type is final, so it cannot be inherited from
-tests/smartCasts/binaryOperatorsWithJumps.kt	rejects invalid	binaryOperatorsWithJumps.kt:136	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any? but String? was expected
 tests/smartCasts/variables/reassignedInRhs.kt	rejects invalid	reassignedInRhs.kt:33	UNRESOLVED_REFERENCE	unresolved reference: x
-tests/subtyping/findClosestCorrespondingSupertype.kt	rejects invalid	findClosestCorrespondingSupertype.kt:10	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is B but X<Int> was expected
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:6	UNRESOLVED_REFERENCE	unresolved reference: undefined
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:13	UNRESOLVED_REFERENCE	unresolved reference: undefined
-tests/syntheticSet.kt	rejects invalid	test.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Any! but Nothing? was expected
 tests/typeParameters/anonymousFunction.kt	rejects invalid	anonymousFunction.kt:8	UNRESOLVED_REFERENCE	unresolved or unsupported type: T
 tests/typeParameters/memberTypeParameterVsNestedClass2.kt	rejects invalid	memberTypeParameterVsNestedClass2.kt:15	TYPE_PARAMETER_AS_REIFIED	cannot use 'T' as reified type parameter
 tests/typealias/constructorCallThroughPrivateAlias.kt	rejects invalid	main.kt:11	INVISIBLE_REFERENCE	cannot access 'A3': it is private in file

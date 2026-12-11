@@ -315,21 +315,47 @@ func (c *Checker) asSuper1(t types.Type, target *types.ClassSym, depth int) (typ
 			// callsInPlace(block) takes a Function<R>.
 			return types.GenericType(target, []types.Arg{{T: t.A.List[t.A.Len()-1].T}}), true
 		}
-		// A Java supertype's arguments are of platform types, which the
-		// program's own, through another supertype, are more precise
-		// than: class E : B(), A<String?>, for a Java B implementing
-		// A<String>, is an A<String?>.
+		// The supertypes breadth first, as K2 finds the closest
+		// corresponding supertype: interface B : A, X<Int> is an X<Int>
+		// for an A : X<String>. A Java supertype's arguments are of
+		// platform types, which the program's own, through another
+		// supertype, are more precise than: class E : B(), A<String?>,
+		// for a Java B implementing A<String>, is an A<String?>.
 		var first types.Type
 		found := false
-		for _, s := range c.directSupers(t) {
-			if r, ok := c.asSuper1(s, target, depth+1); ok {
-				if !platformArgs(r) {
-					return r, true
-				}
-				if !found {
-					first, found = r, true
+		match := func(r types.Type) bool {
+			if !platformArgs(r) {
+				return true
+			}
+			if !found {
+				first, found = r, true
+			}
+			return false
+		}
+		level := []types.Type{t}
+		seen := map[types.Type]bool{t: true}
+		for d := depth + 1; len(level) > 0 && d <= 50; d++ {
+			var next []types.Type
+			for _, q := range level {
+				for _, s := range c.directSupers(q) {
+					switch {
+					case s.K == types.Class && s.C == target:
+						if match(s) {
+							return s, true
+						}
+					case s.K == types.Class && !(s.C.Func && target.Name == "kotlin/Function"):
+						if !seen[s] {
+							seen[s] = true
+							next = append(next, s)
+						}
+					default:
+						if r, ok := c.asSuper1(s, target, d); ok && match(r) {
+							return r, true
+						}
+					}
 				}
 			}
+			level = next
 		}
 		if found {
 			return first, true
