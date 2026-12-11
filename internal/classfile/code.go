@@ -279,6 +279,22 @@ func (c *Code) Reachable() bool { return c.reachable }
 // Class returns the internal name of the method's class.
 func (c *Code) Class() string { return c.class }
 
+// utf16Len returns the length of s in UTF-16 code units, as a Java
+// String's.
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n++
+		if r > 0xFFFF {
+			n++
+		}
+	}
+	return n
+}
+
+// Pool returns the constant pool of the code's class.
+func (c *Code) Pool() *Pool { return c.pool }
+
 // Name returns the method's name.
 func (c *Code) Name() string { return c.name }
 
@@ -582,7 +598,8 @@ func (c *Code) Sconst(s string) {
 		// kotlinc writes it.
 		c.New("java/lang/StringBuilder")
 		c.Op(DUP)
-		c.Invoke(INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V")
+		c.Iconst(int32(utf16Len(s))) // its capacity
+		c.Invoke(INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "(I)V")
 		for _, part := range SplitString(s) {
 			c.ldc(c.pool.String(part), stringType)
 			c.Invoke(INVOKEVIRTUAL, "java/lang/StringBuilder", "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;")

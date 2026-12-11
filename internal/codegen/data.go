@@ -162,31 +162,28 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 	if !declared("toString", 0) {
 		// Point(x=1, y=2)
 		newMethod("toString", "()Ljava/lang/String;")
-		g.newStringBuilder()
+		var items []concatItem
 		for i, p := range props {
 			sep := ", "
 			if i == 0 {
 				sep = name + "("
 			}
-			g.code.Sconst(sep + p.Name + "=")
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.StringType))
-			field(0, p)
-			if types.Unboxed(p.Type) {
-				g.boxValue(p.Type) // its toString
-				g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.AnyType))
-				continue
-			}
-			if p.Type.IsArray() {
+			items = append(items, constItem(sep+p.Name+"="))
+			switch {
+			case types.Unboxed(p.Type):
+				items = append(items, valueItem(p.Type, func() { field(0, p) })) // its toString-impl
+			case p.Type.IsArray():
 				// An array's elements, as kotlinc writes them.
-				g.code.Invoke(cf.INVOKESTATIC, "java/util/Arrays", "toString", "("+arraysParam(p.Type)+")Ljava/lang/String;")
-				g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.StringType))
-				continue
+				items = append(items, valueItem(types.StringType, func() {
+					field(0, p)
+					g.code.Invoke(cf.INVOKESTATIC, "java/util/Arrays", "toString", "("+arraysParam(p.Type)+")Ljava/lang/String;")
+				}))
+			default:
+				items = append(items, valueItem(types.FieldType(p), func() { field(0, p) }))
 			}
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.FieldType(p)))
 		}
-		g.code.Sconst(")")
-		g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.StringType))
-		g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;")
+		items = append(items, constItem(")"))
+		g.concat(foldConcat(items), false)
 		g.code.Op(cf.ARETURN)
 		g.check()
 	}

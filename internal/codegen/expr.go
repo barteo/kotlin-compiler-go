@@ -915,64 +915,7 @@ func (g *gen) newStringBuilder() {
 	g.code.Invoke(cf.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V")
 }
 
-func (g *gen) appendExpr(x syntax.Expr) {
-	g.expr(x)
-	t := x.Type()
-	if t.K == types.Unit {
-		g.coerce(t, types.AnyType) // kotlin.Unit, its toString
-		t = types.AnyType
-	}
-	if types.Unboxed(t) {
-		g.boxValue(t) // its toString
-		t = types.AnyType.Nullable()
-	}
-	g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(t))
-}
-
-func (g *gen) stringLit(x *syntax.StringLit) {
-	if len(x.Parts) == 0 {
-		g.code.Sconst("")
-		return
-	}
-	if len(x.Parts) == 1 && x.Parts[0].X == nil {
-		g.code.Sconst(x.Parts[0].Lit)
-		return
-	}
-	if s, ok := constStringValue(x); ok {
-		g.code.Sconst(s) // "1234$a" of a const a, folded as kotlinc does
-		return
-	}
-	g.newStringBuilder()
-	for _, p := range x.Parts {
-		if p.X == nil {
-			g.code.Sconst(p.Lit)
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;")
-			continue
-		}
-		g.appendExpr(p.X)
-	}
-	g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;")
-}
-
-// stringValueOf converts x to a String as string templates do.
-func (g *gen) stringValueOf(x syntax.Expr) {
-	g.expr(x)
-	t := x.Type()
-	if t.K == types.Unit {
-		g.coerce(t, types.AnyType)
-		t = types.AnyType
-	}
-	if types.Unboxed(t) {
-		g.boxValue(t)
-		t = types.AnyType.Nullable()
-	}
-	switch {
-	case t.IsPrimitive():
-		g.code.Invoke(cf.INVOKESTATIC, "java/lang/String", "valueOf", "("+printDesc(t)+")Ljava/lang/String;")
-	default:
-		g.code.Invoke(cf.INVOKESTATIC, "java/lang/String", "valueOf", "(Ljava/lang/Object;)Ljava/lang/String;")
-	}
-}
+func (g *gen) stringLit(x *syntax.StringLit) { g.stringConcat(x) }
 
 // join returns the label where branches meet that each leave a value of
 // type t on the stack. For a reference type, the frame there needs t: the
@@ -1013,14 +956,7 @@ func (g *gen) binary(x *syntax.Binary) {
 			return
 		}
 		if x.OpType == types.StringType {
-			if s, ok := constStringValue(x); ok {
-				g.code.Sconst(s)
-				return
-			}
-			g.newStringBuilder()
-			g.appendExpr(x.X)
-			g.appendExpr(x.Y)
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;")
+			g.stringConcat(x)
 			return
 		}
 		if v, ok := literalArithLong(x); ok {
@@ -2303,6 +2239,10 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			return
 		}
 		m := x.Fun.(*syntax.Member)
+		if concatRecv(x) != nil && x.Builtin == types.StrPlus {
+			g.stringConcat(x) // with the receiver's and argument's arguments
+			return
+		}
 		rt := m.T // receiver type, non-null
 		ret := builtinRet(x)
 		g.safeCall(m, ret, x.T, func() {
@@ -2681,11 +2621,8 @@ func (g *gen) builtinMember(x *syntax.Call, rt types.Type) {
 	case types.StrToCharArray:
 		g.code.Invoke(cf.INVOKEVIRTUAL, str, "toCharArray", "()[C")
 	case types.StrPlus:
-		g.newStringBuilder()
-		g.code.Op(cf.SWAP)
-		g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.StringType))
-		g.appendExpr(x.Args[0])
-		g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;")
+		// s?.plus(x): the receiver, on the stack, and x's arguments.
+		g.concat(append([]concatItem{{t: rt}}, concatItems(x.Args[0])...), true)
 	case types.CharMethod:
 		m := types.CharMethods[x.Fun.(*syntax.Member).Name]
 		g.code.Invoke(cf.INVOKESTATIC, "java/lang/Character", m, "(C)"+desc(builtinRet(x)))

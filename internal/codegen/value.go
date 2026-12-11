@@ -248,19 +248,11 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	if !declared["toString()Ljava/lang/String;"] {
 		g.valueMethod(cf.AccPublic|cf.AccStatic, "toString-impl", "("+ud+")Ljava/lang/String;", func() {
 			g.signImpl(cls, "("+ud+")Ljava/lang/String;", nil, types.StringType, false, false)
-			g.newStringBuilder()
-			g.code.Sconst(cls.DisplayName() + "(" + u.Name + "=")
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.StringType))
-			g.code.Local(loadOp(u.Type), 0)
-			if types.Unboxed(u.Type) {
-				g.boxValue(u.Type) // a value class's, its toString
-				g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.AnyType))
-			} else {
-				g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(u.Type))
-			}
-			g.code.Sconst(")")
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.StringType))
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;")
+			g.concat([]concatItem{
+				constItem(cls.DisplayName() + "(" + u.Name + "="),
+				valueItem(u.Type, func() { g.code.Local(loadOp(u.Type), 0) }),
+				constItem(")"),
+			}, false)
 			g.code.Op(cf.ARETURN)
 		})
 		g.valueBridge("toString", "()Ljava/lang/String;", &types.FunSym{JVMName: "toString-impl", Ret: types.StringType})

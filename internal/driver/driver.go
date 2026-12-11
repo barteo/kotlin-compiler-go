@@ -72,6 +72,10 @@ type Options struct {
 	// sets their version, and inline functions of class files built for a
 	// higher one are errors, as with kotlinc.
 	JVMTarget string
+	// StringConcat is kotlinc's -Xstring-concat, how string templates
+	// are concatenated from JVM target 9: "indy-with-constants" (the
+	// default if empty), "indy" or "inline".
+	StringConcat string
 	// NoJVMDefault compiles interfaces without JVM default methods, their
 	// bodies in DefaultImpls classes, as kotlinc's -jvm-default=disable.
 	NoJVMDefault bool
@@ -586,7 +590,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	w := newClassWriter(mkdir, major)
 	genOpts := codegen.Options{Stdlib: cp.HasKotlin(), Module: opts.ModuleName,
 		Spilling: cp.Has("kotlin/coroutines/jvm/internal/SpillingKt") && !opts.Debug, Compose: opts.Compose,
-		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, Cache: &codegen.Cache{},
+		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, StringConcat: opts.StringConcat, Cache: &codegen.Cache{},
 		APIVersion: opts.APIVersion, Program: codegen.ProgramClasses(files), ClassFile: cp.Load,
 		Inlines: codegen.InlineFiles(files), Lambdas: codegen.LambdaNames(files),
 		PreRelease: opts.Features.PreRelease()}

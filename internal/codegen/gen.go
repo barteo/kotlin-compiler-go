@@ -309,6 +309,10 @@ type Options struct {
 	// sealed class or interface lists its subclasses in its
 	// PermittedSubclasses attribute.
 	JVMTarget uint16
+	// StringConcat is kotlinc's -Xstring-concat: how string templates
+	// are concatenated from Java 9, ConcatIndyWithConstants (the default
+	// if ""), ConcatIndy or ConcatInline. Below 9 they are ConcatInline.
+	StringConcat string
 	// Program are the program's named classes, by JVM name (see
 	// ProgramClasses), and ClassFile reads a class of the class path:
 	// the InnerClasses attributes list the nested classes of either that

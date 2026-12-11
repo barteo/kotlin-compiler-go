@@ -589,26 +589,17 @@ func (g *gen) forStepped(s *syntax.For, first, lastBound operand, op syntax.Kind
 		g.code.Local(load, st)
 		zero()
 		cmpJump(cf.IF_ICMPGT, ok)
-		if g.shared.opts.Stdlib {
-			g.code.Iconst(0)
-			g.code.Local(load, st)
-			g.box(t)
-			g.code.Invoke(cf.INVOKESTATIC, "kotlin/ranges/RangesKt", "checkStepIsPositive", "(ZLjava/lang/Number;)V")
-		} else {
-			g.code.New("java/lang/IllegalArgumentException")
-			g.code.Op(cf.DUP)
-			g.code.New("java/lang/StringBuilder")
-			g.code.Op(cf.DUP)
-			g.code.Sconst("Step must be positive, was: ")
-			g.code.Invoke(cf.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "(Ljava/lang/String;)V")
-			g.code.Local(load, st)
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", "("+d+")Ljava/lang/StringBuilder;")
-			g.code.Sconst(".")
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;")
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;")
-			g.code.Invoke(cf.INVOKESPECIAL, "java/lang/IllegalArgumentException", "<init>", "(Ljava/lang/String;)V")
-			g.code.Op(cf.ATHROW)
-		}
+		// As kotlinc's for loops, which throw rather than call the
+		// standard library's checkStepIsPositive.
+		g.code.New("java/lang/IllegalArgumentException")
+		g.code.Op(cf.DUP)
+		g.concat([]concatItem{
+			constItem("Step must be positive, was: "),
+			valueItem(t, func() { g.code.Local(load, st) }),
+			constItem("."),
+		}, false)
+		g.code.Invoke(cf.INVOKESPECIAL, "java/lang/IllegalArgumentException", "<init>", "(Ljava/lang/String;)V")
+		g.code.Op(cf.ATHROW)
 		g.code.Place(ok)
 	}
 	if op == syntax.RANGE_LT || op == syntax.UNTIL {
@@ -1175,12 +1166,8 @@ func (g *gen) assign(s *syntax.Assign) {
 	g.dupRecv(lv)
 	lv.load()
 	if lv.t.Flex().NonNull() == types.StringType {
-		if lv.t.P || types.MayBeNull(lv.t) {
-			// A platform String may be null: "null" + v, as kotlinc's.
-			g.code.Invoke(cf.INVOKESTATIC, "java/lang/String", "valueOf", "(Ljava/lang/Object;)Ljava/lang/String;")
-		}
-		g.stringValueOf(s.Value)
-		g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/String", "concat", "(Ljava/lang/String;)Ljava/lang/String;")
+		// s + v: the value, on the stack, and v's arguments.
+		g.concat(append([]concatItem{{t: lv.t}}, concatItems(s.Value)...), true)
 	} else {
 		// Computed in the operator's type: c += 1 on a Char adds Ints.
 		op := s.OpType

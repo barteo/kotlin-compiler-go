@@ -1210,11 +1210,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   the lambdas and local functions of its initializers and `init` blocks
   are static methods of the interface.
 - Class files for a `-jvm-target` above 1.8 are those for 1.8 with a
-  higher version, and from 17 on `PermittedSubclasses` attributes, as
-  `kotlinc` writes them: string templates are built with
-  `StringBuilder`, not `kotlinc`'s `StringConcatFactory` of 9 and
-  later. `InnerClasses` entries are only
+  higher version, string concatenation with `StringConcatFactory` from
+  9 on, and `PermittedSubclasses` attributes from 17 on, as `kotlinc`
+  writes them. `InnerClasses` entries are only
   for the file's own nested classes, not for those a class refers to.
+- In a string template or `+` chain, `toString()` called on an implicit
+  `this` is concatenated as the `String` it returns; `kotlinc`
+  concatenates `this`.
 - A value class's inherited members are called on the box, and `==`
   boxes both values and calls `equals` rather than `equals-impl0`.
 - The boxed form of a companion's `@JvmStatic` member that

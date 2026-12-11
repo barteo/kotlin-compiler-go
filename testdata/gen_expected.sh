@@ -154,6 +154,16 @@ for f in "$@"; do
 	fi
 	kotlin $reflect -cp "$out${cp:+:$cp}" "$facade" >"$name.out" 2>/dev/null
 	echo "wrote $name.out"
+	# A program whose output differs at JVM target 17 (indy string
+	# concatenation reads its arguments last) keeps that output in
+	# X.jvm17.out, which TestRun reads under KC_TEST_JVM_TARGET=17.
+	if [ -f "$name.jvm17.out" ]; then
+		rm -rf "$out"
+		# shellcheck disable=SC2086 # flags and srcs are words
+		kotlinc -nowarn $flags -jvm-target 17 ${cp:+-cp "$cp"} $srcs -d "$out" 2>"$work/err" || { cat "$work/err"; exit 1; }
+		kotlin $reflect -cp "$out${cp:+:$cp}" "$facade" >"$name.jvm17.out" 2>/dev/null
+		echo "wrote $name.jvm17.out"
+	fi
 done
 
 # Library tests.

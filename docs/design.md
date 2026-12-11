@@ -191,9 +191,10 @@ returnsNotNull()`.
 
 Class files are version 52 (Java 8), and those of a higher
 `-jvm-target` say a higher version: the driver raises it as it
-writes them (`classfile.SetMajor`), as nothing in them needs it but, from
-Java 17 on, a sealed class's `PermittedSubclasses` attribute, which
-codegen writes for the target (`Options.JVMTarget`). The assembler
+writes them (`classfile.SetMajor`), as nothing in them needs it but
+string concatenation through `invokedynamic` from Java 9 on and a sealed
+class's `PermittedSubclasses` attribute from Java 17 on, which codegen
+writes for the target (`Options.JVMTarget`). The assembler
 (`internal/classfile/code.go`) computes `StackMapTable` frames in the
 same pass that emits code:
 
@@ -272,6 +273,20 @@ parts:
   innermost that `kotlinc` has at that point (a local class, object or
   suspend lambda, but not a lambda). A guard, `is` or `in` keeps the
   if-chain, comparing the mapped `int`.
+- **String concatenation** (`codegen/concat.go`) is built as `kotlinc`
+  builds it. Templates, `String` `+` chains and `toString()` calls in
+  them are flattened into one list, adjacent constants folded. One value
+  is `String.valueOf` (a value class's `toString-impl`). Below Java 9,
+  or with `-Xstring-concat=inline`, the rest is a `StringBuilder`, whose
+  `append` overload follows the Kotlin type (`append(C)` for a
+  one-character constant; a temporary builder from 23 values). From 9
+  on it is `StringConcatFactory.makeConcatWithConstants` (`makeConcat`
+  with `-Xstring-concat=indy`): constants go in the recipe, each value
+  is passed as its own JVM type (a generic call's result as `Object`,
+  unboxed), a call takes at most 199 slots, and the recipe and its
+  constants are split to fit the constant pool. Data, value and
+  annotation classes' `toString` and `+=` on a `String` are built the
+  same way.
 - **Generic signatures, annotations and null checks** are written as
   `kotlinc` writes them (`codegen/signature.go`, `annotations.go`,
   `nullcheck.go`), as are `LineNumberTable` and `LocalVariableTable`.

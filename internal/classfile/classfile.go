@@ -32,6 +32,9 @@ const (
 	AccStrict       = 0x0800
 
 	majorVersion = 52 // Java 8
+	// Java9 is Java 9's major version, from which kotlinc concatenates
+	// strings with StringConcatFactory.
+	Java9 = 53
 	// Java17 is Java 17's major version, from which classes have a
 	// PermittedSubclasses attribute.
 	Java17 = 61

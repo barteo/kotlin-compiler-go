@@ -265,12 +265,19 @@ func (g *gen) assertion(x *syntax.Call) {
 			throw("An operation is not implemented.")
 			return
 		}
+		// The standard library's body, which appends the reason, computed
+		// first, to a StringBuilder.
+		g.exprAs(args[0], types.StringType)
+		reason := g.code.AllocLocal("Ljava/lang/String;")
+		g.code.Local(cf.ASTORE, reason)
 		g.code.New(exc)
 		g.code.Op(cf.DUP)
 		g.newStringBuilder()
 		g.code.Sconst("An operation is not implemented: ")
 		g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.StringType))
-		g.appendExpr(args[0])
+		g.code.Local(cf.ALOAD, reason)
+		g.code.Retire(reason)
+		g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.StringType))
 		g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;")
 		g.code.Invoke(cf.INVOKESPECIAL, exc, "<init>", "(Ljava/lang/String;)V")
 		g.code.Op(cf.ATHROW)
