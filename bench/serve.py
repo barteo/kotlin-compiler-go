@@ -1,7 +1,7 @@
 """Times compiles on kc -serve, as the Gradle init script runs them: one
 server per kc binary, compiling the same arguments again and again.
 
-    python3 bench/serve.py [-n ROUNDS] [--keep] [--profile DIR] [--out DIR] \
+    python3 bench/serve.py [-n ROUNDS] [--keep | --delete] [--profile DIR] [--out DIR] \
         [label=]KC[,arg...]... -- kc arguments...
 
 Each KC is a kc binary, optionally labeled (base=/tmp/kc-old), and
@@ -12,6 +12,11 @@ affects them alike. The first two rounds are left out. Before each
 compile the output directory is deleted, as
 tools/gradle/use-kc.init.gradle.kts deleted it before kc had
 -sync-output, unless --keep or the binary's arguments have -sync-output.
+--delete deletes it before every compile, and times the deletion with
+the compile, as Gradle does when it reruns a task (--rerun-tasks). In a
+binary's arguments, {out} is its output directory, so that
+new=/tmp/kc-new,-shadow-dir,{out}.shadow keeps a shadow directory next
+to it.
 
 The kc arguments must not have -d: each binary writes to OUT/<label>
 (--out, default $TMPDIR/kc-serve-out). Put OUT on a tmpfs, such as
@@ -39,6 +44,7 @@ import time
 p = argparse.ArgumentParser(usage=__doc__)
 p.add_argument('-n', type=int, default=20, help='rounds, of which the first 2 are left out')
 p.add_argument('--keep', action='store_true', help="don't delete the output directory before each compile")
+p.add_argument('--delete', action='store_true', help='delete the output directory before every compile, and time the deletion')
 p.add_argument('--profile', help='directory for a CPU profile of each timed compile')
 p.add_argument('--out', default=os.path.join(tempfile.gettempdir(), 'kc-serve-out'))
 p.add_argument('kc', nargs='+')
@@ -91,15 +97,19 @@ def digest(d):
 
 class Server:
     def __init__(self, label, binary, extra):
-        self.label, self.binary, self.extra = label, binary, extra
-        self.keep = opts.keep or '-sync-output' in extra
         self.out = os.path.join(opts.out, label)
+        self.label, self.binary = label, binary
+        self.extra = [a.replace('{out}', self.out) for a in extra]
+        self.keep = not opts.delete and (opts.keep or '-sync-output' in extra)
         self.proc = subprocess.Popen([binary, '-serve'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.walls, self.cpus, self.profiles = [], [], []
 
     def compile(self, rnd):
+        start = time.perf_counter()
         if not self.keep:
             shutil.rmtree(self.out, ignore_errors=True)
+        if not opts.delete:
+            start = time.perf_counter()
         args = ['-d', self.out, *self.extra]
         timed = rnd >= 2
         if opts.profile and timed:
@@ -107,7 +117,6 @@ class Server:
             self.profiles.append(prof)
             args += ['-cpuprofile', prof]
         c = cpu(self.proc.pid)
-        start = time.perf_counter()
         self.proc.stdin.write(json.dumps(args + kc_args) + '\n')
         self.proc.stdin.flush()
         line = self.proc.stdout.readline()
@@ -153,7 +162,7 @@ for s in servers:
     cpu_ms = f'{statistics.median(s.cpus):,.0f} ms' if s.cpus else '?'
     rss = f'{s.rss:,.0f} MB' if s.rss else '?'
     same = 'reference' if s is servers[0] else ('same' if digest(s.out) == first else 'DIFFERENT')
-    out = 'kept' if s.keep else 'deleted first'
+    out = 'kept' if s.keep else 'deleted first, timed' if opts.delete else 'deleted first'
     print(f'| {s.label} | {out} | {statistics.median(s.walls):,.0f} ms | {min(s.walls):,.0f} ms | {max(s.walls):,.0f} ms '
           f'| {cpu_ms} | {rss} | {same} |')
 if opts.profile:

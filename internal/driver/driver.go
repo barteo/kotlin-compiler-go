@@ -49,6 +49,15 @@ type Options struct {
 	// files where a build just deleted them can take longer than the
 	// compile (see classWriter).
 	SyncOutput bool
+	// ShadowDir, if set, is a directory outside OutDir where the compile
+	// keeps a copy of its output, synced as SyncOutput syncs OutDir, and
+	// OutDir's files are hard links to the copy's. It implies SyncOutput.
+	// A build that deletes OutDir before each compile, as Gradle does
+	// when it reruns a task, then deletes only names, and refilling it
+	// creates no files: linking kotlinx-coroutines-core's 904 files took
+	// 5 to 14 ms where writing them took up to 180 ms. Where a link can't
+	// be made, as on another file system, the file is written instead.
+	ShadowDir string
 	// JavaSourceRoots are directories of Java sources, as kotlinc's
 	// -Xjava-source-roots: the Kotlin code sees a top-level class of
 	// one of their .java files only if the file is where the class's
@@ -194,9 +203,16 @@ func parallel(n, jobs int, fn func(i int)) {
 // without a journal, writing kotlinx-coroutines-core's 904 files into
 // the directory a build had just emptied took from 9 to 470 ms, more
 // with each rebuild, and comparing them with the files kept 4 to 5 ms.
+//
+// With a shadow directory (Options.ShadowDir), the files are synced
+// there, a changed one replaced by a new file rather than written over,
+// so that no link to it changes, and each file under the output
+// directory is made a hard link to its copy in the shadow directory.
 type classWriter struct {
-	major uint16 // the class files' major version: see cf.SetMajor
-	sync  bool
+	major  uint16 // the class files' major version: see cf.SetMajor
+	sync   bool
+	outDir string
+	shadow string // the shadow directory, or ""
 	jobs  chan classFile
 	wg    sync.WaitGroup
 	mkdir func(dir string) error
@@ -209,13 +225,16 @@ type classWriter struct {
 	// old are the class and module files under the output directory
 	// before the compile, which a goroutine finds while the compile
 	// writes (with sync), and oldErr its error.
-	old      chan []string
-	oldFiles []string
-	oldErr   error
-	nanos    atomic.Int64 // spent writing, summed over the writers
-	count    atomic.Int64 // files written
-	kept     atomic.Int64 // files kept as they were (with sync)
-	removed  int          // files of an earlier compile deleted (with sync)
+	// The shadow directory's are oldShadow, found the same way.
+	old       chan []string
+	oldFiles  []string
+	oldShadow []string
+	oldErr    error
+	nanos     atomic.Int64 // spent writing, summed over the writers
+	count     atomic.Int64 // files written
+	kept      atomic.Int64 // files kept as they were (with sync)
+	linked    atomic.Int64 // links made to the shadow directory's files
+	removed   int          // files of an earlier compile deleted (with sync)
 }
 
 type classFile struct {
@@ -224,13 +243,18 @@ type classFile struct {
 }
 
 // newClassWriter starts the writers of the files under outDir. mkdir
-// creates a file's directory. With syncOut, see classWriter.
-func newClassWriter(outDir string, mkdir func(dir string) error, major uint16, syncOut bool) *classWriter {
-	w := &classWriter{jobs: make(chan classFile, 256), mkdir: mkdir, major: major, sync: syncOut, written: map[string]bool{}}
-	if syncOut {
+// creates a file's directory. With syncOut or a shadow directory, see
+// classWriter.
+func newClassWriter(outDir, shadow string, mkdir func(dir string) error, major uint16, syncOut bool) *classWriter {
+	w := &classWriter{jobs: make(chan classFile, 256), mkdir: mkdir, major: major, outDir: outDir, shadow: shadow,
+		sync: syncOut || shadow != "", written: map[string]bool{}}
+	if w.sync {
 		w.old = make(chan []string, 1)
 		go func() {
 			files, err := outputFiles(outDir)
+			if err == nil && shadow != "" {
+				w.oldShadow, err = outputFiles(shadow)
+			}
 			w.oldErr = err
 			w.old <- files
 		}()
@@ -241,23 +265,12 @@ func newClassWriter(outDir string, mkdir func(dir string) error, major uint16, s
 			for f := range w.jobs {
 				start := time.Now()
 				var err error
-				if w.sync {
-					var same bool
-					same, err = sameFile(f.path, f.data, &buf)
-					if same {
-						w.nanos.Add(int64(time.Since(start)))
-						w.kept.Add(1)
-						continue
-					}
-				}
-				if err == nil {
-					err = w.mkdir(filepath.Dir(f.path))
-				}
-				if err == nil {
-					err = os.WriteFile(f.path, f.data, 0o644)
+				if w.shadow != "" {
+					err = w.link(f, &buf)
+				} else {
+					err = w.sync1(f.path, f.data, &buf)
 				}
 				w.nanos.Add(int64(time.Since(start)))
-				w.count.Add(1)
 				if err != nil {
 					w.fail(err)
 				}
@@ -265,6 +278,98 @@ func newClassWriter(outDir string, mkdir func(dir string) error, major uint16, s
 		})
 	}
 	return w
+}
+
+// sync1 writes data to the file at path, unless with sync the file holds
+// it already.
+func (w *classWriter) sync1(path string, data []byte, buf *[]byte) error {
+	if w.sync {
+		same, err := sameFile(path, data, buf)
+		if same {
+			w.kept.Add(1)
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if err := w.mkdir(filepath.Dir(path)); err != nil {
+		return err
+	}
+	w.count.Add(1)
+	return os.WriteFile(path, data, 0o644)
+}
+
+// link syncs the shadow directory's copy of f, then makes f's file a
+// hard link to the copy, or, where it can't be one, writes it.
+func (w *classWriter) link(f classFile, buf *[]byte) error {
+	rel, err := filepath.Rel(w.outDir, f.path)
+	if err != nil {
+		return err
+	}
+	sp := filepath.Join(w.shadow, rel)
+	same, err := sameFile(sp, f.data, buf)
+	if err != nil {
+		return err
+	}
+	if !same {
+		if err := w.mkdir(filepath.Dir(sp)); err != nil {
+			return err
+		}
+		// A new file, not the old one written over: the output
+		// directory, or one a build copied it to, may link to it.
+		if err := replaceFile(sp, f.data); err != nil {
+			return err
+		}
+		w.count.Add(1)
+	}
+	si, err := os.Stat(sp)
+	if err != nil {
+		return err
+	}
+	fi, err := os.Lstat(f.path)
+	switch {
+	case err == nil && os.SameFile(fi, si):
+		if same {
+			w.kept.Add(1)
+		}
+		return nil
+	case err == nil:
+		if err := os.RemoveAll(f.path); err != nil {
+			return err
+		}
+	}
+	if err := w.mkdir(filepath.Dir(f.path)); err != nil {
+		return err
+	}
+	if os.Link(sp, f.path) == nil {
+		w.linked.Add(1)
+		return nil
+	}
+	w.count.Add(1)
+	return os.WriteFile(f.path, f.data, 0o644)
+}
+
+// replaceFile writes data to a new file that then takes path's place.
+func replaceFile(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".kc-*.tmp")
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(f.Name(), 0o644)
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
 }
 
 func (w *classWriter) fail(err error) {
@@ -345,6 +450,28 @@ func outputFiles(dir string) ([]string, error) {
 	return files, err
 }
 
+// checkShadowDir returns an error if shadow and outDir are the same
+// directory or one is under the other: syncing one would delete the
+// other's files.
+func checkShadowDir(outDir, shadow string) error {
+	a, err := filepath.Abs(outDir)
+	if err != nil {
+		return err
+	}
+	b, err := filepath.Abs(shadow)
+	if err != nil {
+		return err
+	}
+	in := func(dir, d string) bool {
+		rel, err := filepath.Rel(dir, d)
+		return err == nil && (rel == "." || filepath.IsLocal(rel))
+	}
+	if in(a, b) || in(b, a) {
+		return fmt.Errorf("the shadow directory %s must be outside the output directory %s, and the other way around", shadow, outDir)
+	}
+	return nil
+}
+
 // classFilePath returns the path of the class file of class name, in
 // internal form (a/b/C), under outDir. The name's segments, separated by
 // '/', must not be empty, "." or "..", and it must have no backslash, a
@@ -375,8 +502,9 @@ func (w *classWriter) wait() error {
 }
 
 // finish waits for the queued files to be written, and with sync then
-// deletes the class and module files under outDir that the compile
-// didn't write, and the directories that leaves empty, up to outDir.
+// deletes the class and module files under outDir, and the shadow
+// directory, that the compile didn't write, and the directories that
+// leaves empty, up to outDir.
 func (w *classWriter) finish(outDir string) error {
 	if err := w.wait(); err != nil || !w.sync {
 		return err
@@ -384,10 +512,23 @@ func (w *classWriter) finish(outDir string) error {
 	if w.oldErr != nil {
 		return fmt.Errorf("reading the output directory %s: %w", outDir, w.oldErr)
 	}
+	err := w.removeStale(outDir, w.oldFiles, func(path string) bool { return w.written[path] })
+	if w.shadow != "" {
+		err = errors.Join(err, w.removeStale(w.shadow, w.oldShadow, func(path string) bool {
+			rel, err := filepath.Rel(w.shadow, path)
+			return err == nil && w.written[filepath.Join(outDir, rel)]
+		}))
+	}
+	return err
+}
+
+// removeStale deletes the files of old, under outDir, that written says
+// the compile didn't write, and the directories that leaves empty.
+func (w *classWriter) removeStale(outDir string, old []string, written func(path string) bool) error {
 	var errs []error
 	dirs := map[string]bool{}
-	for _, path := range w.oldFiles {
-		if w.written[path] {
+	for _, path := range old {
+		if written(path) {
 			continue
 		}
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -719,7 +860,15 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 		return err
 	}
-	w := newClassWriter(opts.OutDir, mkdir, major, opts.SyncOutput)
+	if opts.ShadowDir != "" {
+		if err := checkShadowDir(opts.OutDir, opts.ShadowDir); err != nil {
+			return err
+		}
+		if err := os.MkdirAll(opts.ShadowDir, 0o755); err != nil {
+			return err
+		}
+	}
+	w := newClassWriter(opts.OutDir, opts.ShadowDir, mkdir, major, opts.SyncOutput)
 	// The interfaces of the function types the program uses.
 	var arities uint32
 	for _, f := range files {
@@ -787,8 +936,11 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	phase("codegen")
 	if opts.Timing != nil {
 		var synced string
-		if opts.SyncOutput {
-			synced = fmt.Sprintf(", %d kept as they were, %d of an earlier compile deleted", w.kept.Load(), w.removed)
+		if opts.ShadowDir != "" {
+			synced = fmt.Sprintf(", %d linked", w.linked.Load())
+		}
+		if w.sync {
+			synced += fmt.Sprintf(", %d kept as they were, %d of an earlier compile deleted", w.kept.Load(), w.removed)
 		}
 		fmt.Fprintf(opts.Timing, "%-8s %v (%d files written%s, part of codegen, summed over writers)\n", "write",
 			time.Duration(w.nanos.Load()).Round(time.Microsecond), w.count.Load(), synced)

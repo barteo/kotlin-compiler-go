@@ -6,8 +6,9 @@
 // compileAndroidMain or compileKotlinJvm) first runs kc with the task's own
 // sources, Java sources, class path, friend paths, module name and compiler plugins, writing into the
 // task's output directory, and then skips kotlinc. kc keeps the classes there that it writes the
-// same again, and deletes those it doesn't write. Dexing, R8, packaging and javac consume kc's
-// classes as they would kotlinc's.
+// same again, and deletes those it doesn't write; the files there are hard links to a copy in the
+// task's temporary directory. Dexing, R8, packaging and javac consume kc's classes as they would
+// kotlinc's.
 //
 // Environment:
 //   KC         kc binary (default: kc on PATH)
@@ -294,8 +295,10 @@ if (gradle.parent == null) {
       // kc -sync-output keeps the classes of the task's last compile that this one writes
       // unchanged, and deletes the others, so the directory isn't deleted first: creating a
       // module's thousand class files where it just deleted them can take longer than the
-      // compile on some file systems.
-      val args = mutableListOf(kc, "-d", dest.path, "-sync-output")
+      // compile on some file systems. Gradle deletes it itself when it reruns the task, so
+      // kc also keeps a copy in the task's temporary directory (-shadow-dir) and fills the
+      // destination with hard links to the copy's files, which creates none.
+      val args = mutableListOf(kc, "-d", dest.path, "-sync-output", "-shadow-dir", File(task.temporaryDir, "kc-output").path)
       System.getenv("KC_JOBS")?.let { args += listOf("-j", it) }
       (option("getModuleName") as String?)?.let { args += listOf("-module-name", it) }
       // A module compiles against its class path and then the JDK of the task's Java toolchain,

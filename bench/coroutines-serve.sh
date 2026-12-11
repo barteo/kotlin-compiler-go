@@ -11,7 +11,9 @@
 # ROUNDS: compiles per binary (default 20; the first 2 are left out). JOBS:
 # kc's -j (default 1). OUT: where the class files go (default under
 # $TMPDIR; a tmpfs such as /dev/shm leaves out the file system). KEEP=1:
-# don't delete the output before each compile. PROFILE: a directory for a
+# don't delete the output before each compile. DELETE=1: delete it before
+# every compile, also with -sync-output, and time the deletion, as Gradle
+# does when it reruns the compile task. PROFILE: a directory for a
 # CPU profile of each compile, then summarized by bench/kcprofile.py.
 #
 # It compiles the sources and options of bench/coroutines-time.sh: it
@@ -64,6 +66,7 @@ if [ $# -eq 0 ]; then
 fi
 flags=""
 [ "${KEEP:-0}" = 1 ] && flags="--keep"
+[ "${DELETE:-0}" = 1 ] && flags="--delete"
 [ -n "${PROFILE:-}" ] && flags="$flags --profile $PROFILE"
 # shellcheck disable=SC2086 # the arguments are words
 python3 "$root/bench/serve.py" -n "${ROUNDS:-20}" --out "${OUT:-$work/out}" $flags "$@" -- \
