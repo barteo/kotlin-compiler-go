@@ -364,12 +364,30 @@ func (c *Checker) pclaCommit(s *system, r *stubRun, l *syntax.Lambda, w lambdaWa
 			c.typeFacts[n] = f
 		}
 	}
+	// A variable that nothing inferred: as in K2, where the builder's
+	// own variables weren't either, the calls in the lambda reported
+	// theirs, and the synthetic ones, as an elvis's K, are left
+	// uninferred; else the check can't be kept.
+	uninferred := slices.ContainsFunc(r.vars, func(v *types.TypeParamSym) bool { a, ok := sub[v]; return !ok || a.T.K == types.Invalid })
+	rewrite := false
 	for _, t := range pclaLeft(l) {
-		if t.Has(ours) {
-			// A variable that nothing inferred.
+		if !t.Has(ours) {
+			continue
+		}
+		if !uninferred || len(c.errs) == n {
 			c.errs = c.errs[:n]
 			return fail("open")
 		}
+		t.Has(func(u types.Type) bool {
+			if _, known := sub[u.Param()]; ours(u) && !known {
+				sub[u.Param()] = types.Arg{T: types.InvalidType}
+				rewrite = true
+			}
+			return false
+		})
+	}
+	if rewrite {
+		pclaWrite(l, sub)
 	}
 	// As in K2, the calls of extensions on the receiver after an
 	// call that failed the shared system (see pclaFailedCall) are
