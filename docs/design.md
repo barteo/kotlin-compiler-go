@@ -259,6 +259,19 @@ parts:
 - **Metadata** (`codegen/meta.go`, `kmeta/encode.go`) is written for
   facades, classes and synthetic classes, so `kotlinc` and
   `kotlin-reflect` see `kc`'s classes as Kotlin.
+- **`when`** (`codegen/switch.go`) is a `tableswitch` or `lookupswitch`
+  where `kotlinc`'s `SwitchGenerator` makes one: every condition an `==`
+  of the subject (or of one local, without a subject) and an `Int`,
+  `Char` or `String` constant, with no guards, `is` or `in`, and more
+  than one case (for strings, more than two hash codes). Strings switch
+  on `hashCode()` and then compare with `equals`. An enum subject is
+  first mapped to an `int` through `<Owner>$WhenMappings`, whose arrays
+  hold each entry's index by its `ordinal()`, as `kotlinc`'s enum `when`
+  lowering assigns the indices: by class, in the order of the
+  `when`s (inner first) and of the entries in them, the class being the
+  innermost that `kotlinc` has at that point (a local class, object or
+  suspend lambda, but not a lambda). A guard, `is` or `in` keeps the
+  if-chain, comparing the mapped `int`.
 - **Generic signatures, annotations and null checks** are written as
   `kotlinc` writes them (`codegen/signature.go`, `annotations.go`,
   `nullcheck.go`), as are `LineNumberTable` and `LocalVariableTable`.

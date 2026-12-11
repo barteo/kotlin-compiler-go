@@ -1198,8 +1198,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   as `String::toInt`, names the receiver's class (`String`) as its
   owner, where `kotlinc`'s names the library's file facade
   (`StringsKt`).
-- A `when` over an enum compares entries with `equals`, not through a
-  `$WhenMappings` ordinal switch.
+- A `when` in an inline function of the program, which `kc` copies from
+  source, maps enum entries in the caller's `$WhenMappings`, not the
+  function's class's, which `kotlinc`'s copied bytecode reads.
 - A companion's property fields are package-private statics of the
   outer class, which the companion's accessors read directly, rather than
   private ones read through `access$getX$cp`. Where the outer class has a

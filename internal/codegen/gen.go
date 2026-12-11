@@ -260,6 +260,10 @@ type fileState struct {
 	// singletons is the file's ComposableSingletons class, once a
 	// composable lambda needs it: see singletons.go.
 	singletons *composeSingletons
+	// whenMaps are the $WhenMappings of the file's classes, by class, in
+	// the order of whenOrder: see switch.go.
+	whenMaps  map[string]*whenMappings
+	whenOrder []string
 }
 
 // privateMethod is a method that other classes call through a static
@@ -407,12 +411,14 @@ func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
 		out = append(out, Output{Name: name, Bytes: nil})
 	}
 	out = g.finishSingletons(out)
+	out = g.writeWhenMappings(out)
 	g.privateAccessors()
 	g.cpAccessors()
 	g.companionAccessors()
 	g.outerAccessors()
 	g.markerConstructors()
 	g.innerClasses()
+	g.whenMappingsEntries()
 	g.writeMetadata()
 	for i, o := range out {
 		if c := g.shared.classes[o.Name]; c != nil && o.Bytes == nil {

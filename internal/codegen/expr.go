@@ -2863,15 +2863,36 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 	}
 	// Each branch runs in a replace group if the checker says so, and no
 	// branch matching in an empty one.
+	// An enum subject's ordinal, mapped by $WhenMappings, as kotlinc
+	// compares it: ord is its local.
+	ord := -1
+	var enum *types.ClassSym
+	if subj != nil && !subj.UnitLocal() && g.mappingsOwner() != "" {
+		if enum = mappedEnum(x); enum != nil {
+			ord = g.enumOrdinal(x, enum)
+		}
+	}
 	body := func(i int, b *syntax.Block) {
-		g.grouped(x.Groups, g.siteKey(x.P, "when", i), func() { g.whenBody(subj, b, t, value) })
+		g.grouped(x.Groups, g.siteKey(x.P, "when", i), func() {
+			// The ordinal, too, is dead in the bodies: kotlinc's is on
+			// the stack, so state machines don't save it.
+			if ord >= 0 && g.sm != nil && !g.code.Retired(ord) {
+				g.code.Retire(ord)
+				defer g.code.Unretire(ord)
+			}
+			g.whenBody(subj, b, t, value)
+		})
 	}
 	matched := false
+	switched := g.whenSwitch(x, ord, body, end)
 	for i, br := range x.Branches {
 		if br.Else && br.Guard == nil {
 			body(i, br.Body)
 			matched = true
 			break
+		}
+		if switched {
+			continue
 		}
 		next, bodyStart := cf.NewLabel(), cf.NewLabel()
 		for j := range br.Conds {
@@ -2903,6 +2924,15 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 			case c.In || c.NotIn:
 				r := c.X.(*syntax.Binary)
 				g.inRange(nil, func() { g.code.Local(loadOp(subj.Type), g.slot(subj)) }, subj.Type, r, c.In, target, jumpIf)
+			case ord >= 0 && isEnumKey(c.X, enum):
+				k, _ := enumKey(c.X, enum, g.enumIndex)
+				g.code.Local(cf.ILOAD, ord)
+				g.code.Iconst(k)
+				if jumpIf {
+					g.code.Jump(cf.IF_ICMPEQ, target)
+				} else {
+					g.code.Jump(cf.IF_ICMPNE, target)
+				}
 			case subj != nil:
 				load := func() { g.code.Local(loadOp(subj.Type), g.slot(subj)) }
 				lt := subj.Type
@@ -2944,6 +2974,9 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 		g.code.Op(cf.ATHROW)
 	}
 	g.code.Place(end)
+	// The ordinal is dead after the when, as kotlinc's, which is on the
+	// stack only while the conditions are tested.
+	g.code.Retire(ord)
 }
 
 func (g *gen) jump(x *syntax.Jump) {

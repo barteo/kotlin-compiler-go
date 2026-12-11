@@ -1,0 +1,7 @@
+# Methods and classes whose switches or $WhenMappings differ from
+# kotlinc's in testdata/switch (see TestWhenSwitches), each with why.
+
+# Suspend lambdas: kc places the state machine's dispatch on the resumed
+# label (a tableswitch from 1) after the body; kotlinc's comes first, from
+# 0. The when's switch and mapping agree.
+sw/SwitchKt$suspendLambda$1.invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
