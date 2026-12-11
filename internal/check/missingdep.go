@@ -66,22 +66,11 @@ func (t *classTable) missing(id, name string, n int) *types.ClassSym {
 	c := types.NewExternal(name, func(c *types.ClassSym) { c.Missing = true })
 	c.Ensure()
 	c.Decl = missingDep{}
-	t.missingSeen.Store(true)
 	for i := range n {
 		c.TypeParams = append(c.TypeParams, &types.TypeParamSym{Name: "T" + strconv.Itoa(i), Index: i, Owner: c, Library: true})
 	}
 	t.m[key] = c
 	return c
-}
-
-// anyMissing reports whether a class stands for one that t's class path
-// doesn't have, or its base's, so far. Until one does, no type names a
-// missing class and no declaration has a missing type annotation: all
-// that the checks of missing dependencies look for in the types of what
-// the code uses, but for the supertypes they load themselves.
-func (t *classTable) anyMissing() bool {
-	t = t.root()
-	return t.missingSeen.Load() || t.base != nil && t.base.missingSeen.Load()
 }
 
 // internalToDotted writes a JVM internal name, or a part of one, with
@@ -282,9 +271,6 @@ func (c *Checker) missingDependencies() {
 	// access checks a call or a property's read: its declaration's
 	// types, then the expression's type.
 	access := func(p syntax.Pos, expr types.Type, ret types.Type, recv *types.Type, params []types.Type) {
-		if !c.u.ext.anyMissing() {
-			return // none of the types names a missing class
-		}
 		var other, fromExpr missingSet
 		fromExpr.deep(expr)
 		other.top(ret)
@@ -364,12 +350,8 @@ func (c *Checker) missingDependencies() {
 		case *syntax.VarStmt:
 			carriers.note(x)
 		case *syntax.Call:
-			if c.u.ext.anyMissing() {
-				// What the call's function and arguments have of
-				// missing classes, they had before this.
-				defer c.defaultParamMissing(x, reported)
-				c.lambdaMissingAnno(x, carriers, inferredAnno)
-			}
+			defer c.defaultParamMissing(x, reported)
+			c.lambdaMissingAnno(x, carriers, inferredAnno)
 			if x.SAM && len(x.Args) == 1 && x.T.K == types.Class {
 				// Sam { }: the lambda's parameters are of the types of the
 				// interface's method's.
@@ -401,23 +383,21 @@ func (c *Checker) missingDependencies() {
 			if x.Fun != nil {
 				p = x.Fun.Pos()
 			}
-			if c.u.ext.anyMissing() {
-				var recv *types.Type
-				if f.Ext {
-					recv = &f.Recv
-				}
-				var params []types.Type
-				for i := range x.Args {
-					j := i
-					if x.ArgMap != nil && i < len(x.ArgMap) {
-						j = x.ArgMap[i]
-					}
-					if j >= 0 && j < len(f.Params) {
-						params = append(params, f.Params[j].Type)
-					}
-				}
-				access(p, x.T, f.Ret, recv, params)
+			var recv *types.Type
+			if f.Ext {
+				recv = &f.Recv
 			}
+			var params []types.Type
+			for i := range x.Args {
+				j := i
+				if x.ArgMap != nil && i < len(x.ArgMap) {
+					j = x.ArgMap[i]
+				}
+				if j >= 0 && j < len(f.Params) {
+					params = append(params, f.Params[j].Type)
+				}
+			}
+			access(p, x.T, f.Ret, recv, params)
 			var dispatch *types.ClassSym
 			if m, ok := x.Fun.(*syntax.Member); ok && m.X != nil && (!f.Ext || anyMember[f.Name]) {
 				// Or the standard library's Any?.hashCode() and

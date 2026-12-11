@@ -71,14 +71,6 @@ type File struct {
 	// class or object expression in, which the walks that look for them
 	// then skip. The checker clears it when it puts objects in the tree.
 	NoLocals bool
-	// NoVarMods is set on a file that Parse found no local variable with
-	// modifiers in, as lateinit var x: T. With NoLocals, the check of
-	// modifiers has nothing to find in the file's code.
-	NoVarMods bool
-	// NoContract is set on a file whose text has no "contract": none of
-	// its functions starts with a contract { } call, by any name it
-	// has, and the search for them is skipped.
-	NoContract bool
 	// SuppressShadowed is set on a file with an annotation that
 	// suppresses RECEIVER_SHADOWED_BY_CONTEXT_PARAMETER, an error kotlinc
 	// lets code suppress: the checker doesn't report it in the file.

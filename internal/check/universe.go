@@ -102,10 +102,7 @@ type Universe struct {
 	// bodies is set once the bodies are checked: then the program's
 	// classes, other than local ones, and their members don't change,
 	// and overriddenMemo keeps what overridden finds for them.
-	bodies bool
-	// jvmMembers are classMembers' results, by class, while the JVM
-	// signature clashes are checked, before the bodies.
-	jvmMembers     map[*syntax.ClassDecl][]jvmMember
+	bodies         bool
 	overriddenMemo cmap.Map[memberOf, []*types.FunSym]
 	// typeAnnots holds the annotated *syntax.TypeRefs noted, and
 	// typeAnnotsDone those checked, for typeannot.go.

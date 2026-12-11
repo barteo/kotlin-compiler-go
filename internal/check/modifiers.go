@@ -182,9 +182,6 @@ type modChecker struct {
 	seen    map[modErr]bool
 	locals  map[*syntax.ClassDecl]bool
 	sealeds []*syntax.ClassDecl // local classes to check the supertypes of
-	// noCode is set if the file's code has nothing to check: see
-	// checkModifiers.
-	noCode bool
 }
 
 // checkModifiers runs the modifier and nesting checks on the file.
@@ -193,9 +190,6 @@ func (c *Checker) checkModifiers() {
 		return
 	}
 	m := &modChecker{c: c, seen: map[modErr]bool{}, locals: map[*syntax.ClassDecl]bool{}}
-	// Nothing in the code has modifiers to check if it declares no
-	// function, class or object, and no variable with modifiers.
-	m.noCode = c.file.NoLocals && c.file.NoVarMods
 	for _, e := range c.errs {
 		if e.File == c.file.Path {
 			m.seen[modErr{e.Pos, e.Name}] = true
@@ -615,14 +609,14 @@ func (m *modChecker) body(b *syntax.Block, x syntax.Expr, s modScope, parent tgt
 	in := s
 	in.parent = parent
 	in.local = true
-	if b != nil && !m.noCode {
+	if b != nil {
 		syntax.Inspect(b, m.visit(in))
 	}
 	m.expr(x, in)
 }
 
 func (m *modChecker) expr(x syntax.Expr, s modScope) {
-	if x != nil && !m.noCode {
+	if x != nil {
 		syntax.Inspect(x, m.visit(s))
 	}
 }

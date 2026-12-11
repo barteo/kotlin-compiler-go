@@ -7,8 +7,7 @@ the plan aims at 35–40% off, about 13x.
 
 One change gets past 10x on its own. It is implemented
 ([Writing](design.md#writing)) and measures 10.3–10.4x in the Gradle
-benchmark's build. The other four are estimates from a profile. Changes
-3 and 4 are done and gave less than their estimates: see their statuses.
+benchmark's build. The other four are estimates from a profile.
 
 | Step | Compile task here | vs `kotlinc` |
 |:---|---:|---:|
@@ -269,62 +268,6 @@ typed visitor in place of `Inspect`'s closures.
 
 **Memory.** The same or lower: the passes' own side maps go.
 
-**Status.** Done as far as it pays, for 5–7 ms of checking per compile,
-where the estimate was 25–35 ms. No traversal was fused and the body
-check records nothing new, because the evidence above misread the
-profile:
-
-- The 32 ms of `syntax.Inspect` is cumulative: it counts what the passes
-  do at each node. The walker's own time is 14.5 ms per compile over all
-  its call sites, the body check's included, and 1.7 ms of the opt-in
-  pass's 16 ms. The bodies of the 169 files have 37,472 nodes.
-- A trial ran the opt-in pass, the check of modifiers and the class path
-  checks on each file in its worker, right after its bodies. Checking
-  took 234.4 ms where it took 236.3 ms: nothing at `-j 1`.
-
-What costs is what each pass computes for a declaration or a use. So the
-passes were made to skip what a file can't have and to keep what they
-computed before ([Checking](design.md#checking)). By the profile, per
-compile:
-
-| Pass | Before | After | How |
-|:---|---:|---:|:---|
-| JVM signature clashes | 8.2 ms | 5.1 ms | A class's JVM members are kept while the pass runs |
-| Modifiers | 3.1 ms | 1.3 ms | No walk of the code of a file without local declarations or local variables with modifiers: 164 of the 169 files as parsed |
-| Contract calls | 2.2 ms | 0.8 ms | No search in a file whose text has no `contract`: 148 of the 169 |
-| Class path checks | 3.7 ms | 3.0 ms | Types aren't searched for missing classes until the class path lacks one |
-
-What is not done, and why:
-
-- The opt-in pass is as it was, 15 ms. Its time is spread over a dozen
-  small checks at each of 4,488 calls and 11,233 names. A trial that
-  kept each function's markers and deprecation for all files took it
-  from 14.9 ms to 14.8 ms, and was dropped. Recording the uses in the
-  body check would end the walk, but every place that resolves a name
-  would have to record it: a change across `internal/check`, as change
-  2 was.
-- Conflicting overloads (4 ms), return value statuses (2–3 ms), exposed
-  types (2 ms) and `LambdaNames` (2 ms) work on each declaration once.
-  None repeats more than 1 ms of work.
-- The passes still run one file after another. That costs nothing at
-  `-j 1`.
-
-Measured on a server at `-j 1`, by each binary in turn:
-
-| Per compile | Before | After |
-|:---|---:|---:|
-| Check, 150 compiles | 227.8 ms | 222.9 ms |
-| Check, 100 compiles | 227.1 ms | 219.9 ms |
-| Wall, 150 compiles | 376 ms | 374 ms |
-| Wall, 100 compiles | 378 ms | 373 ms |
-| CPU, 150 compiles | 566.2 ms | 562.8 ms |
-| CPU, 100 compiles | 562.0 ms | 555.0 ms |
-
-The class files of kotlinx-coroutines-core are byte for byte what they
-were, at `-j 1` and `-j 4`. Peak memory is the same: the medians of 40
-one-shot compiles were 155.3 MB before and after. The Gradle benchmark
-wasn't run: 2–5 ms of 470 is inside its spread.
-
 ### 5. Allocate less: substitutions as slices, scratch state reused
 
 **Evidence.**
@@ -356,8 +299,7 @@ than today's 162 MB.
    with it, for [Benchmark](benchmark.md)'s table.
 2. Changes 3 and 5, which stay inside `classfile`, `codegen` and
    `types`. Change 3 is done as far as it pays: see its status.
-3. Changes 2 and 4, which touch most of `internal/check`. Change 4 is
-   done as far as it pays, without that: see its status.
+3. Changes 2 and 4, which touch most of `internal/check`.
 
 Each step is done when:
 

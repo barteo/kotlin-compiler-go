@@ -19,9 +19,6 @@ import (
 func dropContracts(checkers []*Checker) {
 	for _, c := range checkers {
 		f := c.file
-		if f.NoContract {
-			continue // no call of contract, by any name it has
-		}
 		imported := importsContract(f)
 		var decls func(ds []syntax.Decl, cls *syntax.ClassDecl)
 		decls = func(ds []syntax.Decl, cls *syntax.ClassDecl) {

@@ -50,27 +50,6 @@ var objectFinals = map[string]bool{
 // class d: its functions, its properties' accessors, delegation's methods
 // and the methods and fields kotlinc adds.
 func (c *Checker) classMembers(d *syntax.ClassDecl) []jvmMember {
-	u := c.u
-	if u.bodies {
-		// A local class's or an object expression's, in a body: the
-		// workers don't share what they find.
-		return c.classMembers1(d)
-	}
-	// Before the bodies, one file's classes are checked after another's,
-	// and a class's members are asked for once for each class that
-	// inherits them.
-	ms, ok := u.jvmMembers[d]
-	if !ok {
-		ms = slices.Clip(c.classMembers1(d))
-		if u.jvmMembers == nil {
-			u.jvmMembers = map[*syntax.ClassDecl][]jvmMember{}
-		}
-		u.jvmMembers[d] = ms
-	}
-	return ms
-}
-
-func (c *Checker) classMembers1(d *syntax.ClassDecl) []jvmMember {
 	cls := d.Sym
 	var out []jvmMember
 	for _, cp := range d.CtorParams {
