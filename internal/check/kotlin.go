@@ -13,7 +13,6 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 	"github.com/barteo/kotlin-compiler-go/internal/inline"
 	"github.com/barteo/kotlin-compiler-go/internal/kmeta"
-	"github.com/barteo/kotlin-compiler-go/internal/names"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
@@ -195,11 +194,6 @@ type kotlinTable struct {
 
 	defaultOnce sync.Once
 	defaultPkgs []*pkgRef // defaultPackages' refs
-	// defaultNames are the names of the functions, properties and
-	// typealiases of defaultPkgs' packages, each with a bit for each
-	// package that declares one: see defaultNamed.
-	defaultNamesOnce sync.Once
-	defaultNames     map[names.Name]pkgSet
 
 	platformOnce sync.Once
 	platformSet  map[string]bool
@@ -312,45 +306,6 @@ func (t *classTable) defaultRefs() []*pkgRef {
 	})
 	return t.defaultPkgs
 }
-
-// defaultNamed returns which of defaultRefs' packages declare a
-// function, a property or a typealias named id, a bit for each, the
-// first package's lowest: a lookup of a simple name in the default
-// imports asks only those, most often none, where it would ask each
-// package in turn.
-func (t *classTable) defaultNamed(id names.Name) pkgSet {
-	t = t.root()
-	if t.base != nil {
-		return t.base.defaultNamed(id)
-	}
-	t.defaultNamesOnce.Do(func() {
-		t.defaultNames = map[names.Name]pkgSet{}
-		for i, r := range t.defaultRefs() {
-			p := r.table(t).read(r.k)
-			if p == nil {
-				continue
-			}
-			for name := range p.names {
-				t.defaultNames[names.Of(name)] |= 1 << min(i, 15)
-			}
-		}
-	})
-	return t.defaultNames[id]
-}
-
-// declaresNamed reports whether package r may declare a function, a
-// property or a typealias named name: the lookups of one in it find
-// nothing if not.
-func (t *classTable) declaresNamed(r *pkgRef, name string) bool {
-	p := r.table(t).read(r.k)
-	return p != nil && p.names[name]
-}
-
-// pkgSet is a set of packages of a list, by their places in it: a bit
-// for each of the first fifteen, and one for all those after them.
-type pkgSet uint16
-
-func (s pkgSet) has(i int) bool { return s>>min(i, 15)&1 != 0 }
 
 // absent reports whether class certainly returns nil for the internal
 // name that hashes to h, a name that isn't one of the classes without a

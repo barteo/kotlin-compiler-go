@@ -25,11 +25,6 @@ func (c *Checker) declareAlias(d *syntax.TypeAliasDecl, outer *types.ClassSym) *
 	a.TypeParams = c.declareTypeParams(d.TypeParams, a, false)
 	d.Sym = a
 	c.u.aliasFile[a] = c
-	if c.u.scopesFixed {
-		c.lateAlias = true // a local class's
-	} else {
-		c.u.aliasNames[d.Name] = true
-	}
 	c.aliases = append(c.aliases, d)
 	return a
 }
@@ -106,9 +101,6 @@ func (c *Checker) aliasClass(a *types.AliasSym) *types.ClassSym {
 func (c *Checker) lookupAlias(name string) *types.AliasSym {
 	i := strings.LastIndexByte(name, '.')
 	if i < 0 {
-		if c.noAlias(name) {
-			return nil
-		}
 		return c.findClassifier(name).alias
 	}
 	prefix, last := name[:i], name[i+1:]

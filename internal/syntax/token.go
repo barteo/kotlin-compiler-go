@@ -2,11 +2,7 @@
 // Kotlin subset.
 package syntax
 
-import (
-	"fmt"
-
-	"github.com/barteo/kotlin-compiler-go/internal/names"
-)
+import "fmt"
 
 // Pos is a 1-based line/column position in a source file.
 type Pos struct {
@@ -194,29 +190,6 @@ var keywords = map[string]Kind{
 	"this": THIS, "true": TRUE, "false": FALSE, "null": NULL,
 	"is": IS, "as": AS, "try": TRY, "throw": THROW, "interface": INTERFACE, "object": OBJECT,
 	"package": PACKAGE, "typealias": TYPEALIAS, "super": SUPER, "do": DO, "typeof": TYPEOF,
-}
-
-// keywordKinds are the keywords' kinds by their Names, which are among
-// the first interned; 0, which is EOF, for a Name that isn't a keyword's.
-var keywordKinds = func() []Kind {
-	var kinds []Kind
-	for word, k := range keywords {
-		id := names.Of(word)
-		for int(id) >= len(kinds) {
-			kinds = append(kinds, 0)
-		}
-		kinds[id] = k
-	}
-	return kinds
-}()
-
-// keywordKind returns the kind of the keyword that id spells, if it
-// spells one.
-func keywordKind(id names.Name) (Kind, bool) {
-	if int(id) < len(keywordKinds) && keywordKinds[id] != 0 {
-		return keywordKinds[id], true
-	}
-	return 0, false
 }
 
 // StrPart is one piece of a string literal: either literal text or an

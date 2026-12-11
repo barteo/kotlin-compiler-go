@@ -15,7 +15,6 @@ JDK, -cp    ─(concurrently with parsing)─▶ index class names
 | Package | Role |
 |---|---|
 | `internal/syntax` | Lexer (newline-aware, as Kotlin's grammar requires), AST, recursive-descent parser |
-| `internal/names` | Interns identifiers: one string, and one number, for each spelling |
 | `internal/types` | Types and symbols, independent of the AST |
 | `internal/check` | Name resolution, type checking and inference, smart casts; annotates the AST |
 | `internal/classfile` | Constant pool, bytecode assembler with stack tracking and frames, class file reader and writer, instruction decoder |
@@ -113,26 +112,6 @@ candidates differing only in a lambda's result type are chosen by the
 body's type (`@OverloadResolutionByLambdaReturnType`). Typealiases
 (`types.AliasSym`) live next to classes in their scope, and uses are
 expanded, so the rest of the compiler sees only expanded types.
-
-**Names.** The lexer interns each identifier (`internal/names`): a
-spelling is stored once in the process, and the syntax tree's strings
-are the interned ones, so a name is the same string, at the same
-address, wherever it is written. Each file's checker keeps what its
-lookups of a simple name found in the scopes around the file's code
-(`fileNames`, `internal/check/names.go`): the classifier, the top-level
-property, the package's functions, and which of the default imports'
-packages declare the name. Once imports are resolved these are the same
-wherever the name is written in the file, so each is found once for a
-file and a name, and found again by the string's address, without
-hashing its text. Most names asked about are members': `x.name()` asks
-whether `name` is an extension function in scope, or a typealias of an
-inner class, before it settles on the member. For nearly all of them
-the answer is no, and it comes from the names of the program's
-typealiases and from the names that the metadata of each package of the
-class path declares, not from a search of every scope (`noTopExts`,
-`noAlias`). The table of names only grows: a server keeps the spellings
-of the sources it has compiled and of the default imports' declarations.
-The psi front end doesn't intern, so its names are found by their text.
 
 **Types.** `types.Type` is a small value comparable with `==`: a class
 type's arguments are an interned list, and a type parameter points to its

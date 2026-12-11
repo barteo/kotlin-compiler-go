@@ -8,7 +8,6 @@ import (
 
 	"github.com/barteo/kotlin-compiler-go/internal/cmap"
 	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
-	"github.com/barteo/kotlin-compiler-go/internal/names"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -100,16 +99,6 @@ type Universe struct {
 	rec Recorder
 	// lookups is rec if it records lookups (see lookups.go).
 	lookups LookupRecorder
-	// scopesFixed is set once the files' declarations are declared and
-	// their imports resolved: what a simple name finds in the scopes
-	// around a file's code, outside its classes, doesn't change after.
-	scopesFixed bool
-	// aliasNames has the names of the program's typealiases, at the top
-	// level and nested in classes, but for those of local classes.
-	aliasNames map[string]bool
-	// defaultClasses are the classes that the default imports give
-	// simple names, nil for a name they give none: see extClass.
-	defaultClasses cmap.Map[names.Name, *types.ClassSym]
 	// bodies is set once the bodies are checked: then the program's
 	// classes, other than local ones, and their members don't change,
 	// and overriddenMemo keeps what overridden finds for them.

@@ -7,23 +7,15 @@ the plan aims at 35–40% off, about 13x.
 
 One change gets past 10x on its own. It is implemented
 ([Writing](design.md#writing)) and measures 10.3–10.4x in the Gradle
-benchmark's build. Change 2 is implemented too, and gave a third of its
-estimate: 10 ms of checking per compile, which the Gradle benchmark
-can't tell from its noise. The other three are estimates from a
-profile.
+benchmark's build. The other four are estimates from a profile.
 
 | Step | Compile task here | vs `kotlinc` |
 |:---|---:|---:|
 | Before | 580–630 ms | 7.9–9.0x |
 | 1. Class-file creation off the critical path (implemented, measured) | 464–477 ms | 10.3–10.4x |
-| 2. Interned names (implemented, measured on a server) | 9 ms less | the same within noise |
-| 3–5. Less CPU in checking and code generation (estimated) | 385–415 ms | 12–13x |
+| 2–5. Less CPU in checking and code generation (estimated) | 370–400 ms | 13–14x |
 
-The last row is the plan's first estimate for changes 2–5, 370–400 ms,
-less what change 2 was to give and didn't.
-
-None of the five raises memory. Four were to lower it; change 2, as
-implemented, leaves it where it was.
+None of the five raises memory. Four lower it.
 
 ## Where the time goes
 
@@ -163,66 +155,6 @@ a name become slots on the symbol.
 **Memory.** Lower: a name is 4 bytes where a string header is 16, and
 each spelling is stored once.
 
-**Status.** Implemented in part (`internal/names`,
-`internal/check/names.go`, [Checking](design.md#checking)), for about a
-third of the estimate: 10 ms per compile, not 30–40. The class files of
-kotlinx-coroutines-core are byte for byte what they were, at `-j 1` and
-`-j 4`.
-
-What is in:
-
-- The lexer interns each identifier, with its one hash. The syntax tree
-  holds the interned strings, so a name is one string at one address.
-- Each file has one table of what the lookups of a name found, in place
-  of its cache of classifiers: the classifier, the top-level property,
-  the package's functions, and which default imports declare the name.
-  A lookup finds a name's entry by the string's address. The per-file
-  caches of functions are keyed by `Name`.
-- Two answers for a name spare whole searches. `x.name()` asked every
-  scope for an extension function `name` and for a typealias `name` of
-  an inner class. Now the names of the program's typealiases and the
-  names each class path package declares answer no at once, which is the
-  answer for most member names.
-
-What is not, and why:
-
-- Identifiers, symbols, class member tables and package tables still
-  hold strings. A map keyed by a `Name` takes 6.0 ns for a lookup, one
-  keyed by a short string 8.0 ns, and interning a string that isn't the
-  tree's 11.5 ns. The string-keyed maps of `internal/check` take 22 ms
-  per compile (the evidence's 40 ms is the whole process's), at some 50
-  places, none over 2.5 ms. Converting all 492 uses would gain about
-  5 ms. The gain above comes from asking less, not from cheaper keys.
-- The memo maps keyed by a symbol and a name are as they were
-  (`javaMethods`: 2.8 ms per compile in its map).
-- The psi front end doesn't intern. It gets the same answers by text.
-
-Measured on a server at `-j 1`, 200 compiles by each binary in turn:
-
-| Per compile | Before | After |
-|:---|---:|---:|
-| Check | 236.6 ms | 226.2 ms |
-| Parse | 24.0 ms | 24.9 ms |
-| Wall | 411 ms | 402 ms |
-| CPU | 619.5 ms | 611.0 ms |
-
-Earlier runs of 100 and 200 compiles gave 5 to 11 ms less check time.
-Parsing is slower because interning an identifier costs more than the
-keyword lookup it replaces. By the profile, per compile: `lookupAlias`
-11.5 ms to 5.2 ms, `topVar` 4.3 ms to 2.3 ms, `extLevels` 4.3 ms to
-2.2 ms, the lexer 4.6 ms to 5.8 ms, and 2.0 ms in the new table.
-
-The Gradle benchmark doesn't show a gain this small. Two sessions of 18
-rounds for each binary gave a compile task of 448 ms and 466 ms before,
-462 ms and 449 ms after, against `kotlinc`'s 4,585 ms: 10.0x both.
-
-Peak memory is the same within what the measurement can tell: medians
-of 40 one-shot compiles were 159.9 MB before and 161.1 MB after in one
-session, 164.2 MB and 164.4 MB in another, where single runs range from
-147 MB to 174 MB. A compile allocates less in all (138 MB to 132 MB in
-the allocation profile). The per-file tables take 0.9 MB where the cache
-they replace took 0.5 MB.
-
 ### 3. Emit class files from handles, not strings
 
 **Evidence.**
@@ -303,8 +235,7 @@ than today's 162 MB.
    with it, for [Benchmark](benchmark.md)'s table.
 2. Changes 3 and 5, which stay inside `classfile`, `codegen` and
    `types`.
-3. Changes 2 and 4, which touch most of `internal/check`. Change 2 is
-   done as far as it pays: see its status.
+3. Changes 2 and 4, which touch most of `internal/check`.
 
 Each step is done when:
 
