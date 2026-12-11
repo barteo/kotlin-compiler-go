@@ -21,7 +21,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		lib = &w
 	}
 	u := &Universe{ctx: ctx, rec: rec, Pkgs: map[string]*Package{}, prefixes: map[string]bool{}, ext: lib.t,
-		aliasFile: map[*types.AliasSym]*Checker{}, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, returnValues: opts.ReturnValues,
+		aliasFile: map[*types.AliasSym]*Checker{}, aliasNames: map[string]bool{}, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, returnValues: opts.ReturnValues,
 		config: config{module: types.ModuleSuffix(lib.Module), noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat,
 			parcelize: lib.Parcelize, serialization: lib.Serialization, compose: lib.Compose, metro: lib.MetroPlan, partial: opts.Signatures,
 			extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
@@ -44,7 +44,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 			lambdaNotes: lambdaNotes{checked: map[*syntax.Lambda]types.Type{}, jumps: map[*syntax.Lambda]inlineJumps{}},
 			flowVars: flowVars{varSites: map[*types.VarSym]varSite{}, concurrent: map[varFrame]bool{}, nestedAssigns: map[*types.VarSym][]types.Type{},
 				frameAssigns: map[varFrame][]types.Type{}, assignsMemo: map[any][]string{}},
-			lookupCaches: lookupCaches{classCache: map[string]classifier{}, starCache: map[string][]classifier{}, funCache: map[funKey][]*types.FunSym{},
+			lookupCaches: lookupCaches{starCache: map[string][]classifier{}, funCache: map[funKey][]*types.FunSym{},
 				levelCache: map[levelKey][][]*types.FunSym{}}}
 	}
 	unaliasAnnotations(files)
@@ -88,6 +88,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	for _, c := range checkers {
 		c.resolveAliasStars()
 	}
+	u.scopesFixed = true
 	for _, c := range checkers {
 		c.resolveSupertypes()
 	}

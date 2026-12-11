@@ -22,6 +22,17 @@ func (c *Checker) renamedAway(pkg, name string) bool {
 // funsOf returns package p's functions named name, unless an import
 // renames them away.
 func (c *Checker) funsOf(p *Package, name string) []*types.FunSym {
+	if p == c.pkg && c.u.scopesFixed {
+		facts := c.nameFacts(name)
+		if facts.have&factPkgFuns == 0 {
+			facts.pkgFuns, facts.have = c.funsOf1(p, name), facts.have|factPkgFuns
+		}
+		return facts.pkgFuns
+	}
+	return c.funsOf1(p, name)
+}
+
+func (c *Checker) funsOf1(p *Package, name string) []*types.FunSym {
 	if c.renamedAway(p.Name, name) {
 		return nil
 	}

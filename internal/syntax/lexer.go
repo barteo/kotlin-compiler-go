@@ -5,6 +5,8 @@ import (
 	"sync"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/barteo/kotlin-compiler-go/internal/names"
 )
 
 // lexer turns source into tokens. Newlines are significant in Kotlin, so
@@ -290,8 +292,13 @@ func (lx *lexer) next() {
 	case lx.identChar(lx.off, true) > 0:
 		start := lx.off
 		lx.scanIdent()
-		word := lx.src[start:lx.off]
-		k, ok := keywords[word]
+		// The identifier's one hash: the tree holds the interned
+		// spelling, the same string wherever the identifier is written,
+		// so a table may find what it knows of a name by the string's
+		// address (check.fileNames).
+		id := names.Of(lx.src[start:lx.off])
+		word := id.String()
+		k, ok := keywordKind(id)
 		switch {
 		case !ok && lx.peekByte(0) == '@' && !lx.afterAt(p):
 			// A label: loop@ for (...), lit@{ ... }, but not the name of
@@ -339,7 +346,7 @@ func (lx *lexer) next() {
 			lx.errorf(p, "unterminated backtick identifier")
 		}
 		lx.advance(1)
-		lx.toks = append(lx.toks, Token{Kind: IDENT, Pos: p, Text: name, Quoted: true})
+		lx.toks = append(lx.toks, Token{Kind: IDENT, Pos: p, Text: names.Of(name).String(), Quoted: true})
 		return
 	case isDigit(c) || c == '.' && isDigit(lx.peekByte(1)):
 		lx.number(p) // .5 is a Double

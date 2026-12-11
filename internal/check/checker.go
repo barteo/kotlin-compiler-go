@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/barteo/kotlin-compiler-go/internal/names"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -16,7 +17,7 @@ var builtins = map[string]*types.FunSym{
 }
 
 type funKey struct {
-	name string
+	name names.Name
 	ext  bool
 }
 
@@ -210,9 +211,12 @@ type fileImports struct {
 // path, which are the same throughout a file: they spare the shared
 // tables' locks. They hold no facts of their own.
 type lookupCaches struct {
-	// Results of name lookups that search the class path, which are the
-	// same throughout the file. They spare the shared tables' locks.
-	classCache map[string]classifier
+	// names are the results of the lookups of simple names in the
+	// scopes around the file's code, by name: see fileNames.
+	names fileNames
+	// lateAlias is set once a local class of the file declares a
+	// typealias, which the facts of names don't know.
+	lateAlias  bool
 	starCache  map[string][]classifier // see starClassifiers
 	funCache   map[funKey][]*types.FunSym
 	levelCache map[levelKey][][]*types.FunSym // see extLevels

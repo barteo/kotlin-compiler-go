@@ -94,6 +94,23 @@ func (c *Checker) topVar(name string) *types.VarSym {
 }
 
 func (c *Checker) topVar1(name string) *types.VarSym {
+	if !c.u.scopesFixed {
+		return c.topVar2(name)
+	}
+	facts := c.nameFacts(name)
+	if facts.have&factTopVar != 0 {
+		return facts.topVar
+	}
+	v := c.topVar2(name)
+	if _, ok := c.memberImports[name]; !ok {
+		// Not a name that valueImport asks an imported object's or
+		// class's members about.
+		facts.topVar, facts.have = v, facts.have|factTopVar
+	}
+	return v
+}
+
+func (c *Checker) topVar2(name string) *types.VarSym {
 	if v, ok := c.userVars[name]; ok {
 		return v
 	}
@@ -137,8 +154,9 @@ func (c *Checker) topVarOutside(name string) *types.VarSym {
 				return v
 			}
 		}
-		for _, r := range c.u.ext.defaultRefs() {
-			if c.renamedAway(r.name, name) {
+		defaults := c.defaultsNamed(name)
+		for i, r := range c.u.ext.defaultRefs() {
+			if !defaults.has(i) || c.renamedAway(r.name, name) {
 				continue
 			}
 			if v := c.u.ext.pkgVarIn(r, name); v != nil {

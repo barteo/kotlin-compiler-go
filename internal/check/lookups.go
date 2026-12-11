@@ -194,7 +194,7 @@ func (c *Checker) noteClassifier(name string) {
 	c.noteName(name)
 	k := c.nestedClassifier(name)
 	if k == (classifier{}) {
-		k = c.classCache[name]
+		k = c.nameFacts(name).cls
 	}
 	c.noteClass(k.cls)
 	if a := k.alias; a != nil {

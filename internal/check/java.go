@@ -14,6 +14,7 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 	"github.com/barteo/kotlin-compiler-go/internal/cmap"
 	"github.com/barteo/kotlin-compiler-go/internal/kmeta"
+	"github.com/barteo/kotlin-compiler-go/internal/names"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -1822,12 +1823,13 @@ func (c *Checker) findClassifier(name string) classifier {
 	if nested != (classifier{}) && !hiddenClass(nested.cls) {
 		return nested
 	}
-	k, ok := c.classCache[name]
+	facts := c.nameFacts(name)
+	k := facts.cls
 	if c.skipClassifier != nil {
 		k = c.findClassifier1(name)
-	} else if !ok {
+	} else if facts.have&factClassifier == 0 {
 		k = c.findClassifier1(name)
-		c.classCache[name] = k
+		facts.cls, facts.have = k, facts.have|factClassifier
 	}
 	if k == (classifier{}) {
 		// A nested class deprecated with level HIDDEN
@@ -1938,7 +1940,11 @@ func (c *Checker) extAlias(name string) *types.AliasSym {
 			return a
 		}
 	}
-	for _, r := range ext.defaultRefs() {
+	defaults := c.defaultsNamed(name)
+	for i, r := range ext.defaultRefs() {
+		if !defaults.has(i) {
+			continue
+		}
 		if a := ext.pkgAliasIn(r, name); a != nil && !c.renamedAway(r.name, name) {
 			return a
 		}
@@ -2023,6 +2029,29 @@ func (c *Checker) extClass(name string) *types.ClassSym {
 			return cls
 		}
 	}
+	if c.u.scopesFixed && len(c.renamed) == 0 {
+		// The same for every file that renames nothing away.
+		id := c.nameID(name)
+		cls, ok := c.u.defaultClasses.Load(id)
+		if !ok {
+			cls = c.defaultClass(name)
+			c.u.defaultClasses.Store(id, cls)
+		}
+		if cls != nil {
+			return cls
+		}
+		return hidden
+	}
+	if cls := c.defaultClass(name); cls != nil {
+		return cls
+	}
+	return hidden
+}
+
+// defaultClass returns the class that the default imports give a simple
+// name: the Kotlin packages', then java.lang's.
+func (c *Checker) defaultClass(name string) *types.ClassSym {
+	ext := c.u.ext
 	if ext.kotlin {
 		for _, r := range ext.defaultRefs() {
 			if cls := ext.pkgClassIn(r, name); cls != nil && !c.renamedAway(r.name, name) {
@@ -2035,14 +2064,14 @@ func (c *Checker) extClass(name string) *types.ClassSym {
 			return cls
 		}
 	}
-	return hidden
+	return nil
 }
 
 // kotlinFuns returns the Kotlin top-level functions a simple name can
 // call, in Kotlin's order: explicit imports, star imports, then default
 // imports. ext selects extension functions, or the others.
 func (c *Checker) kotlinFuns(name string, ext bool) []*types.FunSym {
-	k := funKey{name, ext}
+	k := funKey{c.nameID(name), ext}
 	if fs, ok := c.funCache[k]; ok {
 		return fs
 	}
@@ -2101,8 +2130,9 @@ func (c *Checker) funLevels(name string, ext bool, fits func(types.Type) bool) [
 			stars = append(stars, ext1.pkgFunsWhereIn(r, name, true, kind, fits)...)
 		}
 	}
-	for _, r := range ext1.defaultRefs() {
-		if !c.renamedAway(r.name, name) {
+	named := c.defaultsNamed(name)
+	for i, r := range ext1.defaultRefs() {
+		if named.has(i) && !c.renamedAway(r.name, name) {
 			defaults = append(defaults, ext1.pkgFunsWhereIn(r, name, false, kind, fits)...)
 		}
 	}
@@ -2129,7 +2159,7 @@ func (c *Checker) extLevels(name string, rt types.Type) [][]*types.FunSym {
 	if rn.K == types.TypeParam || rn.K == types.TypeVar {
 		return c.funLevels(name, true, fits)
 	}
-	k := levelKey{name, rn.K, rn.C, rn.A != nil, types.MayBeNull(rt) && !rt.P}
+	k := levelKey{c.nameID(name), rn.K, rn.C, rn.A != nil, types.MayBeNull(rt) && !rt.P}
 	levels, ok := c.levelCache[k]
 	if !ok {
 		levels = c.funLevels(name, true, fits)
@@ -2140,7 +2170,7 @@ func (c *Checker) extLevels(name string, rt types.Type) [][]*types.FunSym {
 
 // levelKey keys Checker.levelCache: see extLevels.
 type levelKey struct {
-	name     string
+	name     names.Name
 	k        types.Kind
 	c        *types.ClassSym
 	args     bool
@@ -2295,6 +2325,9 @@ func (c *Checker) extCalleesFor(name string, rt types.Type, x *syntax.Call) []ca
 				return dispatchOn(out, mi.owner)
 			}
 		}
+	}
+	if c.noTopExts(name) {
+		return unfit
 	}
 	if out := fits(c.userFuns[name]); len(out) > 0 {
 		return out
@@ -2506,8 +2539,11 @@ func (c *Checker) extProp(x *syntax.Member, rt types.Type) (types.Type, bool) {
 		for _, r := range c.starPkgs() {
 			fits(c.u.ext.pkgExtPropsIn(r, x.Name))
 		}
-		for _, r := range c.u.ext.defaultRefs() {
-			fits(c.u.ext.pkgExtPropsIn(r, x.Name))
+		defaults := c.defaultsNamed(x.Name)
+		for i, r := range c.u.ext.defaultRefs() {
+			if defaults.has(i) {
+				fits(c.u.ext.pkgExtPropsIn(r, x.Name))
+			}
 		}
 	}
 	if best == nil {
