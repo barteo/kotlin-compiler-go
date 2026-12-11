@@ -235,7 +235,7 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5574 of the 5634 warnings the tests expect (98.9%) on their lines, and 52 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5575 of the 5634 warnings the tests expect (99.0%) on their lines, and 53 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
 Of the 168 warnings kc reports, 133 are on every line the tests expect them and nowhere else; the table lists the other 35.
 
@@ -259,10 +259,10 @@ Of the 168 warnings kc reports, 133 are on every line the tests expect them and 
 | `NO_TAIL_CALLS_FOUND` | 52 | 52 | 2 |
 | `NO_REFLECTION_IN_CLASS_PATH` | 37 | 36 | 1 |
 | `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` | 34 | 30 | 3 |
+| `OVERRIDE_DEPRECATION` | 30 | 30 | 1 |
 | `REDUNDANT_CALL_OF_CONVERSION_METHOD` | 28 | 28 | 2 |
 | `NON_TAIL_RECURSIVE_CALL` | 27 | 27 | 2 |
 | `WRONG_TYPE_FOR_JAVA_OVERRIDE` | 27 | 26 | 0 |
-| `REDUNDANT_VISIBILITY_MODIFIER` | 23 | 22 | 0 |
 | `DIFFERENT_NAMES_FOR_THE_SAME_PARAMETER_IN_SUPERTYPES` | 16 | 15 | 0 |
 | `EQUALITY_NOT_APPLICABLE_WARNING` | 16 | 15 | 0 |
 | `CAN_BE_VAL` | 13 | 11 | 4 |

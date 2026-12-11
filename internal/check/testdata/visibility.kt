@@ -135,3 +135,13 @@ annotation class AnnoI(val i: Int)
     public val baz = 3 // REDUNDANT_VISIBILITY_MODIFIER
 }.foo())
 class InAnnotationArgument
+class NamesObject : Object() { // PLATFORM_CLASS_MAPPED_TO_KOTLIN
+    protected override fun clone(): Any = this
+    public override fun toString(): String = "" // REDUNDANT_VISIBILITY_MODIFIER
+    fun f() = notifyAll()
+}
+class ProtectedJava : java.util.AbstractList<String>() {
+    override val size: Int get() = 0
+    override fun get(index: Int): String = ""
+    protected override fun removeRange(fromIndex: Int, toIndex: Int) {}
+}

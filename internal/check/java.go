@@ -3676,7 +3676,7 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 	var out []*types.FunSym
 	seen := map[string]bool{}
 	cls.Supertypes(func(s *types.ClassSym) bool {
-		if s != cls && s.Name == "java/lang/Object" && !anyMember[name] && !(name == "clone" && cloneable(cls)) {
+		if s != cls && s.Name == "java/lang/Object" && !anyMember[name] && !(name == "clone" && cloneable(cls)) && !seesObject(cls) {
 			// Kotlin types have Any's members, not Object's wait() or
 			// clone(): a Kotlin Cloneable's.
 			return true
@@ -3759,6 +3759,22 @@ func javaAnnotationHidden(cls *types.ClassSym) bool {
 		return !declared
 	})
 	return !declared
+}
+
+// seesObject reports whether Kotlin sees java.lang.Object's own members,
+// wait() or finalize(), on cls: a program's class or interface that names
+// java.lang.Object as a supertype, with PLATFORM_CLASS_MAPPED_TO_KOTLIN,
+// has them, and so do its subtypes. Other types have only Any's.
+func seesObject(cls *types.ClassSym) bool {
+	if cls.External {
+		return false
+	}
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		found = !s.External && slices.ContainsFunc(s.Supers, func(t types.Type) bool { return t.K == types.Class && t.C.Name == "java/lang/Object" })
+		return !found
+	})
+	return found
 }
 
 // cloneable reports whether cls implements java.lang.Cloneable.

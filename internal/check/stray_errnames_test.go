@@ -78,6 +78,15 @@ fun f(r: AtomicReference<*>, s: AtomicReference<*>) {
     r.set(s.get())
 }
 `, []string{"5:ARGUMENT_TYPE_MISMATCH"}},
+		{"Object's own members of a class that names Object", `
+class A : Object() {
+    protected override fun clone(): Any = this
+    fun f() = notifyAll()
+}
+interface I : Object
+class B
+fun g(a: A, i: I, b: B) { a.notify(); i.wait(); b.notify() }
+`, []string{"6:INTERFACE_WITH_SUPERCLASS", "8:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := strings.Join(checkErrorNames(t, tc.src), " ")
