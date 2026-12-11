@@ -58,8 +58,8 @@ pack() {
 	rm -rf "$tmp" "$tmp.list"
 }
 
-kotlin_commit=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../kc-aa-extras/build.sh")
-kotlin_tag=$(sed -n 's/^KOTLIN_TAG=//p' "$here/../kc-aa-extras/build.sh")
+kotlin_commit=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../ksp/build.sh")
+kotlin_tag=$(sed -n 's/^KOTLIN_TAG=//p' "$here/../ksp/build.sh")
 
 # kc-aa: its classes, and its sources with the generated stubs. It bundles
 # the classes of JetBrains' Analysis API implementation that kc-aa and its

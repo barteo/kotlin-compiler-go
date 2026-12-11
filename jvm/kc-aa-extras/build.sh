@@ -23,12 +23,13 @@
 # clients such as detekt resolve names through, and which use light-classes-base).
 set -euo pipefail
 
-KOTLIN_TAG=v2.5.0
-KOTLIN_COMMIT=9e595e8c8769c928d75875e38cf9daa27f10105e
-VERSION=2.5.0
 MAVEN=${MAVEN_REPO:-https://repo1.maven.org/maven2}
 
 here=$(cd "$(dirname "$0")" && pwd)
+# The Kotlin version and the commit of its tag (jvm/ksp/build.sh).
+VERSION=$(sed -n 's/^VERSION=//p' "$here/../ksp/build.sh")
+KOTLIN_TAG=$(sed -n 's/^KOTLIN_TAG=//p' "$here/../ksp/build.sh")
+KOTLIN_COMMIT=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../ksp/build.sh")
 work=${1:-$here/build}
 mkdir -p "$work/m2"
 work=$(cd "$work" && pwd)

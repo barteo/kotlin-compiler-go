@@ -60,8 +60,8 @@ out=$here/build
 mkdir -p "$out"
 export JAVA_TOOL_OPTIONS=${KC_JAVA_TOOL_OPTIONS:-}
 java_home=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}
-# The Kotlin version of the Analysis API jars and of their libraries (jvm/kc-aa-extras).
-kotlin_version=$(sed -n 's/^VERSION=//p' "$here/../kc-aa-extras/build.sh")
+# The Kotlin version of the Analysis API jars and of their libraries (jvm/ksp/build.sh).
+kotlin_version=$(sed -n 's/^VERSION=//p' "$here/../ksp/build.sh")
 
 # The KSP fork, the Analysis API jars and their dependencies.
 kspwork=$here/../ksp/build
