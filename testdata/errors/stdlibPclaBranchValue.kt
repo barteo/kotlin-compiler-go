@@ -20,3 +20,7 @@ fun whenValue(c: Boolean) = buildBox {
     }
     x = listOf(42)
 }
+
+fun mismatch(c: Boolean): Box<List<Int>> = buildBox {
+    x = if (c) listOf() else emptySet() // ERROR type mismatch: inferred type is Collection<Int> but List<Int> was expected
+}
