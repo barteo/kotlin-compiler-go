@@ -315,6 +315,11 @@ func (c *Checker) overriddenVisibility(cls *types.ClassSym, f *types.FunSym) (sy
 		if o.PackagePrivate || inheritsVisibility(o.Decl) {
 			return 0, false
 		}
+		if o.Protected && o.Owner != nil && isJavaClass(o.Owner) {
+			// Java's protected is also package-wide: an override
+			// without a modifier has that, and 'protected' isn't it.
+			return 0, false
+		}
 		ov := memberVisibility(o)
 		d, ok := compareVisibility(ov, v)
 		if !ok {

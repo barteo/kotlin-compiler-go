@@ -1397,7 +1397,9 @@ func (c *Checker) resolveImports() {
 				memberStars = append(memberStars, imp)
 			} else if a := c.importedAlias(imp.Path); user == nil && a != nil {
 				c.aliasStars = append(c.aliasStars, aliasStar{alias: a, imp: imp})
-			} else if user == nil && !optionalExpectationPackages[imp.Path] {
+			} else if user == nil && !optionalExpectationPackages[imp.Path] && !c.u.isPackage(imp.Path) && !ext.hasPackageTree(name) {
+				// A package with only packages in it, as java, is one all
+				// the same: import java.* imports nothing, as in K2.
 				c.errorf(imp.P, "UNRESOLVED_IMPORT", "unresolved import: %s.*", imp.Path)
 			}
 			continue
@@ -2236,9 +2238,14 @@ func (c *Checker) extCalleesFor(name string, rt types.Type, x *syntax.Call) []ca
 		return fits(c.u.ext.pkgFuns(pkg, simple))
 	}
 	// Local extension functions in scope come first.
+	// Each scope's are a level: one whose can't take the call gives way
+	// to the scope around it, Int.foo for 2.foo() past an inner
+	// Long.foo.
 	if c.scope != nil {
-		if out := fits(c.localExts(name)); len(out) > 0 {
-			return out
+		for _, fs := range c.localExtLevels(name) {
+			if out := fits(fs); len(out) > 0 {
+				return out
+			}
 		}
 	}
 	// Those declared in the classes of lambdas' implicit receivers, the
@@ -3669,7 +3676,7 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 	var out []*types.FunSym
 	seen := map[string]bool{}
 	cls.Supertypes(func(s *types.ClassSym) bool {
-		if s != cls && s.Name == "java/lang/Object" && !anyMember[name] && !(name == "clone" && cloneable(cls)) {
+		if s != cls && s.Name == "java/lang/Object" && !anyMember[name] && !(name == "clone" && cloneable(cls)) && !seesObject(cls) {
 			// Kotlin types have Any's members, not Object's wait() or
 			// clone(): a Kotlin Cloneable's.
 			return true
@@ -3752,6 +3759,22 @@ func javaAnnotationHidden(cls *types.ClassSym) bool {
 		return !declared
 	})
 	return !declared
+}
+
+// seesObject reports whether Kotlin sees java.lang.Object's own members,
+// wait() or finalize(), on cls: a program's class or interface that names
+// java.lang.Object as a supertype, with PLATFORM_CLASS_MAPPED_TO_KOTLIN,
+// has them, and so do its subtypes. Other types have only Any's.
+func seesObject(cls *types.ClassSym) bool {
+	if cls.External {
+		return false
+	}
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		found = !s.External && slices.ContainsFunc(s.Supers, func(t types.Type) bool { return t.K == types.Class && t.C.Name == "java/lang/Object" })
+		return !found
+	})
+	return found
 }
 
 // cloneable reports whether cls implements java.lang.Cloneable.

@@ -1117,6 +1117,22 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			} else {
 				c.scope.narrows = append(c.scope.narrows, whenTrue...)
 			}
+		} else if x.Op == syntax.OR && endsFalse(x.Y) || x.Op == syntax.AND && endsTrue(x.Y) {
+			// a || (b && throw E()): the right side ends only false, so
+			// the code after it sees a true, or a false and b false.
+			c.push()
+			if x.Op == syntax.AND {
+				c.scope.narrows = whenTrue
+			} else {
+				c.scope.narrows = whenFalse
+			}
+			yTrue, yFalse := c.narrowing(x.Y)
+			c.pop()
+			if x.Op == syntax.AND {
+				c.scope.narrows = append(c.scope.narrows, c.eitherNarrows(whenFalse, whenTrue, yTrue)...)
+			} else {
+				c.scope.narrows = append(c.scope.narrows, c.eitherNarrows(whenTrue, whenFalse, yFalse)...)
+			}
 		}
 		return types.BoolType
 
@@ -2405,7 +2421,12 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 			c.pop()
 			if neverCompletes(x.Y) {
 				// a != null && throw E() is never true: as in K2, code
-				// that can't be reached learns nothing.
+				// that can't be reached learns nothing. It is false
+				// where a is.
+				return nil, f1
+			}
+			if endsFalse(x.Y) {
+				// a && (b || throw E()) && false...: never true either.
 				return nil, c.eitherNarrows(f1, t1, f2)
 			}
 			if isTrue(x.Y) {
@@ -2455,7 +2476,11 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 			t2, f2 := c.narrowing(x.Y)
 			c.pop()
 			if neverCompletes(x.Y) {
-				return c.eitherNarrows(t1, f1, t2), nil // never false
+				return t1, nil // never false; true where a is
+			}
+			if endsFalse(x.Y) {
+				// a || (b && throw E()) is true only where a is.
+				return t1, append(append(f1[:len(f1):len(f1)], f2...), c.ranNarrows(x.Y)...)
 			}
 			if lit, ok := x.Y.(*syntax.BoolLit); ok && !lit.Val {
 				return t1, f1 // a || false is true where a is
@@ -2615,6 +2640,42 @@ func (c *Checker) notIsNarrowed(cur, base, target types.Type) (t types.Type, ok 
 func neverCompletes(x syntax.Expr) bool {
 	t := x.Type()
 	return t.K == types.Nothing && !t.N
+}
+
+// endsFalse reports whether condition x, if it completes, is false
+// because the rest of it jumps: b && throw E(), or a || b of two such.
+// Not the literal false, which K2's data flow takes as any condition:
+// x is A && false smart-casts x where it is true.
+func endsFalse(x syntax.Expr) bool {
+	switch e := unchecked(x).(type) {
+	case *syntax.Unary:
+		return e.Op == syntax.NOT && e.Call == nil && endsTrue(e.X)
+	case *syntax.Binary:
+		switch e.Op {
+		case syntax.AND:
+			return neverCompletes(e.X) || neverCompletes(e.Y) || endsFalse(e.X) || endsFalse(e.Y)
+		case syntax.OR:
+			return endsFalse(e.X) && endsFalse(e.Y)
+		}
+	}
+	return false
+}
+
+// endsTrue is endsFalse for a condition that, if it completes, is true:
+// b || return, or a && b of two such.
+func endsTrue(x syntax.Expr) bool {
+	switch e := unchecked(x).(type) {
+	case *syntax.Unary:
+		return e.Op == syntax.NOT && e.Call == nil && endsFalse(e.X)
+	case *syntax.Binary:
+		switch e.Op {
+		case syntax.OR:
+			return neverCompletes(e.X) || neverCompletes(e.Y) || endsTrue(e.X) || endsTrue(e.Y)
+		case syntax.AND:
+			return endsTrue(e.X) && endsTrue(e.Y)
+		}
+	}
+	return false
 }
 
 // nullSide returns the side of x, a comparison with null, that isn't
@@ -5099,6 +5160,15 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 					c.invisibleProp(fn.P, p)
 				}
 				fn.T = c.memberSubst(rt, p.Owner).Apply(p.Type)
+				if c.stableOn(p, rt) {
+					// a.f() after a.f != null: the smart cast of a.f, as
+					// a read of it has.
+					fn.X = checked(fn.X, rt)
+					if k, ok := c.narrowKeyOf(fn); ok && k.t.K != types.Invalid && k.t != fn.T {
+						fn.Cast = needsCast(fn.T, k.t)
+						fn.T = k.t
+					}
+				}
 				return c.invokeValue(x, fn.T, want, sink)
 			}
 			t = c.javaCall(x, fn, rt, want, sink)

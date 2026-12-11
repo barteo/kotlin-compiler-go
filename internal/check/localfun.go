@@ -283,6 +283,24 @@ func (c *Checker) localExts(name string) []*types.FunSym {
 	return nil
 }
 
+// localExtLevels returns the local extension functions named name in
+// scope, by scope, the innermost first.
+func (c *Checker) localExtLevels(name string) [][]*types.FunSym {
+	var out [][]*types.FunSym
+	for sc := c.scope; sc != nil; sc = sc.parent {
+		var level []*types.FunSym
+		for _, f := range sc.funs {
+			if f.Ext && f.Name == name {
+				level = append(level, f)
+			}
+		}
+		if len(level) > 0 {
+			out = append(out, level)
+		}
+	}
+	return out
+}
+
 // declareLocalFun declares local function f in scope s, unless s has one
 // with the same signature, which it returns: the same parameters, and
 // the same receiver, as kotlinc tells local functions apart by it too.

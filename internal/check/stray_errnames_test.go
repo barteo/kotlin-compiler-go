@@ -1,0 +1,98 @@
+package check
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestStrayErrorNames checks code that kotlinc 2.5.0 compiles, or
+// rejects only for the errors listed, where kc reported errors kotlinc
+// doesn't (bench/results/diagnostics-stray.tsv).
+func TestStrayErrorNames(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"smart-cast property of function type invoked", `
+class A(val x: (String.() -> Unit)?, val y: ((String) -> Int)?, val z: (() -> Unit)?)
+fun test(a: A) {
+    if (a.x != null) a.x("")
+    if (a.y != null) a.y("")
+    if (a.z != null) a.z()
+    a.z()
+}
+`, []string{"7:UNSAFE_IMPLICIT_INVOKE_CALL"}},
+		{"local extension levels", `
+fun test() {
+    fun Int.foo(): Int = 1
+    if (true) {
+        fun Long.foo(): String = "2"
+        val x: Int = 2.foo()
+        val y: String = 2L.foo()
+    }
+}
+`, nil},
+		{"closest corresponding supertype", `
+interface X<T>
+interface A : X<String>
+interface B : A, X<Int>
+fun foo(x: B) {
+    val y: X<Int> = x
+}
+`, []string{"4:INCONSISTENT_TYPE_PARAMETER_VALUES"}},
+		{"or with a right side that ends false", `
+fun t1(foo: Any?) {
+    foo == null || foo !is String && throw Exception()
+    val k: String? = foo
+}
+fun t2(foo: Any?) {
+    foo == null || foo !is String? && throw Exception()
+    val k: String? = foo
+}
+fun t3(foo: Any?) {
+    foo is String && foo.length > 0 || return
+    val k: String = foo
+}
+`, nil},
+		{"literal false still smart-casts", `
+interface A { fun foo() }
+fun t(x: Any) {
+    if (x is A && false) x.foo()
+    if (false && x is A) x.foo()
+}
+`, []string{"5:UNRESOLVED_REFERENCE"}},
+		{"InlineOnly type parameter bounds", `
+@Suppress("INVISIBLE_REFERENCE")
+@kotlin.internal.InlineOnly
+inline fun <C, R> C.ifEmpty2(f: () -> R): R where C : Collection<*>, C : R = if (isEmpty()) f() else this
+fun <A, B> g() where A : B, A : Comparable<A> {}
+`, []string{"5:BOUNDS_NOT_ALLOWED_IF_BOUNDED_BY_TYPE_PARAMETER"}},
+		{"star import of a package of packages", `
+import java.*
+import nope.*
+`, []string{"3:UNRESOLVED_IMPORT"}},
+		{"same capture through a Java method", `
+import java.util.concurrent.atomic.AtomicReference
+fun f(r: AtomicReference<*>, s: AtomicReference<*>) {
+    r.set(r.get())
+    r.set(s.get())
+}
+`, []string{"5:ARGUMENT_TYPE_MISMATCH"}},
+		{"Object's own members of a class that names Object", `
+class A : Object() {
+    protected override fun clone(): Any = this
+    fun f() = notifyAll()
+}
+interface I : Object
+class B
+fun g(a: A, i: I, b: B) { a.notify(); i.wait(); b.notify() }
+`, []string{"6:INTERFACE_WITH_SUPERCLASS", "8:UNRESOLVED_REFERENCE"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := strings.Join(checkErrorNames(t, tc.src), " ")
+			if want := strings.Join(tc.want, " "); got != want {
+				t.Errorf("got  %s\nwant %s", got, want)
+			}
+		})
+	}
+}

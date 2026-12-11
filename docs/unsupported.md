@@ -974,7 +974,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   a local `val` or a `var` not assigned in the call's arguments, or
   `this`, whose member's declared type is the same capture, as K2
   captures the receiver once (`a[0] = a[1]` of an `Array<*>`,
-  `l.add(l[0])` of a `MutableList<*>`, `b.put(b.take())`, and
+  `l.add(l[0])` of a `MutableList<*>`, `b.put(b.take())`, a Java
+  method's `r.set(r.get())` of an `AtomicReference<*>`, and
   `encodeToString(sv.serializer, sv.value)` for a callee's own type
   parameter). Not a value stored in a local first, nor one read through
   `!!`, an `if` or a scope function's result. A function value passed
