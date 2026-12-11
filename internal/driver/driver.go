@@ -213,11 +213,11 @@ type classWriter struct {
 	sync   bool
 	outDir string
 	shadow string // the shadow directory, or ""
-	jobs  chan classFile
-	wg    sync.WaitGroup
-	mkdir func(dir string) error
-	mu    sync.Mutex
-	errs  []error
+	jobs   chan classFile
+	wg     sync.WaitGroup
+	mkdir  func(dir string) error
+	mu     sync.Mutex
+	errs   []error
 	// written are the paths of the files queued, each written once:
 	// copies of an inline function's object can come from more than
 	// one file's code, with the same bytes.
