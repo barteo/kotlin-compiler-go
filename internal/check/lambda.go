@@ -757,6 +757,16 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	if x.It != nil {
 		syms = append(syms, x.It)
 	}
+	if fs := c.frozenStubs[x]; len(fs) > 0 {
+		for _, v := range syms {
+			if t := v.Type; t.K == types.TypeVar && !t.N && slices.Contains(fs, t.Param()) {
+				if c.frozenSyms == nil {
+					c.frozenSyms = map[*types.VarSym]bool{}
+				}
+				c.frozenSyms[v] = true
+			}
+		}
+	}
 
 	if x.Suspend && !x.Inline && x.Class == "" {
 		// A suspend lambda is an object of a class of its own, and so is
@@ -3232,15 +3242,44 @@ func (c *Checker) fixRelated(s *system, pl pendingLambda) {
 	mentions := func(t types.Type) bool {
 		return s.apply(t).Has(func(u types.Type) bool { return u.K == types.TypeVar && slices.Contains(open, u.Param()) })
 	}
+	// A bound with a variable another builder's lambda inferred isn't
+	// proper here: K2 fixes that variable with the call, after this
+	// lambda, so Q of select(buildList { add("") }, buildList { add(1)
+	// }) has no proper bound before the second lambda, which is checked
+	// with its own variable unfixed.
+	// So is one of a lambda's result that such a lambda's call ends: R of
+	// run { myBuildList { add("") } } in its place.
+	built := func(t types.Type) bool {
+		return t.Has(func(u types.Type) bool {
+			if u.K != types.TypeVar {
+				return false
+			}
+			o := s.byVar[u.Param()]
+			return o != nil && o.built
+		})
+	}
 	for _, tv := range s.vars {
 		if tv.fixed || slices.Contains(open, tv.v) {
 			continue
 		}
 		bounds := append(tv.lower[:len(tv.lower):len(tv.lower)], tv.upper...)
-		if slices.ContainsFunc(bounds, s.proper) && slices.ContainsFunc(bounds, mentions) {
+		if slices.ContainsFunc(bounds, s.proper) && slices.ContainsFunc(bounds, mentions) && !slices.ContainsFunc(bounds, built) {
 			s.fix(tv)
 		}
 	}
+}
+
+// builtTail reports whether lambda l ends with a call whose builder's
+// lambda inferred its variables (see tvar.built).
+func (c *Checker) builtTail(l *syntax.Lambda) bool {
+	if l.Body == nil || len(c.builtLambdas) == 0 {
+		return false
+	}
+	x, ok := tailExpr(l.Body).(*syntax.Call)
+	return ok && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
+		b, ok := a.(*syntax.Lambda)
+		return ok && c.builtLambdas[b]
+	})
 }
 
 // ownLambda reports whether lambda l, passed for variable tv, has the type
@@ -3541,6 +3580,15 @@ func (c *Checker) stubInference(s *system, l *syntax.Lambda, params []types.Type
 		for _, k := range useful {
 			s.sub(k[0], k[1])
 		}
+		for _, v := range vars {
+			if tv := s.byVar[v]; tv != nil {
+				tv.built = true
+			}
+		}
+		if c.builtLambdas == nil {
+			c.builtLambdas = map[*syntax.Lambda]bool{}
+		}
+		c.builtLambdas[l] = true
 		if pclaStats != "" {
 			// Where the call's system, with the constraints that say
 			// something, gives a variable another type than the shared one.
@@ -4186,6 +4234,16 @@ func (c *Checker) fixedStub(t types.Type) types.Type {
 	return val
 }
 
+// recvStub is fixedStub of t, the type of receiver x, but for a
+// lambda's parameter whose type only a builder's variable gives (see
+// frozenStubs), which stays unfixed.
+func (c *Checker) recvStub(x syntax.Expr, t types.Type) types.Type {
+	if id, ok := x.(*syntax.Ident); ok && id.Sym != nil && c.frozenSyms[id.Sym] {
+		return t
+	}
+	return c.fixedStub(t)
+}
+
 // unfixedStub reports whether t is a variable that stubInference is
 // inferring and that nothing has fixed on demand yet: as K2 doesn't fix a
 // builder's variable for a destructuring declaration (KT-71772), whose
@@ -4233,7 +4291,15 @@ func (c *Checker) demandStubs(t types.Type) types.Type {
 	// And only a builder's own variable: a call's variable that is a
 	// stub because a lambda's parameter type is equal to it (see
 	// stubRelated) stays unfixed for the lambda.
-	if r := c.stub(t); r == nil || t.N || t.P || !slices.Contains(r.vars, t.Param()) {
+	r := c.stub(t)
+	if r == nil || t.N || t.P || !slices.Contains(r.vars, t.Param()) {
+		return t
+	}
+	// Nor one that only bounds from above give a type, Any of S <: Any
+	// for bar(get()): K2 checks the lambda with it unfixed, its
+	// parameter's members unresolved (myWith(get()) { it.length }), and
+	// infers it from the statements after.
+	if !r.hasLower(t.Param()) {
 		return t
 	}
 	return c.fixedStub(t)
@@ -4572,7 +4638,28 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		if destructured(i) {
 			params[i] = s.final(params[i])
 		} else {
+			orig := params[i]
 			params[i] = c.demandStubs(s.final(params[i]))
+			// The call's own variable, R of myWith(get()) { it.length },
+			// that only a builder's variable without a lower bound gives
+			// a type: K2 checks the lambda with R unfixed, a type
+			// variable without members, and doesn't fix the builder's
+			// variable for them (see frozenSyms).
+			// Only where the builder's variable is below R: R <: S of
+			// foo(materialize()) { it.length } in yield's argument, for a
+			// <R> foo(w: R, x: (R) -> R), is fixed to S's upper bound.
+			below := func(v *types.TypeParamSym) bool {
+				tv := s.byVar[orig.Param()]
+				return tv != nil && slices.ContainsFunc(tv.lower, func(t types.Type) bool { return t.K == types.TypeVar && t.Param() == v }) &&
+					!slices.ContainsFunc(tv.upper, func(t types.Type) bool { return t.K == types.TypeVar && t.Param() == v })
+			}
+			if r := c.stub(params[i]); r != nil && orig.K == types.TypeVar && !orig.N && orig.Param() != params[i].Param() && c.stub(orig) == nil &&
+				!params[i].N && !params[i].P && slices.Contains(r.vars, params[i].Param()) && !r.hasLower(params[i].Param()) && below(params[i].Param()) {
+				if c.frozenStubs == nil {
+					c.frozenStubs = map[*syntax.Lambda][]*types.TypeParamSym{}
+				}
+				c.frozenStubs[l] = append(c.frozenStubs[l], params[i].Param())
+			}
 		}
 		// As kotlinc, a parameter declared without a type whose variable
 		// can't be inferred is reported too: x of foo { x -> 43 } for a
@@ -4748,6 +4835,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			}
 			if tv := s.unfixedVar(r); tv != nil && w.ret.K == types.Invalid && s.unfixedVar(bt) != nil && !l.Anon {
 				tv.tailLow = append(tv.tailLow, bt)
+			}
+			if tv := s.unfixedVar(r); tv != nil && c.builtTail(l) {
+				tv.built = true
 			}
 		}
 	}

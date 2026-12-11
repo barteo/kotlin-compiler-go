@@ -32,6 +32,12 @@ type tvar struct {
 	lower []types.Type
 	upper []types.Type
 	lits  []*syntax.IntLit // integer literals passed for the variable: Int, or Long if needed
+	// built is set on a builder's variable once its lambda's run has
+	// inferred it (see stubInference): K2 keeps it a variable of the
+	// call's system until that completes, so the bounds it is in aren't
+	// proper for fixing another variable before a later lambda (see
+	// fixRelated).
+	built bool
 	// args are the arguments passed for a parameter of the variable's
 	// type itself, as e of fun <E : B> f(e: E): one whose type isn't
 	// within the bound is K2's ARGUMENT_TYPE_MISMATCH.
