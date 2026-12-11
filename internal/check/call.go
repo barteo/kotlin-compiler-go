@@ -3004,6 +3004,17 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 		}
 	}
 	if len(maximal) != 1 {
+		// As K2, of the candidates the lambda's result fits, none more
+		// specific, the one not marked: foo { c } for a C : A, B is
+		// foo(() -> B), not @OverloadResolutionByLambdaReturnType's
+		// foo(() -> A).
+		from := maximal
+		if len(from) == 0 {
+			from = fit
+		}
+		maximal = slices.DeleteFunc(slices.Clone(from), func(cd *candidate) bool { return markedByLambdaResult(cd.f) })
+	}
+	if len(maximal) != 1 {
 		return nil
 	}
 	if !byLit[maximal[0]] {

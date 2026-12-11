@@ -172,6 +172,23 @@ class Holder {
 }
 val top by object { operator fun getValue(thisRef: Any?, desc: KProperty<*>): Int = 4 }
 `, nil},
+		{"lambda result fitting a marked and an unmarked overload", `
+@file:OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+interface A
+interface B
+interface C : A, B
+@OverloadResolutionByLambdaReturnType
+fun foo(f: () -> A): Int = 1
+fun foo(f: () -> B): String = "s"
+@OverloadResolutionByLambdaReturnType
+fun bar(f: () -> A): Int = 1
+@OverloadResolutionByLambdaReturnType
+fun bar(f: () -> B): String = "s"
+fun test(c: C) {
+    val x: String = foo { c }
+    bar { c }
+}
+`, []string{"15:OVERLOAD_RESOLUTION_AMBIGUITY"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := strings.Join(checkErrorNames(t, tc.src), " ")
