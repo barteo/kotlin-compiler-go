@@ -718,6 +718,25 @@ func (c *Checker) exprStmt(x syntax.Expr) types.Type {
 	return types.UnitType
 }
 
+// genericLocalRead reports, as K2 does, that nothing infers the type
+// parameters of local variable x reads if it declares some, which it
+// can't (LOCAL_VARIABLE_WITH_TYPE_PARAMETERS): passIt(1) of a val <T>
+// passIt is CANNOT_INFER_PARAMETER_TYPE for T.
+func (c *Checker) genericLocalRead(x *syntax.Ident) {
+	if x.Sym == nil || x.Sym.Kind != types.Local {
+		return
+	}
+	vs, ok := x.Sym.Decl.(*syntax.VarStmt)
+	if !ok || len(vs.TypeParams) == 0 || x.P.Line < vs.NameP.Line || x.P.Line == vs.NameP.Line && x.P.Col <= vs.NameP.Col {
+		// Not a read the code writes: one a delegate's checks make
+		// where it is declared.
+		return
+	}
+	for _, tp := range vs.TypeParams {
+		c.errorf(x.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
+	}
+}
+
 func (c *Checker) varStmt(s *syntax.VarStmt) {
 	// The site of the declaration, before checking its value: a lambda's
 	// block in the value moves c.site to its statements.

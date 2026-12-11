@@ -586,10 +586,6 @@ tests/platformTypes/javaMappedCtors.kt	javaMappedCtors.kt:18	TOO_MANY_ARGUMENTS	
 tests/platformTypes/noAnnotationInClassPath.kt	main.kt:2	UNSAFE_CALL	ARGUMENT_TYPE_MISMATCH,UNRESOLVED_REFERENCE
 tests/problems/classLiteralWithExclExcl.kt	classLiteralWithExclExcl.kt:5	UNRESOLVED_REFERENCE	FUNCTION_EXPECTED,NO_COMPANION_OBJECT
 tests/problems/classLiteralWithExclExcl.kt	classLiteralWithExclExcl.kt:5	UNRESOLVED_REFERENCE	FUNCTION_EXPECTED,NO_COMPANION_OBJECT
-tests/problems/incorrectGenericLambdaProperty.kt	incorrectGenericLambdaProperty.kt:5	CANNOT_INFER_PARAMETER_TYPE	WRONG_NUMBER_OF_TYPE_ARGUMENTS
-tests/problems/incorrectGenericLambdaProperty.kt	incorrectGenericLambdaProperty.kt:6	CANNOT_INFER_PARAMETER_TYPE	missed
-tests/problems/incorrectGenericLambdaPropertyOld.kt	incorrectGenericLambdaPropertyOld.kt:5	CANNOT_INFER_PARAMETER_TYPE	WRONG_NUMBER_OF_TYPE_ARGUMENTS
-tests/problems/incorrectGenericLambdaPropertyOld.kt	incorrectGenericLambdaPropertyOld.kt:6	CANNOT_INFER_PARAMETER_TYPE	missed
 tests/problems/invalidCode.kt	a.kt:4	NAMED_PARAMETER_NOT_FOUND	SYNTAX
 tests/problems/invalidCode.kt	a.kt:4	UNRESOLVED_REFERENCE	SYNTAX
 tests/problems/invalidCode.kt	b.kt:6	CANNOT_INFER_PARAMETER_TYPE	SYNTAX

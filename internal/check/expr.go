@@ -101,6 +101,7 @@ func (c *Checker) expr(x syntax.Expr, want types.Type) types.Type {
 	case *syntax.Ident:
 		c.propShadowed(x)
 		c.dslProp(x)
+		c.genericLocalRead(x)
 		t = c.contextRead(x, t, want)
 		if g := readCall(x); g != nil {
 			t = c.condReturnsType(g, t)

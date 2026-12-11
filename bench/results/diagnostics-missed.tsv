@@ -17,8 +17,6 @@ tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/Contravaria
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/CovariantTypeVariableCapture.kt	CovariantTypeVariableCapture.kt:10	UNRESOLVED_REFERENCE	nearby
 tests/inference/pcla/fixationOnDemand/scopeNavigation/compositeTypes/TypeVariableStarCapture.kt	TypeVariableStarCapture.kt:10	UNRESOLVED_REFERENCE	nearby
 tests/inference/pcla/regresssions/exponentialErrorsInCSInitial.kt	exponentialErrorsInCSInitial.kt:25	RETURN_TYPE_MISMATCH	missing-check
-tests/problems/incorrectGenericLambdaProperty.kt	incorrectGenericLambdaProperty.kt:6	CANNOT_INFER_PARAMETER_TYPE	missing-check
-tests/problems/incorrectGenericLambdaPropertyOld.kt	incorrectGenericLambdaPropertyOld.kt:6	CANNOT_INFER_PARAMETER_TYPE	missing-check
 tests/problems/invalidCode.kt	c.kt:3	UNRESOLVED_IMPORT	environment
 tests/problems/invalidCode.kt	c.kt:5	UNRESOLVED_IMPORT	environment
 tests/renderingOfTypesWithSameName.kt	renderingOfTypesWithSameName.kt:20	ARGUMENT_TYPE_MISMATCH	missing-check
