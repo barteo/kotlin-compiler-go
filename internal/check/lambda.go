@@ -4635,9 +4635,10 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	// transformLatest's FlowCollector<R>.(T) from its receiver.
 	c.elvisHint(s, params)
 	c.stubRelated(s, params)
-	recvVar := ""
+	recvVar, recvNested := "", false
 	if len(params) > 0 && params[0].K == types.TypeVar && !params[0].N {
 		recvVar = params[0].Param().Name
+		recvNested = nestedRecvVar(params)
 	}
 	for _, q := range params {
 		if s.known(q) && s.apply(q).HasVars() && !c.hasStub(s.apply(q)) {
@@ -4712,9 +4713,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			(tv != nil && params[i].K == types.Invalid && slices.ContainsFunc(s.errs[errs0:], func(e inferError) bool { return e.pos == tv.pos }) ||
 				recvVar != "" && params[i].K != types.Invalid && params[i].Has(invalid)) {
 			if c.uninferredRecv == nil {
-				c.uninferredRecv = map[*syntax.Lambda]string{}
+				c.uninferredRecv = map[*syntax.Lambda]uninferredRecv{}
 			}
-			c.uninferredRecv[l] = recvVar
+			c.uninferredRecv[l] = uninferredRecv{recvVar, recvNested}
 		}
 	}
 	// A composable method's lambda is composable: samTrial's.
@@ -5623,4 +5624,26 @@ func unitMismatch(e syntax.Expr) string {
 		return "NULL_FOR_NONNULL_TYPE"
 	}
 	return "RETURN_TYPE_MISMATCH"
+}
+
+// nestedRecvVar reports whether params, a lambda's receiver type, a
+// variable, and its parameter types, have the receiver's variable in a
+// type argument of a parameter's type: K2 analyzes such a lambda as a
+// builder's, with the variable unfixed, and reports a receiver that it
+// can't infer as CANNOT_INFER_RECEIVER_PARAMETER_TYPE. Of R.() or
+// R.(R), it fixes R first and reports R's CANNOT_INFER_PARAMETER_TYPE.
+func nestedRecvVar(params []types.Type) bool {
+	return nestedRecv(params, types.TypeVar)
+}
+
+// nestedRecvParam is nestedRecvVar of a function type's declared
+// parameter types, whose receiver is a type parameter.
+func nestedRecvParam(params []types.Type) bool {
+	return nestedRecv(params, types.TypeParam)
+}
+
+func nestedRecv(params []types.Type, k types.Kind) bool {
+	r := params[0].Param()
+	is := func(u types.Type) bool { return u.K == k && u.Param() == r }
+	return slices.ContainsFunc(params[1:], func(t types.Type) bool { return !is(t) && t.Has(is) })
 }

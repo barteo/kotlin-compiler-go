@@ -999,6 +999,60 @@ func (c *Checker) unfixedReceiver(x syntax.Expr, t types.Type, name string, p sy
 	return true
 }
 
+// stubRecvTypeParam reports, of the call of fn on a builder's variable t
+// that unfixedReceiver reported, the type parameter of a generic
+// extension whose receiver is that parameter, as K2 does: T of
+// this.get(0).extension() for fun <T> T.extension().
+func (c *Checker) stubRecvTypeParam(fn *syntax.Member, t types.Type) {
+	cs := c.extCallees(fn.Name, t)
+	if len(cs) != 1 {
+		return
+	}
+	f := cs[0].f
+	if f.Recv.K == types.TypeParam && slices.Contains(f.TypeParams, f.Recv.Param()) {
+		c.errorf(fn.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", f.Recv.Param().Name)
+	}
+}
+
+// unknownRecvCall reports call x of a generic extension, or of an
+// extension property's value, whose receiver is its type parameter, on
+// the implicit receiver of a lambda whose type its call couldn't infer
+// and K2 reports (see nestedRecvVar): the receiver is K2's unknown type,
+// which no candidate takes, UNRESOLVED_REFERENCE_WRONG_RECEIVER, and an
+// extension function's type parameter isn't inferred. Not where an
+// invoke operator is in scope, which K2 calls on the unknown type's
+// member of the name instead.
+func (c *Checker) unknownRecvCall(x *syntax.Call, id *syntax.Ident) bool {
+	if len(c.recvs) == 0 {
+		return false
+	}
+	r := c.recvs[len(c.recvs)-1]
+	l, ok := r.owner.(*syntax.Lambda)
+	if !ok || !c.uninferredRecv[l].nested || r.sym.Type.K != types.Invalid {
+		return false
+	}
+	generic := func(f *types.FunSym) bool {
+		return f.Ext && f.Recv.K == types.TypeParam && slices.Contains(f.TypeParams, f.Recv.Param())
+	}
+	fs := slices.DeleteFunc(c.wrongRecvFuns(id.Name), func(f *types.FunSym) bool { return !generic(f) || !c.mayTake(f, x) })
+	props := slices.DeleteFunc(slices.Concat(c.userExtProps[id.Name], c.pkg.ExtProps[id.Name]), func(f *types.FunSym) bool { return !generic(f) })
+	if len(fs)+len(props) != 1 || len(c.wrongRecvFuns("invoke")) > 0 {
+		return false
+	}
+	if v, _ := c.scope.find("invoke"); v != nil {
+		return false
+	}
+	if fs, _ := c.scope.findFunsFor("invoke", func([]*types.FunSym) bool { return true }); len(fs) > 0 {
+		return false
+	}
+	if len(fs) == 1 {
+		c.errorf(id.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", fs[0].Recv.Param().Name)
+	}
+	c.errorf(id.P, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of a type that its lambda's call couldn't infer", id.Name)
+	c.args(x, nil)
+	return true
+}
+
 // elvisHint gives the variables of params, the parameter types of a
 // lambda of the call with system s, that nothing bounds the type that the
 // right side of the elvis the call is on the left of gives its result:

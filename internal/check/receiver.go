@@ -151,17 +151,22 @@ func (c *Checker) thisExpr(x *syntax.This) types.Type {
 	}
 	if r != nil {
 		if l, ok := r.owner.(*syntax.Lambda); ok {
-			// As kotlinc, this of a lambda whose receiver's type its
-			// call couldn't infer is reported too.
+			// As kotlinc, a this written in a lambda whose receiver's
+			// type its call couldn't infer is reported too, as the
+			// lambda is (see nestedRecvVar); an implicit one isn't.
 			// Once the lambda is checked (see postponedLambda): an
 			// error here would count against the call this is an
 			// argument of.
-			if name, ok := c.uninferredRecv[l]; ok && !slices.ContainsFunc(c.uninferredThis[l], func(e *syntax.Error) bool { return e.Pos == x.P }) {
+			if u, ok := c.uninferredRecv[l]; ok && !x.Implicit && !slices.ContainsFunc(c.uninferredThis[l], func(e *syntax.Error) bool { return e.Pos == x.P }) {
 				if c.uninferredThis == nil {
 					c.uninferredThis = map[*syntax.Lambda][]*syntax.Error{}
 				}
-				c.uninferredThis[l] = append(c.uninferredThis[l], &syntax.Error{File: c.file.Path, Pos: x.P, Name: "CANNOT_INFER_PARAMETER_TYPE",
-					Msg: fmt.Sprintf("cannot infer type for type parameter '%s'. Specify it explicitly.", name)})
+				e := &syntax.Error{File: c.file.Path, Pos: x.P, Name: "CANNOT_INFER_PARAMETER_TYPE",
+					Msg: fmt.Sprintf("cannot infer type for type parameter '%s'. Specify it explicitly.", u.name)}
+				if u.nested {
+					e.Name, e.Msg = "CANNOT_INFER_RECEIVER_PARAMETER_TYPE", "cannot infer type for receiver parameter. Specify it explicitly."
+				}
+				c.uninferredThis[l] = append(c.uninferredThis[l], e)
 			}
 		}
 		x.Recv = r.sym

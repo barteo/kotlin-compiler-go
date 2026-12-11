@@ -540,11 +540,16 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 		// A builder's variable is fixed on demand, as for a member
 		// access: otvOwner.provide()::member in a pcla lambda.
+		// One that can't be fixed yet is reported as for a member
+		// access: this.get(0)::extension of a List<R> receiver.
 		t := c.fixedStub(c.value(r.X, noWant))
 		if t.K == types.Invalid {
 			if reportedError(t) {
 				c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
 			}
+			return nil, types.InvalidType, false
+		}
+		if c.unfixedReceiver(r.X, t, r.Name, p) {
 			return nil, types.InvalidType, false
 		}
 		c.bindRef(r, t)

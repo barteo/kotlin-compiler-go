@@ -492,13 +492,21 @@ type pclaState struct {
 	// uninferred are the local variables whose type has a type argument
 	// that their initializer's call couldn't infer (see uninferredArg),
 	// and uninferredRecv the lambdas whose receiver's type is a type
-	// parameter that their call couldn't infer, by its name.
+	// parameter that their call couldn't infer.
 	uninferred     map[*types.VarSym]bool
 	uninferredCall *syntax.Call // the last call that uninferredArg reported
-	uninferredRecv map[*syntax.Lambda]string
+	uninferredRecv map[*syntax.Lambda]uninferredRecv
 	// uninferredThis are the errors of this in such a lambda, reported
 	// once it is checked.
 	uninferredThis map[*syntax.Lambda][]*syntax.Error
+}
+
+// uninferredRecv is the receiver's type parameter of a lambda that its
+// call couldn't infer: its name, and whether K2 reports the receiver
+// itself (see nestedRecvVar).
+type uninferredRecv struct {
+	name   string
+	nested bool
 }
 
 // lambdaNotes holds what checking found out about a file's lambdas:

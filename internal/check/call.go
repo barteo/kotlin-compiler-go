@@ -2302,8 +2302,8 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 // uninferredLambdaRecv reports, as kotlinc does, each lambda argument of
 // call x to cl whose parameter is of an extension function type whose
 // receiver is a type parameter of cl's that couldn't be inferred (errors
-// since n): CANNOT_INFER_RECEIVER_PARAMETER_TYPE, on the lambda. K2
-// doesn't run a builder's inference with the receiver unfixed.
+// since n), and in a type argument of one of its parameters' types (see
+// nestedRecvVar): CANNOT_INFER_RECEIVER_PARAMETER_TYPE, on the lambda.
 func (c *Checker) uninferredLambdaRecv(x *syntax.Call, cl *callee, n int) {
 	f := cl.f
 	for i, a := range x.Args {
@@ -2326,7 +2326,7 @@ func (c *Checker) uninferredLambdaRecv(x *syntax.Call, cl *callee, n int) {
 			continue
 		}
 		ps, _, ok := funcParts(ft)
-		if !ok || len(ps) == 0 || ps[0].K != types.TypeParam || !slices.Contains(f.TypeParams, ps[0].Param()) {
+		if !ok || len(ps) == 0 || ps[0].K != types.TypeParam || !slices.Contains(f.TypeParams, ps[0].Param()) || !nestedRecvParam(ps) {
 			continue
 		}
 		msg := "cannot infer type for type parameter '" + ps[0].Param().Name + "'. Specify it explicitly."

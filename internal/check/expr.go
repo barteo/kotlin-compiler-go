@@ -3449,6 +3449,9 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 		return t, nil, false
 	}
 	if c.unfixedReceiver(fn.X, t, fn.Name, fn.P) {
+		if call != nil {
+			c.stubRecvTypeParam(fn, t)
+		}
 		return types.InvalidType, nil, false
 	}
 	t = c.castView(fn.X, t, fn.Name)
@@ -4395,6 +4398,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		// A variable that can't be invoked doesn't hide functions, as in
 		// fun tag(tag: Any?) = tag(Any::class, tag).
 		_, t, isVar := c.scope.lookup(name)
+		if !isVar && c.unknownRecvCall(x, fn) {
+			return types.InvalidType
+		}
 		if _, depth := c.scope.find(name); isVar && c.invokable(t) && c.innerMemberTakes(name, x, depth) && c.recvCall(x, fn) {
 			// A member of an implicit receiver nearer than the variable
 			// comes first, as each level of scope in Kotlin: foo() in
