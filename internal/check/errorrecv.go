@@ -1,0 +1,147 @@
+package check
+
+import (
+	"slices"
+
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+	"github.com/barteo/kotlin-compiler-go/internal/types"
+)
+
+// errorRecvExts returns the extensions named name that a call on a
+// receiver of the error type could resolve to, each with that receiver.
+func (c *Checker) errorRecvExts(name string, x *syntax.Call, rt types.Type) []callee {
+	cands := c.extCalleesFor(name, types.NothingType, x)
+	for i := range cands {
+		cands[i].ext = rt
+	}
+	return cands
+}
+
+// ownRecv reports whether extension f's receiver's type mentions one of
+// its own type parameters: T of fun <T> T.let(), E of CheckTypeInv<E>._().
+func ownRecv(f *types.FunSym) bool {
+	return f.Recv.Has(func(u types.Type) bool { return u.K == types.TypeParam && slices.Contains(f.TypeParams, u.Param()) })
+}
+
+// errorRecvExt resolves call x of fn.Name on fn.X, whose type rt is an
+// error type whose members K2 reports (see reportedError), among the
+// extensions of the name, as K2 does: an extension whose receiver's type
+// is a class's, as Any.ext(), takes the error type, but one whose
+// receiver's type has its own type parameters constrains them by the
+// error type, which makes it inapplicable (ConstraintInjector's
+// ConstrainingTypeIsError), so that the call reports the receiver's
+// mismatch and that none of its type parameters is inferred, and its
+// arguments are checked with the error type for them. a.foo().let { }
+// of an ambiguous a.foo(): T and R at let, the lambda's it, and the
+// members of it, which are unresolved. Several such extensions, or none,
+// are left to the caller.
+//
+// Of another error type, as K2's of a name it couldn't resolve, whose
+// calls' receiver mismatches it doesn't report (ErrorNodeDiagnostic-
+// CollectorComponent's cannotBeResolved), only a call that takes a
+// lambda, for which errorRecvCall reports what nothing infers, is
+// resolved so: its lambda is checked with the error type for those type
+// parameters too, as K2 checks it. zz() checkType { _<Int>() } reports
+// T at checkType and _'s receiver.
+func (c *Checker) errorRecvExt(x *syntax.Call, fn *syntax.Member, rt types.Type, want types.Type, sink *system) (types.Type, bool) {
+	if isDynamic(rt) || isPlaceholder(rt) || anyMember[fn.Name] { // K2 finds Any's members
+		return types.InvalidType, false
+	}
+	reported := reportedError(rt)
+	lambda := slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { l, ok := a.(*syntax.Lambda); return ok && l.Ref == nil })
+	if !reported && !lambda {
+		return types.InvalidType, false
+	}
+	cands := c.errorRecvExts(fn.Name, x, rt)
+	var plain []callee
+	for _, cl := range cands {
+		if !ownRecv(cl.f) {
+			plain = append(plain, cl)
+		}
+	}
+	if len(plain) > 0 && !reported {
+		return types.InvalidType, false
+	}
+	if len(plain) > 0 {
+		// As K2, which doesn't report the ambiguity of candidates that
+		// all take an error type (mapConeAmbiguityError), but for a
+		// destructuring declaration's componentN, which it reports as
+		// COMPONENT_FUNCTION_AMBIGUITY (see componentMissing).
+		n := len(c.errs)
+		t := c.resolve(x, plain, want, sink)
+		if !c.componentCalls[x] {
+			c.errs = append(c.errs[:n], slices.DeleteFunc(slices.Clone(c.errs[n:]), func(e *syntax.Error) bool {
+				return e.Pos == x.P && (e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY" || e.Name == "NONE_APPLICABLE")
+			})...)
+		}
+		return t, true
+	}
+	if len(cands) != 1 {
+		return types.InvalidType, false
+	}
+	f := cands[0].f
+	if x.Names != nil || slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return isSpread(a) }) || len(x.Args) > len(f.Params) {
+		return types.InvalidType, false
+	}
+	explicit := len(x.TypeArgs) == len(f.TypeParams)
+	if lambda {
+		c.errorRecvCall(x, fn)
+	}
+	if !explicit {
+		given := lambdaGiven(x, f)
+		for _, v := range f.TypeParams {
+			msg := "cannot infer type for type parameter '" + v.Name + "'. Specify it explicitly."
+			if !given[v] && !c.hasErrorAt(fn.P, msg) {
+				c.errorf(fn.P, "CANNOT_INFER_PARAMETER_TYPE", "%s", msg)
+			}
+		}
+	}
+	if reported {
+		c.errorf(fn.P, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "candidate '%s' is inapplicable because of a receiver type mismatch. Actual receiver type is '%s'.", fn.Name, rt)
+	}
+	sub := types.Subst{}
+	var targs []types.Type
+	if explicit {
+		targs = c.typeArgs(x)
+	}
+	for i, v := range f.TypeParams {
+		t := errorNotNull
+		if explicit {
+			t = targs[i]
+		}
+		sub[v] = types.Arg{T: t}
+	}
+	for i := range x.Args {
+		p := f.Params[i].Type
+		if f.Params[i].Vararg {
+			p = types.VarargElem(p)
+		}
+		c.argValue(&x.Args[i], sub.ApplyIn(p), f)
+	}
+	if r := sub.Apply(f.Ret); r.K != types.Invalid {
+		return r, true
+	}
+	return errorNotNull, true
+}
+
+// errorArgRecv reports whether receiver type recv is passed for f's
+// receiver type decl where decl has one of f's own type parameters and
+// recv an error type whose members K2 reports (reportedError): K2
+// constrains the type parameter by the error type, which makes f
+// inapplicable (ConstrainingTypeIsError), as _<Int>() on the receiver of
+// the lambda of a checkType whose receiver has an error type, a
+// CheckTypeInv<E> whose E isn't inferred.
+func errorArgRecv(recv, decl types.Type, f *types.FunSym) bool {
+	if decl.K == types.TypeParam {
+		return slices.Contains(f.TypeParams, decl.Param()) && reportedError(recv) && !isDynamic(recv) && !isPlaceholder(recv)
+	}
+	if recv.K != types.Class || decl.K != types.Class || recv.C != decl.C || recv.A == nil || decl.A == nil || recv.A.Len() != decl.A.Len() {
+		return false
+	}
+	for i := range recv.A.Len() {
+		if errorArgRecv(recv.A.Get(i).T, decl.A.Get(i).T, f) {
+			return true
+		}
+	}
+	return false
+}

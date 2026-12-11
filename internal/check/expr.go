@@ -101,6 +101,7 @@ func (c *Checker) expr(x syntax.Expr, want types.Type) types.Type {
 	case *syntax.Ident:
 		c.propShadowed(x)
 		c.dslProp(x)
+		c.genericLocalRead(x)
 		t = c.contextRead(x, t, want)
 		if g := readCall(x); g != nil {
 			t = c.condReturnsType(g, t)
@@ -1546,7 +1547,11 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			return t
 		}
 		if !ok {
-			c.errorf(x.P, "UNSAFE_OPERATOR_CALL", "operator '%s' cannot be applied to %s and %s", x.Op, xt, yt)
+			if !c.shadowImpossible(x.X) {
+				// Or, as K2, the smart cast to non-null of a property that
+				// isn't stable: a.property + 1 after a.property != null.
+				c.errorf(x.P, "UNSAFE_OPERATOR_CALL", "operator '%s' cannot be applied to %s and %s", x.Op, xt, yt)
+			}
 			// As K2, which resolves it on the number: x + 1 is an Int
 			// for an Int? x.
 			if _, t, ok := arith(x.Op, xt.NonNull(), yt.NonNull()); ok {
@@ -1575,6 +1580,7 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 			return c.binaryOp(x, xt, want)
 		case !builtinNullable(xt):
 			c.compareMismatch(x, xt.Flex(), yt)
+		case c.shadowImpossible(x.X): // see the arithmetic operators'
 		default:
 			c.errorf(x.P, "UNSAFE_OPERATOR_CALL", "operator '%s' cannot be applied to %s and %s", x.Op, xt, yt)
 		}
@@ -3350,6 +3356,9 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 	t := c.fixedStub(c.declaredIfNull(fn.X, vt))
 	if t.K == types.Invalid {
 		if (reportedError(t) || fn.Written && c.recursiveRecv(nerrs, fn.X)) && !anyMember[fn.Name] { // K2 finds Any's members
+			if call != nil && reportedError(t) && len(c.errorRecvExts(fn.Name, call, t)) > 0 {
+				return t, nil, false // see errorRecvExt
+			}
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 			return types.InvalidType, nil, false
 		}
@@ -3394,8 +3403,10 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 			fn.X = checked(fn.X, w)
 			return w, nil, true
 		}
-		if w, ok := c.shadowCastImpossible(fn, t); ok && !c.namedOnNonNull(t, fn.Name) {
-			return w, nil, true
+		if !c.namedOnNonNull(t, fn.Name) {
+			if w, ok := c.shadowCastImpossible(fn, t); ok {
+				return w, nil, true
+			}
 		}
 		if c.namedOnNonNull(t, fn.Name) && c.shadowImpossible(fn.X) {
 			return t, nil, false
@@ -3473,7 +3484,7 @@ func (c *Checker) shadowCastImpossible(fn *syntax.Member, t types.Type) (types.T
 	if id, ok := fn.X.(*syntax.Ident); ok && id.Sym != nil && id.Sym.Delegate != nil {
 		why = "a delegated property"
 	}
-	c.errorf(fn.X.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is %s", k.t, k.sym.Name, why)
+	c.errorf(syntax.StartPos(fn.X), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is %s", k.t, k.sym.Name, why)
 	fn.X = checked(fn.X, k.t)
 	return k.t, true
 }
@@ -3943,7 +3954,7 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 			c.errs = c.errs[:n+1]
 			return types.InvalidType
 		}
-		if len(c.errs) > n && c.errs[n].Name == "SMARTCAST_IMPOSSIBLE" && c.errs[n].Pos == x.X.Pos() {
+		if len(c.errs) > n && c.errs[n].Name == "SMARTCAST_IMPOSSIBLE" && c.errs[n].Pos == syntax.StartPos(unchecked(x.X)) {
 			// shadowMember found x.Name on x.X's smart cast.
 			return t
 		}
@@ -4907,6 +4918,13 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 		}
 		if !ok {
 			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
+			if rt.K == types.Invalid {
+				// Whatever the receiver's own errors, as an ambiguity's
+				// (callReceiver leaves the call to errorRecvExt).
+				if t, ok := c.errorRecvExt(x, fn, rt, want, sink); ok {
+					return t
+				}
+			}
 			if rt.K == types.Invalid && len(c.errs) == nerr {
 				c.errorRecvCall(x, fn)
 			}
