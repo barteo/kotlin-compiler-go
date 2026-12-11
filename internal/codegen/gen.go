@@ -426,6 +426,12 @@ func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
 	g.writeMetadata()
 	for i, o := range out {
 		if c := g.shared.classes[o.Name]; c != nil && o.Bytes == nil {
+			if j := slices.IndexFunc(out[:i], func(p Output) bool { return p.Name == o.Name }); j >= 0 && c.Written() {
+				// Listed twice, as the classes of objects in inline
+				// functions are: written once.
+				out[i].Bytes = out[j].Bytes
+				continue
+			}
 			c.Nested = g.nestedEntry
 			out[i].Bytes = c.Bytes()
 		}
@@ -844,18 +850,18 @@ func paramDesc(t types.Type) string {
 }
 
 func methodDesc(params []*types.VarSym, ret types.Type) string {
-	var sb strings.Builder
-	sb.WriteByte('(')
+	// Put together on the stack, to allocate the descriptor once.
+	var buf [192]byte
+	b := append(buf[:0], '(')
 	for _, p := range params {
-		sb.WriteString(paramDesc(p.Type))
+		b = append(b, paramDesc(p.Type)...)
 	}
-	sb.WriteByte(')')
+	b = append(b, ')')
 	r, ok := types.RetDesc(ret)
 	if !ok {
 		panic("no descriptor for type " + ret.String())
 	}
-	sb.WriteString(r)
-	return sb.String()
+	return string(append(b, r...))
 }
 
 // size is the number of stack/local slots a value of type t takes.

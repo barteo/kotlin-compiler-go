@@ -12,7 +12,7 @@ checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
 
 ## Results
 
-`kc` against `kotlinc` 2.5.0-RC2 on a Linux x86_64 cloud machine (4 CPUs,
+`kc` against `kotlinc` 2.5.0 on a Linux x86_64 cloud machine (4 CPUs,
 15 GB), JDK 21: the compile tasks of a Gradle 8.14.3 build, rebuilt in one
 warm daemon. `kotlinc` runs warm in the Kotlin daemon, and `kc` on the
 `kc -serve` processes the daemon keeps
@@ -20,17 +20,17 @@ warm daemon. `kotlinc` runs warm in the Kotlin daemon, and `kc` on the
 
 | Project | Files | Lines | `kotlinc` | `kc -j 1` | Speedup |
 |:---|---:|---:|---:|---:|---:|
-| kotlinpoet 2.4.0 | 39 | 8.7k | 3.78 s | 328 ms | **11.5x** |
-| Ktor 3.6.0 (`ktor-io`, `ktor-utils`, `ktor-http`) | 236 | 24k | 7.08 s | 683 ms | **10.4x** |
-| kotlinx-coroutines-core 1.11.0 | 169 | 34k | 7.30 s | 756 ms | **9.6x** |
+| kotlinpoet 2.4.0 | 39 | 8.7k | 3.21 s | 214 ms | **15.0x** |
+| Ktor 3.6.0 (`ktor-io`, `ktor-utils`, `ktor-http`) | 236 | 24k | 6.15 s | 494 ms | **12.4x** |
+| kotlinx-coroutines-core 1.11.0 | 169 | 34k | 5.35 s | 462 ms | **11.6x** |
 
-- **On all cores** (`kc -j 4`, the default) `kc` is 13–20x faster than
-  warm `kotlinc`: 188 ms, 454 ms and 567 ms.
+- **On all cores** (`kc -j 4`, the default) `kc` is 12–21x faster than
+  warm `kotlinc`: 156 ms, 378 ms and 431 ms.
 - **Cold**, with a new JVM per build as on the command line or in CI,
-  `kotlinc` takes 17.0 s, 46.7 s and 27.3 s, 39–49x slower than
-  `kc -j 1` run as a process (370 ms, 950 ms and 694 ms).
-- **Memory:** `kc` peaks at 102–162 MB, and cold `kotlinc`, with an 8 GB
-  heap limit, at 0.98–1.08 GB.
+  `kotlinc` takes 13.0 s, 36.6 s and 22.2 s, 45–55x slower than
+  `kc -j 1` run as a process (234 ms, 677 ms and 491 ms).
+- **Memory:** `kc -j 1` peaks at 104–148 MB, and cold `kotlinc`, with an
+  8 GB heap limit, at 0.95–1.05 GB.
 
 How each number is measured, and the full tables with CPU time, are in
 [Benchmark](docs/benchmark.md).
@@ -210,7 +210,10 @@ module's class path, its earlier modules' class directories after the
 jars and the entries `-build-cp` names, are read anew for each compile
 over the kept jars. `kc -serve -libraries N` keeps the N class paths
 that no compile is using (16 by default), dropping the least recently
-used. The conformance tests use it
+used. It also keeps the names of the classes it last wrote to each
+output directory, and creates their files while the next compile to the
+directory is parsed and checked ([Writing](docs/design.md#writing)).
+The conformance tests use it
 ([Conformance](docs/conformance.md#long-lived-kc)), as does the Gradle
 init script below ([Benchmark](docs/benchmark.md#results)).
 

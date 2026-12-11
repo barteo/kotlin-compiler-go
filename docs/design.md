@@ -117,6 +117,16 @@ expanded, so the rest of the compiler sees only expanded types.
 type's arguments are an interned list, and a type parameter points to its
 symbol through the same field. `T & Any` is `T` with the flag `D`.
 
+A member access needs the substitution of its receiver's type, a map
+from the class's type parameters to the type's arguments (`classSubst`).
+While a file's bodies are checked, its checker keeps those it has made,
+by class and argument list (`Checker.substs`, at most 512), since code
+names the same types again and again: 9,409 of a compile of
+kotlinx-coroutines-core's 16,333 are found there. It keeps only a
+substitution that is the arguments and nothing else, not one of a raw
+type or with a star for an `out` parameter, which has the parameter's
+bound. No caller changes a substitution it is given.
+
 **Inference.** Each generic call gets a constraint system
 (`internal/check/infer.go`) with one variable per type parameter.
 Arguments add `argument <: parameter`, reduced to bounds through generic
@@ -209,6 +219,78 @@ same pass that emits code:
 - A handler's frame has the locals assigned when its `try` began, which is
   sound because slots aren't reused. A `try` used as a value first spills
   the stack to locals, as inlined code does (see Inlining).
+
+A file's classes are serialized once all of them are generated, each
+once: a class that the file's outputs list twice, as that of an object in
+an inline function, gets the bytes of its first entry. A method's frames
+are written as they are made (`Code.eachFrame`), with no list of them in
+between, and its locals and operand stack start in one block sized by
+its parameters.
+
+### The constant pool
+
+Code generation asks a class's pool (`classfile.Pool`) for constants by
+their strings, 222,781 times in a compile of kotlinx-coroutines-core for
+70,627 constants in 903 class files. Constants are numbered in the order
+they are first asked for, so the lookups decide nothing about the
+output, only how long it takes:
+
+- The tables that find a constant are kept and used again
+  (`poolTab`, from a `sync.Pool`): one from a string's hash to its Utf8
+  constant, and three from numbers, for Integer and Float, NameAndType,
+  and member references. A pool has them from its first constant until
+  `Bytes` writes the class, and the next class gets them emptied. They
+  start small and a class with many constants grows them; a table that
+  grew large is dropped for a small one, so that an average class
+  doesn't clear it.
+- Half of the lookups are for a string that was asked for before as
+  the same string, not only an equal one: a symbol's name, a literal of
+  the compiler's, a class's descriptor, which `types.Desc` makes once
+  per class (`ClassSym.descriptor`). A small cache by a string's address
+  and length finds those without hashing or comparing the string. It
+  holds the address, so the string stays where it is.
+- A string that is ASCII without NUL is its own modified UTF-8 and is
+  copied to the pool. One scan of the string, eight bytes at a time,
+  finds that, and whether it has a `$` or `>.`: only such a constant can
+  name a nested class, so only those are read for the `InnerClasses`
+  attribute.
+- A written pool is its bytes in the class file. A multifile facade
+  reads a part's `ConstantValue` constants from them, and a class that
+  gets more constants after `Bytes` reads its tables back from them
+  (the strings that aren't valid UTF-8, which the bytes don't give
+  back, are kept aside).
+
+### Writing
+
+Code generation hands each class to a few writer goroutines
+(`driver.classWriter`). On a disk, creating a file can cost far more
+than writing it: about 150 µs against 4 µs on ext4 in a directory that
+was just deleted and made again, which is what a Gradle task does to its
+output directory, and more when several writers create at once. At
+`-j 1`, code generation waited over 100 ms for the writers of
+kotlinx-coroutines-core's 903 class files. So one more goroutine
+(`driver.ahead`) creates the class files, empty, while the sources are
+parsed and checked, and the writers then only fill them:
+
+- It starts with the compile, with the names of the classes the last
+  compile to the directory wrote, which `Options.Libraries` keeps (a
+  `kc -serve` process has one; 64 directories at most). When the files
+  are parsed it gets the classes they declare, nested ones and file
+  facades too. Only the last compile's names include lambdas' and
+  continuations' classes, so a process's first compile creates about
+  half of the files ahead.
+- The names are a guess that nothing depends on. A class that isn't
+  among them is created when it is written. It creates only files that
+  aren't there (`O_EXCL`), and notes them and the directories it makes.
+- When the writers are done it removes the files it created that no
+  class was written to, if they are still empty, and the directories it
+  made that are left empty. A compile that fails before code generation
+  removes all of them, so it leaves the directory as it found it. A
+  `kc` that is killed can leave empty class files.
+
+`-time`'s `create` line has what it did, and the `write` line how long
+code generation waited for the writers, at their queue when it was full
+and at its end.
 
 ### The JVM ABI
 
@@ -412,7 +494,9 @@ transforming bytecode afterwards:
 
 A point saves what `kotlinc` saves. Dead references go through
 `SpillingKt.nullOutSpilledVariable`, and a liveness analysis at the end
-turns the calls for live ones into `nop`s. Continuation classes carry
+turns the calls for live ones into `nop`s (`internal/classfile/live.go`:
+the sets of live locals, one per instruction that reads or writes a
+local or jumps, are rows of one array). Continuation classes carry
 `@DebugMetadata`. A suspend lambda is its own continuation, a
 `SuspendLambda` subclass. Suspension points in inlined code belong to the
 caller's state machine; library inline suspend functions are copied from

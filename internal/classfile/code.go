@@ -253,6 +253,17 @@ type Code struct {
 
 func newCode(pool *Pool, class string, access uint16, name, desc string) *Code {
 	c := &Code{pool: pool, class: class, name: name, desc: desc, reachable: true, hasThis: access&AccStatic == 0}
+	var buf [16]vtype
+	params := appendParamTypes(buf[:0], desc)
+	// The locals and the stack start in one block, with room for the
+	// first few of each.
+	const room = 4
+	n := 1 + room
+	for _, t := range params {
+		n += t.size()
+	}
+	block := make([]vtype, n+room)
+	c.locals, c.stack = block[:0:n], block[n:n:n+room]
 	if access&AccStatic == 0 {
 		t := object(class)
 		if name == "<init>" {
@@ -260,7 +271,7 @@ func newCode(pool *Pool, class string, access uint16, name, desc string) *Code {
 		}
 		c.locals = append(c.locals, t)
 	}
-	for _, t := range paramTypes(desc) {
+	for _, t := range params {
 		c.locals = append(c.locals, t)
 		if t.size() == 2 {
 			c.locals = append(c.locals, vtype{})

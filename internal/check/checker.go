@@ -108,6 +108,10 @@ type Checker struct {
 	// accessors' calls reading or assigning them are (see contextAccess).
 	accessed map[*syntax.Call]string
 	done     map[any]bool // declarations already checked during inference
+	// substs are the substitutions of class types that classSubst keeps
+	// while keepSubsts is set: while the file's bodies are checked.
+	substs     map[substKey]types.Subst
+	keepSubsts bool
 	// funcTypes are the function types resolved, whose parameters'
 	// names checkNames checks.
 	funcTypes []*syntax.TypeRef

@@ -11,7 +11,9 @@ import (
 
 // checkBodies checks everything not already checked during inference.
 func (c *Checker) checkBodies() {
+	c.keepSubsts = true
 	defer func() {
+		c.keepSubsts, c.substs = false, nil
 		for l, r := range c.pclaKept {
 			if slices.ContainsFunc(r.checks, func(k pclaCheck) bool { return k.l == l }) {
 				c.errorf(l.P, "", "internal error: the check of a builder's lambda was never committed")

@@ -1,6 +1,9 @@
 package classfile
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 // Liveness of locals.
 //
@@ -66,37 +69,53 @@ func (c *Code) liveness() {
 	at := func(pos int) int {
 		return sort.Search(n, func(i int) bool { return tr[i].pos >= pos })
 	}
-	succ := make([][]int, n)
+	// The successors of instruction i are succ[first[i]:first[i+1]], and
+	// words is the number of words a set of the traced locals takes.
+	first := make([]int32, n+1)
+	succ := make([]int32, 0, n+n/2)
+	words := 1
 	for i, e := range tr {
+		first[i] = int32(len(succ))
 		if e.kind != traceGoto && e.kind != traceEnd {
-			succ[i] = append(succ[i], i+1)
+			succ = append(succ, int32(i+1))
 		}
 		for _, l := range e.labels {
-			succ[i] = append(succ[i], at(l.pos))
+			succ = append(succ, int32(at(l.pos)))
 		}
 		for _, h := range c.handlers {
 			if h.start <= e.pos && e.pos < h.end {
-				succ[i] = append(succ[i], at(h.handler.pos))
+				succ = append(succ, int32(at(h.handler.pos)))
 			}
 		}
+		words = max(words, e.slot/64+1)
 	}
+	first[n] = int32(len(succ))
+	// The sets, and the one being computed, share one array.
+	all := make([]uint64, (n+2)*words)
 	live := make([]bitset, n+1)
+	for i := range live {
+		live[i] = all[i*words : (i+1)*words : (i+1)*words]
+	}
+	out := bitset(all[(n+1)*words:])
 	for changed := true; changed; {
 		changed = false
 		for i := n - 1; i >= 0; i-- {
-			var out bitset
-			for _, s := range succ[i] {
-				out.or(live[s])
+			clear(out)
+			for _, s := range succ[first[i]:first[i+1]] {
+				for k, w := range live[s] {
+					out[k] |= w
+				}
 			}
 			e := tr[i]
 			switch e.kind {
 			case traceDef:
 				out.clear(e.slot)
 			case traceUse, traceUseDef:
-				out.set(e.slot)
+				out[e.slot/64] |= 1 << (e.slot % 64)
 			}
-			if !live[i].equal(out) {
-				live[i], changed = out, true
+			if !slices.Equal(live[i], out) {
+				copy(live[i], out)
+				changed = true
 			}
 		}
 	}
@@ -116,22 +135,6 @@ func (b bitset) clear(i int) {
 	if i/64 < len(b) {
 		b[i/64] &^= 1 << (i % 64)
 	}
-}
-
-func (b bitset) equal(o bitset) bool {
-	for i := 0; i < max(len(b), len(o)); i++ {
-		var x, y uint64
-		if i < len(b) {
-			x = b[i]
-		}
-		if i < len(o) {
-			y = o[i]
-		}
-		if x != y {
-			return false
-		}
-	}
-	return true
 }
 
 // Patch replaces n bytes of code at offset pos with nops: an instruction

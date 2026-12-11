@@ -95,14 +95,14 @@ func (g *gen) annotateMeta(c *cf.Class, h kmeta.Header) {
 		h.XI |= kmeta.XIPreRelease
 	}
 	ints := func(vs []int) cf.ElementValue {
-		ev := cf.ElementValue{Tag: '['}
+		ev := cf.ElementValue{Tag: '[', Elems: make([]cf.ElementValue, 0, len(vs))}
 		for _, v := range vs {
 			ev.Elems = append(ev.Elems, cf.ElementValue{Tag: 'I', Const: int64(v)})
 		}
 		return ev
 	}
 	strs := func(ss []string) cf.ElementValue {
-		ev := cf.ElementValue{Tag: '['}
+		ev := cf.ElementValue{Tag: '[', Elems: make([]cf.ElementValue, 0, len(ss))}
 		for _, s := range ss {
 			ev.Elems = append(ev.Elems, cf.ElementValue{Tag: 's', Const: s})
 		}
