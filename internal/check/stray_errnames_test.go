@@ -162,6 +162,16 @@ fun t2(x0: String?) { var x = x0; if (x != null) bar(x.length, { x = null }, x.l
 fun t3(x0: String?) { var x = x0; if (x != null) gen(x.length, { x = null }, x.length) }
 fun t4(x0: String?) { var x = x0; if (x != null) foo(x.length, run { x = null }, x.length) }
 `, []string{"9:SMARTCAST_IMPOSSIBLE"}},
+		{"property delegated to an object expression with operators", `
+import kotlin.reflect.KProperty
+class Holder {
+    var delegated by object {
+        operator fun getValue(thisRef: Any?, desc: KProperty<*>) = "test"
+        operator fun setValue(thisRef: Any?, desc: KProperty<*>, value: String) {}
+    }
+}
+val top by object { operator fun getValue(thisRef: Any?, desc: KProperty<*>): Int = 4 }
+`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := strings.Join(checkErrorNames(t, tc.src), " ")
