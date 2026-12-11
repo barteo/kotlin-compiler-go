@@ -341,6 +341,7 @@ func (c *Checker) inlineUsage(d *syntax.FunDecl) {
 		}
 	}
 	var visit func(n any) bool
+	inlineDefault := false // in an inline parameter's default value
 	in := func(at nlCtx, walk func()) {
 		saved := ctx
 		if at > ctx {
@@ -401,6 +402,9 @@ func (c *Checker) inlineUsage(d *syntax.FunDecl) {
 			in(nlForbidden, func() { inspectClass(n.Decl, visit) })
 			return false
 		case *syntax.Ident:
+			if param(n) != nil && inlineDefault {
+				c.errorf(n.P, "NOT_SUPPORTED_INLINE_PARAMETER_IN_INLINE_PARAMETER_DEFAULT_VALUE", "usage of inline-parameter '%s' in the default value for another inline-parameter is not supported", n.Name)
+			}
 			if param(n) != nil && !allowed[n] {
 				c.errorf(n.P, "USAGE_IS_NOT_INLINABLE", "illegal usage of inline-parameter '%s' in '%s': add 'noinline' modifier to the parameter declaration", n.Name, d.Name)
 			}
@@ -409,7 +413,11 @@ func (c *Checker) inlineUsage(d *syntax.FunDecl) {
 	}
 	for _, p := range d.Params {
 		if p.Default != nil {
+			// An inline parameter's default value is inlined too, but
+			// can't use the other inline parameters.
+			inlineDefault = p.Sym != nil && ps[p.Sym]
 			syntax.Inspect(p.Default, visit)
+			inlineDefault = false
 		}
 	}
 	if d.Body != nil {

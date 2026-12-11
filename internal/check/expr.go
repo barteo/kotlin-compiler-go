@@ -4044,7 +4044,11 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 			c.checkPrivateToThis(x.X, x.Name, p.Owner, x.P)
 		} else {
 			c.shadowedField(cls, p, x.P)
-			c.companionProtectedProp(p, x.P) // A.x of a companion's x
+			if id, ok := x.X.(*syntax.Ident); !ok || !id.Implicit {
+				// A.x of a companion's x; receiverProp reports x of the
+				// companion in scope, whose errors objectMember drops.
+				c.companionProtectedProp(p, x.P)
+			}
 		}
 		ensureVar(x.Prop)
 		c.recursiveVarRef(x.Prop, x.P)

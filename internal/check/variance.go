@@ -14,6 +14,10 @@ func (c *Checker) checkClassVariance(d *syntax.ClassDecl) {
 	if !variantClass(d.Sym) {
 		return
 	}
+	// In scope for errorArgsType.
+	saved := c.tparams
+	c.tparams = slices.Concat(d.Sym.TypeParams, saved)
+	defer func() { c.tparams = saved }()
 	// As in Kotlin, private members aren't checked: only this class's
 	// code, which knows its type arguments, sees them. Those that break
 	// the variance are private to this (see markPrivateToThis); the
@@ -97,6 +101,9 @@ func (c *Checker) propVariance(v *types.VarSym, ref *syntax.TypeRef, mutable, re
 // funVariance checks the parameter and return types of member function
 // d, as propVariance does.
 func (c *Checker) funVariance(d *syntax.FunDecl, report bool) {
+	saved := c.tparams
+	c.tparams = slices.Concat(d.Sym.TypeParams, saved)
+	defer func() { c.tparams = saved }()
 	ok := true
 	for _, p := range d.Params {
 		ok = c.checkVariance(p.Sym.Type, p.Type, types.In, report) && ok
@@ -188,6 +195,14 @@ func (c *Checker) checkVariance2(whole, t types.Type, ref *syntax.TypeRef, pos t
 	}
 	if aliases > 0 {
 		aliases = 0
+	}
+	if t.K == types.Invalid {
+		if u, r := c.errorArgsType(ref); r != nil {
+			if whole.K == types.Invalid {
+				whole = u
+			}
+			t, ref = u, r
+		}
 	}
 	ok := true
 	switch t.K {
@@ -313,4 +328,32 @@ func argRefs(ref *syntax.TypeRef, n int) []*syntax.TypeRef {
 		refs = make([]*syntax.TypeRef, n)
 	}
 	return refs
+}
+
+// errorArgsType resolves ref, a class type some of whose arguments are
+// errors, with stars for those, and returns it with the reference it
+// resolved, or nil. It reports nothing, as ref's resolution has: kotlinc
+// keeps the class and checks the variance of the other arguments, O of
+// Pair<O, Inv> for a generic Inv.
+func (c *Checker) errorArgsType(ref *syntax.TypeRef) (types.Type, *syntax.TypeRef) {
+	if ref == nil || len(ref.Args) == 0 || ref.Known != nil || ref.Ret != nil || ref.And != nil || ref.Union != nil {
+		return types.InvalidType, nil
+	}
+	r := *ref
+	r.Args = slices.Clone(ref.Args)
+	starred := false
+	for i, a := range r.Args {
+		if a.Variance != types.Star && a.Type != nil && c.resolveTypeQuiet(a.Type).K == types.Invalid {
+			r.Args[i] = &syntax.TypeArg{P: a.P, Variance: types.Star}
+			starred = true
+		}
+	}
+	if !starred {
+		return types.InvalidType, nil
+	}
+	t := c.resolveTypeQuiet(&r)
+	if t.K == types.Invalid {
+		return t, nil
+	}
+	return t, &r
 }

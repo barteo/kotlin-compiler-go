@@ -123,6 +123,58 @@ fun f() { val l: Int by "OK" }
 val v: Int = "OK"
 `, []string{"4:DELEGATE_SPECIAL_FUNCTION_RETURN_TYPE_MISMATCH", "5:DELEGATE_SPECIAL_FUNCTION_RETURN_TYPE_MISMATCH",
 			"6:DELEGATE_SPECIAL_FUNCTION_RETURN_TYPE_MISMATCH", "7:INITIALIZER_TYPE_MISMATCH"}},
+		{"inline parameters in another's default value", `
+inline fun d0(lambda: () -> String, dlambda: () -> String = { lambda; "OK" }) { lambda() + dlambda() }
+inline fun d1(lambda: () -> String, dlambda: () -> String = { lambda() }) { lambda() + dlambda() }
+inline fun d2(lambda: () -> String, noinline dlambda: () -> String = { lambda() }) { lambda() + dlambda() }
+inline fun d3(noinline lambda: () -> String, dlambda: () -> String = { lambda() }) { lambda() + dlambda() }
+`, []string{"2:NOT_SUPPORTED_INLINE_PARAMETER_IN_INLINE_PARAMETER_DEFAULT_VALUE", "2:USAGE_IS_NOT_INLINABLE",
+			"3:NON_LOCAL_RETURN_NOT_ALLOWED", "3:NOT_SUPPORTED_INLINE_PARAMETER_IN_INLINE_PARAMETER_DEFAULT_VALUE",
+			"4:NON_LOCAL_RETURN_NOT_ALLOWED"}},
+		{"variance beside an argument that is an error", `
+class Inv<T>
+interface Test<in I, out O> {
+    fun f(i: Pair<O, Inv>)
+    fun g(i: Pair<O, Unresolved>)
+    fun h(i: Pair<I, Inv>)
+}
+`, []string{"4:TYPE_VARIANCE_CONFLICT_ERROR", "4:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
+			"5:TYPE_VARIANCE_CONFLICT_ERROR", "5:UNRESOLVED_REFERENCE", "6:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		{"protected members of a superclass's companion", `
+open class VeryBase { protected fun baz() {} }
+abstract class A {
+    companion object : VeryBase() {
+        protected val P: String = ""
+        protected fun f() = ""
+        fun inside() = baz()
+    }
+}
+class B : A() {
+    val y = P
+    val w = f()
+    fun g() = baz()
+}
+`, []string{"11:SUBCLASS_CANT_CALL_COMPANION_PROTECTED_NON_STATIC", "12:SUBCLASS_CANT_CALL_COMPANION_PROTECTED_NON_STATIC",
+			"13:SUBCLASS_CANT_CALL_COMPANION_PROTECTED_NON_STATIC"}},
+		{"bare inner class of a generic outer class", `
+class A<T> {
+    inner class B
+    fun test(x: Any) = x is B
+    fun test2(x: A<String>.B) = x is B
+}
+`, []string{"4:NO_TYPE_ARGUMENTS_ON_RHS"}}, // B of test2's x is A<String>.B
+		{"context argument for a type parameter that two values fit", `
+class A
+class B
+context(s: String)
+fun foo2(argS: String) = A()
+context(t: T)
+fun <T> foo2(argT: T) = B()
+context(i: Int)
+fun test0() { val b: B = foo2(42) }
+context(s: String, i: Int)
+fun test2() { val b = foo2(42) }
+`, []string{"11:ARGUMENT_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); !slices.Equal(got, tc.want) {

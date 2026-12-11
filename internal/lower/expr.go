@@ -182,6 +182,11 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 	case psi.KindCHARACTER_CONSTANT:
 		l.checkGlued(n)
 		r, msg := syntax.CharValue(n.Text())
+		if text := n.Text(); len(text) < 2 || !strings.HasSuffix(text, "'") {
+			// 'ab or ' with no closing quote on its line, as the lexer
+			// reports it.
+			msg = "unterminated character literal"
+		}
 		if msg != "" {
 			l.errorLater(l.pos(n), "%s", msg)
 		}

@@ -748,8 +748,8 @@ func hiddenFinalProp(prev *types.VarSym, d *syntax.PropDecl) bool {
 // those it inherits but doesn't override: as kotlinc has it, one that
 // takes the same parameters as an inherited one with other type
 // parameters, as fun some(s: String) and an inherited fun <T> some(s:
-// String): T. Only the program's classes are looked at, and functions
-// whose types don't mention type parameters.
+// String): T. Only the program's classes and Java classes are looked
+// at, and functions whose types don't mention type parameters.
 func (c *Checker) inheritedConflicts(d *syntax.ClassDecl, reported map[any]bool) {
 	if d.Sym.Super == nil && len(d.Sym.Interfaces) == 0 {
 		return
@@ -765,7 +765,7 @@ func (c *Checker) inheritedConflicts(d *syntax.ClassDecl, reported map[any]bool)
 			continue
 		}
 		d.Sym.Supertypes(func(s *types.ClassSym) bool {
-			if s == d.Sym || s.External || len(s.TypeParams) > 0 {
+			if s == d.Sym || s.External && !isJavaClass(s) || len(s.TypeParams) > 0 {
 				return true
 			}
 			for _, g := range s.Methods[fd.Name] {

@@ -4,7 +4,6 @@ tests/collectionLiterals/userTypes/intersectionExpectedTypes.kt	intersectionExpe
 tests/collectionLiterals/withPcla/withVariable.kt	withVariable.kt:115	CANNOT_INFER_PARAMETER_TYPE	missing-check
 tests/collectionLiterals/withPcla/withVariable.kt	withVariable.kt:115	CANNOT_INFER_PARAMETER_TYPE	missing-check
 tests/collectionLiterals/withPcla/withVariable.kt	withVariable.kt:115	CANNOT_INFER_PARAMETER_TYPE	missing-check
-tests/contextParameters/specificity/generics.kt	generics.kt:93	ARGUMENT_TYPE_MISMATCH	missing-check
 tests/dynamicTypes/withInvisibleSynthesized.kt	k.kt:9	ARGUMENT_PASSED_TWICE	nearby
 tests/exhaustiveness/negative/exhaustiveWithNegativeMutableVar.kt	exhaustiveWithNegativeMutableVar.kt:73	UNRESOLVED_REFERENCE	environment
 tests/fakeExpression.kt	fakeExpression.kt:2	UNRESOLVED_IMPORT	environment

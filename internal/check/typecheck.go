@@ -2,6 +2,7 @@ package check
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -405,6 +406,18 @@ func (c *Checker) checkTarget(ref *syntax.TypeRef, subject types.Type, known []t
 		return t
 	}
 	if is && t.A != nil && !allStar(t) && !c.argsKnown(t, subject, ref) && !slices.ContainsFunc(known, func(k types.Type) bool { return c.argsKnown(t, k, ref) }) {
+		if t.C.Inner && ref.Args == nil && ref.Outer == nil && !strings.Contains(ref.Name, ".") {
+			// A bare inner class, in its outer class's code: K2 takes its
+			// arguments, its outer class's, from the subject, as for a
+			// bare type, x is B of an x: A<String>.B, and wants them
+			// written where they don't follow from it.
+			if u, known, _ := c.bareArgs(t.C, ref, subject); known {
+				return c.nullable(u, ref)
+			}
+			star := types.GenericType(t.C, slices.Repeat([]types.Arg{{V: types.Star}}, len(t.A.List)))
+			c.errorf(ref.P, "NO_TYPE_ARGUMENTS_ON_RHS", "%s expected for %s; use %s if you don't want to pass type arguments", countArgs(len(t.A.List)), types.ClassType(t.C), star)
+			return t
+		}
 		// Reported, but, as in K2, still a smart cast to t.
 		c.errorf(ref.P, "CANNOT_CHECK_FOR_ERASED", "cannot check for instance of erased type: %s", t)
 		return t
