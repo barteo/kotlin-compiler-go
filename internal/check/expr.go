@@ -5202,6 +5202,16 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 					return c.safeInvoke(x, fn, want, sink)
 				}
 				ensureVar(p)
+				if p.InProgress && !p.Resolved {
+					// Whose type is being inferred: as K2, for which it's
+					// an error type, no function, C().h() in h's
+					// initializer, instead of the recursion.
+					p.ReentryReported++
+					c.u.reentries.Add(1)
+					c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type <ERROR> cannot be invoked as a function", fn.Name)
+					c.args(x, nil)
+					return types.InvalidType
+				}
 				fn.Prop = p
 				if !c.propVisible(p) {
 					c.invisibleProp(fn.P, p)

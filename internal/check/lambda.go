@@ -1644,12 +1644,36 @@ func (c *Checker) setThis(l *syntax.Lambda) {
 func (c *Checker) invoke(x *syntax.Call, want types.Type, sink *system) types.Type {
 	n := len(c.errs)
 	ft := c.value(x.Fun, noWant)
+	if id, ok := x.Fun.(*syntax.Ident); ok && ft.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM" && c.errs[n].Pos == id.P && inProgressVar(id) {
+		// A property whose type is being inferred, called: as K2, for
+		// which it's an error type, with no invoke, i() in i's
+		// initializer is unresolved. (One a cycle left an error type for
+		// gives way to a function of the name, in K2, which kc doesn't
+		// look for.)
+		c.errs[n].Name, c.errs[n].Msg = "UNRESOLVED_REFERENCE", "unresolved reference: "+id.Name
+	}
 	if id, ok := x.Fun.(*syntax.Ident); ok && types.MayBeNull(ft) && !ft.P {
 		if t, ok := c.outerInvokeValue(id, n); ok {
 			ft = t
 		}
 	}
 	return c.invokeValue(x, ft, want, sink)
+}
+
+// inProgressVar reports whether id names a property whose type's
+// inference is in progress, or its delegate's: val x by x().
+func inProgressVar(id *syntax.Ident) bool {
+	v := id.Sym
+	if id.Member != nil && id.Member.Prop != nil {
+		v = id.Member.Prop
+	}
+	if v == nil {
+		return false
+	}
+	if d, ok := v.Decl.(*syntax.PropDecl); ok && d.Field != nil && d.Field.DelegateOf == d && d.Field.Sym != nil && d.Field.Sym.InProgress && !d.Field.Sym.Resolved {
+		return true
+	}
+	return v.InProgress && !v.Resolved
 }
 
 // outerInvokeValue checks again id, called as a function, that is a

@@ -60,11 +60,12 @@ val o = data object : I {
 		// A type after an argument, which FIR leaves out of the call.
 		{"type after an argument", "fun h(x: Int) = x\nval t = h(c: Int)\n", []string{"2 UNRESOLVED_REFERENCE"}},
 		// A type argument list cut short by the end of the file: the
-		// nested class, kept, is found.
+		// nested class, kept, is found, and its supertype, W<error>,
+		// checked, as kotlinc does.
 		{"type arguments at the end of the file", `class W<V
 {
     val n = N()
-    class N : W<`, nil},
+    class N : W<`, []string{"4 FINAL_SUPERTYPE", "4 SUPERTYPE_NOT_INITIALIZED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

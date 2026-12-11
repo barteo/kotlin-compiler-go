@@ -94,6 +94,28 @@ val b = g(c, 1, 2)
 val d = g(1)
 val e = h(c)
 `, []string{"5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE", "7:NONE_APPLICABLE", "7:NO_VALUE_FOR_PARAMETER", "8:NO_VALUE_FOR_PARAMETER", "8:UNRESOLVED_REFERENCE"}},
+		// A class type with an unresolved argument keeps its class, as
+		// in K2: the members of its values resolve, or are unresolved,
+		// and a call it's passed to infers the type.
+		{"class types with unresolved arguments", `
+class Bar<S>
+fun <T> id(x: T) = x
+fun t(q: Bar<Err>, r: List<Err>) {
+    val a = id(q)
+    val b = id(r)
+    q.foo()
+    r.size
+}
+`, []string{"4:UNRESOLVED_REFERENCE", "4:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE"}},
+		// A property whose type is being inferred, called in its own
+		// initializer: as K2, for which it's an error type, without an
+		// invoke, not the recursion.
+		{"properties called in their own initializers", `
+class C {
+    val h = C().h()
+    val i = i()
+}
+`, []string{"3:FUNCTION_EXPECTED", "4:UNRESOLVED_REFERENCE"}},
 		// A generic call that only an unresolved receiver or argument
 		// would infer: K2 reports the type parameters it can't infer,
 		// all of them for the receiver, on a receiver as written or
