@@ -56,6 +56,9 @@ type classTable struct {
 type tableShared struct {
 	mu sync.Mutex
 	m  map[string]*types.ClassSym
+	// missingSeen is set once a class stands for one the class path
+	// doesn't have: see anyMissing.
+	missingSeen atomic.Bool
 	// decoded holds the Kotlin metadata markValue decoded, by class name,
 	// until load takes it.
 	decoded sync.Map

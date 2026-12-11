@@ -389,6 +389,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 	for _, c := range checked {
 		c.checkClashes()
 	}
+	u.jvmMembers = nil
 	unionSignatures(checked)
 
 	if r, ok := rec.(PhaseRecorder); ok {

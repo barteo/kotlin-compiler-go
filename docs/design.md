@@ -97,6 +97,27 @@ files in order:
    give overrides their inherited default values, declare the members
    class delegation implements, and infer omitted types.
 
+Other passes run around the check of the bodies: JVM signature clashes
+and conflicting overloads before it; opt-in and deprecation, modifiers,
+the classes the class path lacks and a dozen smaller ones after it.
+Walking the code costs them little. What costs is what they compute for
+each declaration and each use, so some skip what they can know isn't
+there, or keep what they would compute again:
+
+- The parser records on a file what it found none of (`syntax.File`): a
+  local function, class or object expression (`NoLocals`), a local
+  variable with modifiers (`NoVarMods`), the word `contract` anywhere
+  in its text (`NoContract`). The check of modifiers doesn't walk the
+  code of a file with neither of the first two, and the search for
+  contract calls skips a file without the third.
+- A class the class path lacks gets a stand-in the first time a
+  signature names it. Until one is made (`classTable.anyMissing`), no
+  type names a missing class, and the check for them only loads the
+  supertypes of the classes the code uses.
+- The clash check keeps each class's JVM members while it runs
+  (`Universe.jvmMembers`): a class's are computed once, not once for
+  each of its subclasses too.
+
 The program's classes get the same symbols as the class path's
 (`types.ClassSym`), so the checker treats them alike. Member lookup walks
 supertypes, superclasses first; an override hides what it overrides by

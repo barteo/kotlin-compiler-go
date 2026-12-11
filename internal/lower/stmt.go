@@ -525,6 +525,7 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 	if hasKw {
 		vs.Lateinit, vs.LateinitP = m.Lateinit, kwPos
 		vs.Mods = m.Written
+		l.varMods = l.varMods || len(vs.Mods) > 0
 		syntax.Annotate(&l.annotated, vs, m.Annotations)
 	}
 	syntax.Annotate(&l.annotated, vs, as)

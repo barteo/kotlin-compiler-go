@@ -70,6 +70,9 @@ type parser struct {
 	// locals is set once a local function, a local class or an object
 	// expression is parsed (see File.NoLocals).
 	locals bool
+	// varMods is set once a local variable is parsed with modifiers
+	// (see File.NoVarMods).
+	varMods bool
 	// typeAnnotation is set while parseType reads a type's annotations,
 	// whose arguments may follow a space, as kotlinc has it (see
 	// annotation).
@@ -116,6 +119,8 @@ func Parse(path, src string) (f *File, errs []*Error) {
 	f.SuppressInvisible = p.suppressInvisible
 	f.NoIntroducedAt = !p.introducedAt
 	f.NoLocals = !p.locals
+	f.NoVarMods = !p.varMods
+	f.NoContract = !strings.Contains(src, "contract")
 	f.SuppressShadowed = p.suppressShadowed
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
@@ -142,6 +147,8 @@ func ParseAll(path, src string) (*File, []*Error) {
 	f.SuppressInvisible = p.suppressInvisible
 	f.NoIntroducedAt = !p.introducedAt
 	f.NoLocals = !p.locals
+	f.NoVarMods = !p.varMods
+	f.NoContract = !strings.Contains(src, "contract")
 	f.SuppressShadowed = p.suppressShadowed
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
@@ -2930,6 +2937,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 				if vs, ok := s.(*VarStmt); ok {
 					vs.Lateinit, vs.LateinitP = m.Lateinit, t.Pos
 					vs.Mods = m.Written
+					p.varMods = p.varMods || len(vs.Mods) > 0
 				}
 				p.annotate(s, m.Annotations)
 				return s
@@ -3744,6 +3752,7 @@ func (p *parser) stringLit(t Token) Expr {
 			s.Parts = append(s.Parts, TmplPart{X: x})
 		}()
 		p.locals = p.locals || sub.locals
+		p.varMods = p.varMods || sub.varMods
 		p.introducedAt = p.introducedAt || sub.introducedAt
 	}
 	return s

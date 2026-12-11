@@ -1367,3 +1367,35 @@ func TestFileFlags(t *testing.T) {
 		}
 	}
 }
+
+// TestCodeFlags checks NoVarMods and NoContract, which let the check of
+// modifiers skip a file's code and the search for contracts skip the
+// file: they must be false whenever a local variable has a modifier, or
+// the file names contract by any spelling, string templates included.
+// NoContract goes by the file's text, so it is false for more.
+func TestCodeFlags(t *testing.T) {
+	for _, tt := range []struct {
+		src                   string
+		noVarMods, noContract bool
+	}{
+		{"fun f() = 1", true, true},
+		{"fun f() { val contracts = 1 }", true, false},
+		{"fun f() { val contact = 1 }", true, true},
+		{"class C { lateinit var x: String }", true, true},
+		{"fun f() { lateinit var x: String }", false, true},
+		{"fun f() { open val x = 1 }", false, true},
+		{"val s = \"${{ lateinit var x: String }}\"", false, true},
+		{"fun f() { contract { } }", true, false},
+		{"fun f() { kotlin.contracts.`contract` { } }", true, false},
+		{"import kotlin.contracts.contract as c\nfun f() { c { } }", true, false},
+		{"val s = \"${contract { }}\"", true, false},
+	} {
+		f, errs := Parse("t.kt", tt.src)
+		if len(errs) > 0 {
+			t.Fatalf("%s: %v", tt.src, errs[0])
+		}
+		if f.NoVarMods != tt.noVarMods || f.NoContract != tt.noContract {
+			t.Errorf("%s: NoVarMods %v NoContract %v, want %v %v", tt.src, f.NoVarMods, f.NoContract, tt.noVarMods, tt.noContract)
+		}
+	}
+}
