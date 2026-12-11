@@ -275,7 +275,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: jvm/ksp/build
-          key: kc-ksp-${{ hashFiles('jvm/aa-api/build.sh', 'jvm/ksp/build.sh') }}
+          key: kc-ksp-${{ hashFiles('jvm/kc-aa-extras/build.sh', 'jvm/ksp/build.sh') }}
       - uses: actions/download-artifact@v8
         with:
           pattern: libkc-natives-*

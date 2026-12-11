@@ -120,7 +120,7 @@ the kc release's (`<kotlin>-<n>`, such as `2.5.0-1`):
   (`kc-ksp`). kc-aa.jar bundles its extras: the classes of JetBrains' implementation that kc-aa and
   its clients use and that no other JetBrains artifact has (light-classes-base, the references,
   such as `KtSimpleNameReference`, that detekt resolves names through, and the impl-base classes
-  KSP constructs, such as `KaAnnotationImpl`), which `jvm/aa-api` compiles from the Kotlin sources,
+  KSP constructs, such as `KaAnnotationImpl`), which `jvm/kc-aa-extras` compiles from the Kotlin sources,
   with a NOTICE that says so.
 - `kc-aa-standalone`: `jvm/kc-aa-standalone/build.sh`'s jar, JetBrains' standalone session builder
   on kc-aa ("The standalone session builder" below). Its dependencies are `kc-aa`,
@@ -197,7 +197,7 @@ surface jars and kotlin-compiler 2.5.0): 14 of the platform interface, whose Jet
 `kc-aa-standalone` has those 24, by the same names and with the signatures the builder calls:
 
 - JetBrains' own sources where they need no FIR, compiled unchanged from the Kotlin commit
-  `jvm/aa-api` builds from: the service registrars and `ApplicationServiceRegistration`,
+  `jvm/kc-aa-extras` builds from: the service registrars and `ApplicationServiceRegistration`,
   `KotlinStaticProjectStructureProvider`, the library scopes and `LibraryScopeConstructionMode`,
   the package provider, the annotations resolver, the platform settings, the permission options,
   the modification tracker factory, the Java module services, the JVM index, and `LibraryUtils`

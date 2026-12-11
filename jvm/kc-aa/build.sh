@@ -60,12 +60,12 @@ out=$here/build
 mkdir -p "$out"
 export JAVA_TOOL_OPTIONS=${KC_JAVA_TOOL_OPTIONS:-}
 java_home=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}
-# The Kotlin version of the Analysis API jars and of their libraries (jvm/aa-api).
-kotlin_version=$(sed -n 's/^VERSION=//p' "$here/../aa-api/build.sh")
+# The Kotlin version of the Analysis API jars and of their libraries (jvm/kc-aa-extras).
+kotlin_version=$(sed -n 's/^VERSION=//p' "$here/../kc-aa-extras/build.sh")
 
 # The KSP fork, the Analysis API jars and their dependencies.
 kspwork=$here/../ksp/build
-if [ ! -s "$kspwork/ksp-aa-kc.jar" ] || [ -n "$(find "$here/../ksp/build.sh" "$here/../aa-api/build.sh" -newer "$kspwork/ksp-aa-kc.jar")" ]; then
+if [ ! -s "$kspwork/ksp-aa-kc.jar" ] || [ -n "$(find "$here/../ksp/build.sh" "$here/../kc-aa-extras/build.sh" -newer "$kspwork/ksp-aa-kc.jar")" ]; then
 	"$here/../ksp/build.sh" "$kspwork" >/dev/null
 fi
 lib=$kspwork/aa/m2
@@ -74,7 +74,7 @@ m2=$kspwork/m2
 # classes they have copies of: kc-aa runs on kotlin-compiler's. The IntelliJ
 # API they are compiled against is for compiling only (ijapi), and the
 # classes of JetBrains' implementation that kc-aa and its clients use are
-# kc-aa's extras (jvm/aa-api), which kc-aa.jar bundles.
+# kc-aa's extras (jvm/kc-aa-extras), which kc-aa.jar bundles.
 surface=$lib/kotlin-analysis-api-surface-${kotlin_version}.jar
 platform=$lib/kotlin-analysis-api-platform-interface-${kotlin_version}.jar
 extras=$kspwork/aa/kc-aa-extras-${kotlin_version}.jar

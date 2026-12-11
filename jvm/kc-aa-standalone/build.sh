@@ -14,7 +14,7 @@
 # classes, by the same names and with the same signatures:
 #
 #   - those that need no FIR, JetBrains' own sources at the Kotlin commit
-#     jvm/aa-api builds from ($copied below), unchanged;
+#     jvm/kc-aa-extras builds from ($copied below), unchanged;
 #   - StandaloneProjectFactory, JetBrains' without the FIR implementation's
 #     application services (src/.../StandaloneProjectFactory.kt);
 #   - FirStandaloneServiceRegistrar, which opens kc's session over the
@@ -40,8 +40,8 @@ export JAVA_TOOL_OPTIONS=${KC_JAVA_TOOL_OPTIONS:-}
 MAVEN=${MAVEN_REPO:-https://repo1.maven.org/maven2}
 # The version of fastutil kc-aa-standalone depends on (jvm/publish reads it here).
 FASTUTIL_VERSION=8.5.13
-kotlin_version=$(sed -n 's/^VERSION=//p' "$here/../aa-api/build.sh")
-kotlin_commit=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../aa-api/build.sh")
+kotlin_version=$(sed -n 's/^VERSION=//p' "$here/../kc-aa-extras/build.sh")
+kotlin_commit=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../kc-aa-extras/build.sh")
 
 # kc-aa, and the Analysis API jars and libraries it is built with.
 kcaa=$here/../kc-aa/build/kc-aa.jar
@@ -59,7 +59,7 @@ for m in KaImplementationDetail KaExperimentalApi KaNonPublicApi KaIdeApi KaPlat
 done
 
 # JetBrains' sources of the classes that need no FIR: a sparse, blobless,
-# shallow checkout at the Kotlin commit jvm/aa-api compiles kc-aa's extras from.
+# shallow checkout at the Kotlin commit jvm/kc-aa-extras compiles kc-aa's extras from.
 src=$out/kotlin
 standalone=analysis/analysis-api-standalone/analysis-api-standalone-fir/src/org/jetbrains/kotlin/analysis/api/standalone/base
 util=analysis/analysis-api-impl-base/src/org/jetbrains/kotlin/analysis/api/impl/base/util

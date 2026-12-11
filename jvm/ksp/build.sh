@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # build.sh builds kc's fork of KSP2's kotlin-analysis-api module, compiled
 # against JetBrains' Analysis API 2.5.0 jars and kc-aa's extras, which
-# jvm/aa-api/build.sh gets and makes.
+# jvm/kc-aa-extras/build.sh gets and makes.
 # The fork is branch $KSP_BRANCH of $KSP_REPO: google/ksp's main (which has
 # all of release $KSP_DEPS_VERSION) with kc's commits on top. build.sh checks
 # out $KSP_COMMIT, a commit on that branch.
@@ -42,7 +42,7 @@ export JAVA_TOOL_OPTIONS=${KC_JAVA_TOOL_OPTIONS:-}
 # The Analysis API jars and their dependencies, in $work/aa/m2, and kc-aa's
 # extras: the classes of JetBrains' implementation that KSP constructs
 # (KaAnnotationImpl and the type projections), which kc-aa.jar bundles.
-"$here/../aa-api/build.sh" "$work/aa" >/dev/null
+"$here/../kc-aa-extras/build.sh" "$work/aa" >/dev/null
 lib=$work/aa/m2
 aa=$lib/kotlin-analysis-api-surface-$VERSION.jar:$lib/kotlin-analysis-api-platform-interface-$VERSION.jar:$work/aa/kc-aa-extras-$VERSION.jar
 # The IntelliJ API JetBrains' jars are compiled against: last, after

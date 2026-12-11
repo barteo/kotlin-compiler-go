@@ -3,7 +3,7 @@
 # which publishes them (docs/analysis-api.md, "Published artifacts"):
 #
 #	io.github.barteo.kc:kc-aa        build/kc-aa.jar (build.sh) and its sources, with
-#	                                 the extras jvm/aa-api compiles from JetBrains' sources
+#	                                 the extras jvm/kc-aa-extras compiles from JetBrains' sources
 #	io.github.barteo.kc:kc-aa-standalone
 #	                                 the standalone session builder's implementation on kc
 #	                                 (jvm/kc-aa-standalone/build.sh) and its sources
@@ -58,12 +58,12 @@ pack() {
 	rm -rf "$tmp" "$tmp.list"
 }
 
-kotlin_commit=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../aa-api/build.sh")
-kotlin_tag=$(sed -n 's/^KOTLIN_TAG=//p' "$here/../aa-api/build.sh")
+kotlin_commit=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../kc-aa-extras/build.sh")
+kotlin_tag=$(sed -n 's/^KOTLIN_TAG=//p' "$here/../kc-aa-extras/build.sh")
 
 # kc-aa: its classes, and its sources with the generated stubs. It bundles
 # the classes of JetBrains' Analysis API implementation that kc-aa and its
-# clients use (jvm/aa-api's extras), compiled from JetBrains' sources: the
+# clients use (jvm/kc-aa-extras's extras), compiled from JetBrains' sources: the
 # license and a notice of where they come from go with both jars.
 meta=$(mktemp -d)
 mkdir -p "$meta/META-INF"
@@ -72,7 +72,7 @@ cat > "$meta/META-INF/NOTICE" <<-EOF
 kc-aa bundles classes of the Kotlin Analysis API's implementation (the
 light-classes-base module, a few classes of analysis-api-impl-base and the
 references of analysis-api-standalone-fir) compiled by kotlin-compiler-go's
-jvm/aa-api/build.sh from the sources of JetBrains/kotlin at $kotlin_tag
+jvm/kc-aa-extras/build.sh from the sources of JetBrains/kotlin at $kotlin_tag
 ($kotlin_commit), against org.jetbrains.kotlin:kotlin-compiler and
 JetBrains' Analysis API jars. The one change to the sources is mechanical:
 calls of the inline service() and serviceOrNull() helpers of IntelliJ core,
@@ -90,7 +90,7 @@ cp -R "$here/../libkc/src/." "$srcs/"
 mkdir -p "$srcs/io/github/barteo/kc/aa"
 cp "$out/Stubs.kt" "$srcs/io/github/barteo/kc/aa/Stubs.kt"
 cp "$root/LICENSE" "$srcs/LICENSE"
-# The extras' sources by their packages: jvm/aa-api has them under the
+# The extras' sources by their packages: jvm/kc-aa-extras has them under the
 # Kotlin repository's module paths, <module>/src/<package path>.
 (cd "$aa/src" && find . -type f -path '*/src/*' | while read -r f; do
 	p=${f#*/src/}

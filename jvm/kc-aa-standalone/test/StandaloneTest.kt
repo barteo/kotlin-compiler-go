@@ -74,8 +74,6 @@ fun main(args: Array<String>) {
         expect("no $removed jar", jars.none { it.startsWith("$removed-") }, true)
     }
     expect("JetBrains' platform interface jar", jars.any { it.startsWith("kotlin-analysis-api-platform-interface-2.5.0") }, true)
-    // kc's copy of the Analysis API is gone: every class of it is JetBrains'.
-    expect("no kc-aa-api jar", jars.none { it.startsWith("kc-aa-api") }, true)
 
     val disposable = Disposer.newDisposable("StandaloneTest")
     val platform = JvmPlatforms.jvmPlatformByTargetVersion(JvmTarget.JVM_17)

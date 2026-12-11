@@ -4,9 +4,9 @@
 # need that only JetBrains' implementation jar has, compiled from the Kotlin
 # sources.
 #
-#	jvm/aa-api/build.sh [workdir]
+#	jvm/kc-aa-extras/build.sh [workdir]
 #
-# It downloads into $workdir/m2 (default workdir: jvm/aa-api/build)
+# It downloads into $workdir/m2 (default workdir: jvm/kc-aa-extras/build)
 # org.jetbrains.kotlin:kotlin-compiler:2.5.0 (unshaded, with IntelliJ core,
 # Guava, ASM and kotlinx-collections-immutable), the Analysis API's
 # kotlin-analysis-api-surface and kotlin-analysis-api-platform-interface, and
