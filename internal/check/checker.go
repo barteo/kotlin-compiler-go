@@ -912,6 +912,9 @@ type checking struct {
 	refBody *syntax.Call
 	refRet  types.Type
 	refSys  *system // the system refRet's variables are of, or nil
+	// refWritten is the type an unbound reference that makes refBody names,
+	// A of A::f, whose candidates are those whose receiver takes an A.
+	refWritten types.Type
 	// refNoneFit is set when no candidate of refBody has a result that
 	// fits refRet: K2's NONE_APPLICABLE of the reference.
 	refNoneFit bool

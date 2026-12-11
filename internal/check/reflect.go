@@ -853,6 +853,8 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				// A builtin type's member: Boolean::not, String::plus.
 				forms = append(forms, funForm(append(ps, bps...)))
 			}
+		} else if c.stringCtorRef(r) {
+			forms = append(forms, funForm(nil)) // ::String, String()
 		} else if r.X == nil && r.Type == nil {
 			// An implicit receiver's builtin member, the innermost first:
 			// ::toString in with(1) { }.
@@ -925,14 +927,17 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			tail = newSystem(c)
 			c.tailBlock, c.tailSink = x.Body, tail
 		}
-		savedBody, savedRet, savedSys := c.refBody, c.refRet, c.refSys
-		c.refBody, c.refRet, c.refSys = nil, types.InvalidType, nil
+		savedBody, savedRet, savedSys, savedWritten := c.refBody, c.refRet, c.refSys, c.refWritten
+		c.refBody, c.refRet, c.refSys, c.refWritten = nil, types.InvalidType, nil, types.InvalidType
 		if call, isCall := x.Body.Stmts[0].(*syntax.ExprStmt).X.(*syntax.Call); isCall && expected {
 			switch {
 			case w.ret.K != types.Invalid && !w.ret.HasVars():
 				c.refBody, c.refRet = call, w.ret
 			case w.ret.K == types.Invalid && w.retSys != nil:
 				c.refBody, c.refRet, c.refSys = call, w.retHint, w.retSys
+			}
+			if c.refBody != nil && unbound {
+				c.refWritten = recvType
 			}
 		}
 		savedNone := c.refNoneFit
@@ -949,7 +954,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				}
 			}
 		}
-		c.refBody, c.refRet, c.refSys, c.refNoneFit = savedBody, savedRet, savedSys, savedNone
+		c.refBody, c.refRet, c.refSys, c.refNoneFit, c.refWritten = savedBody, savedRet, savedSys, savedNone, savedWritten
 		if ok && len(c.errs) == n && samConvertedArg(x) {
 			c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s takes a fun interface, which a callable reference's parameter isn't converted to", refString(r))
 		}
@@ -1163,7 +1168,7 @@ func typesString(ts []types.Type) string {
 // class, ::C, which is its constructor even if the class has a companion
 // object that the name could also denote.
 func (c *Checker) namesClass(r *syntax.CallableRef, bound bool) bool {
-	return r.X == nil && r.Type == nil && !bound && c.lookupClass(r.Name) != nil
+	return r.X == nil && r.Type == nil && !bound && (c.lookupClass(r.Name) != nil || c.stringCtorRef(r))
 }
 
 // refParam names the i'th parameter of a reference's lambda.
@@ -1424,6 +1429,9 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 		if c.u.ext.kotlin && len(fs) == 0 {
 			fs = append(fs, c.kotlinFuns(r.Name, false)...)
 		}
+		if c.stringCtorRef(r) {
+			return nil // String(), see stringCtorRef
+		}
 		if cls := c.lookupClass(r.Name); cls != nil {
 			cls.Ensure()
 			if f := c.samCtorRef(cls); f != nil {
@@ -1440,6 +1448,13 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 		for i := len(c.recvs) - 1; i >= 0 && len(fs) == 0; i-- {
 			if cls := c.classOf(c.scope.narrowed(c.recvs[i].sym).NonNull()); cls != nil {
 				fs = c.accessible(cls, c.javaMethods(cls, r.Name))
+				if n, _ := c.innerNamed(cls, r.Name); len(fs) == 0 && n != nil && !c.recvs[i].outer {
+					// An inner class's constructor, which takes the
+					// receiver as its outer instance: ::Inner in a fun
+					// Outer.f().
+					n.Ensure()
+					fs = userCtors(n)
+				}
 			}
 		}
 		if len(fs) == 0 && c.ownCls() != nil {
@@ -1479,6 +1494,20 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 		}
 	}
 	return fs
+}
+
+// stringCtorRef reports whether reference r is ::String of kotlin.*'s
+// constructor String(), which comes before kotlin.text.*'s functions
+// String(bytes) and others, as the default imports' levels are in K2,
+// where no function of the name is declared or imported otherwise.
+func (c *Checker) stringCtorRef(r *syntax.CallableRef) bool {
+	if r.Name != "String" || r.X != nil || r.Type != nil || r.Bound != nil || c.lookupClass(r.Name) != nil {
+		return false
+	}
+	if ls, _ := c.scope.findFuns(r.Name); len(ls) > 0 {
+		return false
+	}
+	return len(c.topFuns(r.Name)) == 0 && len(c.funImports[r.Name]) == 0
 }
 
 // mostSpecificFun returns the most specific of functions fs, which a

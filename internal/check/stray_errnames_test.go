@@ -124,6 +124,34 @@ fun B.bar(): String = ""
 val r: (B) -> String = B::bar
 val s: (B) -> Int = B::bar
 `, nil},
+		{"inner class constructors of implicit receivers and companions", `
+open class Outer<E> { inner class Inner<F> }
+class A {
+    companion object : Outer<String>()
+    fun foo() { val y: Outer<String>.Inner<Char> = Inner<Char>() }
+}
+class B { inner class Inner }
+fun B.main() { val r = ::Inner }
+fun Int.main() { ::Inner }
+class C {
+    inner class Inner
+    companion object { fun Inner(x: String) {} }
+}
+fun foo() {
+    C.Inner("")
+    C.Inner()
+}
+`, []string{"16:NO_VALUE_FOR_PARAMETER", "9:UNRESOLVED_REFERENCE"}},
+		{"references of String's constructor and the written receiver's extension", `
+interface IA
+interface IB : IA
+fun IA.extFun(x: IB) {}
+fun IB.extFun(x: IA) {}
+val sRef = ::String
+val s: String = sRef()
+val e: IB.(IB) -> Unit = IA::extFun
+val f: IB.(IB) -> Unit = IB::extFun
+`, []string{"9:OVERLOAD_RESOLUTION_AMBIGUITY"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := strings.Join(checkErrorNames(t, tc.src), " ")

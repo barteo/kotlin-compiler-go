@@ -4579,6 +4579,14 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				x.Fun = m
 				return c.call(x, want, sink)
 			}
+			if obj := c.objectInner(name); obj != nil && !c.thisMethods(name) {
+				// An inner class's constructor of an object in scope:
+				// Inner() is Companion.Inner().
+				m := &syntax.Member{X: implicitObject(obj, fn.P), Name: name}
+				m.P = fn.P
+				x.Fun = m
+				return c.call(x, want, sink)
+			}
 			if own && c.thisMethods(name) {
 				// A method of this's smart-cast type: f() is this.f().
 				this := &syntax.This{Class: true}
@@ -4921,7 +4929,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 			c.aliasCtors[x] = a // for its deprecation
 			return types.StringType
 		}
-		if cls := c.classRef(fn); cls != nil {
+		if cls := c.classRef(fn); cls != nil && !c.companionFunBeatsInner(cls, fn) {
 			if name := c.qualifiedName(fn); name != "" {
 				if a := c.lookupAlias(name); a != nil {
 					c.recordAlias(x, a)
@@ -5408,6 +5416,20 @@ func (c *Checker) uninvokable(v *types.VarSym, name string) bool {
 	}
 	ensureVar(v)
 	return !c.invokable(v.Type) && other
+}
+
+// companionFunBeatsInner reports whether Outer.Inner(...), of an inner
+// class qualified by its outer class, which no outer instance can
+// construct, is a call of a function of Outer's companion of the name, as
+// in K2: Outer.Inner("") for a companion's fun Inner(x: String).
+func (c *Checker) companionFunBeatsInner(cls *types.ClassSym, fn *syntax.Member) bool {
+	if !cls.Inner || cls.Outer == nil || cls.Outer.Companion == nil {
+		return false
+	}
+	if k := c.classRef(fn.X); k != cls.Outer {
+		return false
+	}
+	return len(c.javaMethods(cls.Outer.Companion, fn.Name)) > 0
 }
 
 // ctorsTakeOnly reports whether a class's constructors may take call x and

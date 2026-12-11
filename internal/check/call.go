@@ -1842,6 +1842,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		if best == nil && len(match) > 1 && x == c.refBody {
 			best = c.byRefResult(match)
 		}
+		if best == nil && len(match) > 1 && x == c.refBody {
+			if i := c.byRefWritten(len(match), func(i int) *callee { return &match[i].callee }); i >= 0 {
+				best = match[i]
+			}
+		}
 		if best == nil && len(match) > 1 && !elaOn {
 			best = c.byLambdaResult(x, match)
 		}
@@ -2475,6 +2480,26 @@ func (c *Checker) notPropRefs(x *syntax.Call, match []*candidate) []*candidate {
 		return match
 	}
 	return keep
+}
+
+// byRefWritten returns the index of the only one of n candidates of
+// refBody whose receiver takes the type of the unbound reference that
+// makes it, or -1: only those are its candidates, as in K2, IA::extFun
+// fun IA.extFun(x: IB), not fun IB.extFun(x: IA), for an IB.(IB) -> Unit.
+func (c *Checker) byRefWritten(n int, cand func(int) *callee) int {
+	if c.refWritten.K == types.Invalid {
+		return -1
+	}
+	found := -1
+	for i := range n {
+		if r := cand(i).f.Recv; r.K == types.Invalid || r.HasParams() || c.subtype(c.refWritten, r) {
+			if found >= 0 {
+				return -1
+			}
+			found = i
+		}
+	}
+	return found
 }
 
 // byRefResult chooses, among the candidates of the call a callable
@@ -3563,6 +3588,11 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 		}
 		if len(maximal) != 1 && len(match) > 1 && x == c.refBody {
 			if i := c.byRefResultOf(len(match), func(i int) (*callee, types.Subst, bool) { return match[i], nil, len(match[i].tparams) == 0 }); i >= 0 {
+				maximal = []*callee{match[i]}
+			}
+		}
+		if len(maximal) != 1 && len(match) > 1 && x == c.refBody {
+			if i := c.byRefWritten(len(match), func(i int) *callee { return match[i] }); i >= 0 {
 				maximal = []*callee{match[i]}
 			}
 		}
