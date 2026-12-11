@@ -426,6 +426,12 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 		if !c.hasFun(t, id.Name, x) && !c.hasFunProp(t, id.Name, x) && !c.extPropInvoked(m, t, c.classOf(t), x) {
 			continue
 		}
+		if c.protectedOnly(t, id.Name, x) && c.outerRecvHasFun(i, id.Name, x) {
+			// Only its protected members, which the code can't call on
+			// it, are of the name: kb() in K<Int>.use() of a KSub : K<String>
+			// is this@KSub's, not the extension receiver's.
+			continue
+		}
 		if r.sym.Kind == types.Param && !c.hasFun(t, id.Name, x) && !c.extPropInvoked(m, t, c.classOf(t), x) && c.nullableFunProp(t, id.Name) {
 			// A lambda's receiver's property of a nullable function type,
 			// which can't be invoked, gives way to the scopes outside as
@@ -464,6 +470,50 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 		return true
 	}
 	return false
+}
+
+// protectedOnly reports whether the functions named name that an
+// implicit receiver of type t has for call x are all protected members
+// the code can't call on it, by the rule of protectedVia: an extension
+// receiver of the protected member's class, not of the subclass the code
+// is in, and no extension of the name takes it.
+func (c *Checker) protectedOnly(t types.Type, name string, x *syntax.Call) bool {
+	cls := c.classOf(t.NonNull())
+	if cls == nil || c.file != nil && c.file.SuppressInvisible {
+		return false
+	}
+	var ms []*types.FunSym
+	for _, f := range c.javaMethods(cls, name) {
+		if c.mayTake(f, x) {
+			ms = append(ms, f)
+		}
+	}
+	if len(ms) == 0 {
+		return false
+	}
+	for _, cl := range c.extCalleesFor(name, t.Flex(), x) {
+		if c.mayTake(cl.f, x) {
+			return false
+		}
+	}
+	for _, f := range ms {
+		o := f.Owner
+		if !protectedFun(f) || o.CompanionOf != nil || o.Object || c.javaPackage(o) || c.protectedViaClass(o, f, cls, nil) {
+			return false
+		}
+	}
+	return true
+}
+
+// outerRecvHasFun reports whether an implicit receiver outside the i'th,
+// or the class's this, has a function named name that may take call x.
+func (c *Checker) outerRecvHasFun(i int, name string, x *syntax.Call) bool {
+	for j := i - 1; j >= 0; j-- {
+		if c.hasFun(c.scope.narrowed(c.recvs[j].sym), name, x) {
+			return true
+		}
+	}
+	return c.ownCls() != nil && c.hasFun(c.cls.This(), name, x)
 }
 
 // namedRecvCall rewrites an unqualified call f(args) that no function

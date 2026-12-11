@@ -189,6 +189,14 @@ fun test(c: C) {
     bar { c }
 }
 `, []string{"15:OVERLOAD_RESOLUTION_AMBIGUITY"}},
+		{"protected member of the dispatch receiver in an extension of its superclass", `
+open class K<S>(val tag: S) { protected fun kb(): S = tag }
+class KSub : K<String>("sub") {
+    fun K<Int>.use(): String = kb()
+    fun K<Int>.kb(x: Int): Int = x
+    fun K<Int>.use2(): String = kb()
+}
+`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := strings.Join(checkErrorNames(t, tc.src), " ")
