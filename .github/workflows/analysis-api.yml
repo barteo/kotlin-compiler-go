@@ -5,9 +5,10 @@ name: Analysis API checks
 # Dagger, Room and Hilt projects, its output compared with the recorded
 # output and with stock KSP's, and detekt on kc (jvm/detekt, docs/detekt.md):
 # detekt's fork at the commit jvm/detekt/build.sh pins, over the fork's
-# fixture; and kc's Maven artifacts (jvm/publish) depended on by their
-# coordinates from a Gradle build on linux-x86_64, and built and depended
-# on the same way on Windows. The Go half's tests run in PR checks.
+# fixture; JetBrains' standalone session builder on kc (jvm/kc-aa-standalone);
+# and kc's Maven artifacts (jvm/publish) depended on by their coordinates
+# from a Gradle build on linux-x86_64, and built and depended on the same
+# way on Windows. The Go half's tests run in PR checks.
 
 on:
   pull_request:
@@ -116,10 +117,17 @@ jobs:
       - name: detekt on kc over the fork's fixture
         run: jvm/detekt/build.sh test
 
+      # A tool built on JetBrains' standalone session builder, on a class
+      # path of JetBrains' surface jars and kc's, in both orders.
+      - name: The standalone session builder on kc
+        run: jvm/kc-aa-standalone/build.sh test
+
       # The Maven artifacts, published to mavenLocal: a Gradle build that
       # depends on them by their coordinates runs KcStandalone over its
       # fixture, in a JVM of its own and in the Gradle daemon, without
-      # -Dkc.lib or LD_PRELOAD (jvm/publish/smoke).
+      # -Dkc.lib or LD_PRELOAD (jvm/publish/smoke), and the standalone
+      # session builder's test on kc-aa-standalone and libkc's natives by
+      # their coordinates (jvm/publish/standalone-smoke).
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.14.3'
@@ -129,6 +137,7 @@ jobs:
           gradle -q -p jvm/publish publishToMavenLocal
           gradle -q -p jvm/publish/smoke run
           gradle -q -p jvm/publish/smoke daemon
+          gradle -q -p jvm/publish/standalone-smoke run
 
   # kc's Maven artifacts built on Windows from the scripts, as detekt's fork
   # builds them for its Windows CI, and run as on Linux (jvm/publish/smoke).

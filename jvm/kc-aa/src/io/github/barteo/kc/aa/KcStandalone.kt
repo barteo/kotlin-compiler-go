@@ -73,7 +73,22 @@ object KcStandalone {
      */
     @JvmStatic
     fun open(disposable: Disposable, config: KcModuleConfig): Session {
-        return Session(disposable, config)
+        return Session(disposable, config, null, null)
+    }
+
+    /**
+     * Opens a session over [config]'s module in [project], an IntelliJ
+     * project the client built and owns, rather than in one kc builds:
+     * JetBrains' standalone session builder's, for kc-aa-standalone. kc
+     * registers its `KaSessionProvider` and reference providers in the
+     * project, and the session's files are [files], the client's PSI of
+     * the module's Kotlin sources, so that an `analyze` call on any of them
+     * answers. The session lasts until [disposable] is disposed; the
+     * project stays the client's.
+     */
+    @JvmStatic
+    fun attach(disposable: Disposable, project: Project, config: KcModuleConfig, files: () -> List<KtFile>): Session {
+        return Session(disposable, config, KcAttachedProject(project), files)
     }
 
     /** How far kc's types go in a file ([Session.fileStatus]). */
@@ -96,7 +111,12 @@ object KcStandalone {
     }
 
     /** A module's session: its IntelliJ project, its files and kc's analysis of them. */
-    class Session internal constructor(disposable: Disposable, private val config: KcModuleConfig) {
+    class Session internal constructor(
+        disposable: Disposable,
+        private val config: KcModuleConfig,
+        host: KcHost?,
+        private val files: (() -> List<KtFile>)?,
+    ) {
         private val start = System.nanoTime()
 
         /** Set by [close], which runs once. */
@@ -123,7 +143,7 @@ object KcStandalone {
             if (prestart) check.start()
         }
 
-        private val environment = KcEnvironment("standalone", config, kcTrees = true)
+        private val environment: KcHost = host ?: KcEnvironment("standalone", config, kcTrees = true)
 
         val project: Project get() = environment.project
 
@@ -140,6 +160,7 @@ object KcStandalone {
 
         /** The module's Kotlin files, scripts too, by path. */
         val ktFiles: List<KtFile> by lazy {
+            files?.let { return@lazy it().distinct().sortedBy { f -> f.virtualFile?.path.orEmpty() } }
             val fs = VirtualFileManager.getInstance().getFileSystem(StandardFileSystems.FILE_PROTOCOL)
             config.sourceRoots.asSequence()
                 .flatMap { root -> root.walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "kts") } }

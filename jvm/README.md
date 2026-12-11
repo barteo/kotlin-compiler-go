@@ -11,7 +11,8 @@ Analysis API (AA) 2.5.0. Its first client is KSP2. See
 | `ksp/` | `build.sh` checks out kc's fork of KSP2 (google/ksp's main, past release 2.3.13, and kc's commits, on branch [`kc-backend` of barteo/ksp](https://github.com/barteo/ksp/tree/kc-backend)) and compiles the `kotlin-analysis-api` module against the `aa-api` jar |
 | `detekt/` | detekt (its main) on kc, which lives in detekt's fork ([`barteo/detekt`, branch `kc-tooling`](https://github.com/barteo/detekt/tree/kc-tooling/kc)): `build.sh` checks out the fork at the commit it pins and runs its `kc/build.sh` against this checkout of kc; `build.sh test` checks the findings on the fork's fixtures, in CI ([docs/detekt.md](../docs/detekt.md)) |
 | `kc-aa/` | the `kc` KSP backend: the Analysis API answered by kc through `libkc`; `build.sh test` runs KSP's processing loop on it over the slice, Moshi and Dagger projects; `build.sh stock` also runs them on stock KSP; both run in CI (`.github/workflows/analysis-api.yml`); `loader/` is the class KSP's Gradle plugin calls, which keeps kc's class path apart from the processors'; `gradle.sh` runs the KSP tasks of Gradle builds on kc in one daemon and compares their output with stock KSP's |
-| `publish/` | kc's Maven artifacts: `kc-aa/package.sh` lays out their files, `gradle -p publish` gives them coordinates, POMs and signatures (`publishToMavenLocal`, or `publishAllPublicationsToStagingRepository` for `central.sh`); `publish/smoke` is a Gradle build that depends on them by their coordinates (see below) |
+| `kc-aa-standalone/` | JetBrains' standalone session builder (`buildStandaloneAnalysisAPISession`, `kotlin-analysis-api-standalone-surface` 2.5.0) on kc: the classes of JetBrains' implementation jars that the builder calls by name, implemented on kc-aa, so that a tool built on the builder runs on kc by its class path alone; `build.sh test` runs such a tool on JetBrains' surface jars and kc's ([docs/analysis-api.md](../docs/analysis-api.md#the-standalone-session-builder)) |
+| `publish/` | kc's Maven artifacts: `kc-aa/package.sh` lays out their files, `gradle -p publish` gives them coordinates, POMs and signatures (`publishToMavenLocal`, or `publishAllPublicationsToStagingRepository` for `central.sh`); `publish/smoke` and `publish/standalone-smoke` are Gradle builds that depend on them by their coordinates (see below) |
 
 ## Maven artifacts
 
@@ -22,11 +23,25 @@ version the kc release's (`2.5.0-1`):
 |---|---|
 | `kc-aa` | the Analysis API answered by kc: `KcStandalone`, `KcModuleConfig`, the KSP backend, and the JNI bridge's Java side |
 | `kc-aa-api` | the Analysis API 2.5.0 that `kc-aa` implements, built by `aa-api/` |
+| `kc-aa-standalone` | JetBrains' standalone session builder on `kc-aa`, in place of JetBrains' implementation jars |
 | `libkc:<version>:natives-<os>-<arch>` | libkc for one platform: `linux`, `macos` or `windows`, `x86_64` or `aarch64` |
 
 ```kotlin
 dependencies {
     implementation("io.github.barteo.kc:kc-aa:2.5.0-1")
+    runtimeOnly("io.github.barteo.kc:libkc:2.5.0-1:natives-linux-x86_64")
+}
+```
+
+A tool built on JetBrains' standalone session builder, such as detekt, keeps its
+`kotlin-analysis-api-standalone-surface`, `kotlin-analysis-api-surface` and
+`kotlin-analysis-api-intellij-api-surface-components` 2.5.0, drops JetBrains' implementation jars
+(`kotlin-analysis-api-implementation`, `-standalone-implementation`,
+`-intellij-implementation-components`, `-platform-interface`, `-fir-diagnostics`) and adds:
+
+```kotlin
+dependencies {
+    runtimeOnly("io.github.barteo.kc:kc-aa-standalone:2.5.0-1")
     runtimeOnly("io.github.barteo.kc:libkc:2.5.0-1:natives-linux-x86_64")
 }
 ```
@@ -40,4 +55,5 @@ jvm/kc-aa/package.sh                    # build/publish: the jars, the host's na
 gradle -p jvm/publish publishToMavenLocal
 gradle -p jvm/publish/smoke run         # KcStandalone over jvm/publish/smoke/fixture
 gradle -p jvm/publish/smoke daemon      # the same, three times in the Gradle daemon
+gradle -p jvm/publish/standalone-smoke run   # jvm/kc-aa-standalone's test on kc-aa-standalone's coordinates
 ```

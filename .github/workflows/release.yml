@@ -18,9 +18,9 @@ name: Release
 # "Published artifacts"): libkc, which needs cgo and the JDK's JNI headers,
 # on each platform's own runner, tested there without LD_PRELOAD; kc-aa and
 # kc-aa-api, and the natives jars, published to a staging repository and
-# signed; a Gradle build on each platform that depends on them by their
-# coordinates (jvm/publish/smoke); and, for a pushed tag, the upload to
-# Maven Central. A tag's signing and its upload run in the "release"
+# signed; Gradle builds on each platform that depend on them by their
+# coordinates (jvm/publish/smoke, jvm/publish/standalone-smoke); and, for a
+# pushed tag, the upload to Maven Central. A tag's signing and its upload run in the "release"
 # environment, whose secrets are the signing key (SIGNING_KEY,
 # SIGNING_PASSWORD) and the Central Portal token (MAVEN_CENTRAL_USERNAME,
 # MAVEN_CENTRAL_PASSWORD). The deployment waits on central.sonatype.com for
@@ -319,7 +319,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: jvm/publish/smoke
+          sparse-checkout: |
+            jvm/publish/smoke
+            jvm/publish/standalone-smoke
+            jvm/kc-aa-standalone/test
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -341,6 +344,13 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then repo=$(cygpath -m "$repo"); fi
           gradle -q -p jvm/publish/smoke run "-Pkc.version=$VERSION" "-Pkc.repo=$repo"
           gradle -q -p jvm/publish/smoke daemon "-Pkc.version=$VERSION" "-Pkc.repo=$repo"
+      # A tool built on JetBrains' standalone session builder, on
+      # kc-aa-standalone and this platform's natives jar.
+      - name: The standalone session builder on kc
+        run: |
+          repo=$PWD/staging
+          if [ "$RUNNER_OS" = Windows ]; then repo=$(cygpath -m "$repo"); fi
+          gradle -q -p jvm/publish/standalone-smoke run "-Pkc.version=$VERSION" "-Pkc.repo=$repo"
 
   maven-central:
     name: Upload to Maven Central

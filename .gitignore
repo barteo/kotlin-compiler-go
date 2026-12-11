@@ -6,3 +6,4 @@ bin/
 /conformance
 /dist/
 /jvm/publish/smoke/build/
+/jvm/publish/standalone-smoke/build/

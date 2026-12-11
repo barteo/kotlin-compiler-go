@@ -3,13 +3,17 @@
 # which publishes them (docs/analysis-api.md, "Published artifacts"):
 #
 #	io.github.barteo.kc:kc-aa        build/kc-aa.jar (build.sh) and its sources
+#	io.github.barteo.kc:kc-aa-standalone
+#	                                 the standalone session builder's implementation on kc
+#	                                 (jvm/kc-aa-standalone/build.sh) and its sources
 #	io.github.barteo.kc:kc-aa-api    the Analysis API jar jvm/aa-api builds, and its sources
 #	io.github.barteo.kc:libkc        a natives jar per platform (jvm/libkc/natives.sh)
 #
 #	jvm/kc-aa/package.sh [OUT_DIR]
 #
-# It runs build.sh, then writes OUT_DIR (default build/publish): kc-aa.jar,
-# kc-aa-sources.jar, kc-aa-api.jar, kc-aa-api-sources.jar, NOTICE-kc-aa-api
+# It runs build.sh and jvm/kc-aa-standalone/build.sh, then writes OUT_DIR
+# (default build/publish): kc-aa.jar, kc-aa-sources.jar, kc-aa-standalone.jar,
+# kc-aa-standalone-sources.jar, kc-aa-api.jar, kc-aa-api-sources.jar, NOTICE-kc-aa-api
 # and natives/libkc-natives-<platform>.jar for the host. Natives jars of
 # other platforms, as the release workflow builds them on their own
 # runners, go in OUT_DIR/natives too: KC_NATIVES=DIR copies those in DIR.
@@ -24,6 +28,7 @@ export KC_VERSION=${KC_VERSION:-$(sed -n 's/^  KOTLIN_VERSION: *//p' "$root/.git
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct)}
 
 "$here/build.sh" >/dev/null
+"$here/../kc-aa-standalone/build.sh" >/dev/null
 aa=$here/../ksp/build/aa
 out=$here/build
 
@@ -79,10 +84,46 @@ cp "$root/LICENSE" "$srcs/LICENSE"
 pack "$dst/kc-aa-sources.jar" "$srcs"
 rm -rf "$srcs"
 
-# kc-aa-api: the Analysis API, built from the Kotlin sources by jvm/aa-api,
-# with the license and a notice of where it comes from.
 kotlin_commit=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../aa-api/build.sh")
 kotlin_tag=$(sed -n 's/^KOTLIN_TAG=//p' "$here/../aa-api/build.sh")
+
+# kc-aa-standalone: its classes, and its sources, kc's and the JetBrains
+# sources it compiles unchanged, with the license and a notice of where
+# those come from.
+standalone=$here/../kc-aa-standalone
+meta=$(mktemp -d)
+mkdir -p "$meta/META-INF"
+cp "$root/LICENSE" "$meta/META-INF/LICENSE"
+cat > "$meta/META-INF/NOTICE" <<-EOF
+kc-aa-standalone implements the Kotlin Analysis API's standalone session
+builder (org.jetbrains.kotlin:kotlin-analysis-api-standalone-surface) on kc.
+Some of its classes are compiled by kotlin-compiler-go's
+jvm/kc-aa-standalone/build.sh, unchanged, from the sources of
+JetBrains/kotlin at $kotlin_tag ($kotlin_commit): analysis-api-standalone-fir's
+service registration, project structure, library scopes, package provider,
+annotations resolver, Java module and JVM index classes, and
+analysis-api-impl-base's LibraryUtils and JdkClassFinder. Its
+StandaloneProjectFactory is JetBrains', changed as its header says.
+
+Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language
+contributors. Licensed under the Apache License, Version 2.0 (LICENSE).
+EOF
+classes=$(mktemp -d)
+(cd "$classes" && jar xf "$standalone/build/kc-aa-standalone.jar" && mv META-INF/MANIFEST.MF "$classes.mf")
+pack -m "$classes.mf" "$dst/kc-aa-standalone.jar" "$classes" "$meta"
+# JetBrains' sources by their packages, as kc's are: build/src has them
+# under the Kotlin repository's module paths, <module>/src/<package path>.
+srcs=$(mktemp -d)
+cp -R "$standalone/src/." "$srcs/"
+(cd "$standalone/build/src" && find . -type f -path '*/src/*' | while read -r f; do
+	p=${f#*/src/}
+	mkdir -p "$srcs/$(dirname "$p")" && cp "$f" "$srcs/$p"
+done)
+pack "$dst/kc-aa-standalone-sources.jar" "$srcs" "$meta"
+rm -rf "$classes" "$classes.mf" "$srcs" "$meta"
+
+# kc-aa-api: the Analysis API, built from the Kotlin sources by jvm/aa-api,
+# with the license and a notice of where it comes from.
 cat > "$dst/NOTICE-kc-aa-api" <<-EOF
 kc-aa-api is the Kotlin Analysis API's public API (the analysis-api,
 analysis-internal-utils and analysis-api-platform-interface modules, a few

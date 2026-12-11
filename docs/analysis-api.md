@@ -125,6 +125,11 @@ the kc release's (`<kotlin>-<n>`, such as `2.5.0-1`):
   `org.jetbrains.kotlin:analysis-api-for-ide` and `analysis-api-platform-interface-for-ide`. So a
   build that gets JetBrains' jars too, such as detekt's before it drops them, fails with a
   capability conflict, instead of running with two copies of the Analysis API.
+- `kc-aa-standalone`: `jvm/kc-aa-standalone/build.sh`'s jar, JetBrains' standalone session builder
+  on kc-aa ("The standalone session builder" below). Its dependencies are `kc-aa`,
+  `kotlin-compiler` and `org.jetbrains.kotlin:kotlin-analysis-api-standalone-surface` 2.5.0
+  (compile), and `it.unimi.dsi:fastutil` (runtime), so that a tool swaps JetBrains' implementation
+  jars for it and libkc's natives jar.
 - `libkc`, classifier `natives-<os>-<arch>`: a jar per platform (`linux`, `macos`, `windows` ×
   `x86_64`, `aarch64`). Each holds `io/github/barteo/kc/natives/<platform>/<libkc.so|libkc.dylib|kc.dll>`
   and its SHA-256 (`jvm/libkc/natives.sh`). Some 8 MB each, which is why there is a jar per platform
@@ -178,6 +183,85 @@ exception handler that passes on the exceptions of code that isn't Go's to the J
 exception handling. Where a build starts the JVM itself, preloading libjsig is still the safer setting. If a platform turns out to need it, the fallback is to run
 kc-aa in a forked worker that sets `LD_PRELOAD` (Gradle's process isolation, a `Test` task's
 `environment`).
+
+## The standalone session builder
+
+A tool built on JetBrains' standalone Analysis API, such as detekt, opens its session with
+`buildStandaloneAnalysisAPISession { buildKtModuleProvider { ... } }` from
+`kotlin-analysis-api-standalone-surface` and calls `analyze {}` from `kotlin-analysis-api-surface`.
+`kc-aa-standalone` (`jvm/kc-aa-standalone`) runs such a tool on kc with no change to it: its class
+path keeps JetBrains' three surface jars and swaps JetBrains' implementation jars for
+`io.github.barteo.kc:kc-aa-standalone` and libkc's natives jar.
+
+**What the builder needs.** The builder doesn't find its implementation through a service loader.
+It names 38 classes of the jars a tool drops (`jdeps` on the standalone surface jar against the
+surface jars and kotlin-compiler 2.5.0): 14 of the platform interface, which `kc-aa-api` has, 18 of
+`kotlin-analysis-api-standalone-implementation` and 6 of `kotlin-analysis-api-implementation`.
+`kc-aa-standalone` has those 24, by the same names and with the signatures the builder calls:
+
+- JetBrains' own sources where they need no FIR, compiled unchanged from the Kotlin commit
+  `jvm/aa-api` builds from: the service registrars and `ApplicationServiceRegistration`,
+  `KotlinStaticProjectStructureProvider`, the library scopes and `LibraryScopeConstructionMode`,
+  the package provider, the annotations resolver, the platform settings, the permission options,
+  the modification tracker factory, the Java module services, the JVM index, and `LibraryUtils`
+  with `JdkClassFinder`.
+- `StandaloneProjectFactory`: JetBrains', without the FIR implementation's application services
+  (its declaration index cache, the decompiler's class file cache and built-ins file provider). It
+  builds the IntelliJ project, its Java file manager over the modules' class path and JDK, and
+  Java PSI, as JetBrains' does.
+- `FirStandaloneServiceRegistrar`: kc's. Once the builder has registered the module structure,
+  it opens kc's session over it (`KcStandaloneSessions`, `KcStandalone.attach`): the source
+  modules' Kotlin and Java files, their libraries and friend libraries, the SDK module's JDK, the
+  JVM target of their platform and their language version settings. kc starts checking right
+  away, in the background, and registers `KcSessionProvider` in the builder's project, which
+  answers every `analyze` call, and its reference providers. The session's PSI is the builder's,
+  so `modulesWithFiles` and `analyze(ktFile)` see the same files.
+- Stand-ins where kc has no counterpart: the declaration provider factory reads the sources'
+  declarations and no library's (kc's session doesn't ask the platform for declarations); the
+  compiler plugins provider has none; `LLFirBuiltinsSessionFactory` gives a built-ins module with
+  no files (the builder asks for it only to place a `.kotlin_builtins` file); and
+  `KaFirCacheCleaner`, `LLFirElementByPsiElementChooser` and its standalone implementation are
+  names the builder registers or unregisters, which nothing asks for.
+
+kc analyzes one module: a project with several source modules is checked as one, of all their
+files and libraries. kc's own parse of the PSI (`KcPsiBuilder`) isn't used, since the builder has
+parsed the files before kc sees them.
+
+**The class path.** `kc-aa-standalone` depends on `kc-aa` (and through it `kc-aa-api` and
+`kotlin-compiler` 2.5.0, which has `KotlinCompilerVersion.VERSION` "2.5.0" and the compiler classes
+a tool such as detekt uses), on `kotlin-analysis-api-standalone-surface` 2.5.0, and at run time on
+`it.unimi.dsi:fastutil`. A tool's class path then has three copies of classes that differ:
+
+- `kc-aa-api` and `kotlin-analysis-api-surface` share 906 classes of the Analysis API. Their
+  public members are the same: they differ only in synthetic members (`$annotations` holders in
+  JetBrains' jar, `DefaultImpls` and their `access$...$jd` bridges in kc's, which nothing in kc-aa
+  calls). Either can come first.
+- `kotlin-analysis-api-intellij-api-surface-components` and `kotlin-compiler` share 3,003 IntelliJ
+  classes, and `kotlin-analysis-api-surface` and `kotlin-compiler` 518 PSI and compiler classes:
+  every one of them differs. kotlin-compiler's copy of IntelliJ is cut down. Its fastutil lacks
+  classes that JetBrains' IntelliJ API jar uses (`Disposer` fails with `NoClassDefFoundError:
+  ObjectLinkedOpenCustomHashSet` when that jar comes first), which JetBrains' implementation jars
+  bundle, and which `kc-aa-standalone`'s fastutil dependency brings back. Their APIs differ too:
+  `PomModel` has listener methods in JetBrains' jar and not in kotlin-compiler's, so code compiled
+  against one may not compile against the other (detekt compiles against JetBrains' jars only).
+  `jvm/kc-aa-standalone/build.sh test` runs with JetBrains' surface jars first and with kc's first.
+
+**Not in kc-aa-standalone.** `kc-aa-api` re-ships the Analysis API's classes that
+`kotlin-analysis-api-surface` has (above), and its module metadata names JetBrains' old
+`analysis-api-for-ide` coordinates as its capabilities, not `kotlin-analysis-api-surface`, so Gradle
+puts both on the class path. `KaFirDiagnostic` (`org.jetbrains.kotlin.analysis.api.fir.diagnostics`,
+in `kotlin-analysis-api-fir-diagnostics`, which a tool drops) isn't there: kc's diagnostics are
+`KaDiagnosticWithPsi`s of their own (factory name `KC_ERROR`), so a tool that casts to or names a
+`KaFirDiagnostic` class fails to load it.
+
+**Tests.** `jvm/kc-aa-standalone/build.sh test` compiles `test/StandaloneTest.kt` against
+JetBrains' surface jars, as detekt is, and runs it on those jars, kc's and libkc, with none of
+JetBrains' implementation jars. It builds a session as detekt-core does: a JDK module from the
+JDK home, a library module and a friend module of a Kotlin library it compiles, and a source module
+of `test/src`. It checks expression types, calls resolved to a JDK method, a library's constructor
+and member and a friend module's internal function, and the diagnostics of a file with errors.
+`jvm/publish/standalone-smoke` runs the same test from a Gradle build that declares only
+`kc-aa-standalone` and libkc's natives jar.
 
 ## Gaps and open questions
 

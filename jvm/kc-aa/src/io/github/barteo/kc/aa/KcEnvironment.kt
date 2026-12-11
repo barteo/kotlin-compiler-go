@@ -26,6 +26,42 @@ import org.jetbrains.kotlin.config.JVMConfigurationKeys
 import java.io.File
 
 /**
+ * The IntelliJ project a session analyzes in, and the [KcSessionProvider]
+ * registered in it: a [KcEnvironment] kc builds, or a project a client
+ * built ([KcAttachedProject]), such as the one JetBrains' standalone
+ * session builder makes (kc-aa-standalone).
+ */
+internal interface KcHost {
+    val project: com.intellij.openapi.project.Project
+    val provider: KcSessionProvider
+
+    /** The PSI of [vf]. */
+    fun psiFile(vf: VirtualFile): PsiFile?
+
+    fun dispose()
+}
+
+/**
+ * A project a client built and owns: kc registers its session provider in
+ * it, and parses nothing itself. Disposing of it leaves the project to its
+ * owner.
+ */
+internal class KcAttachedProject(override val project: com.intellij.openapi.project.Project) : KcHost {
+    override val provider = KcSessionProvider(project)
+    private val psiManager = PsiManager.getInstance(project)
+
+    init {
+        project.javaClass.getMethod("registerService", Class::class.java, Any::class.java)
+            .invoke(project, KaSessionProvider::class.java, provider)
+        KcEnvironment.registerApplicationParts()
+    }
+
+    override fun psiFile(vf: VirtualFile): PsiFile? = psiManager.findFile(vf)
+
+    override fun dispose() {}
+}
+
+/**
  * An IntelliJ environment for KSP runs of one configuration, kept across
  * the runs of a process (a Gradle daemon): its PSI of the files the runs
  * read stays parsed, and [psiFile] parses a file again only when its text
@@ -37,7 +73,7 @@ internal class KcEnvironment(
     config: KcModuleConfig,
     /** Whether its Kotlin files' trees are built from kc's parse ([KcPsiBuilder]): a linter's. */
     private val kcTrees: Boolean = false,
-) {
+) : KcHost {
     private val disposable: Disposable = Disposer.newDisposable("kc environment")
 
     val env: KotlinCoreEnvironment = run {
@@ -65,8 +101,8 @@ internal class KcEnvironment(
         KotlinCoreEnvironment.createForProduction(disposable, conf, EnvironmentConfigFiles.JVM_CONFIG_FILES)
     }
 
-    val project get() = env.project
-    val provider = KcSessionProvider(project)
+    override val project get() = env.project
+    override val provider = KcSessionProvider(project)
     private val psiManager = PsiManager.getInstance(project)
     val kotlinClasses = KcKotlinClassFinder(psiManager)
 
@@ -90,7 +126,7 @@ internal class KcEnvironment(
      * provider, so its old PSI (and the old round's symbols over it) are
      * left as they were.
      */
-    fun psiFile(vf: VirtualFile): PsiFile? {
+    override fun psiFile(vf: VirtualFile): PsiFile? {
         val fm = (psiManager as PsiManagerEx).fileManager
         val cached = fm.findCachedViewProvider(vf)
         // The file's bytes, compared with those its PSI was parsed from:
@@ -151,15 +187,15 @@ internal class KcEnvironment(
         KcOps.close(k.handle)
     }
 
-    fun dispose() {
+    override fun dispose() {
         rounds.values.forEach(::drop)
         rounds.clear()
         Disposer.dispose(disposable)
     }
 
-    private companion object {
+    internal companion object {
         /** The Java PSI registry keys the core environment lacks, with the IDE's defaults. */
-        val javaRegistryKeys = mapOf(
+        private val javaRegistryKeys = mapOf(
             "javac.fresh.variables.for.captured.wildcards.only" to "true",
             "javac.unchecked.subtyping.during.incorporation" to "true",
             "unsound.capture.conversion.java.spec.change" to "false",
@@ -169,7 +205,7 @@ internal class KcEnvironment(
         )
 
         /** A KSP run's rounds that check different sources: the first, and the ones with generated files. */
-        const val KEEP_ROUNDS = 3
+        private const val KEEP_ROUNDS = 3
 
         /**
          * Registers what the application lacks, once: the environments of a
