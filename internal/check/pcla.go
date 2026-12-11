@@ -880,6 +880,53 @@ func (r *stubRun) semiFix(v *types.TypeParamSym) (types.Type, bool) {
 	return r.semiFixIn(trial, saved, tv, map[*tvar]bool{})
 }
 
+// properFix returns the type that the proper lower bounds of mv, those
+// without the placeholders of back for the other variables, fix it to,
+// if it has others and each may be a subtype of that type whatever the
+// variables are. That is K2's, whose common supertype takes such a
+// variable for any type: V of getOrPut(42) { mutableSetOf() } after
+// put(0, set) in buildMap { } is set's MutableSet<String>, not a
+// MutableSet<out Any?> of it and mutableSetOf's MutableSet<T>.
+func (r *stubRun) properFix(mv *tvar, back map[*types.TypeParamSym]*tvar) (types.Type, bool) {
+	held := func(t types.Type) bool {
+		return t.Has(func(u types.Type) bool { return u.K == types.TypeParam && back[u.Param()] != nil })
+	}
+	var proper, others []types.Type
+	for _, l := range mv.lower {
+		if held(l) {
+			others = append(others, l)
+		} else {
+			proper = append(proper, l)
+		}
+	}
+	if len(proper) == 0 || len(others) == 0 || len(mv.lits) > 0 {
+		return types.InvalidType, false
+	}
+	c := r.s.c
+	m := newSystem(c)
+	pv := &tvar{v: mv.v, pos: mv.pos, flexNull: mv.flexNull, lower: proper, upper: mv.upper}
+	m.vars, m.byVar = []*tvar{pv}, map[*types.TypeParamSym]*tvar{mv.v: pv}
+	m.fix(pv)
+	val := m.vals[mv.v].T
+	if !m.ok || len(m.errs) > 0 || val.K == types.Invalid || val.HasVars() || held(val) {
+		return types.InvalidType, false
+	}
+	for _, l := range others {
+		var ps []*types.TypeParamSym
+		l.Has(func(u types.Type) bool {
+			if u.K == types.TypeParam && back[u.Param()] != nil && !slices.Contains(ps, u.Param()) {
+				ps = append(ps, u.Param())
+			}
+			return false
+		})
+		q := newSystem(c)
+		if q.sub(q.fresh(ps, nil, mv.pos).Apply(l), val); !q.ok {
+			return types.InvalidType, false
+		}
+	}
+	return val, true
+}
+
 // semiFixIn is semiFix for variable tv of trial, the shared system: busy
 // are the variables whose types are being found.
 func (r *stubRun) semiFixIn(trial *system, saved map[*types.TypeParamSym]*stubRun, tv *tvar, busy map[*tvar]bool) (types.Type, bool) {
@@ -971,7 +1018,11 @@ func (r *stubRun) semiFixIn(trial *system, saved map[*types.TypeParamSym]*stubRu
 	if len(mv.lower) == 0 && len(mv.upper) == 0 && len(mv.lits) == 0 {
 		return types.InvalidType, false
 	}
-	m.fix(mv)
+	if val, ok := r.properFix(mv, back); ok {
+		m.vals = types.Subst{tv.v: {T: val}}
+	} else {
+		m.fix(mv)
+	}
 	val := m.vals[tv.v].T
 	if !m.ok || len(m.errs) > 0 || val.K == types.Invalid || val.HasVars() {
 		return types.InvalidType, false

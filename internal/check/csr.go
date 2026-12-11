@@ -26,7 +26,8 @@ func (c *Checker) csrOn() bool {
 // expected type t (getClassRepresentativeForResolutionByExpectedType): the
 // class of a class type, nullable or not, or of the bound of a type
 // parameter with a single one, or the component of an intersection that is
-// a subclass of all the others. A type variable, a type parameter with
+// a subclass of all the others, or of the type a builder's variable is
+// fixed to on demand. Another type variable, a type parameter with
 // several bounds or another type has none.
 func (c *Checker) csrClass(t types.Type) *types.ClassSym {
 	return c.csrClass1(t, 0)
@@ -62,6 +63,15 @@ func (c *Checker) csrClass1(t types.Type, depth int) *types.ClassSym {
 			return nil
 		}
 		return c.csrClass1(p.Bounds[0], depth+1)
+	case types.TypeVar:
+		// A builder's variable, as K2 resolves the name against the type
+		// that its constraints so far give it: X of yield(X) after
+		// yield(m) of a MyEnum m in generate { }.
+		if r := c.stub(t.NonNull()); r != nil {
+			if v, ok := r.semiFix(t.Param()); ok && !v.HasVars() {
+				return c.csrClass1(v, depth+1)
+			}
+		}
 	}
 	return nil
 }
