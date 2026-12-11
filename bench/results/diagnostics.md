@@ -235,9 +235,9 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5578 of the 5634 warnings the tests expect (99.0%) on their lines, and 53 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5582 of the 5634 warnings the tests expect (99.1%) on their lines, and 46 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 168 warnings kc reports, 133 are on every line the tests expect them and nowhere else; the table lists the other 35.
+Of the 168 warnings kc reports, 135 are on every line the tests expect them and nowhere else; the table lists the other 33.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -253,7 +253,7 @@ Of the 168 warnings kc reports, 133 are on every line the tests expect them and 
 | `EXTENSION_SHADOWED_BY_MEMBER` | 86 | 85 | 0 |
 | `FINAL_UPPER_BOUND` | 77 | 75 | 0 |
 | `USELESS_ELVIS` | 72 | 71 | 0 |
-| `ASSIGNED_VALUE_IS_NEVER_READ` | 70 | 69 | 2 |
+| `ASSIGNED_VALUE_IS_NEVER_READ` | 70 | 69 | 0 |
 | `REDUNDANT_PROJECTION` | 63 | 63 | 2 |
 | `UNUSED_VARIABLE` | 57 | 57 | 10 |
 | `NO_TAIL_CALLS_FOUND` | 52 | 52 | 2 |
@@ -265,7 +265,7 @@ Of the 168 warnings kc reports, 133 are on every line the tests expect them and 
 | `WRONG_TYPE_FOR_JAVA_OVERRIDE` | 27 | 26 | 0 |
 | `DIFFERENT_NAMES_FOR_THE_SAME_PARAMETER_IN_SUPERTYPES` | 16 | 15 | 0 |
 | `EQUALITY_NOT_APPLICABLE_WARNING` | 16 | 15 | 0 |
-| `CAN_BE_VAL` | 13 | 11 | 4 |
+| `CAN_BE_VAL` | 13 | 13 | 4 |
 | `ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING` | 13 | 12 | 0 |
 | `WRONG_INVOCATION_KIND` | 12 | 11 | 0 |
 | `CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING` | 10 | 9 | 0 |
@@ -274,8 +274,6 @@ Of the 168 warnings kc reports, 133 are on every line the tests expect them and 
 | `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 6 | 2 | 0 |
 | `NEWER_VERSION_IN_SINCE_KOTLIN` | 3 | 3 | 3 |
 | `OVERLOADS_WITHOUT_DEFAULT_ARGUMENTS` | 3 | 2 | 0 |
-| `USELESS_JVM_EXPOSE_BOXED` | 3 | 1 | 4 |
-| `JVM_EXPOSE_BOXED_CAN_BE_REPLACED_WITH_JVM_NAME` | 1 | 1 | 1 |
 
 The warnings the tests expect that kc doesn't report, as a backlog.
 

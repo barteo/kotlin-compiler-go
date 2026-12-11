@@ -508,6 +508,14 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer, pr
 					reified: slices.ContainsFunc(d.TypeParams, func(tp *syntax.TypeParam) bool { return tp.Reified })}
 				if d.Recv != nil && d.Recv.Known != nil {
 					f.recv = *d.Recv.Known
+				} else if d.Recv != nil {
+					// An extension property's receiver, its accessors'.
+					for _, acc := range []*syntax.FunDecl{d.Getter, d.Setter} {
+						if acc != nil && acc.Sym != nil && acc.Sym.Ext {
+							f.recv = acc.Sym.Recv
+							break
+						}
+					}
 				}
 				if target == "set" {
 					f.params, f.ret = []types.Type{d.Sym.Type}, types.UnitType
@@ -543,11 +551,11 @@ func (c *Checker) exposeBoxed(ds []syntax.Decl, owner *types.ClassSym, outer, pr
 			// annotation, or all are, as with -Xjvm-expose-boxed.
 			implied := classAnn != nil || c.u.jvmExposeBoxed
 			if a := d.CtorMods.Find("", "JvmExposeBoxed"); a != nil && d.Sym != nil {
-				c.uselessExposeBoxed(a, exposedFun{owner: d.Sym, params: varTypes(d.Sym.CtorParams)})
+				c.uselessExposeBoxed(a, exposedFun{owner: d.Sym, params: varTypes(d.Sym.CtorParams), ctor: true})
 			}
 			for _, sc := range d.Secondaries() {
 				if a := sc.Find("", "JvmExposeBoxed"); a != nil && sc.Sym != nil {
-					c.uselessExposeBoxed(a, exposedFun{owner: d.Sym, params: varTypes(sc.Sym.Params)})
+					c.uselessExposeBoxed(a, exposedFun{owner: d.Sym, params: varTypes(sc.Sym.Params), ctor: true})
 				}
 			}
 			if classAnn != nil {
@@ -747,7 +755,8 @@ func (c *Checker) uselessExposeBoxed(a *syntax.Annotation, f exposedFun) {
 		slices.ContainsFunc(f.params, value) || slices.ContainsFunc(f.contexts, func(p *types.VarSym) bool { return value(p.Type) }) {
 		return
 	}
-	if _, _, named := exposedName(a); named {
+	if _, _, named := exposedName(a); named && !f.ctor {
+		// Not a constructor's, which @JvmName can't rename.
 		c.warnf(a.P, "JVM_EXPOSE_BOXED_CAN_BE_REPLACED_WITH_JVM_NAME", "'@JvmExposeBoxed' can be replaced with '@JvmName'")
 		return
 	}

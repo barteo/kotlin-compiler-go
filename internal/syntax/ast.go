@@ -1399,6 +1399,9 @@ type Assign struct {
 	// checker rewrites it: x.plusAssign(v), or x = x.plus(v) with the
 	// receiver and indices of x in temporaries.
 	Stmts []Stmt
+	// Ambiguous marks x op= v where both x.plusAssign(v) and x = x.plus(v)
+	// apply, an error, which, as in K2, assigns nothing.
+	Ambiguous bool
 }
 
 // While is a while loop, or with Do, a do-while loop, whose condition is

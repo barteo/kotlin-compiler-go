@@ -300,9 +300,10 @@ func (c *Checker) unusedVarWarnings() {
 }
 
 // plusAssign reports whether compound assignment x calls an operator
-// such as plusAssign, which assigns nothing, rather than x = x.plus(v).
+// such as plusAssign, which assigns nothing, rather than x = x.plus(v),
+// or is ambiguous between the two, which assigns nothing either.
 func plusAssign(x *syntax.Assign) bool {
-	return len(x.Stmts) > 0 && !slices.ContainsFunc(x.Stmts, func(s syntax.Stmt) bool {
+	return x.Ambiguous || len(x.Stmts) > 0 && !slices.ContainsFunc(x.Stmts, func(s syntax.Stmt) bool {
 		_, ok := s.(*syntax.Assign)
 		return ok
 	})
