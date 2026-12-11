@@ -279,6 +279,9 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			if optIn && ok {
 				c.u.optInValues.Store(a, values)
 			}
+			if ok && source && !quiet {
+				c.u.sourceValues.Store(a, values)
+			}
 			if quiet {
 				c.errs = c.errs[:before]
 			} else {
@@ -320,6 +323,8 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		if ok && !source {
 			// Class files keep it.
 			a.Class, a.Values = cls, values
+		} else if ok {
+			c.u.sourceValues.Store(a, values)
 		}
 	}
 }
