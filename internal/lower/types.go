@@ -404,6 +404,13 @@ func (l *lowerer) typeParams(n psi.NodeRef) []*syntax.TypeParam {
 			continue
 		}
 		name := child(c, psi.KindIDENTIFIER)
+		if !name.Valid() {
+			// <break>, a keyword for its name, which the recovering
+			// lowering keeps as FIR does, with a name no code can use.
+			tp := record(l, &syntax.TypeParam{P: l.pos(c), Name: "<no name provided>"}, c)
+			ps = append(ps, tp)
+			continue
+		}
 		tp := record(l, &syntax.TypeParam{P: l.pos(name), Name: ident(name)}, c)
 		if s := name.Text(); s != "" && strings.Trim(s, "_") == "" {
 			l.errorLater(l.pos(name), "names _, __, ___, ... are reserved in Kotlin")

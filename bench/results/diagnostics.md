@@ -193,13 +193,12 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `UNRESOLVED_REFERENCE` | 25 |
+| `UNRESOLVED_REFERENCE` | 24 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 21 |
 | `ARGUMENT_TYPE_MISMATCH` | 15 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 8 |
 | `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 4 |
 | `NONE_APPLICABLE` | 4 |
-| `SYNTAX` | 4 |
 | `NO_CONTEXT_ARGUMENT` | 3 |
 | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 3 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 2 |
@@ -223,6 +222,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `DELEGATE_SPECIAL_FUNCTION_MISSING` | 1 |
 | `FINAL_SUPERTYPE` | 1 |
 | `FUNCTION_EXPECTED` | 1 |
+| `IMPLICIT_NOTHING_RETURN_TYPE` | 1 |
 | *28 more* | |
 
 ## Unsupported features

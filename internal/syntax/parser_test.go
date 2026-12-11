@@ -26,6 +26,8 @@ func TestParseValid(t *testing.T) {
 		{"local extension function", "fun f() { fun Int.g() = 1 }"},
 		{"local function with expression body and semicolons", "fun f() { fun a() = 1; ; println(a()); fun b() { }; println(b()); fun c() = 2; }\nfun g() = 1; fun h() = 2"},
 		{"anonymous function", "fun f() = fun(x: Int) = x"},
+		{"labels in backticks", "fun f(p: Int) {\n `yield`@ p\n `a b`@ for (i in 1..2) { break@`a b` }\n}"},
+		{"type arguments of a call's result", "val a = f()<String>(1)\nval b = g()<Int>() { }"},
 		{"anonymous function on next line", "val f =\n    fun (x: Int): Int { return x }"},
 		{"anonymous extension function", "fun f(x: Int) = when (x) {\n 0 -> null\n else -> fun Int.() { }\n}"},
 		{"when guard", "fun f(x: Int) = when (x) { 1 if x > 0 -> 1\n else if x < 0 -> 2\n else -> 0 }"},
@@ -136,6 +138,8 @@ func TestParseValid(t *testing.T) {
 func TestParseErrors(t *testing.T) {
 	tests := []struct{ src, pos, msg string }{
 		{"fun f() { 1 + }", "1:15", "expected expression"},
+		{"fun f(\n  x\n) {}", "2:4", "a type annotation is required on a value parameter"},
+		{"fun f(x, y: Int) {}", "1:8", "a type annotation is required on a value parameter"},
 		{"fun f() { val a = 1 val b = 2 }", "1:21", "expected newline or ';'"},
 		{"val c = 'a", "1:9", "unterminated character literal"},
 		{"val s = \"\"\"abc", "1:9", "unterminated string literal"},

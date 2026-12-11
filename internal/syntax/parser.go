@@ -1568,6 +1568,11 @@ func (p *parser) params(of string) []*Param {
 		if strings.Trim(pn.Text, "_") == "" && !pn.Quoted {
 			p.errorLater(pn.Pos, "names _, __, ___, ... are reserved in Kotlin")
 		}
+		if !p.at(COLON) && (p.at(RPAREN) || p.at(COMMA) || p.at(ASSIGN)) {
+			// fun f(x) or, on its own line, x before the parenthesis:
+			// reported at the name, where kotlinc reports it.
+			p.failAt(Pos{pn.Pos.Line, pn.Pos.Col + utf8.RuneCountInString(pn.Text)}, "a type annotation is required on a value parameter")
+		}
 		p.expect(COLON)
 		param := &Param{P: pn.Pos, Name: pn.Text, Type: p.parseType(), Vararg: m.Vararg, Noinline: m.Noinline, Crossinline: m.Crossinline,
 			Annotations: m.Annotations}
@@ -3119,6 +3124,13 @@ func (p *parser) parsePostfix() Expr {
 				}
 				if p.toks[p.i+1].Kind == LPAREN && p.gtInParens(p.i+1) {
 					p.ltParen = true
+				}
+			case *Call:
+				// f()<T>(): an invoke operator's type arguments, on the
+				// result of a call.
+				if p.typeArgsAhead() {
+					x = p.parseCall(x, p.parseTypeArgs())
+					continue
 				}
 			}
 			return x
