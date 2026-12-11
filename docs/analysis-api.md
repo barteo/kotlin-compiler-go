@@ -111,20 +111,17 @@ kc's Analysis API is published to Maven, so that a Gradle build, such as detekt'
 with ordinary coordinates (`jvm/README.md`, "Maven artifacts"). Group `io.github.barteo.kc`, version
 the kc release's (`<kotlin>-<n>`, such as `2.5.0-1`):
 
-- `kc-aa`: `jvm/kc-aa/build.sh`'s `kc-aa.jar`. Its dependencies are `kc-aa-api` and
-  `org.jetbrains.kotlin:kotlin-compiler:2.5.0` (compile), plus `kotlin-stdlib` and `kotlin-reflect`
-  2.5.0, `kotlinx-coroutines-core-jvm` 1.8.0, `org.jetbrains:annotations` 23.0.0 and `caffeine`
-  2.9.3 (runtime). KSP's jars aren't among them: only the KSP backend uses them, and it runs on a
-  class path of its own (`kc-ksp`).
-- `kc-aa-api`: the Analysis API 2.5.0 that `jvm/aa-api` builds from the Kotlin sources, unshaded,
-  against the unshaded `kotlin-compiler`, with a NOTICE that says so. It is published, rather than
-  sending clients to JetBrains' `analysis-api-*-for-ide` artifacts, for three reasons. Those live
-  on JetBrains' own repository, not Maven Central. kc-aa's stubs extend the classes of this jar.
-  And the for-ide jars bring other modules' classes with them (impl-base, low-level-api-fir) that
-  would sit next to kc's. Its Gradle module metadata declares the capabilities
-  `org.jetbrains.kotlin:analysis-api-for-ide` and `analysis-api-platform-interface-for-ide`. So a
-  build that gets JetBrains' jars too, such as detekt's before it drops them, fails with a
-  capability conflict, instead of running with two copies of the Analysis API.
+- `kc-aa`: `jvm/kc-aa/build.sh`'s `kc-aa.jar`. Its dependencies are JetBrains' Analysis API,
+  `org.jetbrains.kotlin:kotlin-analysis-api-surface` and `kotlin-analysis-api-platform-interface`
+  2.5.0, and `org.jetbrains.kotlin:kotlin-compiler:2.5.0` (compile), plus `kotlin-stdlib` and
+  `kotlin-reflect` 2.5.0, `kotlinx-coroutines-core-jvm` 1.8.0, `org.jetbrains:annotations` 23.0.0,
+  `caffeine` 2.9.3 and `it.unimi.dsi:fastutil` (runtime; "The class path" below says why). KSP's
+  jars aren't among them: only the KSP backend uses them, and it runs on a class path of its own
+  (`kc-ksp`). kc-aa.jar bundles its extras: the classes of JetBrains' implementation that kc-aa and
+  its clients use and that no other JetBrains artifact has (light-classes-base, the references,
+  such as `KtSimpleNameReference`, that detekt resolves names through, and the impl-base classes
+  KSP constructs, such as `KaAnnotationImpl`), which `jvm/aa-api` compiles from the Kotlin sources,
+  with a NOTICE that says so.
 - `kc-aa-standalone`: `jvm/kc-aa-standalone/build.sh`'s jar, JetBrains' standalone session builder
   on kc-aa ("The standalone session builder" below). Its dependencies are `kc-aa`,
   `kotlin-compiler` and `org.jetbrains.kotlin:kotlin-analysis-api-standalone-surface` 2.5.0
@@ -195,7 +192,7 @@ path keeps JetBrains' three surface jars and swaps JetBrains' implementation jar
 
 **What the builder needs.** The builder doesn't find its implementation through a service loader.
 It names 38 classes of the jars a tool drops (`jdeps` on the standalone surface jar against the
-surface jars and kotlin-compiler 2.5.0): 14 of the platform interface, which `kc-aa-api` has, 18 of
+surface jars and kotlin-compiler 2.5.0): 14 of the platform interface, whose JetBrains jar kc-aa depends on, 18 of
 `kotlin-analysis-api-standalone-implementation` and 6 of `kotlin-analysis-api-implementation`.
 `kc-aa-standalone` has those 24, by the same names and with the signatures the builder calls:
 
@@ -227,36 +224,34 @@ kc analyzes one module: a project with several source modules is checked as one,
 files and libraries. kc's own parse of the PSI (`KcPsiBuilder`) isn't used, since the builder has
 parsed the files before kc sees them.
 
-**The class path.** `kc-aa-standalone` depends on `kc-aa` (and through it `kc-aa-api` and
-`kotlin-compiler` 2.5.0, which has `KotlinCompilerVersion.VERSION` "2.5.0" and the compiler classes
-a tool such as detekt uses), on `kotlin-analysis-api-standalone-surface` 2.5.0, and at run time on
-`it.unimi.dsi:fastutil`. A tool's class path then has three copies of classes that differ:
+**The class path.** `kc-aa-standalone` depends on `kc-aa` (and through it JetBrains' Analysis API
+jars, `kotlin-compiler` 2.5.0, which has `KotlinCompilerVersion.VERSION` "2.5.0" and the compiler
+classes a tool such as detekt uses, and `it.unimi.dsi:fastutil`) and on
+`kotlin-analysis-api-standalone-surface` 2.5.0. The Analysis API on the class path is JetBrains'
+alone. A tool's class path has two copies of other classes, which differ:
 
-- `kc-aa-api` and `kotlin-analysis-api-surface` share 906 classes of the Analysis API. Their
-  public members are the same: they differ only in synthetic members (`$annotations` holders in
-  JetBrains' jar, `DefaultImpls` and their `access$...$jd` bridges in kc's, which nothing in kc-aa
-  calls). Either can come first.
 - `kotlin-analysis-api-intellij-api-surface-components` and `kotlin-compiler` share 3,003 IntelliJ
   classes, and `kotlin-analysis-api-surface` and `kotlin-compiler` 518 PSI and compiler classes:
   every one of them differs. kotlin-compiler's copy of IntelliJ is cut down. Its fastutil lacks
   classes that JetBrains' IntelliJ API jar uses (`Disposer` fails with `NoClassDefFoundError:
   ObjectLinkedOpenCustomHashSet` when that jar comes first), which JetBrains' implementation jars
-  bundle, and which `kc-aa-standalone`'s fastutil dependency brings back. Their APIs differ too:
+  bundle, and which kc-aa's fastutil dependency brings back. Their APIs differ too:
   `PomModel` has listener methods in JetBrains' jar and not in kotlin-compiler's, so code compiled
   against one may not compile against the other (detekt compiles against JetBrains' jars only).
   `jvm/kc-aa-standalone/build.sh test` runs with JetBrains' surface jars first and with kc's first.
 
-**Not in kc-aa-standalone.** `kc-aa-api` re-ships the Analysis API's classes that
-`kotlin-analysis-api-surface` has (above), and its module metadata names JetBrains' old
-`analysis-api-for-ide` coordinates as its capabilities, not `kotlin-analysis-api-surface`, so Gradle
-puts both on the class path. `KaFirDiagnostic` (`org.jetbrains.kotlin.analysis.api.fir.diagnostics`,
+A tool keeps `kotlin-analysis-api-platform-interface`: it has no implementation, and kc-aa
+implements and depends on it. detekt's `detektAnalysisApi` drops it with JetBrains'
+implementation jars today, and has to keep it.
+
+**Not in kc-aa-standalone.** `KaFirDiagnostic` (`org.jetbrains.kotlin.analysis.api.fir.diagnostics`,
 in `kotlin-analysis-api-fir-diagnostics`, which a tool drops) isn't there: kc's diagnostics are
 `KaDiagnosticWithPsi`s of their own (factory name `KC_ERROR`), so a tool that casts to or names a
 `KaFirDiagnostic` class fails to load it.
 
 **Tests.** `jvm/kc-aa-standalone/build.sh test` compiles `test/StandaloneTest.kt` against
-JetBrains' surface jars, as detekt is, and runs it on those jars, kc's and libkc, with none of
-JetBrains' implementation jars. It builds a session as detekt-core does: a JDK module from the
+JetBrains' surface jars, as detekt is, and runs it on those jars, JetBrains' platform interface
+jar, kc's jars and libkc, with none of JetBrains' implementation jars. It builds a session as detekt-core does: a JDK module from the
 JDK home, a library module and a friend module of a Kotlin library it compiles, and a source module
 of `test/src`. It checks expression types, calls resolved to a JDK method, a library's constructor
 and member and a friend module's internal function, and the diagnostics of a file with errors.

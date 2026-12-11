@@ -2,19 +2,19 @@
 # package.sh lays out the files of kc's Maven artifacts for jvm/publish,
 # which publishes them (docs/analysis-api.md, "Published artifacts"):
 #
-#	io.github.barteo.kc:kc-aa        build/kc-aa.jar (build.sh) and its sources
+#	io.github.barteo.kc:kc-aa        build/kc-aa.jar (build.sh) and its sources, with
+#	                                 the extras jvm/aa-api compiles from JetBrains' sources
 #	io.github.barteo.kc:kc-aa-standalone
 #	                                 the standalone session builder's implementation on kc
 #	                                 (jvm/kc-aa-standalone/build.sh) and its sources
-#	io.github.barteo.kc:kc-aa-api    the Analysis API jar jvm/aa-api builds, and its sources
 #	io.github.barteo.kc:libkc        a natives jar per platform (jvm/libkc/natives.sh)
 #
 #	jvm/kc-aa/package.sh [OUT_DIR]
 #
 # It runs build.sh and jvm/kc-aa-standalone/build.sh, then writes OUT_DIR
 # (default build/publish): kc-aa.jar, kc-aa-sources.jar, kc-aa-standalone.jar,
-# kc-aa-standalone-sources.jar, kc-aa-api.jar, kc-aa-api-sources.jar, NOTICE-kc-aa-api
-# and natives/libkc-natives-<platform>.jar for the host. Natives jars of
+# kc-aa-standalone-sources.jar and natives/libkc-natives-<platform>.jar for
+# the host. Natives jars of
 # other platforms, as the release workflow builds them on their own
 # runners, go in OUT_DIR/natives too: KC_NATIVES=DIR copies those in DIR.
 # KC_VERSION is the version (default <kotlin>-SNAPSHOT); it goes into
@@ -57,35 +57,47 @@ pack() {
 		jar --create $dateopt --file "$jar" "${mf[@]}" @"$tmp.list")
 	rm -rf "$tmp" "$tmp.list"
 }
-# repack JAR OUT rewrites JAR as OUT with sorted entries and fixed times.
-repack() {
-	local tmp
-	tmp=$(mktemp -d)
-	(cd "$tmp" && jar xf "$1")
-	if [ -f "$tmp/META-INF/MANIFEST.MF" ]; then
-		mv "$tmp/META-INF/MANIFEST.MF" "$tmp.mf"
-		(cd "$tmp" && find . -type f | LC_ALL=C sort | sed 's|^\./||' > "$tmp.list" &&
-			jar --create $dateopt --file "$2" --manifest "$tmp.mf" @"$tmp.list")
-	else
-		(cd "$tmp" && find . -type f | LC_ALL=C sort | sed 's|^\./||' > "$tmp.list" &&
-			jar --create $dateopt --file "$2" --no-manifest @"$tmp.list")
-	fi
-	rm -rf "$tmp" "$tmp.list" "$tmp.mf"
-}
 
-# kc-aa: its classes, and its sources with the generated stubs.
-repack "$out/kc-aa.jar" "$dst/kc-aa.jar"
+kotlin_commit=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../aa-api/build.sh")
+kotlin_tag=$(sed -n 's/^KOTLIN_TAG=//p' "$here/../aa-api/build.sh")
+
+# kc-aa: its classes, and its sources with the generated stubs. It bundles
+# the classes of JetBrains' Analysis API implementation that kc-aa and its
+# clients use (jvm/aa-api's extras), compiled from JetBrains' sources: the
+# license and a notice of where they come from go with both jars.
+meta=$(mktemp -d)
+mkdir -p "$meta/META-INF"
+cp "$root/LICENSE" "$meta/META-INF/LICENSE"
+cat > "$meta/META-INF/NOTICE" <<-EOF
+kc-aa bundles classes of the Kotlin Analysis API's implementation (the
+light-classes-base module, a few classes of analysis-api-impl-base and the
+references of analysis-api-standalone-fir) compiled by kotlin-compiler-go's
+jvm/aa-api/build.sh from the sources of JetBrains/kotlin at $kotlin_tag
+($kotlin_commit), against org.jetbrains.kotlin:kotlin-compiler and
+JetBrains' Analysis API jars. The one change to the sources is mechanical:
+calls of the inline service() and serviceOrNull() helpers of IntelliJ core,
+whose bodies kotlin-compiler's copy doesn't have, are getService calls.
+
+Copyright 2010-2025 JetBrains s.r.o. and Kotlin Programming Language
+contributors. Licensed under the Apache License, Version 2.0 (LICENSE).
+EOF
+classes=$(mktemp -d)
+(cd "$classes" && jar xf "$out/kc-aa.jar" && mv META-INF/MANIFEST.MF "$classes.mf")
+pack -m "$classes.mf" "$dst/kc-aa.jar" "$classes" "$meta"
 srcs=$(mktemp -d)
 cp -R "$here/src/." "$srcs/"
 cp -R "$here/../libkc/src/." "$srcs/"
 mkdir -p "$srcs/io/github/barteo/kc/aa"
 cp "$out/Stubs.kt" "$srcs/io/github/barteo/kc/aa/Stubs.kt"
 cp "$root/LICENSE" "$srcs/LICENSE"
-pack "$dst/kc-aa-sources.jar" "$srcs"
-rm -rf "$srcs"
-
-kotlin_commit=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../aa-api/build.sh")
-kotlin_tag=$(sed -n 's/^KOTLIN_TAG=//p' "$here/../aa-api/build.sh")
+# The extras' sources by their packages: jvm/aa-api has them under the
+# Kotlin repository's module paths, <module>/src/<package path>.
+(cd "$aa/src" && find . -type f -path '*/src/*' | while read -r f; do
+	p=${f#*/src/}
+	mkdir -p "$srcs/$(dirname "$p")" && cp "$f" "$srcs/$p"
+done)
+pack "$dst/kc-aa-sources.jar" "$srcs" "$meta"
+rm -rf "$classes" "$classes.mf" "$srcs" "$meta"
 
 # kc-aa-standalone: its classes, and its sources, kc's and the JetBrains
 # sources it compiles unchanged, with the license and a notice of where
@@ -121,37 +133,6 @@ cp -R "$standalone/src/." "$srcs/"
 done)
 pack "$dst/kc-aa-standalone-sources.jar" "$srcs" "$meta"
 rm -rf "$classes" "$classes.mf" "$srcs" "$meta"
-
-# kc-aa-api: the Analysis API, built from the Kotlin sources by jvm/aa-api,
-# with the license and a notice of where it comes from.
-cat > "$dst/NOTICE-kc-aa-api" <<-EOF
-kc-aa-api is the Kotlin Analysis API's public API (the analysis-api,
-analysis-internal-utils and analysis-api-platform-interface modules, a few
-classes of analysis-api-impl-base and the references of
-analysis-api-standalone-fir) compiled by kotlin-compiler-go's
-jvm/aa-api/build.sh from the sources of JetBrains/kotlin at $kotlin_tag
-($kotlin_commit), against org.jetbrains.kotlin:kotlin-compiler. The one
-change to the sources is mechanical: calls of the inline service() and
-serviceOrNull() helpers of IntelliJ core, whose bodies kotlin-compiler's
-copy doesn't have, are getService calls.
-
-Copyright 2010-2025 JetBrains s.r.o. and Kotlin Programming Language
-contributors. Licensed under the Apache License, Version 2.0 (LICENSE).
-EOF
-meta=$(mktemp -d)
-mkdir -p "$meta/META-INF"
-cp "$root/LICENSE" "$meta/META-INF/LICENSE"
-cp "$dst/NOTICE-kc-aa-api" "$meta/META-INF/NOTICE"
-apiclasses=$(mktemp -d)
-(cd "$apiclasses" && jar xf "$aa/kc-aa-api-$(sed -n 's/^VERSION=//p' "$here/../aa-api/build.sh").jar" && rm -f META-INF/MANIFEST.MF)
-# A manifest of its own, as a jar has: Kotlin scripting's
-# classpathFromClassloader, which detekt's tests take the class path of the
-# code they analyze from, finds a jar by its META-INF/MANIFEST.MF, and
-# missed kc-aa-api, whose classes such code then couldn't import.
-printf 'Implementation-Title: kc-aa-api\nImplementation-Version: %s\n' "$KC_VERSION" > "$meta.mf"
-pack -m "$meta.mf" "$dst/kc-aa-api.jar" "$apiclasses" "$meta"
-pack "$dst/kc-aa-api-sources.jar" "$aa/src" "$meta"
-rm -rf "$apiclasses" "$meta" "$meta.mf"
 
 # libkc's sources: cmd/libkc, the JNI side, and the Java side of it.
 srcs=$(mktemp -d)

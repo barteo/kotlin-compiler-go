@@ -24,9 +24,10 @@
 #
 # It writes build/kc-aa-standalone.jar, compiled against kc-aa.jar (built by
 # jvm/kc-aa/build.sh when it is missing or older than kc-aa's sources) and
-# the kc-aa-api jar. With "test" it then runs test/StandaloneTest.kt
+# JetBrains' Analysis API jars. With "test" it then runs test/StandaloneTest.kt
 # (compiled against JetBrains' surface jars, as a tool such as detekt is) on
-# a class path of JetBrains' three surface jars, kc's jars and libkc only:
+# a class path of JetBrains' three surface jars and its platform interface
+# jar, which kc-aa depends on, kc's jars and libkc only:
 # a JDK module, a library module and a source module built as detekt builds
 # them, and the types, calls and diagnostics of analyze {} over its files.
 set -euo pipefail
@@ -42,13 +43,14 @@ FASTUTIL_VERSION=8.5.13
 kotlin_version=$(sed -n 's/^VERSION=//p' "$here/../aa-api/build.sh")
 kotlin_commit=$(sed -n 's/^KOTLIN_COMMIT=//p' "$here/../aa-api/build.sh")
 
-# kc-aa, and the Analysis API jar and libraries it is built with.
+# kc-aa, and the Analysis API jars and libraries it is built with.
 kcaa=$here/../kc-aa/build/kc-aa.jar
 if [ ! -s "$kcaa" ] || [ -n "$(find "$here/../kc-aa/src" "$here/../libkc/src" "$here/../kc-aa/build.sh" -newer "$kcaa" | head -1)" ]; then
 	"$here/../kc-aa/build.sh" >/dev/null
 fi
 lib=$here/../ksp/build/aa/m2
-aa=$here/../ksp/build/aa/kc-aa-api-${kotlin_version}.jar
+aa=$lib/kotlin-analysis-api-surface-${kotlin_version}.jar:$lib/kotlin-analysis-api-platform-interface-${kotlin_version}.jar
+ijapi=$lib/kotlin-analysis-api-intellij-api-surface-components-${kotlin_version}.jar
 runtime=$lib/kotlin-compiler-${kotlin_version}.jar:$lib/kotlin-stdlib-${kotlin_version}.jar:$lib/kotlin-reflect-${kotlin_version}.jar:$lib/kotlinx-coroutines-core-jvm-1.8.0.jar:$lib/annotations-23.0.0.jar
 kotlinc() { java -Xmx3g -cp "$runtime" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect "$@"; }
 optins="-opt-in=org.jetbrains.kotlin.CoreEnvironmentDeprecation -opt-in=org.jetbrains.kotlin.psi.KtImplementationDetail"
@@ -57,7 +59,7 @@ for m in KaImplementationDetail KaExperimentalApi KaNonPublicApi KaIdeApi KaPlat
 done
 
 # JetBrains' sources of the classes that need no FIR: a sparse, blobless,
-# shallow checkout at the commit of the Analysis API jar.
+# shallow checkout at the Kotlin commit jvm/aa-api compiles kc-aa's extras from.
 src=$out/kotlin
 standalone=analysis/analysis-api-standalone/analysis-api-standalone-fir/src/org/jetbrains/kotlin/analysis/api/standalone/base
 util=analysis/analysis-api-impl-base/src/org/jetbrains/kotlin/analysis/api/impl/base/util
@@ -98,7 +100,7 @@ done
 classes=$out/classes
 rm -rf "$classes"
 mkdir -p "$classes"
-cp=$kcaa:$aa:$runtime:$lib/caffeine-2.9.3.jar:$lib/checker-qual-3.12.0.jar
+cp=$kcaa:$runtime:$aa:$lib/caffeine-2.9.3.jar:$lib/checker-qual-3.12.0.jar:$ijapi
 kotlinc -cp "$cp" -d "$classes" -module-name kc-aa-standalone -jvm-target 17 -jvm-default=enable $optins -nowarn \
 	$(find "$gen" "$here/src" -name '*.kt' -o -name '*.java')
 javac -nowarn -encoding UTF-8 --release 17 -cp "$classes:$cp" -d "$classes" $(find "$gen" -name '*.java')
@@ -140,7 +142,7 @@ kotlinc -cp "$surface:$runtime" -d "$test/classes" -jvm-target 17 $optins -nowar
 kotlinc -cp "$lib/kotlin-stdlib-${kotlin_version}.jar" -d "$test/lib/fixture-lib.jar" -module-name fixture-lib -jvm-target 17 \
 	"$here/test/lib/Greeter.kt"
 
-# kc-aa-standalone's own runtime dependency (jvm/publish): the whole of
+# kc-aa's runtime dependency (jvm/publish): the whole of
 # fastutil, of which kotlin-compiler bundles only the classes its IntelliJ
 # core uses. JetBrains' IntelliJ API jar, which a tool keeps, uses others
 # (ObjectTree, which Disposer makes, an ObjectLinkedOpenCustomHashSet), and
@@ -148,12 +150,13 @@ kotlinc -cp "$lib/kotlin-stdlib-${kotlin_version}.jar" -d "$test/lib/fixture-lib
 fetch it/unimi/dsi/fastutil/$FASTUTIL_VERSION/fastutil-$FASTUTIL_VERSION.jar
 
 # The tool's class path: its own classes, JetBrains' surface jars and kc's
-# artifacts (kc-aa-standalone, kc-aa, kc-aa-api and their libraries), and
+# artifacts (kc-aa-standalone, kc-aa and their libraries, JetBrains'
+# platform interface jar among them), and
 # libkc. A build tool may put either first, and a class both have (the
 # Analysis API's, IntelliJ's, the PSI's) is the first one's, so the test
 # runs on both orders: KC_TEST_ORDER=surface or kc runs one.
 for libkc in "$here"/../kc-aa/build/{libkc.so,libkc.dylib,kc.dll}; do [ -f "$libkc" ] && break; done
-kc=$out/kc-aa-standalone.jar:$kcaa:$aa:$runtime:$lib/caffeine-2.9.3.jar:$out/m2/fastutil-$FASTUTIL_VERSION.jar
+kc=$out/kc-aa-standalone.jar:$kcaa:$lib/kotlin-analysis-api-platform-interface-${kotlin_version}.jar:$runtime:$lib/caffeine-2.9.3.jar:$out/m2/fastutil-$FASTUTIL_VERSION.jar
 java_home=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}
 for order in ${KC_TEST_ORDER:-surface kc}; do
 	case $order in

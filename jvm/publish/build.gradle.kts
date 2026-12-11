@@ -3,7 +3,6 @@
 //   io.github.barteo.kc:kc-aa:<version>                        kc's Analysis API (jvm/kc-aa)
 //   io.github.barteo.kc:kc-aa-standalone:<version>             JetBrains' standalone session builder on kc
 //                                                              (jvm/kc-aa-standalone)
-//   io.github.barteo.kc:kc-aa-api:<version>                    the Analysis API 2.5.0 it implements (jvm/aa-api)
 //   io.github.barteo.kc:libkc:<version>:natives-<os>-<arch>    libkc for one platform (jvm/libkc)
 //
 // It compiles nothing: jvm/kc-aa/package.sh builds the files, and this build gives them
@@ -21,10 +20,10 @@
 // GitHub Actions gives for a secret that isn't there, nothing is signed, which is fine for
 // mavenLocal and not for Maven Central.
 //
-// kc-aa-api's module metadata declares the capabilities of JetBrains' analysis-api-for-ide and
-// analysis-api-platform-interface-for-ide artifacts, which hold the same classes: a build that
-// gets both from its dependencies fails with a capability conflict rather than having two
-// copies of the Analysis API on its class path.
+// The Analysis API kc-aa implements is JetBrains': kotlin-analysis-api-surface and
+// kotlin-analysis-api-platform-interface, on Maven Central. kc-aa.jar bundles the few classes of
+// JetBrains' implementation it and its clients use (jvm/aa-api's extras), which no JetBrains
+// artifact but the implementation's has.
 
 plugins {
     `maven-publish`
@@ -36,7 +35,7 @@ val kcVersion = providers.gradleProperty("kc.version").orNull
     ?: files.resolve("version.txt").takeIf { it.isFile }?.readText()?.trim()
     ?: error("no version: run jvm/kc-aa/package.sh, or pass -Pkc.version")
 val kotlinVersion = "2.5.0"
-// The fastutil kc-aa-standalone depends on: the version jvm/kc-aa-standalone/build.sh tests it with.
+// The fastutil kc-aa depends on: the version jvm/kc-aa-standalone/build.sh tests it with.
 val fastutilVersion = file("../kc-aa-standalone/build.sh").readLines()
     .firstNotNullOfOrNull { Regex("^FASTUTIL_VERSION=(.+)$").find(it)?.groupValues?.get(1) }
     ?: error("no FASTUTIL_VERSION in jvm/kc-aa-standalone/build.sh")
@@ -72,7 +71,7 @@ fun readmeJar(name: String) = tasks.register<Jar>("${name}Jar") {
 val componentFactory = (project as org.gradle.api.internal.project.ProjectInternal)
     .services.get(SoftwareComponentFactory::class.java)
 
-fun variant(name: String, usage: String, deps: List<String>, capabilities: List<String>, artifact: File) =
+fun variant(name: String, usage: String, deps: List<String>, artifact: File) =
     configurations.create(name) {
         isCanBeConsumed = true
         isCanBeResolved = false
@@ -84,7 +83,6 @@ fun variant(name: String, usage: String, deps: List<String>, capabilities: List<
             attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 17)
         }
         deps.forEach { dependencies.add(project.dependencies.create(it)) }
-        capabilities.forEach { outgoing.capability(it) }
         outgoing.artifact(artifact)
     }
 
@@ -93,11 +91,9 @@ fun component(
     jar: File,
     api: List<String>,
     runtime: List<String>,
-    capabilities: List<String> = emptyList(),
 ): SoftwareComponent {
-    val own = if (capabilities.isEmpty()) emptyList() else listOf("io.github.barteo.kc:$name:$kcVersion") + capabilities
-    val apiElements = variant("${name}ApiElements", Usage.JAVA_API, api, own, jar)
-    val runtimeElements = variant("${name}RuntimeElements", Usage.JAVA_RUNTIME, api + runtime, own, jar)
+    val apiElements = variant("${name}ApiElements", Usage.JAVA_API, api, jar)
+    val runtimeElements = variant("${name}RuntimeElements", Usage.JAVA_RUNTIME, api + runtime, jar)
     return componentFactory.adhoc(name).apply {
         addVariantsFromConfiguration(apiElements) { mapToMavenScope("compile") }
         addVariantsFromConfiguration(runtimeElements) { mapToMavenScope("runtime") }
@@ -106,11 +102,17 @@ fun component(
 
 // kc-aa's dependencies: what jvm/kc-aa/build.sh compiles it against and jvm/detekt runs it
 // with, but for KSP's, which only its KSP backend uses, on a class path of its own (kc-ksp).
+// kotlin-analysis-api-surface brings the IntelliJ API jar it is compiled against, which has
+// copies of kotlin-compiler's IntelliJ classes: kc-aa runs on either, whichever a build puts
+// first. fastutil is the whole of the library, of which kotlin-compiler bundles a part: that
+// IntelliJ API jar uses classes of it that part lacks, which JetBrains' implementation jars
+// bundle.
 val kcAa = component(
     "kc-aa", f("kc-aa.jar"),
     api = listOf(
-        "io.github.barteo.kc:kc-aa-api:$kcVersion",
         "org.jetbrains.kotlin:kotlin-compiler:$kotlinVersion",
+        "org.jetbrains.kotlin:kotlin-analysis-api-surface:$kotlinVersion",
+        "org.jetbrains.kotlin:kotlin-analysis-api-platform-interface:$kotlinVersion",
     ),
     runtime = listOf(
         "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion",
@@ -118,13 +120,12 @@ val kcAa = component(
         "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0",
         "org.jetbrains:annotations:23.0.0",
         "com.github.ben-manes.caffeine:caffeine:2.9.3",
+        "it.unimi.dsi:fastutil:$fastutilVersion",
     ),
 )
 // kc-aa-standalone's: kc-aa, and JetBrains' standalone session builder, whose implementation it
 // is, so that a tool that swaps JetBrains' implementation jars for kc's declares this one
-// coordinate and libkc's natives. fastutil is the whole of the library, of which kotlin-compiler
-// bundles a part: JetBrains' IntelliJ API jar, which comes with the builder, uses classes of it
-// that part lacks, and that JetBrains' implementation jars bundle.
+// coordinate and libkc's natives.
 val kcAaStandalone = component(
     "kc-aa-standalone", f("kc-aa-standalone.jar"),
     api = listOf(
@@ -132,21 +133,7 @@ val kcAaStandalone = component(
         "org.jetbrains.kotlin:kotlin-compiler:$kotlinVersion",
         "org.jetbrains.kotlin:kotlin-analysis-api-standalone-surface:$kotlinVersion",
     ),
-    runtime = listOf(
-        "it.unimi.dsi:fastutil:$fastutilVersion",
-    ),
-)
-val kcAaApi = component(
-    "kc-aa-api", f("kc-aa-api.jar"),
-    api = listOf("org.jetbrains.kotlin:kotlin-compiler:$kotlinVersion"),
-    runtime = listOf(
-        "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion",
-        "com.github.ben-manes.caffeine:caffeine:2.9.3",
-    ),
-    capabilities = listOf(
-        "org.jetbrains.kotlin:analysis-api-for-ide:$kotlinVersion",
-        "org.jetbrains.kotlin:analysis-api-platform-interface-for-ide:$kotlinVersion",
-    ),
+    runtime = emptyList(),
 )
 
 val natives = files.resolve("natives").listFiles { f -> f.name.matches(Regex("libkc-natives-.+\\.jar")) }
@@ -202,18 +189,6 @@ publishing {
                     "(buildStandaloneAnalysisAPISession, kotlin-analysis-api-standalone-surface $kotlinVersion) on kc-aa: " +
                     "in place of JetBrains' implementation jars, it runs a tool built on that builder on kc. Add " +
                     "io.github.barteo.kc:libkc:$kcVersion:natives-<os>-<arch> for the platform it runs on.",
-            )
-        }
-        create<MavenPublication>("kcAaApi") {
-            artifactId = "kc-aa-api"
-            from(kcAaApi)
-            artifact(f("kc-aa-api-sources.jar")) { classifier = "sources" }
-            artifact(readmeJar("kc-aa-api-javadoc")) { classifier = "javadoc" }
-            pom.common(
-                "kc-aa-api",
-                "The Kotlin Analysis API $kotlinVersion (analysis-api, analysis-internal-utils, " +
-                    "analysis-api-platform-interface), built unshaded from JetBrains/kotlin's sources against " +
-                    "kotlin-compiler for kc-aa. Not a JetBrains artifact; see META-INF/NOTICE.",
             )
         }
         create<MavenPublication>("libkc") {

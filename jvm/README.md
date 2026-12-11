@@ -6,9 +6,9 @@ Analysis API (AA) 2.5.0. Its first client is KSP2. See
 
 | Directory | What |
 |---|---|
-| `aa-api/` | `build.sh` builds the AA 2.5.0 public API jar from the Kotlin sources at tag `v2.5.0`, compiled against `org.jetbrains.kotlin:kotlin-compiler:2.5.0` from Maven Central; its `VERSION` is the one place this directory and detekt's fork read the Kotlin version of the Analysis API jar and its libraries from |
+| `aa-api/` | `build.sh` gets the AA 2.5.0 that kc-aa implements: JetBrains' `kotlin-analysis-api-surface` and `kotlin-analysis-api-platform-interface` and `org.jetbrains.kotlin:kotlin-compiler:2.5.0` from Maven Central, and compiles kc-aa's extras, the few classes of JetBrains' implementation that kc-aa and its clients use (light-classes-base, the references, a few impl-base classes), from the Kotlin sources at tag `v2.5.0`; kc-aa.jar bundles them. Its `VERSION` is the one place this directory and detekt's fork read the Kotlin version of the Analysis API jars and their libraries from |
 | `libkc/` | the Java side of the JNI bridge to `cmd/libkc`, its stress test and its test in several class loaders; `build.sh` builds the library for the host, `natives.sh` packs it into a natives jar |
-| `ksp/` | `build.sh` checks out kc's fork of KSP2 (google/ksp's main, past release 2.3.13, and kc's commits, on branch [`kc-backend` of barteo/ksp](https://github.com/barteo/ksp/tree/kc-backend)) and compiles the `kotlin-analysis-api` module against the `aa-api` jar |
+| `ksp/` | `build.sh` checks out kc's fork of KSP2 (google/ksp's main, past release 2.3.13, and kc's commits, on branch [`kc-backend` of barteo/ksp](https://github.com/barteo/ksp/tree/kc-backend)) and compiles the `kotlin-analysis-api` module against JetBrains' Analysis API jars and kc-aa's extras (`aa-api/`) |
 | `detekt/` | detekt (its main) on kc, which lives in detekt's fork ([`barteo/detekt`, branch `kc-tooling`](https://github.com/barteo/detekt/tree/kc-tooling/kc)): `build.sh` checks out the fork at the commit it pins and runs its `kc/build.sh` against this checkout of kc; `build.sh test` checks the findings on the fork's fixtures, in CI ([docs/detekt.md](../docs/detekt.md)) |
 | `kc-aa/` | the `kc` KSP backend: the Analysis API answered by kc through `libkc`; `build.sh test` runs KSP's processing loop on it over the slice, Moshi and Dagger projects; `build.sh stock` also runs them on stock KSP; both run in CI (`.github/workflows/analysis-api.yml`); `loader/` is the class KSP's Gradle plugin calls, which keeps kc's class path apart from the processors'; `gradle.sh` runs the KSP tasks of Gradle builds on kc in one daemon and compares their output with stock KSP's |
 | `kc-aa-standalone/` | JetBrains' standalone session builder (`buildStandaloneAnalysisAPISession`, `kotlin-analysis-api-standalone-surface` 2.5.0) on kc: the classes of JetBrains' implementation jars that the builder calls by name, implemented on kc-aa, so that a tool built on the builder runs on kc by its class path alone; `build.sh test` runs such a tool on JetBrains' surface jars and kc's ([docs/analysis-api.md](../docs/analysis-api.md#the-standalone-session-builder)) |
@@ -21,8 +21,7 @@ version the kc release's (`2.5.0-1`):
 
 | Artifact | What |
 |---|---|
-| `kc-aa` | the Analysis API answered by kc: `KcStandalone`, `KcModuleConfig`, the KSP backend, and the JNI bridge's Java side |
-| `kc-aa-api` | the Analysis API 2.5.0 that `kc-aa` implements, built by `aa-api/` |
+| `kc-aa` | the Analysis API answered by kc: `KcStandalone`, `KcModuleConfig`, the KSP backend, and the JNI bridge's Java side. It implements JetBrains' `org.jetbrains.kotlin:kotlin-analysis-api-surface` and `-platform-interface` 2.5.0, which it depends on |
 | `kc-aa-standalone` | JetBrains' standalone session builder on `kc-aa`, in place of JetBrains' implementation jars |
 | `libkc:<version>:natives-<os>-<arch>` | libkc for one platform: `linux`, `macos` or `windows`, `x86_64` or `aarch64` |
 

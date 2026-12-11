@@ -17,7 +17,7 @@ name: Release
 # It also builds kc's Maven artifacts (jvm/publish, docs/analysis-api.md,
 # "Published artifacts"): libkc, which needs cgo and the JDK's JNI headers,
 # on each platform's own runner, tested there without LD_PRELOAD; kc-aa and
-# kc-aa-api, and the natives jars, published to a staging repository and
+# kc-aa-standalone, and the natives jars, published to a staging repository and
 # signed; Gradle builds on each platform that depend on them by their
 # coordinates (jvm/publish/smoke, jvm/publish/standalone-smoke); and, for a
 # pushed tag, the upload to Maven Central. A tag's signing and its upload run in the "release"

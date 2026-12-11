@@ -60,19 +60,28 @@ out=$here/build
 mkdir -p "$out"
 export JAVA_TOOL_OPTIONS=${KC_JAVA_TOOL_OPTIONS:-}
 java_home=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}
-# The Kotlin version of the Analysis API jar and of its libraries (jvm/aa-api).
+# The Kotlin version of the Analysis API jars and of their libraries (jvm/aa-api).
 kotlin_version=$(sed -n 's/^VERSION=//p' "$here/../aa-api/build.sh")
 
-# The KSP fork, the Analysis API jar and their dependencies.
+# The KSP fork, the Analysis API jars and their dependencies.
 kspwork=$here/../ksp/build
 if [ ! -s "$kspwork/ksp-aa-kc.jar" ] || [ -n "$(find "$here/../ksp/build.sh" "$here/../aa-api/build.sh" -newer "$kspwork/ksp-aa-kc.jar")" ]; then
 	"$here/../ksp/build.sh" "$kspwork" >/dev/null
 fi
 lib=$kspwork/aa/m2
 m2=$kspwork/m2
-aa=$kspwork/aa/kc-aa-api-${kotlin_version}.jar
+# JetBrains' Analysis API jars, after kotlin-compiler, whose PSI and IntelliJ
+# classes they have copies of: kc-aa runs on kotlin-compiler's. The IntelliJ
+# API they are compiled against is for compiling only (ijapi), and the
+# classes of JetBrains' implementation that kc-aa and its clients use are
+# kc-aa's extras (jvm/aa-api), which kc-aa.jar bundles.
+surface=$lib/kotlin-analysis-api-surface-${kotlin_version}.jar
+platform=$lib/kotlin-analysis-api-platform-interface-${kotlin_version}.jar
+extras=$kspwork/aa/kc-aa-extras-${kotlin_version}.jar
+ijapi=$lib/kotlin-analysis-api-intellij-api-surface-components-${kotlin_version}.jar
+aa=$surface:$platform
 runtime=$lib/kotlin-compiler-${kotlin_version}.jar:$lib/kotlin-stdlib-${kotlin_version}.jar:$lib/kotlin-reflect-${kotlin_version}.jar:$lib/kotlinx-coroutines-core-jvm-1.8.0.jar:$lib/annotations-23.0.0.jar
-deps=$aa:$runtime:$lib/caffeine-2.9.3.jar:$kspwork/ksp-aa-kc.jar
+deps=$runtime:$aa:$lib/caffeine-2.9.3.jar:$kspwork/ksp-aa-kc.jar
 deps=$deps:$kspwork/symbol-processing-api.jar:$m2/symbol-processing-common-deps-2.3.13.jar
 deps=$deps:$m2/kotlinx-serialization-core-jvm-1.6.3.jar:$m2/kotlinx-serialization-json-jvm-1.6.3.jar
 kotlinc() { java -Xmx3g -cp "$runtime" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect "$@"; }
@@ -105,7 +114,7 @@ stubbed=(
 )
 rm -rf "$out/gen"
 kotlinc -cp "$runtime" -d "$out/gen" "$here/gen/GenStubs.kt" 2>&1 | grep -v '^warning' || true
-java -cp "$out/gen:$runtime:$aa:$lib/caffeine-2.9.3.jar" GenStubsKt "$out/Stubs.kt" \
+java -cp "$out/gen:$runtime:$aa:$extras:$lib/caffeine-2.9.3.jar:$ijapi" GenStubsKt "$out/Stubs.kt" \
 	$(printf 'org.jetbrains.kotlin.analysis.api.%s ' "${stubbed[@]}")
 
 # The backend.
@@ -113,9 +122,11 @@ classes=$out/classes
 rm -rf "$classes"
 mkdir -p "$classes"
 javac --release 17 -d "$classes" $(find "$here/../libkc/src" -name '*.java')
-kotlinc -cp "$deps:$classes" -d "$classes" -module-name kc-aa -jvm-target 17 -jvm-default=enable $optins \
+kotlinc -cp "$deps:$extras:$classes:$ijapi" -d "$classes" -module-name kc-aa -jvm-target 17 -jvm-default=enable $optins \
 	-nowarn "$out/Stubs.kt" $(find "$here/src" -name '*.kt')
 cp -R "$here/src/META-INF" "$classes/"
+# kc-aa's extras, which kc-aa.jar bundles.
+(cd "$classes" && jar xf "$extras" && rm -f META-INF/MANIFEST.MF)
 cp "$root/psi/kinds.txt" "$classes/io/github/barteo/kc/aa/kinds.txt"
 # The manifest names kc-aa's version: KC_VERSION, as the release names it
 # (2.5.0-1), or else <kotlin>-SNAPSHOT.
@@ -135,7 +146,7 @@ javac --release 17 -cp "$m2/symbol-processing-common-deps-2.3.13.jar" -d "$out/l
 (cd "$out/loader-classes" && jar cf "$home/kc-ksp-loader.jar" .)
 cp "$kspwork/symbol-processing-api.jar" "$home/"
 cp "$libkc" "$home/libkc.so"
-cp "$out/kc-aa.jar" "$kspwork/ksp-aa-kc.jar" "$aa" "$lib/kotlin-compiler-${kotlin_version}.jar" "$lib/kotlin-reflect-${kotlin_version}.jar" \
+cp "$out/kc-aa.jar" "$kspwork/ksp-aa-kc.jar" "$surface" "$platform" "$lib/kotlin-compiler-${kotlin_version}.jar" "$lib/kotlin-reflect-${kotlin_version}.jar" \
 	"$lib/kotlinx-coroutines-core-jvm-1.8.0.jar" "$lib/annotations-23.0.0.jar" "$lib/caffeine-2.9.3.jar" \
 	"$m2/kotlinx-serialization-core-jvm-1.6.3.jar" "$m2/kotlinx-serialization-json-jvm-1.6.3.jar" "$home/lib/"
 echo "$home"

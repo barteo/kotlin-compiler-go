@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
-# build.sh builds the Kotlin Analysis API's public API jar, version 2.5.0,
-# from the Kotlin sources, because the published analysis-api artifacts live
-# on JetBrains' Maven repository, which not every build host can reach.
+# build.sh gets the Kotlin Analysis API 2.5.0 that kc-aa implements: JetBrains'
+# public API jars from Maven Central, and the few classes kc-aa and its clients
+# need that only JetBrains' implementation jar has, compiled from the Kotlin
+# sources.
 #
 #	jvm/aa-api/build.sh [workdir]
 #
-# It writes $workdir/kc-aa-api-2.5.0.jar (default workdir: jvm/aa-api/build)
-# holding the analysis-api, analysis-internal-utils,
-# analysis-api-platform-interface and light-classes-base modules (Kotlin 2.5's
-# kotlin-compiler no longer bundles light-classes-base, which the references
-# below use), plus the few plain value classes of
-# analysis-api-impl-base that clients such as KSP construct directly
-# ($implbase below), and the references of analysis-api-standalone-fir
-# ($refs below: KtSimpleNameReference and the mainReference helpers,
-# which clients such as detekt resolve names through), compiled against the unshaded
-# org.jetbrains.kotlin:kotlin-compiler:2.5.0 from Maven Central, which also
-# bundles IntelliJ core, Guava, ASM and kotlinx-collections-immutable.
+# It downloads into $workdir/m2 (default workdir: jvm/aa-api/build)
+# org.jetbrains.kotlin:kotlin-compiler:2.5.0 (unshaded, with IntelliJ core,
+# Guava, ASM and kotlinx-collections-immutable), the Analysis API's
+# kotlin-analysis-api-surface and kotlin-analysis-api-platform-interface, and
+# kotlin-analysis-api-intellij-api-surface-components, the IntelliJ API they
+# are compiled against, which kc compiles against too but doesn't run with:
+# kotlin-compiler's IntelliJ core is the one kc-aa runs on.
+#
+# It writes $workdir/kc-aa-extras-2.5.0.jar: the classes of JetBrains'
+# implementation jar that kc-aa and its clients use, which kc-aa.jar
+# bundles (jvm/kc-aa/build.sh): the light-classes-base module, the few plain
+# value classes of analysis-api-impl-base that clients such as KSP construct
+# directly ($implbase below), and the references of analysis-api-standalone-fir
+# ($refs below: KtSimpleNameReference and the mainReference helpers, which
+# clients such as detekt resolve names through, and which use light-classes-base).
 set -euo pipefail
 
 KOTLIN_TAG=v2.5.0
@@ -42,6 +47,9 @@ fetch() {
 	exit 1
 }
 fetch org/jetbrains/kotlin/kotlin-compiler/$VERSION/kotlin-compiler-$VERSION.jar
+for a in kotlin-analysis-api-surface kotlin-analysis-api-platform-interface kotlin-analysis-api-intellij-api-surface-components; do
+	fetch org/jetbrains/kotlin/$a/$VERSION/$a-$VERSION.jar
+done
 fetch org/jetbrains/kotlin/kotlin-stdlib/$VERSION/kotlin-stdlib-$VERSION.jar
 fetch org/jetbrains/kotlin/kotlin-reflect/$VERSION/kotlin-reflect-$VERSION.jar
 fetch org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar
@@ -54,7 +62,7 @@ fetch io/opentelemetry/opentelemetry-context/1.41.0/opentelemetry-context-1.41.0
 
 # A sparse, blobless, shallow checkout of the modules' sources.
 src=$work/kotlin
-modules="analysis/analysis-api analysis/analysis-internal-utils analysis/analysis-api-platform-interface analysis/light-classes-base"
+modules="analysis/light-classes-base"
 implbase_dir=analysis/analysis-api-impl-base/src/org/jetbrains/kotlin/analysis/api/impl/base
 implbase="annotations/KaAnnotationImpl.kt annotations/KaBaseNamedAnnotationValue.kt types/KaBaseTypeProjection.kt"
 refs=analysis/analysis-api-standalone/analysis-api-standalone-fir/src/org/jetbrains/kotlin/idea/references
@@ -106,7 +114,10 @@ find "$patched" -name '*.java' | native_paths > "$work/java-sources.txt"
 
 lib=$work/m2
 runtime=$lib/kotlin-compiler-$VERSION.jar:$lib/kotlin-stdlib-$VERSION.jar:$lib/kotlin-reflect-$VERSION.jar:$lib/kotlinx-coroutines-core-jvm-1.8.0.jar:$lib/annotations-23.0.0.jar
-classpath=$runtime:$lib/caffeine-2.9.3.jar:$lib/checker-qual-3.12.0.jar:$lib/opentelemetry-api-1.41.0.jar:$lib/opentelemetry-context-1.41.0.jar
+# JetBrains' Analysis API jars after kotlin-compiler, whose PSI and IntelliJ
+# classes they have copies of: kc-aa runs on kotlin-compiler's.
+aa=$lib/kotlin-analysis-api-surface-$VERSION.jar:$lib/kotlin-analysis-api-platform-interface-$VERSION.jar:$lib/kotlin-analysis-api-intellij-api-surface-components-$VERSION.jar
+classpath=$runtime:$aa:$lib/caffeine-2.9.3.jar:$lib/checker-qual-3.12.0.jar:$lib/opentelemetry-api-1.41.0.jar:$lib/opentelemetry-context-1.41.0.jar
 optins=
 for m in KaImplementationDetail KaNonPublicApi KaIdeApi KaExperimentalApi KaPlatformInterface KaContextParameterApi KaSpiExtensionPoint; do
 	optins="$optins -opt-in=org.jetbrains.kotlin.analysis.api.$m"
@@ -115,16 +126,15 @@ out=$work/classes
 rm -rf "$out"
 java -Xmx4g -cp "$runtime" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
 	-no-stdlib -no-reflect -cp "$classpath" -d "$out" \
-	-module-name analysis-api -jvm-target 17 \
+	-module-name kc-aa-extras -jvm-target 17 \
 	-Xcontext-parameters -XXLanguage:+NameBasedDestructuring $optins \
 	-nowarn @"$work/sources.txt"
 # light-classes-base's few Java classes, against the Kotlin ones.
 javac -nowarn -encoding UTF-8 --release 17 -cp "$out:$classpath" -d "$out" @"$work/java-sources.txt"
-# Service declarations and other resources of the platform interface.
 for m in $modules; do
 	[ -d "$src/$m/resources" ] && cp -R "$src/$m/resources/." "$out/"
 done
-jar=$work/kc-aa-api-$VERSION.jar
+jar=$work/kc-aa-extras-$VERSION.jar
 rm -f "$jar"
 (cd "$out" && jar cf "$jar" .)
 echo "$jar"

@@ -67,11 +67,15 @@ fun main(args: Array<String>) {
     )) {
         expect("no class $c", runCatching { Class.forName(c) }.isFailure, true)
     }
+    // JetBrains' platform interface jar stays: it has no implementation, and kc-aa implements it.
     val jars = System.getProperty("java.class.path").split(File.pathSeparator).map { File(it).name }
     for (removed in listOf("kotlin-analysis-api-implementation", "kotlin-analysis-api-standalone-implementation",
-        "kotlin-analysis-api-intellij-implementation-components", "kotlin-analysis-api-platform-interface", "kotlin-analysis-api-fir-diagnostics")) {
+        "kotlin-analysis-api-intellij-implementation-components", "kotlin-analysis-api-fir-diagnostics")) {
         expect("no $removed jar", jars.none { it.startsWith("$removed-") }, true)
     }
+    expect("JetBrains' platform interface jar", jars.any { it.startsWith("kotlin-analysis-api-platform-interface-2.5.0") }, true)
+    // kc's copy of the Analysis API is gone: every class of it is JetBrains'.
+    expect("no kc-aa-api jar", jars.none { it.startsWith("kc-aa-api") }, true)
 
     val disposable = Disposer.newDisposable("StandaloneTest")
     val platform = JvmPlatforms.jvmPlatformByTargetVersion(JvmTarget.JVM_17)

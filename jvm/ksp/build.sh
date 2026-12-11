@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # build.sh builds kc's fork of KSP2's kotlin-analysis-api module, compiled
-# against the unshaded Analysis API 2.5.0 jar that jvm/aa-api/build.sh makes.
+# against JetBrains' Analysis API 2.5.0 jars and kc-aa's extras, which
+# jvm/aa-api/build.sh gets and makes.
 # The fork is branch $KSP_BRANCH of $KSP_REPO: google/ksp's main (which has
 # all of release $KSP_DEPS_VERSION) with kc's commits on top. build.sh checks
 # out $KSP_COMMIT, a commit on that branch.
@@ -38,10 +39,15 @@ mkdir -p "$work/m2"
 work=$(cd "$work" && pwd)
 export JAVA_TOOL_OPTIONS=${KC_JAVA_TOOL_OPTIONS:-}
 
-# The Analysis API jar and its dependencies, in $work/aa/m2.
+# The Analysis API jars and their dependencies, in $work/aa/m2, and kc-aa's
+# extras: the classes of JetBrains' implementation that KSP constructs
+# (KaAnnotationImpl and the type projections), which kc-aa.jar bundles.
 "$here/../aa-api/build.sh" "$work/aa" >/dev/null
-aa=$work/aa/kc-aa-api-$VERSION.jar
 lib=$work/aa/m2
+aa=$lib/kotlin-analysis-api-surface-$VERSION.jar:$lib/kotlin-analysis-api-platform-interface-$VERSION.jar:$work/aa/kc-aa-extras-$VERSION.jar
+# The IntelliJ API JetBrains' jars are compiled against: last, after
+# kotlin-compiler's IntelliJ core, which KSP runs on.
+ijapi=$lib/kotlin-analysis-api-intellij-api-surface-components-$VERSION.jar
 
 # fetch downloads a Maven artifact into $work/m2, retrying on the 429s
 # Maven Central sends to busy clients.
@@ -80,9 +86,9 @@ native_paths() { if command -v cygpath >/dev/null 2>&1; then cygpath -m -f -; el
 
 runtime=$lib/kotlin-compiler-$VERSION.jar:$lib/kotlin-stdlib-$VERSION.jar:$lib/kotlin-reflect-$VERSION.jar:$lib/kotlinx-coroutines-core-jvm-1.8.0.jar:$lib/annotations-23.0.0.jar
 m2=$work/m2
-classpath=$aa:$runtime:$lib/caffeine-2.9.3.jar
+classpath=$runtime:$aa:$lib/caffeine-2.9.3.jar
 classpath=$classpath:$work/symbol-processing-api.jar:$m2/symbol-processing-common-deps-$KSP_DEPS_VERSION.jar
-classpath=$classpath:$m2/kotlinx-serialization-core-jvm-1.6.3.jar:$m2/kotlinx-serialization-json-jvm-1.6.3.jar
+classpath=$classpath:$m2/kotlinx-serialization-core-jvm-1.6.3.jar:$m2/kotlinx-serialization-json-jvm-1.6.3.jar:$ijapi
 optins=
 for m in KaImplementationDetail KaExperimentalApi KaNonPublicApi KaIdeApi KaPlatformInterface KaContextParameterApi; do
 	optins="$optins -opt-in=org.jetbrains.kotlin.analysis.api.$m"
