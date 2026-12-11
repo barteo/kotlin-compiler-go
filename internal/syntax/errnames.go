@@ -102,48 +102,63 @@ func ErrorName(msg string) string {
 	return "SYNTAX"
 }
 
-// ErrorLines are the first columns of a file's syntax errors, by line,
-// on the lines recovery left code out of. The checker's errors on such a
-// line are left out if they are at or after the syntax error: they may be
-// about what was left out from there. Those before it are about code
-// kotlinc's parser read as kc's did, and kotlinc reports them too, as it
-// does those on a line whose code recovery kept, with an invalid
-// expression for what is missing.
-type ErrorLines map[int]int
+// ErrorLines are, by line, the first columns of a file's syntax errors
+// on the lines recovery left code out of, and where the code left out
+// ends on the line. The checker's errors on such a line are left out if
+// they are at or after the syntax error and before the end of what was
+// left out: they may be about what was left out from there. Those before
+// it are about code kotlinc's parser read as kc's did, and kotlinc
+// reports them too, as it does those on a line whose code recovery kept,
+// with an invalid expression for what is missing, and those after what
+// was left out on the line, in code recovery kept.
+type ErrorLines map[int]errorLine
+
+type errorLine struct {
+	col int // the first syntax error's
+	end int // the column the code left out ends at, or 0 if it goes on past the line
+}
 
 // NewErrorLines returns the ErrorLines of the syntax errors at ps in f.
 func NewErrorLines(f *File, ps []Pos) ErrorLines {
 	ls := ErrorLines{}
 	for _, p := range ps {
-		if !f.lostOn(p.Line) {
+		end, lost := f.lostOn(p.Line)
+		if !lost {
 			continue
 		}
-		if c, ok := ls[p.Line]; !ok || p.Col < c {
-			ls[p.Line] = p.Col
+		if l, ok := ls[p.Line]; !ok || p.Col < l.col {
+			ls[p.Line] = errorLine{col: p.Col, end: end}
 		}
 	}
 	return ls
 }
 
 // lostOn reports whether recovery left out code on line n of f, or f
-// wasn't lowered.
-func (f *File) lostOn(n int) bool {
+// wasn't lowered, and the column that code ends at on the line, 0 if it
+// goes on past it.
+func (f *File) lostOn(n int) (end int, lost bool) {
 	if f == nil {
-		return true
+		return 0, true
 	}
 	if f.Lost == nil {
-		return false
+		return 0, false
 	}
 	for _, s := range f.Lost.Dropped {
 		if s.From.Line <= n && n <= s.To.Line {
-			return true
+			if s.To.Line > n {
+				return 0, true
+			}
+			if !lost || end != 0 && s.To.Col > end {
+				end = s.To.Col
+			}
+			lost = true
 		}
 	}
-	return false
+	return end, lost
 }
 
 // Hides reports whether a checker's error at p is left out.
 func (ls ErrorLines) Hides(p Pos) bool {
-	c, ok := ls[p.Line]
-	return ok && p.Col >= c
+	l, ok := ls[p.Line]
+	return ok && p.Col >= l.col && (l.end == 0 || p.Col < l.end)
 }

@@ -3268,12 +3268,19 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 			c.arityError(x, name, []callee{*cl}, want)
 			return
 		}
+		if errorArg(x, c.args(x, nil)) {
+			// g(c) of g(Int, Int) and g(String, Int), c unresolved: as
+			// K2, whose candidates are all inapplicable to an argument of
+			// the error type, the call isn't reported, its argument is.
+			return
+		}
 		report(at, "NONE_APPLICABLE")
 		// As K2's NONE_APPLICABLE, the errors every candidate has are
 		// the call's too: bar() of bar(a: Any) and bar(a: Int).
 		for _, p := range sharedMissing(x, cands) {
 			c.errorf(at, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p)
 		}
+		return
 	case excess < 0:
 		report(at, "NO_VALUE_FOR_PARAMETER")
 		if cl := cands[0]; cl.given == nil {
@@ -3308,6 +3315,17 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 		return
 	}
 	c.args(x, nil)
+}
+
+// errorArg reports whether an argument of x other than a lambda, whose
+// types ts gives, is of the error type.
+func errorArg(x *syntax.Call, ts []types.Type) bool {
+	for i, t := range ts {
+		if _, lambda := x.Args[i].(*syntax.Lambda); t.K == types.Invalid && !lambda {
+			return true
+		}
+	}
+	return false
 }
 
 // missingArgsUninferred reports, as K2's CANNOT_INFER_PARAMETER_TYPE, the

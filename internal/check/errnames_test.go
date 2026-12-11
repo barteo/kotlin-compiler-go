@@ -82,6 +82,18 @@ fun f3() {}
 @W(arrayOf(Y()))
 fun f4() {}
 `, []string{"5:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "5:SYNTAX", "7:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "7:SYNTAX", "9:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "9:SYNTAX"}},
+		// A call no candidate of several takes as many arguments, one of
+		// them of the error type: as K2, only the argument is reported,
+		// but with one candidate the missing argument is too.
+		{"overloads with an argument of the error type", `
+fun g(x: Int, y: Int) = 1
+fun g(x: String, y: Int) = 1
+fun h(x: Int, y: Int) = 1
+val a = g(c)
+val b = g(c, 1, 2)
+val d = g(1)
+val e = h(c)
+`, []string{"5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE", "7:NONE_APPLICABLE", "7:NO_VALUE_FOR_PARAMETER", "8:NO_VALUE_FOR_PARAMETER", "8:UNRESOLVED_REFERENCE"}},
 		// lateinit on an extension property, which has no field, is
 		// INAPPLICABLE_LATEINIT_MODIFIER, not a lack of accessors.
 		{"lateinit extension properties", `
