@@ -5,7 +5,8 @@
 // Each KotlinCompile task (compileKotlin, compile<Variant>Kotlin, a multiplatform module's
 // compileAndroidMain or compileKotlinJvm) first runs kc with the task's own
 // sources, Java sources, class path, friend paths, module name and compiler plugins, writing into the
-// task's output directory, and then skips kotlinc. Dexing, R8, packaging and javac consume kc's
+// task's output directory, and then skips kotlinc. kc keeps the classes there that it writes the
+// same again, and deletes those it doesn't write. Dexing, R8, packaging and javac consume kc's
 // classes as they would kotlinc's.
 //
 // Environment:
@@ -290,7 +291,11 @@ if (gradle.parent == null) {
         return@doFirst
       }
 
-      val args = mutableListOf(kc, "-d", dest.path)
+      // kc -sync-output keeps the classes of the task's last compile that this one writes
+      // unchanged, and deletes the others, so the directory isn't deleted first: creating a
+      // module's thousand class files where it just deleted them can take longer than the
+      // compile on some file systems.
+      val args = mutableListOf(kc, "-d", dest.path, "-sync-output")
       System.getenv("KC_JOBS")?.let { args += listOf("-j", it) }
       (option("getModuleName") as String?)?.let { args += listOf("-module-name", it) }
       // A module compiles against its class path and then the JDK of the task's Java toolchain,
@@ -407,7 +412,6 @@ if (gradle.parent == null) {
       logger.info("kc: ${task.path}: ${args.joinToString(" ")} <${sources.size} files>")
       args += sources
 
-      dest.deleteRecursively()
       dest.mkdirs()
       val started = System.nanoTime()
       val served = if (System.getenv("KC_SERVE") == "0") null else KcServe.compile(kc, args.drop(1), task.path)

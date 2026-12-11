@@ -2,13 +2,16 @@
 server per kc binary, compiling the same arguments again and again.
 
     python3 bench/serve.py [-n ROUNDS] [--keep] [--profile DIR] [--out DIR] \
-        [label=]KC... -- kc arguments...
+        [label=]KC[,arg...]... -- kc arguments...
 
-Each KC is a kc binary, optionally labeled (base=/tmp/kc-old). In each
-round every binary compiles once, in turn, on its own server, so drift
-in the machine's speed affects them alike. The first two rounds are left
-out. Before each compile the output directory is deleted, as
-tools/gradle/use-kc.init.gradle.kts deletes it, unless --keep.
+Each KC is a kc binary, optionally labeled (base=/tmp/kc-old), and
+optionally followed by arguments of its own, separated by commas
+(new=/tmp/kc-new,-sync-output). In each round every binary compiles
+once, in turn, on its own server, so drift in the machine's speed
+affects them alike. The first two rounds are left out. Before each
+compile the output directory is deleted, as
+tools/gradle/use-kc.init.gradle.kts deleted it before kc had
+-sync-output, unless --keep or the binary's arguments have -sync-output.
 
 The kc arguments must not have -d: each binary writes to OUT/<label>
 (--out, default $TMPDIR/kc-serve-out). Put OUT on a tmpfs, such as
@@ -87,16 +90,17 @@ def digest(d):
 
 
 class Server:
-    def __init__(self, label, binary):
-        self.label, self.binary = label, binary
+    def __init__(self, label, binary, extra):
+        self.label, self.binary, self.extra = label, binary, extra
+        self.keep = opts.keep or '-sync-output' in extra
         self.out = os.path.join(opts.out, label)
         self.proc = subprocess.Popen([binary, '-serve'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.walls, self.cpus, self.profiles = [], [], []
 
     def compile(self, rnd):
-        if not opts.keep:
+        if not self.keep:
             shutil.rmtree(self.out, ignore_errors=True)
-        args = ['-d', self.out]
+        args = ['-d', self.out, *self.extra]
         timed = rnd >= 2
         if opts.profile and timed:
             prof = os.path.join(opts.profile, f'{self.label}-{rnd}.pb.gz')
@@ -127,11 +131,12 @@ class Server:
 
 servers = []
 for spec in opts.kc:
-    label, _, binary = spec.rpartition('=')
+    label, _, rest = spec.rpartition('=')
+    binary, *extra = rest.split(',')
     label = label or os.path.basename(binary) or binary
     if any(s.label == label for s in servers):
         p.error(f'two binaries labeled {label}: label them, label=path')
-    servers.append(Server(label, binary))
+    servers.append(Server(label, binary, extra))
 if opts.profile:
     os.makedirs(opts.profile, exist_ok=True)
 for rnd in range(opts.n):
@@ -141,15 +146,15 @@ for s in servers:
     s.close()
 
 first = digest(servers[0].out)
-print(f'{opts.n - 2} compiles each, after 2 left out; output in {opts.out}'
-      f'{", kept between compiles" if opts.keep else ", deleted before each compile"}\n')
-print('| Binary | Median | Min | Max | CPU per compile | Server peak RSS | Output |')
-print('|:---|---:|---:|---:|---:|---:|:---|')
+print(f'{opts.n - 2} compiles each, after 2 left out; output in {opts.out}\n')
+print('| Binary | Output directory | Median | Min | Max | CPU per compile | Server peak RSS | Output |')
+print('|:---|:---|---:|---:|---:|---:|---:|:---|')
 for s in servers:
     cpu_ms = f'{statistics.median(s.cpus):,.0f} ms' if s.cpus else '?'
     rss = f'{s.rss:,.0f} MB' if s.rss else '?'
     same = 'reference' if s is servers[0] else ('same' if digest(s.out) == first else 'DIFFERENT')
-    print(f'| {s.label} | {statistics.median(s.walls):,.0f} ms | {min(s.walls):,.0f} ms | {max(s.walls):,.0f} ms '
+    out = 'kept' if s.keep else 'deleted first'
+    print(f'| {s.label} | {out} | {statistics.median(s.walls):,.0f} ms | {min(s.walls):,.0f} ms | {max(s.walls):,.0f} ms '
           f'| {cpu_ms} | {rss} | {same} |')
 if opts.profile:
     here = os.path.dirname(os.path.abspath(__file__))

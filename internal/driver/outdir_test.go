@@ -2,11 +2,14 @@ package driver
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestClassFilePath checks that a class's file is under the output
@@ -170,4 +173,179 @@ inline fun <reified T> make(): Any = object { override fun toString() = T::class
 	if len(stray) > 0 {
 		t.Errorf("class files written outside %s: %q", out, stray)
 	}
+}
+
+// TestSyncOutput compiles into a directory again with SyncOutput: the
+// files whose bytes don't change are kept as they were, changed ones
+// are written, the class and module files of an earlier compile that
+// this one doesn't write are deleted, with the directories that leaves
+// empty, and other files are kept. The directory ends up as a compile
+// into an empty one leaves it.
+func TestSyncOutput(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, text string) string {
+		t.Helper()
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	a := write("src/A.kt", "package p\n\nclass A { fun f() = { 1 } }\n")
+	b := write("src/B.kt", "package p.q\n\nfun b() = 1\n")
+	srcs := []string{a, b}
+	out := filepath.Join(root, "out")
+	compile := func(dir string, sync bool) {
+		t.Helper()
+		if err := Compile(srcs, Options{OutDir: dir, Jobs: 1, SyncOutput: sync, ModuleName: "m"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	compile(out, true)
+
+	// What another compile left: a class in a package this one has,
+	// one in a package of its own, a module file, and a file that isn't
+	// a compile's.
+	write("out/p/Gone.class", "stale")
+	write("out/old/deeper/Gone.class", "stale")
+	write("out/META-INF/old.kotlin_module", "stale")
+	notes := write("out/notes.txt", "kept")
+	// Files that are kept stay as they were: their times say so.
+	old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+	before := map[string]os.FileInfo{}
+	filepath.WalkDir(out, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			os.Chtimes(path, old, old)
+			before[path], _ = os.Stat(path)
+		}
+		return err
+	})
+
+	write("src/B.kt", "package p.q\n\nfun b() = 2\n")
+	compile(out, true)
+	bClass := filepath.Join(out, "p", "q", "BKt.class")
+	for path, fi := range before {
+		now, err := os.Stat(path)
+		switch {
+		case strings.HasSuffix(path, "Gone.class") || strings.HasSuffix(path, "old.kotlin_module"):
+			if err == nil {
+				t.Errorf("%s of an earlier compile was kept", path)
+			}
+		case path == bClass:
+			if err != nil || now.ModTime().Equal(old) {
+				t.Errorf("%s, changed, wasn't written: %v", path, err)
+			}
+		case err != nil:
+			t.Errorf("%s: %v", path, err)
+		case !now.ModTime().Equal(old) || !os.SameFile(fi, now):
+			t.Errorf("%s, unchanged, was written again", path)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(out, "old")); err == nil {
+		t.Errorf("the directory the stale class left empty was kept")
+	}
+	if _, err := os.Stat(notes); err != nil {
+		t.Errorf("a file that isn't a compile's was deleted: %v", err)
+	}
+
+	// The same as a compile into an empty directory, but for notes.txt.
+	fresh := filepath.Join(root, "fresh")
+	compile(fresh, false)
+	os.Remove(notes)
+	if got, want := tree(t, out), tree(t, fresh); got != want {
+		t.Errorf("synced output:\n%s\nwant, as compiled into an empty directory:\n%s", got, want)
+	}
+
+	// Without SyncOutput, nothing is deleted.
+	stale := write("fresh/p/Gone.class", "stale")
+	srcs = []string{a}
+	compile(fresh, false)
+	if _, err := os.Stat(stale); err != nil {
+		t.Errorf("without SyncOutput, a file was deleted: %v", err)
+	}
+}
+
+// TestSyncOutputHere syncs the current directory, -d ., kc's default:
+// what an earlier compile left is deleted there too.
+func TestSyncOutputHere(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "A.kt")
+	if err := os.WriteFile(src, []byte("package p\n\nclass A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(root, "out")
+	stale := filepath.Join(out, "old", "deeper", "Gone.class")
+	if err := os.MkdirAll(filepath.Dir(stale), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stale, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(out)
+	if err := Compile([]string{src}, Options{OutDir: ".", Jobs: 1, SyncOutput: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "old")); err == nil {
+		t.Errorf("the directory the stale class left empty was kept")
+	}
+	if _, err := os.Stat(filepath.Join(out, "p", "A.class")); err != nil {
+		t.Errorf("A.class: %v", err)
+	}
+	if _, err := os.Stat(out); err != nil {
+		t.Errorf("the output directory: %v", err)
+	}
+}
+
+// TestSyncOutputLink checks that SyncOutput doesn't write through a link
+// where a class file goes: the link is replaced, and the file it points
+// to is left as it was.
+func TestSyncOutputLink(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "A.kt")
+	if err := os.WriteFile(src, []byte("class A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(root, "target")
+	if err := os.WriteFile(target, []byte("target"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(root, "out")
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(out, "A.class")); err != nil {
+		t.Skipf("no symbolic links: %v", err)
+	}
+	if err := Compile([]string{src}, Options{OutDir: out, Jobs: 1, SyncOutput: true}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "target" {
+		t.Errorf("the link's target was written: %q", b)
+	}
+	if fi, err := os.Lstat(filepath.Join(out, "A.class")); err != nil || !fi.Mode().IsRegular() {
+		t.Errorf("A.class isn't a file: %v", err)
+	}
+}
+
+// tree lists the files under dir, with their bytes' lengths and a
+// checksum, one per line.
+func tree(t *testing.T, dir string) string {
+	t.Helper()
+	var lines []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		rel, _ := filepath.Rel(dir, path)
+		lines = append(lines, fmt.Sprintf("%s %d %x", filepath.ToSlash(rel), len(b), sha256.Sum256(b)))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(lines, "\n")
 }

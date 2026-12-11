@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -38,6 +39,16 @@ type Options struct {
 	Jobs      int
 	Timing    io.Writer // if set, per-phase timings are written here
 	ClassPath []string  // jars and directories, searched after the JDK
+	// SyncOutput makes OutDir hold this compile's output and nothing of
+	// an earlier compile's, without deleting it first, as a build that
+	// compiles into the same directory again wants: a class or module
+	// file whose bytes are those the compile writes is kept as it is, the
+	// others are written, and the class and module files under OutDir
+	// that the compile doesn't write are deleted, with the directories
+	// that leaves empty. Other files are kept. Creating thousands of
+	// files where a build just deleted them can take longer than the
+	// compile (see classWriter).
+	SyncOutput bool
 	// JavaSourceRoots are directories of Java sources, as kotlinc's
 	// -Xjava-source-roots: the Kotlin code sees a top-level class of
 	// one of their .java files only if the file is where the class's
@@ -175,15 +186,36 @@ func parallel(n, jobs int, fn func(i int)) {
 // classWriter writes class files on goroutines of its own, so that code
 // generation, also with -j 1, doesn't wait for the file system: creating
 // thousands of files took a fifth of a large project's code generation.
+//
+// With sync set (Options.SyncOutput), a file already there with the same
+// bytes is kept, and finish deletes the class and module files of an
+// earlier compile that this one doesn't write. Creating files where many
+// were just deleted is slow on some file systems: on an ext4 disk
+// without a journal, writing kotlinx-coroutines-core's 904 files into
+// the directory a build had just emptied took from 9 to 470 ms, more
+// with each rebuild, and comparing them with the files kept 4 to 5 ms.
 type classWriter struct {
 	major uint16 // the class files' major version: see cf.SetMajor
+	sync  bool
 	jobs  chan classFile
 	wg    sync.WaitGroup
 	mkdir func(dir string) error
 	mu    sync.Mutex
 	errs  []error
-	nanos atomic.Int64 // spent writing, summed over the writers
-	count atomic.Int64
+	// written are the paths of the files queued, each written once:
+	// copies of an inline function's object can come from more than
+	// one file's code, with the same bytes.
+	written map[string]bool
+	// old are the class and module files under the output directory
+	// before the compile, which a goroutine finds while the compile
+	// writes (with sync), and oldErr its error.
+	old      chan []string
+	oldFiles []string
+	oldErr   error
+	nanos    atomic.Int64 // spent writing, summed over the writers
+	count    atomic.Int64 // files written
+	kept     atomic.Int64 // files kept as they were (with sync)
+	removed  int          // files of an earlier compile deleted (with sync)
 }
 
 type classFile struct {
@@ -191,28 +223,54 @@ type classFile struct {
 	data []byte
 }
 
-// newClassWriter starts the writers. mkdir creates a file's directory.
-func newClassWriter(mkdir func(dir string) error, major uint16) *classWriter {
-	w := &classWriter{jobs: make(chan classFile, 256), mkdir: mkdir, major: major}
+// newClassWriter starts the writers of the files under outDir. mkdir
+// creates a file's directory. With syncOut, see classWriter.
+func newClassWriter(outDir string, mkdir func(dir string) error, major uint16, syncOut bool) *classWriter {
+	w := &classWriter{jobs: make(chan classFile, 256), mkdir: mkdir, major: major, sync: syncOut, written: map[string]bool{}}
+	if syncOut {
+		w.old = make(chan []string, 1)
+		go func() {
+			files, err := outputFiles(outDir)
+			w.oldErr = err
+			w.old <- files
+		}()
+	}
 	for range max(2, min(4, runtime.NumCPU())) {
 		w.wg.Go(func() {
+			var buf []byte // with sync, a file read to compare
 			for f := range w.jobs {
 				start := time.Now()
-				err := w.mkdir(filepath.Dir(f.path))
+				var err error
+				if w.sync {
+					var same bool
+					same, err = sameFile(f.path, f.data, &buf)
+					if same {
+						w.nanos.Add(int64(time.Since(start)))
+						w.kept.Add(1)
+						continue
+					}
+				}
+				if err == nil {
+					err = w.mkdir(filepath.Dir(f.path))
+				}
 				if err == nil {
 					err = os.WriteFile(f.path, f.data, 0o644)
 				}
 				w.nanos.Add(int64(time.Since(start)))
 				w.count.Add(1)
 				if err != nil {
-					w.mu.Lock()
-					w.errs = append(w.errs, err)
-					w.mu.Unlock()
+					w.fail(err)
 				}
 			}
 		})
 	}
 	return w
+}
+
+func (w *classWriter) fail(err error) {
+	w.mu.Lock()
+	w.errs = append(w.errs, err)
+	w.mu.Unlock()
 }
 
 // write queues the class file data of class name, in internal form, to
@@ -222,12 +280,69 @@ func newClassWriter(mkdir func(dir string) error, major uint16) *classWriter {
 func (w *classWriter) write(outDir, name string, data []byte) {
 	path, err := classFilePath(outDir, name)
 	if err != nil {
-		w.mu.Lock()
-		w.errs = append(w.errs, err)
-		w.mu.Unlock()
+		w.fail(err)
 		return
 	}
-	w.jobs <- classFile{path, cf.SetMajor(data, w.major)}
+	w.put(path, cf.SetMajor(data, w.major))
+}
+
+// put queues data to be written to the file at path, unless it was
+// queued already.
+func (w *classWriter) put(path string, data []byte) {
+	w.mu.Lock()
+	dup := w.written[path]
+	w.written[path] = true
+	w.mu.Unlock()
+	if !dup {
+		w.jobs <- classFile{path, data}
+	}
+}
+
+// sameFile reports whether the file at path holds data. A file that
+// isn't a regular one, such as a link, is deleted: the file written in
+// its place must not go where the link points.
+func sameFile(path string, data []byte, buf *[]byte) (bool, error) {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return false, nil // not there, or written over below
+	}
+	if !fi.Mode().IsRegular() {
+		return false, os.RemoveAll(path)
+	}
+	if fi.Size() != int64(len(data)) {
+		return false, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false, nil
+	}
+	defer f.Close()
+	// One byte more, to see a file that grew since Lstat.
+	if cap(*buf) <= len(data) {
+		*buf = make([]byte, len(data)+1)
+	}
+	b := (*buf)[:len(data)+1]
+	n, _ := io.ReadFull(f, b)
+	return n == len(data) && string(b[:n]) == string(data), nil
+}
+
+// outputFiles returns the class and module files under dir, which a
+// compile into it writes: nothing if dir doesn't exist.
+func outputFiles(dir string) ([]string, error) {
+	var files []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if path == dir && errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if !d.IsDir() && (strings.HasSuffix(path, ".class") || strings.HasSuffix(path, ".kotlin_module")) {
+			files = append(files, path)
+		}
+		return nil
+	})
+	return files, err
 }
 
 // classFilePath returns the path of the class file of class name, in
@@ -252,7 +367,49 @@ func classFilePath(outDir, name string) (string, error) {
 func (w *classWriter) wait() error {
 	close(w.jobs)
 	w.wg.Wait()
+	if w.old != nil {
+		w.oldFiles = <-w.old // the walk mustn't outlive the compile
+		w.old = nil
+	}
 	return errors.Join(w.errs...)
+}
+
+// finish waits for the queued files to be written, and with sync then
+// deletes the class and module files under outDir that the compile
+// didn't write, and the directories that leaves empty, up to outDir.
+func (w *classWriter) finish(outDir string) error {
+	if err := w.wait(); err != nil || !w.sync {
+		return err
+	}
+	if w.oldErr != nil {
+		return fmt.Errorf("reading the output directory %s: %w", outDir, w.oldErr)
+	}
+	var errs []error
+	dirs := map[string]bool{}
+	for _, path := range w.oldFiles {
+		if w.written[path] {
+			continue
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+			continue
+		}
+		w.removed++
+		dirs[filepath.Dir(path)] = true
+	}
+	// The deepest first, so that a directory's emptied subdirectories
+	// are gone when it is tried. Removing one that isn't empty fails.
+	sorted := slices.SortedFunc(maps.Keys(dirs), func(a, b string) int { return len(b) - len(a) })
+	under := func(d string) bool { // and not outDir itself
+		rel, err := filepath.Rel(outDir, d)
+		return err == nil && rel != "." && filepath.IsLocal(rel)
+	}
+	for _, d := range sorted {
+		for under(d) && os.Remove(d) == nil {
+			d = filepath.Dir(d)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // OpenLibrary opens the class path opts names (the JDK, unless NoJDK, and
@@ -550,27 +707,6 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {
 		return err
 	}
-	// The interfaces of the function types the program uses.
-	var arities uint32
-	for _, f := range files {
-		arities |= f.Arities
-	}
-	// With the Kotlin standard library, function types are its interfaces.
-	if arities != 0 && !cp.HasKotlin() {
-		if err := os.MkdirAll(filepath.Join(opts.OutDir, filepath.FromSlash(types.FunctionPackage)), 0o755); err != nil {
-			return err
-		}
-		for n := range types.MaxArity + 1 {
-			if arities&(1<<n) != 0 {
-				c := codegen.FunctionInterface(n)
-				if err := os.WriteFile(filepath.Join(opts.OutDir, filepath.FromSlash(c.Name)+".class"), cf.SetMajor(c.Bytes, major), 0o644); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	genErrs := make([]error, len(files))
-	hasFacade := make([]bool, len(files))
 	// Classes go to directories by package, each created once.
 	var dirs sync.Map
 	mkdir := func(dir string) error {
@@ -583,7 +719,23 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 		return err
 	}
-	w := newClassWriter(mkdir, major)
+	w := newClassWriter(opts.OutDir, mkdir, major, opts.SyncOutput)
+	// The interfaces of the function types the program uses.
+	var arities uint32
+	for _, f := range files {
+		arities |= f.Arities
+	}
+	// With the Kotlin standard library, function types are its interfaces.
+	if arities != 0 && !cp.HasKotlin() {
+		for n := range types.MaxArity + 1 {
+			if arities&(1<<n) != 0 {
+				c := codegen.FunctionInterface(n)
+				w.write(opts.OutDir, c.Name, c.Bytes)
+			}
+		}
+	}
+	genErrs := make([]error, len(files))
+	hasFacade := make([]bool, len(files))
 	genOpts := codegen.Options{Stdlib: cp.HasKotlin(), Module: opts.ModuleName,
 		Spilling: cp.Has("kotlin/coroutines/jvm/internal/SpillingKt") && !opts.Debug, Compose: opts.Compose,
 		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, Cache: &codegen.Cache{},
@@ -627,23 +779,29 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 		w.write(opts.OutDir, c.Name, c.Bytes)
 	}
-	if err := errors.Join(w.wait(), writeModule(opts, files, hasFacade)); err != nil {
+	path, data := moduleFile(opts, files, hasFacade)
+	w.put(path, data)
+	if err := w.finish(opts.OutDir); err != nil {
 		return err
 	}
 	phase("codegen")
 	if opts.Timing != nil {
-		fmt.Fprintf(opts.Timing, "%-8s %v (%d class files, part of codegen, summed over writers)\n", "write",
-			time.Duration(w.nanos.Load()).Round(time.Microsecond), w.count.Load())
+		var synced string
+		if opts.SyncOutput {
+			synced = fmt.Sprintf(", %d kept as they were, %d of an earlier compile deleted", w.kept.Load(), w.removed)
+		}
+		fmt.Fprintf(opts.Timing, "%-8s %v (%d files written%s, part of codegen, summed over writers)\n", "write",
+			time.Duration(w.nanos.Load()).Round(time.Microsecond), w.count.Load(), synced)
 		fmt.Fprintf(opts.Timing, "%-8s %v (Kotlin metadata, part of codegen, summed over workers)\n", "meta",
 			time.Duration(codegen.MetaTime.Swap(0)).Round(time.Microsecond))
 	}
 	return nil
 }
 
-// writeModule writes META-INF/<module>.kotlin_module, which lists the
-// file facades of each package, as kotlinc does: Kotlin compilers and
-// reflection read it to find top-level declarations.
-func writeModule(opts Options, files []*syntax.File, hasFacade []bool) error {
+// moduleFile returns the path and bytes of META-INF/<module>.kotlin_module,
+// which lists the file facades of each package, as kotlinc writes it:
+// Kotlin compilers and reflection read it to find top-level declarations.
+func moduleFile(opts Options, files []*syntax.File, hasFacade []bool) (string, []byte) {
 	facades := map[string][]kmeta.ModulePart{}
 	for i, f := range files {
 		if !hasFacade[i] {
@@ -663,13 +821,9 @@ func writeModule(opts Options, files []*syntax.File, hasFacade []bool) error {
 	if module == "" {
 		module = "main"
 	}
-	dir := filepath.Join(opts.OutDir, "META-INF")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
 	// As kotlinc names it: a Gradle module name, root:project, has a ':'.
 	file := strings.ReplaceAll(module, ":", "_") + ".kotlin_module"
-	return os.WriteFile(filepath.Join(dir, file), kmeta.WriteModule(facades), 0o644)
+	return filepath.Join(opts.OutDir, "META-INF", file), kmeta.WriteModule(facades)
 }
 
 // hasMethod reports whether class name on class path cp has method

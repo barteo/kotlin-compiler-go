@@ -164,6 +164,7 @@ Arguments can be files or directories. Flags:
 | Flag | Meaning |
 |---|---|
 | `-d` | output directory (default `.`) |
+| `-sync-output` | make the output directory hold this compile's output and nothing of an earlier compile's without deleting it first, as a build compiling into it again wants: class and module files that come out the same are kept as they are, and those the compile doesn't write are deleted; other files are kept |
 | `-cp`, `-classpath` | jars and directories to compile against |
 | `-jdk-home` | JDK whose classes to use, after the class path's (default: `$JAVA_HOME`, or the JDK of `java` on `PATH`) |
 | `-no-jdk` | don't use JDK classes |
