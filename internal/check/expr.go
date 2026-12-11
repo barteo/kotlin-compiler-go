@@ -6569,6 +6569,16 @@ func (c *Checker) completeBranches(pending []pendingBranch, result, want types.T
 				forced = p.free != nil && !(p.unused && target.K == types.Unit)
 			}
 		}
+		if c.hasStub(target) && (valueUsed || p.open) {
+			// A builder's variable, as Z of x = if (c) listOf() else
+			// emptySet() in buildBox { } for a Box<Z>'s var x: the
+			// branch's call joins the builder's run, as a call with
+			// the variable expected does (see stubConstraint).
+			trial := p.sys.clone()
+			if trial.sub(p.t, target); trial.ok {
+				p.sys.sub(p.t, target)
+			}
+		}
 		// The branch's lambdas, as sequence { yield(1) }'s in
 		// if (c) sequence { yield(1) } else seq, in its scope.
 		saved := c.scope
