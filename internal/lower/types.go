@@ -497,9 +497,6 @@ func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 		}
 	}
 	if args := child(n, psi.KindVALUE_ARGUMENT_LIST); args.Valid() {
-		if pv := args.PreviousSibling(); pv.Valid() && pv.IsTrivia() && !onType(n) {
-			l.fail(args, "unexpected '('")
-		}
 		a.Args = l.annotationArgs(args)
 	}
 	inv, sh, dsl := syntax.Suppressions(&a)
@@ -508,17 +505,6 @@ func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 	l.suppressDSL = l.suppressDSL || dsl
 	l.introducedAt = l.introducedAt || a.Is("IntroducedAt")
 	return a
-}
-
-// onType reports whether annotation entry n is on a type, where kotlinc
-// takes arguments after a space: @A () @B () -> Unit is @A() on @B () ->
-// Unit.
-func onType(n psi.NodeRef) bool {
-	m := n.Parent()
-	if m.NumericKind() == psi.KindANNOTATION { // @[A B]
-		m = m.Parent()
-	}
-	return m.NumericKind() == psi.KindMODIFIER_LIST && m.Parent().NumericKind() == psi.KindTYPE_REFERENCE
 }
 
 // segments returns the REFERENCE_EXPRESSIONs of a USER_TYPE's names, in

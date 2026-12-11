@@ -153,9 +153,14 @@ func (s *scope) lookup(name string) (*types.VarSym, types.Type, bool) {
 // declares it.
 // findClass finds a local class by its simple name.
 func (s *scope) findClass(name string) *types.ClassSym {
+	return s.findClassPast(name, nil)
+}
+
+// findClassPast is findClass, past the classes skip reports.
+func (s *scope) findClassPast(name string, skip func(*types.ClassSym) bool) *types.ClassSym {
 	for sc := s; sc != nil; sc = sc.parent {
 		for _, k := range sc.classes {
-			if k.Decl.(*syntax.ClassDecl).Name == name {
+			if k.Decl.(*syntax.ClassDecl).Name == name && (skip == nil || !skip(k)) {
 				return k
 			}
 		}

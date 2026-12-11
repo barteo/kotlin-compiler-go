@@ -391,7 +391,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -409,6 +409,18 @@ func nonLocalDestructuring(e psi.NodeRef) bool {
 	}
 	k := d.Parent().NumericKind()
 	return k == psi.KindFILE || k == psi.KindCLASS_BODY
+}
+
+// destructuringClose reports whether the psi error element e is where a
+// destructuring's closing bracket is missing or mistyped, [a, b) -> or
+// [a, b -> in a lambda's parameters, whose entries FIR keeps.
+func destructuringClose(e psi.NodeRef) bool {
+	d := e.Parent()
+	if e.NumericKind() != psi.KindERROR_ELEMENT || d.NumericKind() != psi.KindDESTRUCTURING_DECLARATION || next(e).Valid() || d.Parent().NumericKind() != psi.KindVALUE_PARAMETER {
+		return false
+	}
+	c := first(e)
+	return !c.Valid() || !next(c).Valid() && (c.NumericKind() == psi.KindRPAR || c.NumericKind() == psi.KindRBRACKET)
 }
 
 // annotatedNothing reports whether the psi node e is the empty error

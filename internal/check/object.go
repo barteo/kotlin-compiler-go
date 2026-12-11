@@ -254,7 +254,7 @@ func (c *Checker) ctorClassPast(name string, x *syntax.Call) classifier {
 // take x, without an invoke operator that may, of its companion block,
 // or of a companion object that isn't hidden.
 func (c *Checker) ctorUnusable(cls *types.ClassSym, x *syntax.Call) bool {
-	if cls == nil || cls.External || cls.Local {
+	if cls == nil || cls.External {
 		return false
 	}
 	cls.Ensure()

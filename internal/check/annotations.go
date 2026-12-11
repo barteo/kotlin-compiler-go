@@ -440,6 +440,15 @@ func (c *Checker) kclassOfJava(t types.Type) types.Type {
 	return types.GenericType(kclass, t.A.List).Platform()
 }
 
+// unmappedAnnotationArg resolves an annotation argument that maps to no
+// parameter, as kotlinc still does: @A(first) of an A without parameters,
+// where first is unresolved, reports both.
+func (c *Checker) unmappedAnnotationArg(arg annotArg) {
+	for _, x := range arg.elems {
+		c.expr(x, noWant)
+	}
+}
+
 // annotationValues maps the arguments of an annotation of class cls to its
 // parameters, and checks them: positional ones in order, until a vararg
 // parameter takes the rest, then named ones.
@@ -465,6 +474,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 			j = slices.IndexFunc(params, func(v *types.VarSym) bool { return v.Name == arg.name })
 			if j < 0 {
 				c.errorf(arg.pos, "NAMED_PARAMETER_NOT_FOUND", "cannot find a parameter with this name: %s", arg.name)
+				c.unmappedAnnotationArg(arg)
 				ok = false
 				continue
 			}
@@ -480,6 +490,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 			}
 		default:
 			c.errorf(arg.pos, "TOO_MANY_ARGUMENTS", "too many arguments for annotation %s", cls.Name)
+			c.unmappedAnnotationArg(arg)
 			ok = false
 			continue
 		}

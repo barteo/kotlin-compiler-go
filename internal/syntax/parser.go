@@ -362,6 +362,21 @@ func (p *parser) ident() Token {
 	return p.next()
 }
 
+// pastNL returns the index of the first token from i that isn't a
+// newline.
+func (p *parser) pastNL(i int) int {
+	for p.toks[i].Kind == NL {
+		i++
+	}
+	return i
+}
+
+// valVar reports whether the token at i is val or var.
+func (p *parser) valVar(i int) bool {
+	k := p.toks[i].Kind
+	return k == VAL || k == VAR
+}
+
 func (p *parser) skipNL() {
 	for p.at(NL) {
 		p.i++
@@ -2422,15 +2437,23 @@ func (p *parser) annotation() Annotation {
 		a.TypeArgs = p.parseTypeArgs()
 		last = p.toks[p.i-1]
 	}
-	// Arguments follow the name with no space between: @A(x), not @A (x),
-	// but for one on a declaration, on its line: @A (x) fun f(). On a
-	// type, kotlinc takes them after a space too, unless an arrow
-	// follows, which makes them a function type's parameters, or they
-	// aren't arguments, as a parenthesized function type:
-	// @A () @A () -> Unit is @A() on @A () -> Unit, and @A (() -> Unit)
-	// is @A on (() -> Unit).
-	if t := p.tok(); t.Kind == LPAREN && t.Pos.Line == last.Pos.Line && (t.Pos.Col == last.Pos.Col+utf8.RuneCountInString(last.Text) || p.declAfter(p.matching(p.i)+1) ||
-		p.typeAnnotation && p.toks[p.matching(p.i)+1].Kind != ARROW && !p.arrowIn(p.i)) {
+	// As kotlinc parses them, parentheses after the name are its
+	// arguments, after a space or a line break too: @A (x) fun f(), and
+	// @A (x) foo() is @A(x) on foo(). Not those whose first token is val
+	// or var, a constructor's parameters. On a type, those after a space
+	// are its arguments on the same line, unless an arrow follows, which
+	// makes them a function type's parameters, or they aren't arguments,
+	// as a parenthesized function type: @A () @A () -> Unit is @A() on
+	// @A () -> Unit, and @A (() -> Unit) is @A on (() -> Unit).
+	if p.typeAnnotation {
+		if t := p.tok(); t.Kind == LPAREN && t.Pos.Line == last.Pos.Line && (t.Pos.Col == last.Pos.Col+utf8.RuneCountInString(last.Text) || p.declAfter(p.matching(p.i)+1) ||
+			p.toks[p.matching(p.i)+1].Kind != ARROW && !p.arrowIn(p.i)) {
+			end := p.matching(p.i)
+			a.Args = p.annotationArgs(p.i+1, end)
+			p.i = end + 1
+		}
+	} else if j := p.pastNL(p.i); p.toks[j].Kind == LPAREN && !p.valVar(p.pastNL(j+1)) {
+		p.i = j
 		end := p.matching(p.i)
 		a.Args = p.annotationArgs(p.i+1, end)
 		p.i = end + 1
