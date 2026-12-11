@@ -118,6 +118,10 @@ type Pool struct {
 	buf   []byte
 	count uint16            // next free index
 	utf8  map[string]uint16 // most entries need only a string key
+	// nesting are the Utf8 constants that can name a nested class, for
+	// InnerClasses (see appendInnerClasses): those with a '$', or, as a
+	// generic signature, with ">.".
+	nesting []utf8Const
 	// The Class and String constants of each Utf8 constant, by its index,
 	// or 0.
 	classOf, stringOf []uint16
@@ -126,6 +130,11 @@ type Pool struct {
 	index             map[poolKey]uint16 // the other constants
 	bootstrap         [][]uint16         // each a method handle and its arguments
 	bsmIndex          map[string]uint16
+}
+
+type utf8Const struct {
+	s string
+	i uint16
 }
 
 // poolHint is the number of Utf8 constants of the last class written, the
@@ -274,6 +283,12 @@ func (p *Pool) Utf8(s string) uint16 {
 	p.count++
 	p.utf8[s] = i
 	p.buf[start+1], p.buf[start+2] = byte(size>>8), byte(size)
+	for j := 0; j < len(s); j++ {
+		if s[j] == '$' || s[j] == '>' && j+1 < len(s) && s[j+1] == '.' {
+			p.nesting = append(p.nesting, utf8Const{s, i})
+			break
+		}
+	}
 	return i
 }
 
@@ -933,13 +948,14 @@ func (c *Class) appendInnerClasses(b []byte) []byte {
 				add(e.Outer)
 			}
 		}
-		// In any order: the names reached don't depend on it, and they
-		// are sorted below.
-		for s := range c.utf8 {
-			if of(c.classOf, c.utf8[s]) != 0 && !strings.HasPrefix(s, "[") {
-				add(s)
+		// Only the constants with a '$' or ">." can name one (see
+		// descriptorNames). In any order: the names reached don't depend
+		// on it, and they are sorted below.
+		for _, u := range c.nesting {
+			if of(c.classOf, u.i) != 0 && !strings.HasPrefix(u.s, "[") {
+				add(u.s)
 			}
-			descriptorNames(s, add)
+			descriptorNames(u.s, add)
 		}
 		slices.SortFunc(named, func(a, b InnerClassEntry) int { return strings.Compare(a.Inner, b.Inner) })
 		entries = append(entries, named...)
