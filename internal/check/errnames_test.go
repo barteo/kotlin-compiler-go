@@ -116,6 +116,18 @@ class C {
     val i = i()
 }
 `, []string{"3:FUNCTION_EXPECTED", "4:UNRESOLVED_REFERENCE"}},
+		// A call on an unresolved receiver of an extension whose
+		// receiver's type is a class's: as K2, it resolves, without its
+		// own errors, to a value of its type.
+		{"extension calls on unresolved receivers", `
+fun Any.foo1(): (i: Int) -> Unit = {}
+fun Any.foo2(x: Int): String = ""
+fun t() {
+    a.foo1()("1")
+    a.foo2("")
+    a.foo2(1).zzz
+}
+`, []string{"5:ARGUMENT_TYPE_MISMATCH", "5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE"}},
 		// A generic call that only an unresolved receiver or argument
 		// would infer: K2 reports the type parameters it can't infer,
 		// all of them for the receiver, on a receiver as written or
