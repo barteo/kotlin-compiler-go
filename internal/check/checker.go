@@ -489,6 +489,9 @@ type pclaState struct {
 	// builder's variable that the call fixed on demand (see
 	// pclaWrongReceiver).
 	fixedRecvs map[syntax.Expr]bool
+	// argNest counts the type arguments that subtype is inside of (see
+	// stubRun.anyArgs).
+	argNest int
 	// pclaRefSubs are the type arguments of the references whose
 	// function's type parameters are variables of a builder's shared
 	// system (see pclaRefVars).

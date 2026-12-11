@@ -572,7 +572,9 @@ func (s *system) sub(a, b types.Type) {
 	a, b = s.apply(a), s.apply(b)
 	if r := s.c.stubConstraint(a, b); r != nil && !s.isVar(a.Flex()) && !s.isVar(b.Flex()) {
 		// A builder's variable, in a call in its lambda: see stubInference.
+		s.c.argNest += s.nest
 		s.ok = r.add(a, b)
+		s.c.argNest -= s.nest
 		return
 	}
 	if !a.HasVars() && !b.HasVars() {

@@ -3803,6 +3803,14 @@ type stubRun struct {
 	s    *system
 	vars []*types.TypeParamSym
 	cons [][2]types.Type
+	// anyArgs are the constraints of cons on Any? that a type argument
+	// gave, as Controller<S> <: Controller<out Any?> gives S <: Any?,
+	// which infer the variable, as in K2. The others say nothing in kc:
+	// K2 counts a top-level one too, of consumeNullableAny(
+	// getTypeVariable()), but not where the receiver is smart cast, as
+	// to DerivedBuildee<*> (KT-55281), for an intersection override's
+	// result type that kc doesn't make.
+	anyArgs map[[2]types.Type]bool
 	// joined are the systems of the calls in the lambda that joined the
 	// run (see join), whose variables are stubs too.
 	joined []*system
@@ -3946,6 +3954,12 @@ func (r *stubRun) nested() bool {
 // consume(Any), not consume(DifferentType).
 func (r *stubRun) add(t, u types.Type) bool {
 	r.cons = append(r.cons, [2]types.Type{t, u})
+	if u.K == types.Any && u.N && r.s.c.argNest > 0 {
+		if r.anyArgs == nil {
+			r.anyArgs = map[[2]types.Type]bool{}
+		}
+		r.anyArgs[[2]types.Type{t, u}] = true
+	}
 	trial, _ := r.fixAll()
 	if !trial.ok || slices.ContainsFunc(trial.errs[len(r.s.errs):], func(e inferError) bool { return !strings.HasPrefix(e.msg, "cannot infer") }) {
 		r.cons = r.cons[:len(r.cons)-1]
@@ -4143,7 +4157,7 @@ func (r *stubRun) useful(trial *system) [][2]types.Type {
 	var useful, nothing [][2]types.Type
 	for _, k := range r.cons {
 		switch {
-		case (k[1].K == types.Any && k[1].N) || k[0] == k[1] || !trial.owns(k[0]) || !trial.owns(k[1]):
+		case (k[1].K == types.Any && k[1].N && !r.anyArgs[k]) || k[0] == k[1] || !trial.owns(k[0]) || !trial.owns(k[1]):
 		case k[0].K == types.Nothing:
 			nothing = append(nothing, k)
 		default:
@@ -4193,7 +4207,7 @@ func (r *stubRun) project(trial *system, useful [][2]types.Type) [][2]types.Type
 	var own [][2]types.Type
 	for _, k := range ks {
 		a, b := vals.Apply(k[0]), vals.Apply(k[1])
-		if r.s.owns(a) && r.s.owns(b) && (a.HasVars() || b.HasVars()) && !(b.K == types.Any && b.N) {
+		if r.s.owns(a) && r.s.owns(b) && (a.HasVars() || b.HasVars()) && !(b.K == types.Any && b.N && !r.anyArgs[k]) {
 			own = append(own, [2]types.Type{a, b})
 		}
 	}
