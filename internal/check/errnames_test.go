@@ -194,6 +194,14 @@ fun n() = run {
     1
 }
 `, []string{"10:RETURN_NOT_ALLOWED", "10:RETURN_TYPE_MISMATCH", "14:RETURN_NOT_ALLOWED", "14:RETURN_TYPE_MISMATCH", "18:RETURN_NOT_ALLOWED", "4:RETURN_NOT_ALLOWED", "4:RETURN_TYPE_MISMATCH", "5:RETURN_NOT_ALLOWED", "5:RETURN_TYPE_MISMATCH", "6:RETURN_NOT_ALLOWED"}},
+		// A lambda's parameter whose type nothing infers, called: as K2,
+		// for which it's an error type without an invoke, unresolved.
+		{"lambda parameters of uninferred types called", `
+fun callAny(arg: Any?) {}
+fun t() {
+    callAny { e -> e() }
+}
+`, []string{"4:CANNOT_INFER_VALUE_PARAMETER_TYPE", "4:UNRESOLVED_REFERENCE"}},
 		// A generic call that only an unresolved receiver or argument
 		// would infer: K2 reports the type parameters it can't infer,
 		// all of them for the receiver, on a receiver as written or

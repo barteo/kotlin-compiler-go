@@ -1771,6 +1771,25 @@ func (c *Checker) outerInvokeValue(id *syntax.Ident, n int) (types.Type, bool) {
 	return t, true
 }
 
+// funNamed reports whether a simple name may call a function of the
+// name: a local one, the file's, its package's or a library's.
+func (c *Checker) funNamed(name string) bool {
+	if fs, _ := c.scope.findFuns(name); len(fs) > 0 {
+		return true
+	}
+	return len(c.topFuns(name)) > 0 || c.libraryCallable(name)
+}
+
+// uninferredLambdaParam reports whether v is a lambda's parameter,
+// declared without a type, whose type wasn't inferred.
+func uninferredLambdaParam(v *types.VarSym) bool {
+	if v == nil || v.Kind != types.Param || v.Type.K != types.Invalid {
+		return false
+	}
+	p, ok := v.Decl.(*syntax.LambdaParam)
+	return ok && p.Type == nil
+}
+
 // failedSyntheticInit reports whether v is a local variable without a
 // written type, initialized with an if, a when, a try or a !!, kotlinc's
 // synthetic calls, whose values all failed to resolve or to be inferred:
@@ -1863,6 +1882,15 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		// no invoke to call: its name is unresolved. (Not in a lambda,
 		// where kotlinc's builder inference can still infer the values
 		// kc fails to.)
+		c.errorf(id.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", id.Name)
+		c.args(x, nil)
+		return types.InvalidType
+	}
+	if id, ok := x.Fun.(*syntax.Ident); ok && ft.K == types.Invalid && uninferredLambdaParam(id.Sym) && !c.funNamed(id.Name) {
+		// A lambda's parameter whose type nothing infers, called: as
+		// K2, for which it's an error type without an invoke, x() of
+		// callAny { x -> x() } is unresolved. (A function of the name
+		// is called instead, in K2, which kc doesn't look for.)
 		c.errorf(id.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", id.Name)
 		c.args(x, nil)
 		return types.InvalidType
