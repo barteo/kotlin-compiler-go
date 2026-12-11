@@ -62,8 +62,9 @@ func (c *Checker) resolveSecondaries(d *syntax.ClassDecl) {
 	case d.Interface:
 		c.errorf(secs[0].P, "CONSTRUCTOR_IN_INTERFACE", "an interface may not have a constructor")
 		return
-	case d.Object:
+	case d.Object || d.EnumEntry:
 		// Each one, as K2, which still checks it (see objectSecondaries).
+		// An enum entry's body is an object too.
 		for _, sc := range secs {
 			c.errorf(sc.P, "CONSTRUCTOR_IN_OBJECT", "constructors are not allowed for objects")
 		}
@@ -75,9 +76,15 @@ func (c *Checker) resolveSecondaries(d *syntax.ClassDecl) {
 	// The keys of the hidden ones: deprecated with level HIDDEN, which
 	// don't conflict with the others, as with kotlinc, but clash on the JVM.
 	hidden := map[string]bool{}
+	// The Kotlin parameter types of each: constructors that erase alike
+	// but differ in them, (() -> Unit) and (() -> String), aren't
+	// conflicting overloads but clash on the JVM, as kotlinc's backend
+	// reports.
+	first := map[string]*types.FunSym{}
 	if cls.Ctor != nil {
 		seen[paramKey(cls.Ctor)] = d.P
 		hidden[paramKey(cls.Ctor)] = cls.Ctor.Hidden
+		first[paramKey(cls.Ctor)] = cls.Ctor
 	}
 	for _, sc := range secs {
 		if sc.Serial != nil {
@@ -108,6 +115,8 @@ func (c *Checker) resolveSecondaries(d *syntax.ClassDecl) {
 			switch {
 			case hidden[k] || f.Hidden:
 				c.errorf(sc.P, "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: constructor%s", k)
+			case first[k] != nil && !c.sameParamTypes(first[k], f):
+				// Not conflicting overloads: ctorClashes reports the clash.
 			default:
 				if !reported[k] {
 					reported[k] = true
@@ -116,7 +125,7 @@ func (c *Checker) resolveSecondaries(d *syntax.ClassDecl) {
 				c.errorf(sc.P, "CONFLICTING_OVERLOADS", "conflicting overloads: constructor%s", k)
 			}
 		} else {
-			seen[k], hidden[k] = sc.P, f.Hidden
+			seen[k], hidden[k], first[k] = sc.P, f.Hidden, f
 		}
 		cls.Ctors = append(cls.Ctors, f)
 	}
@@ -183,7 +192,7 @@ func superCands(cls *types.ClassSym) []callee {
 // checkSecondaries checks a class's secondary constructors: the
 // constructor each one calls, default values and the body.
 func (c *Checker) checkSecondaries(d *syntax.ClassDecl) {
-	if d.Object {
+	if d.Object || d.EnumEntry {
 		c.objectSecondaries(d)
 		return
 	}
@@ -390,4 +399,18 @@ func (c *Checker) objectSecondaries(d *syntax.ClassDecl) {
 		}
 	}
 	c.state = state{}
+}
+
+// sameParamTypes reports whether constructors f and g take parameters of
+// the same Kotlin types.
+func (c *Checker) sameParamTypes(f, g *types.FunSym) bool {
+	if len(f.Params) != len(g.Params) {
+		return false
+	}
+	for i, p := range f.Params {
+		if q := g.Params[i]; p.Vararg != q.Vararg || !c.sameType(p.Type, q.Type) {
+			return false
+		}
+	}
+	return true
 }

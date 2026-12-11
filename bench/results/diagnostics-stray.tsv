@@ -3,8 +3,6 @@ tests/BinaryCallsOnNullableValues.kt	rejects invalid	BinaryCallsOnNullableValues
 tests/BinaryCallsOnNullableValues.kt	rejects invalid	BinaryCallsOnNullableValues.kt:26	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int? but Int was expected
 tests/BreakContinue.kt	rejects invalid	BreakContinue.kt:88	MULTIPLE_LABELS_ARE_FORBIDDEN	multiple labels are forbidden
 tests/InvokeAndRecursiveResolve.kt	rejects invalid	InvokeAndRecursiveResolve.kt:16	TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM	type checking has run into a recursive problem; specify the type of 'test'
-tests/OperatorConventions.kt	rejects invalid	OperatorConventions.kt:131	NOT_FUNCTION_AS_OPERATOR	property 'component1' cannot be used as operator
-tests/OperatorConventionsOld.kt	rejects invalid	OperatorConventionsOld.kt:131	NOT_FUNCTION_AS_OPERATOR	property 'component1' cannot be used as operator
 tests/PackageQualified.kt	rejects invalid	a.kt:3	UNRESOLVED_IMPORT	unresolved import: java.*
 tests/ReserveYieldNoMore2.kt	rejects invalid	1.kt:6	SYNTAX	expected newline or ';', found '@'
 tests/ResolveToJava.kt	rejects invalid	a.kt:2	UNRESOLVED_IMPORT	unresolved import: java.*
@@ -14,9 +12,6 @@ tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTE
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:86	MUST_BE_INITIALIZED	property must be initialized or be abstract
 tests/backingField/TopLevelPropertyInitialization.kt	rejects invalid	TopLevelPropertyInitialization.kt:87	VAL_REASSIGNMENT	val cannot be reassigned
-tests/callResolution/eagerLambdaAnalysis/constructorCallWithLambdaArgumentAndThis.kt	rejects invalid	constructorCallWithLambdaArgumentAndThis.kt:5	CONFLICTING_OVERLOADS	conflicting overloads: constructor(Lkotlin/jvm/functions/Function0;)
-tests/callResolution/eagerLambdaAnalysis/constructorCallWithLambdaArgumentAndThis.kt	rejects invalid	constructorCallWithLambdaArgumentAndThis.kt:13	CONFLICTING_OVERLOADS	conflicting overloads: constructor(Lkotlin/jvm/functions/Function0;)
-tests/callResolution/eagerLambdaAnalysis/constructorCallWithLambdaArgumentAndThis.kt	rejects invalid	constructorCallWithLambdaArgumentAndThis.kt:14	CONFLICTING_OVERLOADS	conflicting overloads: constructor(Lkotlin/jvm/functions/Function0;)
 tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsAndSam.kt	rejects invalid	multipleLambdaArgumentsAndSam.kt:21	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo' take (T, lambda)
 tests/callResolution/eagerLambdaAnalysis/samAndLambda.kt	rejects invalid	samAndLambda.kt:130	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'c' take (lambda)
 tests/callableReference/adapted/adaptationByExpectTypeOutsideCall.kt	rejects invalid	adaptationByExpectTypeOutsideCall.kt:27	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is CharSequence but String was expected
@@ -80,21 +75,16 @@ tests/contextSensitiveResolutionUsingExpectedType/typePosition/typeParametersCom
 tests/contextSensitiveResolutionUsingExpectedType/typePosition/typeParametersComplex.kt	rejects invalid	typeParametersComplex.kt:18	CANNOT_CHECK_FOR_ERASED	cannot check for instance of erased type: SealedGeneric.SGOption2<in CharSequence>
 tests/controlStructures/kt10717.kt	rejects invalid	kt10717.kt:24	IMPLICIT_NOTHING_RETURN_TYPE	return type 'Nothing' needs to be specified explicitly
 tests/defaultArguments/inheritedDefaultValueWithIntersectionOverride.kt	rejects invalid	inheritedDefaultValueWithIntersectionOverride.kt:13	-	functional parameters with inherited default values are not yet supported in inline functions
-tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	rejects invalid	noOperatorModifierOnProvideDelegate.kt:15	RETURN_TYPE_MISMATCH	type mismatch: inferred type is Int but String was expected
-tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	rejects invalid	noOperatorModifierOnProvideDelegate.kt:15	OPERATOR_MODIFIER_REQUIRED	'operator' modifier is required on 'provideDelegate'
-tests/delegatedProperty/provideDelegate/noOperatorModifierOnProvideDelegate.kt	rejects invalid	noOperatorModifierOnProvideDelegate.kt:17	OPERATOR_MODIFIER_REQUIRED	'operator' modifier is required on 'provideDelegate'
 tests/delegation/covariantOverrides/kt13952.kt	rejects invalid	kt13952.kt:17	RETURN_TYPE_MISMATCH_ON_OVERRIDE	return type of 'foo' is not a subtype of the return type of the overridden member 'foo' defined in 'IB'
 tests/destructuring/nameBasedDestructuringIllegalSyntaxShortForm.kt	rejects invalid	nameBasedDestructuringIllegalSyntaxShortForm.kt:99	WRONG_MODIFIER_TARGET	modifier 'lateinit' is not applicable to 'local variable'
 tests/destructuring/nameBasedDestructuringIllegalSyntaxShortForm.kt	rejects invalid	nameBasedDestructuringIllegalSyntaxShortForm.kt:99	WRONG_MODIFIER_TARGET	modifier 'lateinit' is not applicable to 'local variable'
 tests/dynamicTypes/withInvisibleSynthesized.kt	rejects invalid	k.kt:6	UNRESOLVED_REFERENCE	unresolved reference: sam
 tests/enum/entries/entriesPropertyImportPrioritized.kt	rejects invalid	entriesPropertyImportPrioritized.kt:4	UNRESOLVED_IMPORT	unresolved import: MyEnum.entries
-tests/enum/referenceToPreviousEnum.kt	rejects invalid	referenceToPreviousEnum.kt:12	NO_VALUE_FOR_PARAMETER	no function 'valueOf' takes 1 arguments
 tests/exceptions/keywordsInsteadOfIdentifiers.kt	rejects invalid	keywordsInsteadOfIdentifiers.kt:7	UNRESOLVED_REFERENCE	unresolved reference: foo
 tests/exhaustiveness/negative/exhaustiveWithNegativeMutableVar.kt	rejects invalid	exhaustiveWithNegativeMutableVar.kt:42	NO_ELSE_IN_WHEN	'when' expression must be exhaustive, add necessary 'else' branch
 tests/expressionsInQaSelectorsCornerCases.kt	rejects invalid	expressionsInQaSelectorsCornerCases.kt:14	UNRESOLVED_REFERENCE	unresolved reference: invoke
 tests/expressionsInQaSelectorsCornerCases.kt	rejects invalid	expressionsInQaSelectorsCornerCases.kt:19	UNRESOLVED_REFERENCE	unresolved reference: invoke
 tests/expresssions/invoke/threeReceiversCorrect.kt	rejects invalid	threeReceiversCorrect.kt:19	UNRESOLVED_REFERENCE	unresolved reference: foo
-tests/extensions/ExtensionFunctions.kt	rejects invalid	a.kt:8	INFIX_MODIFIER_REQUIRED	'infix' modifier is required on 'plus'
 tests/generics/innerClasses/implicitArguments/fromCompanionObject_after.kt	rejects invalid	fromCompanionObject_after.kt:20	UNRESOLVED_REFERENCE	unresolved reference: Inner
 tests/generics/innerClasses/innerClassGenericBounds.kt	rejects invalid	kt35566.kt:9	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is M but L? was expected
 tests/generics/innerClasses/simpleOutUseSite.kt	rejects invalid	simpleOutUseSite.kt:32	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Outer.Inner<out String> but Outer.Inner<out Nothing> was expected
@@ -157,11 +147,8 @@ tests/operatorsOverloading/implicitInvokeOnPropertyInItsInitializer.kt	rejects i
 tests/override/clashesOnInheritance/kt13355.kt	rejects invalid	kt13355.kt:14	PROPERTY_TYPE_MISMATCH_ON_INHERITANCE	the types of the inherited property 'foo' of IFooStr and BaseAny don't match: Any isn't a subtype of String
 tests/problems/invalidCode.kt	rejects invalid	a.kt:3	SYNTAX	expected identifier, found newline
 tests/problems/kt28430.kt	rejects invalid	kt28430.kt:13	UNRESOLVED_REFERENCE	unresolved reference: m1
-tests/problems/kt34064.kt	rejects invalid	kt34064.kt:14	MANY_IMPL_MEMBER_NOT_IMPLEMENTED	class 'AB' must override 'a' because it inherits multiple implementations for it
-tests/problems/kt34064.kt	rejects invalid	kt34064.kt:14	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'AB' is not abstract and does not implement abstract member 'a'
 tests/properties/javaFieldAndKotlinProperty/javaProtectedFieldAndKotlinInvisiblePropertyReference.kt	rejects invalid	Derived.kt:13	JAVA_FIELD_SHADOWED_BY_KOTLIN_PROPERTY	This variable access is resolved to Java field, but it is clashed with Kotlin property 'val a: String' with backing field which leads to the incorrect bytecode generation and failure at runtime. So such calls are prohibited until corresponding bug will be fixed. See https://youtrack.jetbrains.com/issue/KT-56386 for more details.
 tests/properties/javaFieldAndKotlinProperty/javaProtectedFieldAndKotlinInvisiblePropertyReference.kt	rejects invalid	Derived.kt:13	UNRESOLVED_REFERENCE	unresolved reference: set
-tests/redeclarations/SingletonAndFunctionSameName.kt	rejects invalid	SingletonAndFunctionSameName.kt:12	CONFLICTING_OVERLOADS	conflicting overloads: En
 tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:115	INITIALIZER_TYPE_MISMATCH	the anonymous function's receiver doesn't match the expected function type
 tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:116	ARGUMENT_TYPE_MISMATCH	expected 1 parameter of type Int, but 0 were declared
 tests/regressions/kt30245.kt	rejects invalid	kt30245.kt:116	NO_THIS	'this' is not defined in this context
@@ -183,7 +170,6 @@ tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	A.kt:
 tests/scopes/kt1080.kt	rejects invalid	a.kt:7	UNRESOLVED_IMPORT	unresolved import: b.*
 tests/scopes/protectedVisibility/kt7971.kt	rejects invalid	module2/main.kt:13	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<Int!> but CheckTypeInv<String> was expected
 tests/sealed/NeverEnum.kt	rejects invalid	NeverEnum.kt:6	FINAL_SUPERTYPE	this type is final, so it cannot be inherited from
-tests/secondaryConstructors/constructorInObject.kt	rejects invalid	constructorInObject.kt:8	CONFLICTING_OVERLOADS	conflicting overloads: constructor()
 tests/smartCasts/binaryOperatorsWithJumps.kt	rejects invalid	binaryOperatorsWithJumps.kt:136	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is Any? but String? was expected
 tests/smartCasts/variables/reassignedInRhs.kt	rejects invalid	reassignedInRhs.kt:33	UNRESOLVED_REFERENCE	unresolved reference: x
 tests/subtyping/findClosestCorrespondingSupertype.kt	rejects invalid	findClosestCorrespondingSupertype.kt:10	INITIALIZER_TYPE_MISMATCH	type mismatch: inferred type is B but X<Int> was expected
@@ -201,7 +187,6 @@ tests/unqualifiedEnum/unqualifiedEnum.kt	rejects invalid	unqualifiedEnum.kt:32	C
 tests/valueParameterWithoutExplicitType.kt	rejects invalid	valueParameterWithoutExplicitType.kt:4	SYNTAX	expected ':', found ')'
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
-tests/when/ElseOnNullableEnum.kt	rejects invalid	1.kt:40	NO_ELSE_IN_WHEN	'when' expression must be exhaustive, add necessary 'else' branch
 tests/when/exhaustive/exhaustiveWithComplementaryLowersFromNegativeCheck.kt	rejects invalid	exhaustiveWithComplementaryLowersFromNegativeCheck.kt:22	NO_ELSE_IN_WHEN	'when' expression must be exhaustive, add necessary 'else' branch
 testsWithStdLib/annotations/annotationApplicability/jvmName.kt	rejects invalid	jvmName.kt:107	ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED	class 'D' is not abstract and does not implement abstract member 'privateAbstractFun'
 testsWithStdLib/annotations/annotationTargetResolvedAmbiguously.kt	rejects invalid	annotationTargetResolvedAmbiguously.kt:43	WRONG_ANNOTATION_TARGET	this annotation is not applicable to target 'type usage'

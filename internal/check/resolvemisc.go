@@ -145,8 +145,17 @@ func (c *Checker) entrySym(x syntax.Expr) *types.VarSym {
 
 // delegateSetter reports whether d is the setter of a delegated property,
 // which calls the delegate's setValue: it may return anything.
-func delegateSetter(d *syntax.FunDecl) bool {
-	if d.Name != "set" || d.Property == "" || d.Body != nil {
+func delegateSetter(d *syntax.FunDecl) bool { return delegateAccessor(d, "set", "setValue", 3) }
+
+// delegateGetter reports whether d is the getter of a delegated property,
+// which returns what the delegate's getValue does: a mismatch with the
+// property's type is DELEGATE_SPECIAL_FUNCTION_RETURN_TYPE_MISMATCH.
+func delegateGetter(d *syntax.FunDecl) bool { return delegateAccessor(d, "get", "getValue", 2) }
+
+// delegateAccessor reports whether d is a delegated property's accessor
+// name, whose body calls the delegate's op with n arguments.
+func delegateAccessor(d *syntax.FunDecl, name, op string, n int) bool {
+	if d.Name != name || d.Property == "" || d.Body != nil {
 		return false
 	}
 	call, ok := d.ExprBody.(*syntax.Call)
@@ -154,7 +163,7 @@ func delegateSetter(d *syntax.FunDecl) bool {
 		return false
 	}
 	m, ok := call.Fun.(*syntax.Member)
-	if !ok || m.Name != "setValue" || len(call.Args) != 3 {
+	if !ok || m.Name != op || len(call.Args) != n {
 		return false
 	}
 	switch x := m.X.(type) {

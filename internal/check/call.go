@@ -1210,7 +1210,13 @@ func (c *Checker) resolve(x *syntax.Call, cands []callee, want types.Type, sink 
 	switch f := x.Sym; {
 	case f == nil:
 	case f.Name != "<init>":
-		if !c.funVisible(f) {
+		if obj := c.companionInherits(x, f); obj != nil {
+			// A protected member a companion inherits, as baz() of a
+			// companion object : VeryBase(), which the subclasses of the
+			// companion's class see as its own.
+			d, _ := f.Decl.(*syntax.FunDecl)
+			c.companionProtected(obj, f.Name, d == nil || d.Find("", "JvmStatic") != nil, x.Fun.Pos())
+		} else if !c.funVisible(f) {
 			c.invisibleFun(x.Fun.Pos(), f)
 		} else if m, ok := x.Fun.(*syntax.Member); ok && f.PrivateToThis {
 			c.checkPrivateToThis(m.X, f.Name, f.Owner, m.P)
@@ -1325,6 +1331,14 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		cl.amap, cl.names = amap, x.Names
 		byArity = append(byArity, cl)
+	}
+	if amb := slices.DeleteFunc(slices.Clone(byArity), ambiguousGenericContext); len(amb) > 0 && len(amb) < len(byArity) {
+		// As in K2, a context argument that two implicit values fit
+		// for a parameter of the candidate's type parameters, context(t:
+		// T) under context(s: String, i: Int), makes it inapplicable,
+		// before its arguments are looked at: foo2(42) is then the other
+		// foo2(String)'s, a type mismatch.
+		byArity = append(byArity[:0], amb...)
 	}
 	if len(byArity) == 0 {
 		noContext := func() (types.Type, bool) {
@@ -1716,6 +1730,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			match = wide
 		}
 		match = c.notPropRefs(x, match)
+		match = conventionModifiers(x, match, func(cd *candidate) *callee { return &cd.callee })
 		if fit := slices.DeleteFunc(slices.Clone(match), func(cd *candidate) bool { return !c.refsFit(cd, x) }); len(fit) > 0 {
 			// As in Kotlin, a reference that doesn't fit a candidate's
 			// parameter makes it inapplicable.
@@ -3488,6 +3503,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 			match = wide
 		}
 		match = notLowPriority(match, func(cl *callee) *callee { return cl })
+		match = conventionModifiers(x, match, func(cl *callee) *callee { return cl })
 		match = fewestKotlinJavaSAM(match, x.Args, func(cl *callee) *callee { return cl })
 		var maximal []*callee
 		for _, cl := range match {
@@ -4851,6 +4867,25 @@ func (c *Checker) setDispatch(x *syntax.Call, cl *callee) {
 	}
 }
 
+// conventionModifiers returns the candidates of an infix or operator call
+// x that have the modifier it needs, if any do: as in K2, one without it
+// is applicable with a convention error, which only matters if no other
+// is applicable. y plus 1 calls infix fun A.plus(Any), not the more
+// specific fun A.plus(Int) that isn't infix.
+func conventionModifiers[C any](x *syntax.Call, cs []C, cl func(C) *callee) []C {
+	if !x.Infix && !x.Operator || len(cs) < 2 {
+		return cs
+	}
+	ok := func(c C) bool {
+		f := cl(c).f
+		return (!x.Infix || f.Infix) && (!x.Operator || f.Operator)
+	}
+	if !slices.ContainsFunc(cs, ok) {
+		return cs
+	}
+	return slices.DeleteFunc(slices.Clone(cs), func(c C) bool { return !ok(c) })
+}
+
 // infixExtOnly reports whether an infix call a name b of a number's or a
 // Char's operator function, which isn't infix, is an extension's: the
 // member isn't a candidate, and 5 rem 2 calls infix fun Int.rem.
@@ -5412,4 +5447,30 @@ func declaresParamTypes(a syntax.Expr) bool {
 		}
 	}
 	return true
+}
+
+// companionInherits returns the companion object that call x is of, an
+// object in scope or named, if f is a protected member it inherits from
+// another class and the code is in a subclass of its class; else nil.
+func (c *Checker) companionInherits(x *syntax.Call, f *types.FunSym) *types.ClassSym {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || memberVisibility(f) != syntax.Protected || f.Owner == nil {
+		return nil
+	}
+	obj := namesObject(m.X)
+	if obj == nil || obj.CompanionOf == nil || obj == f.Owner || !obj.IsSubclassOf(f.Owner) || !c.seesProtected(obj) {
+		return nil
+	}
+	return obj
+}
+
+// ambiguousGenericContext reports whether a context argument of cl is
+// ambiguous for a parameter whose type mentions cl's type parameters.
+func ambiguousGenericContext(cl callee) bool {
+	for k, a := range cl.ctx {
+		if a.ambiguous && cl.f.Contexts[k].Type.HasParams() {
+			return true
+		}
+	}
+	return false
 }

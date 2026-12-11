@@ -4044,7 +4044,11 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 			c.checkPrivateToThis(x.X, x.Name, p.Owner, x.P)
 		} else {
 			c.shadowedField(cls, p, x.P)
-			c.companionProtectedProp(p, x.P) // A.x of a companion's x
+			if id, ok := x.X.(*syntax.Ident); !ok || !id.Implicit {
+				// A.x of a companion's x; receiverProp reports x of the
+				// companion in scope, whose errors objectMember drops.
+				c.companionProtectedProp(p, x.P)
+			}
 		}
 		ensureVar(x.Prop)
 		c.recursiveVarRef(x.Prop, x.P)
@@ -5078,7 +5082,13 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				return types.InvalidType
 			}
 			ms := c.javaMethods(cls, fn.Name)
-			if p := c.userProp(cls, fn.Name); len(ms) == 0 && p != nil && !((!c.propVisible(p) || p.InProgress || !c.invokeFits(p, x)) && c.extCallees(fn.Name, rt) != nil) {
+			// As K2, a property invoked isn't an operator: for a
+			// convention, val [a] = x's component1, an operator extension
+			// wins over it (KT-65760).
+			opExt := (x.Operator || c.conventionCall(x)) && slices.ContainsFunc(c.extCalleesFor(fn.Name, rt, x), func(cl callee) bool {
+				return cl.f.Operator && c.mayTake(cl.f, x)
+			})
+			if p := c.userProp(cls, fn.Name); len(ms) == 0 && p != nil && !opExt && !((!c.propVisible(p) || p.InProgress || !c.invokeFits(p, x)) && c.extCallees(fn.Name, rt) != nil) {
 				// A property of function type, called: obj.f(x).
 				if fn.Safe {
 					return c.safeInvoke(x, fn, want, sink)

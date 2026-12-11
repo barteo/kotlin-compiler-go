@@ -743,6 +743,12 @@ func (c *Checker) staticInScope(name string) *types.ClassSym {
 			if java == nil && hasBlockStatic(s.Statics[name]) && c.blockStaticSeen(s, name) {
 				return s // a Kotlin superclass's companion block member
 			}
+			if !s.External && s.Entries != nil && len(s.Statics[name]) > 0 {
+				// An enum entry's body: its enum's values(), valueOf(...)
+				// and entries, before java.lang.Enum's valueOf(Class,
+				// String).
+				return s
+			}
 			if s.External && s.KotlinName == "" && len(s.Statics[name]) > 0 {
 				if java != nil {
 					return java

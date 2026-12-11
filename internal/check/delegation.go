@@ -48,7 +48,9 @@ func (c *Checker) delegations() {
 				if c.ownMethod(d, this, g) {
 					continue
 				}
-				key := g.Name + paramKey(g)
+				// As many type parameters: fun a(x: Int) and fun <T> a(x:
+				// Int) are different members, which clash only on the JVM.
+				key := g.Name + "/" + strconv.Itoa(len(g.TypeParams)) + paramKey(g)
 				if g.Ext {
 					key = "ext " + key + " " + g.Recv.String()
 				}

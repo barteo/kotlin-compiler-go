@@ -131,3 +131,29 @@ func TestCompanionProtectedGeneric(t *testing.T) {
 		})
 	}
 }
+
+// TestUnterminatedCharLiteral checks that a character literal without its
+// closing quote on its line is INCORRECT_CHARACTER_LITERAL, as kotlinc's
+// lexer has it, also in a file compiled from kotlinc's grammar's tree,
+// where its text is 'a) or a lone '.
+func TestUnterminatedCharLiteral(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	for _, src := range []string{
+		"val e = 'ab\n",
+		"fun test(c: Char) {}\nfun f() { test('a) }\n",
+		"fun test(c: Char) {}\nfun f() {\n    test('\n}\n",
+	} {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "test.kt")
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := CompileWarnings([]string{p}, Options{OutDir: filepath.Join(dir, "out"), Jobs: 1, ClassPath: []string{lib}})
+		if err == nil || !strings.Contains(err.Error(), "unterminated character literal") || strings.Contains(err.Error(), "characters in a character literal") || strings.Contains(err.Error(), "empty character literal") {
+			t.Errorf("%q: got %v, want only an unterminated character literal", src, err)
+		}
+	}
+}

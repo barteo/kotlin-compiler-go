@@ -325,7 +325,11 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 			c.exprRets = &rets
 			defer func() { c.checkExprReturns(rets, sym.Ret) }()
 		}
-		c.assignableExpr(c.checkedValue(d.ExprBody, "RETURN_TYPE_MISMATCH", func() types.Type { return c.returnValue(d.ExprBody, sym.Ret) }), sym.Ret, d.ExprBody, syntax.StartPos(d.ExprBody), "RETURN_TYPE_MISMATCH")
+		name := "RETURN_TYPE_MISMATCH"
+		if delegateGetter(d) {
+			name = "DELEGATE_SPECIAL_FUNCTION_RETURN_TYPE_MISMATCH"
+		}
+		c.assignableExpr(c.checkedValue(d.ExprBody, name, func() types.Type { return c.returnValue(d.ExprBody, sym.Ret) }), sym.Ret, d.ExprBody, syntax.StartPos(d.ExprBody), name)
 		return
 	}
 	c.retAllowed = false // `return` needs an explicit return type
