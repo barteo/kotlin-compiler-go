@@ -1,0 +1,24 @@
+i=42 l=7 b=-3 c=x s=str sn=null z=true d=2.5 f=1.5 sh=300
+u=kotlin.Unit v=V(x=1) vn=null w=W(s=w) wn=null wn2=W(s=y)
+V(x=1)nullkotlin.Unit42null
+strnull1c2.0V(x=3)
+null42
+none
+str42![str]
+[1, 115, 116, 114, 2]
+r42x42cnull
+null42
+k=5 null 1.51.0E102.0trueq10
+34<null><5><t>
+1 9 null 1 1
+n=0
+xC!null42y
+D(a=1, b=null, v=V(x=2), l=[3, 4], w=W(s=w), c=c, by=5)
+V(x=6)W(s=q)
+1s2
+@Ann(q=1, s=s, a=[2, 3])
+123456789101112131415161718192021222324252627282930|424242424242424242424242424242424242424242424242424242424242
+100003 753974137
+202
+Step must be positive, was: -42.
+An operation is not implemented: t42

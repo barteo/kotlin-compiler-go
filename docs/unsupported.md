@@ -1198,8 +1198,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   as `String::toInt`, names the receiver's class (`String`) as its
   owner, where `kotlinc`'s names the library's file facade
   (`StringsKt`).
-- A `when` over an enum compares entries with `equals`, not through a
-  `$WhenMappings` ordinal switch.
+- A `when` in an inline function of the program, which `kc` copies from
+  source, maps enum entries in the caller's `$WhenMappings`, not the
+  function's class's, which `kotlinc`'s copied bytecode reads.
 - A companion's property fields are package-private statics of the
   outer class, which the companion's accessors read directly, rather than
   private ones read through `access$getX$cp`. Where the outer class has a
@@ -1209,13 +1210,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   the lambdas and local functions of its initializers and `init` blocks
   are static methods of the interface.
 - Class files for a `-jvm-target` above 1.8 are those for 1.8 with a
-  higher version, and from 17 on `PermittedSubclasses` attributes, as
-  `kotlinc` writes them: string templates are built with
-  `StringBuilder`, not `kotlinc`'s `StringConcatFactory` of 9 and
-  later. `InnerClasses` entries are only
+  higher version, string concatenation with `StringConcatFactory` from
+  9 on, and `PermittedSubclasses` attributes from 17 on, as `kotlinc`
+  writes them. `InnerClasses` entries are only
   for the file's own nested classes, not for those a class refers to.
-- A value class's inherited members are called on the box, and `==`
-  boxes both values and calls `equals` rather than `equals-impl0`.
+- In a string template or `+` chain, `toString()` called on an implicit
+  `this` is concatenated as the `String` it returns; `kotlinc`
+  concatenates `this`.
+- A value class's inherited members are called on the box.
+- `==` of references, and data classes' `equals`, call
+  `java.util.Objects.equals`, where `kotlinc` calls
+  `Intrinsics.areEqual`.
 - The boxed form of a companion's `@JvmStatic` member that
   `@JvmExposeBoxed` exposes, in the outer class, calls the companion's
   mangled method and boxes its result, where `kotlinc`'s calls the

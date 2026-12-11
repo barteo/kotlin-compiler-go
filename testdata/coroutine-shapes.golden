@@ -450,10 +450,7 @@
 
 # Temporaries of kc's code that kotlinc's doesn't have, which are on the
 # operand stack when a call suspends: the receiver of a safe call
-# (left?.let), and the nested StringBuilders of string concatenation.
-+ Derived$greet$1 field L$3 Ljava/lang/Object; 0x0
-+ StdlibSuspendKt$stack$1 field L$1 Ljava/lang/Object; 0x0
-+ StdlibSuspendMembersKt$main$1 field L$3 Ljava/lang/Object; 0x0
+# (left?.let).
 + Tree$walk$1 debug s=L$0,L$3,L$0,L$0,L$3
 + Tree$walk$1 field L$2 Ljava/lang/Object; 0x0
 + Tree$walk$1 field L$3 Ljava/lang/Object; 0x0

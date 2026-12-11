@@ -260,6 +260,8 @@ func (g *gen) equals(left func(), pure bool, lt types.Type, right syntax.Expr, o
 			op = syntax.NE
 		}
 		g.branchCompare(opType, op, l, true)
+	case (op == syntax.EQ || op == syntax.NE) && specializedEquals(lt, rt):
+		g.valueEquals(left, pure, lt, func(t types.Type) { g.exprAs(right, t) }, rt, wantEqual, l)
 	default:
 		ref := opType.Nullable()
 		left()
@@ -285,6 +287,148 @@ func (g *gen) equals(left func(), pure bool, lt types.Type, right syntax.Expr, o
 			g.code.Jump(cf.IFEQ, l)
 		}
 	}
+}
+
+// specializedEquals reports whether a == b, or a.equals(b), of a of type
+// lt and b of type rt calls the value class's equals-impl0 or equals-impl,
+// as kotlinc's specializeEqualsCall makes it: if a is of a value class
+// type, and a or b is held unboxed.
+func specializedEquals(lt, rt types.Type) bool {
+	if !types.IsValue(lt) || rt.K == types.Null || rt.K == types.Nothing || rt.K == types.Invalid {
+		return false
+	}
+	return types.Unboxed(lt) || types.Unboxed(rt)
+}
+
+// unsignedClass reports whether t is UInt, ULong, UByte or UShort.
+func unsignedClass(t types.Type) bool {
+	if t.K != types.Class {
+		return false
+	}
+	switch t.C.Name {
+	case "kotlin/UInt", "kotlin/ULong", "kotlin/UByte", "kotlin/UShort":
+		return true
+	}
+	return false
+}
+
+// valueEquals compares, as kotlinc's specializeEqualsCall, a value of
+// value class type lt that left pushes (and pushes again if pure) with
+// one of type rt that right pushes as the type it is given, and jumps to
+// l if they are equal == wantEqual. Two unsigned numbers compare as
+// numbers; two values of one class held unboxed with the class's
+// equals-impl0; others with its equals-impl, which takes the other boxed.
+// A nullable side is null-checked first: a null left is equal to a null
+// right, and a null right (held unboxed) to no left that isn't null.
+func (g *gen) valueEquals(left func(), pure bool, lt types.Type, right func(types.Type), rt types.Type, wantEqual bool, l *cf.Label) {
+	rightUnboxed := types.Unboxed(rt)
+	leftNull, rightNull := lt.N, rightUnboxed && rt.N
+	pushL, pushR := left, func() { right(rt) }
+	if leftNull || rightNull {
+		// Each side once, in temporaries, as kotlinc's irTemporary.
+		if !pure {
+			left()
+			lv := g.code.AllocLocal(desc(lt))
+			g.code.Local(storeOp(lt), lv)
+			pushL = func() { g.code.Local(loadOp(lt), lv) }
+			defer g.code.Retire(lv)
+		}
+		right(rt)
+		rv := g.code.AllocLocal(desc(rt))
+		g.code.Local(storeOp(rt), rv)
+		pushR = func() { g.code.Local(loadOp(rt), rv) }
+		defer g.code.Retire(rv)
+	}
+	done := cf.NewLabel()
+	result := func(equal bool) {
+		if equal == wantEqual {
+			g.code.Jump(cf.GOTO, l)
+		} else {
+			g.code.Jump(cf.GOTO, done)
+		}
+	}
+	if leftNull {
+		nonNull := cf.NewLabel()
+		pushL()
+		g.code.Jump(cf.IFNONNULL, nonNull)
+		if types.MayBeNull(rt) || nullableRef(rt) {
+			pushR()
+			if wantEqual {
+				g.code.Jump(cf.IFNULL, l)
+			} else {
+				g.code.Jump(cf.IFNONNULL, l)
+			}
+			g.code.Jump(cf.GOTO, done)
+		} else {
+			result(false)
+		}
+		g.code.Place(nonNull)
+	}
+	if rightNull {
+		nonNull := cf.NewLabel()
+		pushR()
+		g.code.Jump(cf.IFNONNULL, nonNull)
+		result(false)
+		g.code.Place(nonNull)
+	}
+	lnn := lt.NonNull()
+	pushL()
+	g.coerce(lt, lnn)
+	ud := desc(lt.C.Underlying.Type)
+	switch {
+	case unsignedClass(lnn) && unsignedClass(rt) && rightUnboxed:
+		pushR()
+		g.coerce(rt, rt.NonNull())
+		op := syntax.EQ
+		if !wantEqual {
+			op = syntax.NE
+		}
+		g.branchCompare(types.Repr(lnn), op, l, true)
+		g.code.Place(done)
+		return
+	case rightUnboxed && rt.C == lt.C:
+		pushR()
+		g.coerce(rt, rt.NonNull())
+		g.code.Invoke(cf.INVOKESTATIC, lt.C.Name, "equals-impl0", "("+ud+ud+")Z")
+	default:
+		pushR()
+		g.coerce(rt, types.AnyType.Nullable())
+		g.code.Invoke(cf.INVOKESTATIC, lt.C.Name, "equals-impl", "("+ud+"Ljava/lang/Object;)Z")
+	}
+	if wantEqual {
+		g.code.Jump(cf.IFNE, l)
+	} else {
+		g.code.Jump(cf.IFEQ, l)
+	}
+	g.code.Place(done)
+}
+
+// valueEqualsCall reports whether x is a.equals(b) on a value of a value
+// class type that kotlinc specializes as it does a == b (see
+// specializedEquals), and if so generates it, leaving a Boolean of type
+// x.T.
+func (g *gen) valueEqualsCall(x *syntax.Call) bool {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || m.Safe || x.Invoke || x.Sym == nil || x.Sym.Name != "equals" || len(x.Args) != 1 ||
+		len(x.Sym.Params) != 1 || x.Sym.Ext || len(x.Sym.Contexts) != 0 || x.Sym.Owner == nil {
+		return false
+	}
+	if _, ok := m.X.(*syntax.Super); ok {
+		return false
+	}
+	lt, rt := m.X.Type(), x.Args[0].Type()
+	if !specializedEquals(lt, rt) {
+		return false
+	}
+	f, end := cf.NewLabel(), cf.NewLabel()
+	g.valueEquals(func() { g.expr(m.X) }, false, lt, func(t types.Type) { g.exprAs(x.Args[0], t) }, rt, false, f)
+	g.code.Iconst(1)
+	g.code.Jump(cf.GOTO, end)
+	g.code.Place(f)
+	g.code.Iconst(0)
+	g.code.Place(end)
+	g.coerce(types.BoolType, x.T)
+	return true
 }
 
 // safeEqual is the left side of a?.b == v, whose safe call leaves b's

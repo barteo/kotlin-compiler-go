@@ -191,9 +191,10 @@ returnsNotNull()`.
 
 Class files are version 52 (Java 8), and those of a higher
 `-jvm-target` say a higher version: the driver raises it as it
-writes them (`classfile.SetMajor`), as nothing in them needs it but, from
-Java 17 on, a sealed class's `PermittedSubclasses` attribute, which
-codegen writes for the target (`Options.JVMTarget`). The assembler
+writes them (`classfile.SetMajor`), as nothing in them needs it but
+string concatenation through `invokedynamic` from Java 9 on and a sealed
+class's `PermittedSubclasses` attribute from Java 17 on, which codegen
+writes for the target (`Options.JVMTarget`). The assembler
 (`internal/classfile/code.go`) computes `StackMapTable` frames in the
 same pass that emits code:
 
@@ -246,7 +247,11 @@ parts:
   interfaces, type arguments and nullable types where `null` must stay
   apart; `types.Unboxed` decides. Members are static `-impl` methods, and
   functions taking value classes get `kotlinc`'s mangled names
-  (`take-ggICe2c`).
+  (`take-ggICe2c`). `==` and `equals` with a value of a value class on
+  the left call its `equals-impl0` (both values unboxed, of the class) or
+  `equals-impl` (the other boxed), as `kotlinc`'s `specializeEqualsCall`
+  makes them, null-checking a nullable side first; unsigned numbers
+  compare as numbers (`codegen/cond.go`, `valueEquals`).
 - **ABI details.** Internal names end with the module name
   (`emit$kotlinpoet`), `META-INF/<module>.kotlin_module` lists facades,
   private members are reached through `access$` methods, `@JvmName`,
@@ -259,6 +264,33 @@ parts:
 - **Metadata** (`codegen/meta.go`, `kmeta/encode.go`) is written for
   facades, classes and synthetic classes, so `kotlinc` and
   `kotlin-reflect` see `kc`'s classes as Kotlin.
+- **`when`** (`codegen/switch.go`) is a `tableswitch` or `lookupswitch`
+  where `kotlinc`'s `SwitchGenerator` makes one: every condition an `==`
+  of the subject (or of one local, without a subject) and an `Int`,
+  `Char` or `String` constant, with no guards, `is` or `in`, and more
+  than one case (for strings, more than two hash codes). Strings switch
+  on `hashCode()` and then compare with `equals`. An enum subject is
+  first mapped to an `int` through `<Owner>$WhenMappings`, whose arrays
+  hold each entry's index by its `ordinal()`, as `kotlinc`'s enum `when`
+  lowering assigns the indices: by class, in the order of the
+  `when`s (inner first) and of the entries in them, the class being the
+  innermost that `kotlinc` has at that point (a local class, object or
+  suspend lambda, but not a lambda). A guard, `is` or `in` keeps the
+  if-chain, comparing the mapped `int`.
+- **String concatenation** (`codegen/concat.go`) is built as `kotlinc`
+  builds it. Templates, `String` `+` chains and `toString()` calls in
+  them are flattened into one list, adjacent constants folded. One value
+  is `String.valueOf` (a value class's `toString-impl`). Below Java 9,
+  or with `-Xstring-concat=inline`, the rest is a `StringBuilder`, whose
+  `append` overload follows the Kotlin type (`append(C)` for a
+  one-character constant; a temporary builder from 23 values). From 9
+  on it is `StringConcatFactory.makeConcatWithConstants` (`makeConcat`
+  with `-Xstring-concat=indy`): constants go in the recipe, each value
+  is passed as its own JVM type (a generic call's result as `Object`,
+  unboxed), a call takes at most 199 slots, and the recipe and its
+  constants are split to fit the constant pool. Data, value and
+  annotation classes' `toString` and `+=` on a `String` are built the
+  same way.
 - **Generic signatures, annotations and null checks** are written as
   `kotlinc` writes them (`codegen/signature.go`, `annotations.go`,
   `nullcheck.go`), as are `LineNumberTable` and `LocalVariableTable`.

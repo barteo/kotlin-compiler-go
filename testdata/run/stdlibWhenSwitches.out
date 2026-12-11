@@ -1,0 +1,65 @@
+0 other
+1 one
+2 two or three
+3 two or three
+4 other
+5 five
+7 seven
+8 other
+-1000 minus
+0 zero
+1 other
+1000000 million
+2147483647 max
+-2147483648 min
+0 other 0 many many
+1 first 10 one one
+2 second 20 two few
+3 other 30 three few
+six
+a vowel
+b consonant
+  space
+é accent
+Aa Aa
+BB BB
+C# unknown
+apple fruit
+carrot vegetable
+pea vegetable
+ empty
+null null
+other unknown
+x 1
+y 2
+z 3
+null 0
+w 0
+RED warm red flagged red red
+RED S red 1
+RED M red 2
+RED L big red 3
+box of red
+lambda
+GREEN cool other green green
+GREEN S small 1
+GREEN M not small 2
+GREEN L not small 3
+box
+lambda green
+BLUE cool blue other other
+BLUE S small 1
+BLUE M not small 2
+BLUE L not small 3
+box
+lambda
+BLACK dark other other other
+BLACK S black 1
+BLACK M black 2
+BLACK L black 3
+box of black
+lambda
+none
+box of red box
+local M object L
+medium

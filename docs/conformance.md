@@ -90,6 +90,8 @@ key and detail. Flags after the mode go to the harness:
   expects no diagnostic with that `-errors` file's, by the test, the file
   and line and the error's name, and fails if `kc` reports one it didn't.
   Tests that weren't type-checked in either run are left out.
+- `-jvm-target 17` compiles the modules without a `JVM_TARGET`
+  directive for that target.
 - `-kotlinc kotlinc -sample 100` runs a random sample with `kotlinc`
   instead of `kc` (see [Checking the harness](#checking-the-harness)).
 - `-serve=false` starts a `kc` process for each module, instead of
