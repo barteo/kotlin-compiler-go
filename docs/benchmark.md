@@ -13,6 +13,7 @@ libraries. Earlier runs, including those against `kotlinc` 2.5.0-RC2 and
 | `bench/coroutines-time.sh` | kotlinx-coroutines-core 1.11.0, JVM | `time-coroutines.md` |
 | `bench/ktor-time.sh` | Ktor 3.6.0: `ktor-io`, `ktor-utils`, `ktor-http` | `time-ktor.md` |
 | `bench/profile.sh [N]` | generated project, profiling `kotlinc` | `phases-N.md` |
+| `bench/coroutines-serve.sh [label=kc...]` | kotlinx-coroutines-core on `kc -serve`, `kc` alone | nothing: prints a table |
 
 ```sh
 bench/run.sh                                                  # 200 files, about 1 minute
@@ -28,6 +29,23 @@ Each script times four commands with hyperfine:
 - warm `kotlinc`: `bench/warm/WarmKotlinc.java` compiles repeatedly in
   one JVM, as the Gradle daemon would, and reports the median of the
   later runs.
+
+`bench/coroutines-serve.sh` measures a change to `kc`: it compiles
+kotlinx-coroutines-core again and again on a `kc -serve` per binary, as
+the Gradle init script does, deleting the output before each compile,
+with the binaries taking turns (`bench/serve.py`). It prints each one's
+median time, CPU time and server peak memory, and whether its output is
+the first one's byte for byte. `ROUNDS` sets the compiles, `OUT` where
+they write (a tmpfs, such as `/dev/shm`, leaves out the file system),
+and `PROFILE` a directory for CPU profiles, which `bench/kcprofile.py`
+then sums up by phase and kind of work. It needs only the clone and the
+standard library (`STDLIB`), not `kotlinc`, hyperfine or Gradle:
+
+```sh
+go build -o /tmp/kc-old ./cmd/kc   # before the change, then after it:
+go build -o /tmp/kc-new ./cmd/kc
+ROUNDS=30 bench/coroutines-serve.sh old=/tmp/kc-old new=/tmp/kc-new
+```
 
 The settings are `SIZES` (files per generated project), `RUNS` (cold
 `kotlinc` runs), `WARM_RUNS` (runs in the warm JVM), `HEAP` (`kotlinc`'s
