@@ -3763,7 +3763,10 @@ func (c *Checker) stubCheck(s *system, sl stubLambda, r *stubRun) (clean, ambigu
 	// stubs: MyPair<BV, IRR> of build's (Controller<BK>) -> MyPair<BV,
 	// IRR> gives BV the BK of c.foo { c.get() }'s MyPair<BK, T3>.
 	unfixed := func(u types.Type) bool { return u.K == types.TypeVar && s.isVar(u) }
-	if clean && bt.K != types.Invalid && bt.K != types.Unit && (ret.Has(ours) || ret.Has(unfixed) && bt.Has(ours)) {
+	// Not only a clean one's, as in K2: TargetType() that a lambda with
+	// an unresolved member ends with is below its result's variable.
+	invalid := func(u types.Type) bool { return u.K == types.Invalid }
+	if (clean || !ambiguous && r.failed.Line == 0 && !bt.Has(invalid)) && bt.K != types.Invalid && bt.K != types.Unit && (ret.Has(ours) || ret.Has(unfixed) && bt.Has(ours)) {
 		r.cons = append(r.cons, [2]types.Type{bt, ret})
 	}
 	errs = slices.Clone(c.errs[n:])
