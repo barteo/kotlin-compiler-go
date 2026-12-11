@@ -117,6 +117,16 @@ expanded, so the rest of the compiler sees only expanded types.
 type's arguments are an interned list, and a type parameter points to its
 symbol through the same field. `T & Any` is `T` with the flag `D`.
 
+A member access needs the substitution of its receiver's type, a map
+from the class's type parameters to the type's arguments (`classSubst`).
+While a file's bodies are checked, its checker keeps those it has made,
+by class and argument list (`Checker.substs`, at most 512), since code
+names the same types again and again: 9,409 of a compile of
+kotlinx-coroutines-core's 16,333 are found there. It keeps only a
+substitution that is the arguments and nothing else, not one of a raw
+type or with a star for an `out` parameter, which has the parameter's
+bound. No caller changes a substitution it is given.
+
 **Inference.** Each generic call gets a constraint system
 (`internal/check/infer.go`) with one variable per type parameter.
 Arguments add `argument <: parameter`, reduced to bounds through generic
@@ -208,6 +218,13 @@ same pass that emits code:
 - A handler's frame has the locals assigned when its `try` began, which is
   sound because slots aren't reused. A `try` used as a value first spills
   the stack to locals, as inlined code does (see Inlining).
+
+A file's classes are serialized once all of them are generated, each
+once: a class that the file's outputs list twice, as that of an object in
+an inline function, gets the bytes of its first entry. A method's frames
+are written as they are made (`Code.eachFrame`), with no list of them in
+between, and its locals and operand stack start in one block sized by
+its parameters.
 
 ### The constant pool
 
@@ -445,7 +462,9 @@ transforming bytecode afterwards:
 
 A point saves what `kotlinc` saves. Dead references go through
 `SpillingKt.nullOutSpilledVariable`, and a liveness analysis at the end
-turns the calls for live ones into `nop`s. Continuation classes carry
+turns the calls for live ones into `nop`s (`internal/classfile/live.go`:
+the sets of live locals, one per instruction that reads or writes a
+local or jumps, are rows of one array). Continuation classes carry
 `@DebugMetadata`. A suspend lambda is its own continuation, a
 `SuspendLambda` subclass. Suspension points in inlined code belong to the
 caller's state machine; library inline suspend functions are copied from

@@ -1869,17 +1869,29 @@ func Desc(t Type) (string, bool) {
 // ParamsDesc returns the parameter part of a method descriptor, (I...),
 // or false if a parameter's type has no descriptor.
 func ParamsDesc(params []*VarSym) (string, bool) {
-	var sb strings.Builder
-	sb.WriteByte('(')
+	var buf [descBuf]byte
+	b, ok := appendParamsDesc(buf[:0], params)
+	if !ok {
+		return "", false
+	}
+	return string(b), true
+}
+
+// descBuf is the size most method descriptors fit in: one is put together
+// in a buffer of this size on the stack, and so allocated once, at its
+// length.
+const descBuf = 192
+
+func appendParamsDesc(b []byte, params []*VarSym) ([]byte, bool) {
+	b = append(b, '(')
 	for _, p := range params {
 		d, ok := ParamDesc(p.Type)
 		if !ok {
-			return "", false
+			return b, false
 		}
-		sb.WriteString(d)
+		b = append(b, d...)
 	}
-	sb.WriteByte(')')
-	return sb.String(), true
+	return append(b, ')'), true
 }
 
 // ParamDesc returns the descriptor of a parameter of type t: as with
@@ -1898,9 +1910,13 @@ func ParamDesc(t Type) (string, bool) {
 // MethodDesc returns the descriptor of a method with these parameters and
 // result, or false if a type has no descriptor.
 func MethodDesc(params []*VarSym, ret Type) (string, bool) {
-	ps, ok := ParamsDesc(params)
+	var buf [descBuf]byte
+	b, ok := appendParamsDesc(buf[:0], params)
 	r, rok := RetDesc(ret)
-	return ps + r, ok && rok
+	if !ok {
+		return r, false
+	}
+	return string(append(b, r...)), rok
 }
 
 // RetDesc returns the descriptor of a method's result of type t. As with

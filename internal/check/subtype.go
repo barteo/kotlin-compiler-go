@@ -444,7 +444,7 @@ func (c *Checker) directSupers(t types.Type) []types.Type {
 			supers = append(supers, rawType(i))
 		}
 	}
-	s := classSubst(t)
+	s := c.classSubst(t)
 	if s == nil {
 		return supers
 	}
@@ -523,7 +523,51 @@ func (c *Checker) memberSubst(rt types.Type, owner *types.ClassSym) types.Subst 
 	if !ok {
 		return nil
 	}
-	return classSubst(sup)
+	return c.classSubst(sup)
+}
+
+// substKey is what classSubst reads of a class type: its class and its
+// arguments.
+type substKey struct {
+	c *types.ClassSym
+	a *types.Args
+}
+
+// maxSubsts is the number of substitutions a checker keeps.
+const maxSubsts = 512
+
+// classSubst is the function classSubst, whose results the checker keeps
+// by type while it checks its file's bodies: a member access needs its
+// receiver's, and a file's code has the same receivers' types again and
+// again. It keeps only those that are the type's arguments and nothing
+// else: the substitution of a raw type, or of one with a star for an out
+// parameter, has the parameter's bound, which is resolved on demand. No
+// caller changes a substitution it is given.
+func (c *Checker) classSubst(t types.Type) types.Subst {
+	if !c.keepSubsts || len(t.C.TypeParams) == 0 {
+		return classSubst(t)
+	}
+	k := substKey{t.C, t.A}
+	s, ok := c.substs[k]
+	if ok {
+		return s
+	}
+	s = classSubst(t)
+	if t.A == nil || t.A.Len() < len(t.C.TypeParams) {
+		return s
+	}
+	for i, p := range t.C.TypeParams {
+		if t.A.Get(i).V == types.Star && p.Var == types.Out {
+			return s
+		}
+	}
+	if c.substs == nil {
+		c.substs = map[substKey]types.Subst{}
+	} else if len(c.substs) >= maxSubsts {
+		clear(c.substs)
+	}
+	c.substs[k] = s
+	return s
 }
 
 // stubJoin returns the join of a and b, if one has a variable that

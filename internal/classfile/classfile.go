@@ -508,6 +508,7 @@ type Class struct {
 	// attribute, which only has one if it has some.
 	components []*member
 	methods    []*member
+	written    bool // see Written
 	anns       annotations
 }
 
@@ -755,8 +756,12 @@ func (c *Class) appendMemberAttrs(b []byte, m *member) ([]byte, int) {
 // which Bytes writes before it knows the pool's size.
 var bodies sync.Pool
 
+// Written reports whether Bytes has serialized the class.
+func (c *Class) Written() bool { return c.written }
+
 // Bytes serializes the class.
 func (c *Class) Bytes() []byte {
+	c.written = true
 	this, super := c.Class(c.Name), c.Class(c.Super)
 	ifaces := make([]uint16, len(c.Interfaces))
 	for i, name := range c.Interfaces {

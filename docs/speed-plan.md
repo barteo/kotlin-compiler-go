@@ -7,7 +7,9 @@ the plan aims at 35–40% off, about 13x.
 
 One change gets past 10x on its own. It is implemented
 ([Writing](design.md#writing)) and measures 10.3–10.4x in the Gradle
-benchmark's build. The other four are estimates from a profile.
+benchmark's build. Changes 3 and 5 are implemented as far as they pay,
+for 18 ms and 9 ms of a compile: see their status. The figures of
+changes 2 and 4 are estimates from a profile.
 
 | Step | Compile task here | vs `kotlinc` |
 |:---|---:|---:|
@@ -292,13 +294,82 @@ functions. Slices that are appended to get their capacity up front.
 **Memory.** Lower: less garbage between collections, so a lower peak
 than today's 162 MB.
 
+**Status.** Implemented as far as it pays, for 9 ms of a compile's wall
+time and 19 ms of its CPU, where the estimate was 30–40 ms. The class
+files of kotlinx-coroutines-core are byte for byte what they were, at
+`-j 1` and `-j 4`.
+
+What is in:
+
+- A checker keeps the substitutions of the class types it has seen
+  while it checks its file's bodies
+  ([Checking](design.md#checking)): 9,409 of a compile's 16,333 are
+  found, and making them falls from 4.2 ms to 2.8 ms with the lookups.
+- The liveness analysis of a suspend function's locals keeps its sets
+  in one array, where it allocated a set for each instruction in each
+  round: 3.2 ms to 1.3 ms.
+- A method's frames are written as they are made, without a list of
+  them: 3.2 ms to 1.9 ms.
+- A class that a file's outputs list twice, as that of an object in an
+  inline function, is serialized once.
+- A method descriptor is put together on the stack and allocated once
+  (`codegen.methodDesc` 2.8 ms to 1.2 ms, `types.ParamsDesc` 1.6 ms to
+  0.3 ms). A method's locals and operand stack start in one block
+  (`Code.push` 1.5 ms to 0.3 ms). The arrays of the `@Metadata`
+  annotation are made at their size (3.3 ms to 2.3 ms).
+
+What is not, and why:
+
+- A substitution is still a map. The map is not what substitution
+  costs: of the 11.5 ms under `Subst.applyA`, 5.1 ms is interning the
+  new argument list, 2.1 ms erasure and 1.8 ms `Type.Has`.
+  `types.Subst` has 151 uses, and 90 writes in 30 files of
+  `internal/check`.
+- A worker keeps no constraint system. A copy of one (`system.clone`,
+  4.7 ms, at some 50 places) is a trial that lives next to the system it
+  was copied from, and it is already allocated as one block.
+- A worker keeps no `Code`. All of a file's methods are alive until its
+  classes are written, since a class gets accessors when its nested
+  classes use them, and a multifile facade reads a part's parameter
+  names after that. Handing a method's buffers back when its class is
+  written was tried: allocation in `Code` fell from 9.3 ms to 5.3 ms,
+  but emptying the buffers cost 2.7 ms and taking them 1.9 ms, and
+  code generation went from 130.0 ms to 129.0 ms. A small allocation
+  in Go costs about what a pool does.
+- The evidence counted what allocation costs, not what one change can
+  reach. The 80 ms is in hundreds of places: the largest are
+  `system.clone` (2.6 ms), `classSubst` (2.3 ms) and `resolve1`
+  (2.2 ms), and the largest by bytes, `classSubst`, had 6% of them. By
+  phase, code generation allocates more than checking bodies does
+  (59 MB against 49 MB of a compile's 150 MB).
+- The collector's 177 ms is on other cores. With `GOGC=200`, which
+  halves its work, a compile took 370 ms against 380 ms, so the garbage
+  this change no longer makes is worth a millisecond or two of wall
+  time.
+
+Measured on a server at `-j 1`, 150 compiles by each binary in turn:
+
+| Per compile | Before | After |
+|:---|---:|---:|
+| Code generation | 124.8 ms | 119.3 ms |
+| Check | 227.0 ms | 226.4 ms |
+| Wall | 377 ms | 368 ms |
+| CPU | 561.9 ms | 542.8 ms |
+
+A run of 100 compiles in the other order gave 377 ms and 370 ms of wall
+time. By the profile, the CPU spent allocating on the compiling goroutine
+fell from 79.8 ms to 70.9 ms.
+
+Peak memory is lower: the medians of 40 one-shot compiles were
+155.9 MB before and 146.0 MB after.
+
 ## Order of work
 
 1. Change 1, with the names taken from declarations: done. It is the
    step that passes 10x. `bench/coroutines-time.sh` has yet to be run
    with it, for [Benchmark](benchmark.md)'s table.
 2. Changes 3 and 5, which stay inside `classfile`, `codegen` and
-   `types`. Change 3 is done as far as it pays: see its status.
+   `types`. Both are done as far as they pay: see their status.
 3. Changes 2 and 4, which touch most of `internal/check`.
 
 Each step is done when:
