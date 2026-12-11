@@ -128,6 +128,19 @@ fun t() {
     a.foo2(1).zzz
 }
 `, []string{"5:ARGUMENT_TYPE_MISMATCH", "5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE"}},
+		// A lambda for a parameter of a class type with the call's
+		// variables, which no function type is a subtype of: as K2,
+		// the lambda's mismatch, and the variables it leaves uninferred.
+		{"lambdas for generic class types", `
+class A<T, R>
+fun <T, R> foo(a: A<T, R>) = a
+fun <T> f(a: List<T>) = a
+fun t() {
+    foo { 1 }
+    f({ 1 })
+    val x: A<Int, Int> = foo { 1 }
+}
+`, []string{"6:ARGUMENT_TYPE_MISMATCH", "6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_PARAMETER_TYPE", "7:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "8:ARGUMENT_TYPE_MISMATCH"}},
 		// A generic call that only an unresolved receiver or argument
 		// would infer: K2 reports the type parameters it can't infer,
 		// all of them for the receiver, on a receiver as written or

@@ -4610,7 +4610,17 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			// callParam { p -> p } for a callParam(arg: T).
 			s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
 		}
-		if pt.HasVars() {
+		if pt.HasVars() && lt.K != types.Invalid && l.Ref == nil && pt.Flex().NonNull().K == types.Class {
+			// Of a class type that no function type is a subtype of
+			// whatever its variables: as K2, the lambda doesn't fit, and
+			// constrains nothing, foo { 1 } for a foo(a: A<T, R>).
+			trial := s.clone()
+			if trial.sub(lt, pt); !trial.ok {
+				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected", lt, pt)
+				return
+			}
+			s.sub(lt, pt)
+		} else if pt.HasVars() {
 			s.sub(lt, pt)
 		} else if c.projectedLambdas[l] {
 			c.assignable(lt, pt, l.P, "MEMBER_PROJECTED_OUT")
