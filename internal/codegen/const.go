@@ -1106,4 +1106,3 @@ func objectQualifier(x syntax.Expr) bool {
 	}
 	return false
 }
-
