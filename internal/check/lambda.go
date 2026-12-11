@@ -1797,7 +1797,7 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		if types.MayBeNull(ft) && !ft.P && c.invokeTakes(ft.NonNull(), x) {
 			// s(1) for s: String? and an invoke of String's: the
 			// invoke needs a safe call.
-			c.errorf(x.Fun.Pos(), "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", ft)
+			c.unsafeInvoke(x.Fun, ft)
 		} else if f := c.contextlessFun(ft.NonNull(), "invoke", x); f != nil {
 			c.noContextArg(x.Fun.Pos(), f)
 		} else if c.headerInvoke(ft) {
@@ -1826,7 +1826,7 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			x.Fun, x.Operator = m, true
 			return c.call(x, want, sink)
 		}
-		c.errorf(x.Fun.Pos(), "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", ft)
+		c.unsafeInvoke(x.Fun, ft)
 		c.args(x, nil)
 		return types.InvalidType
 	}

@@ -5165,13 +5165,8 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 		c.assignableExpr(from, want, a, syntax.StartPos(x), "TYPE_MISMATCH")
 		return
 	}
-	if id, ok := a.(*syntax.Ident); ok {
-		// As K2, a var whose smart cast only a closure's assignment rules
-		// out (see smartcastImpossible), which the parameter would take.
-		if w, ok := c.unstableCasts[id]; ok && w.K != types.Invalid && !want.HasVars() && !c.subtype(from, want) && c.subtype(w, want) {
-			c.errorf(id.P, "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a local variable that is mutated in a capturing closure", w, id.Name)
-			return
-		}
+	if c.unstableFits(a, from, want) {
+		return
 	}
 	if want.K == types.Nothing && !want.N && c.sameCaptureArg(x, cl, i) {
 		// A read of the projection the parameter's Nothing stands for,

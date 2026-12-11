@@ -66,6 +66,9 @@ func (c *Checker) qualifiedTypeText(t types.Type, s string) string {
 // NULL_FOR_NONNULL_TYPE: another value of type Nothing?, as a variable
 // smart cast by x == null, is a mismatch of what expects it.
 func (c *Checker) assignableExpr(from, to types.Type, x syntax.Expr, p syntax.Pos, name string) {
+	if c.unstableFits(x, from, to) {
+		return
+	}
 	n := len(c.errs)
 	c.assignable(from, to, p, name)
 	if len(c.errs) == n+1 {
