@@ -604,7 +604,9 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		// the functions, is constructed: the serialization plugin's
 		// io.ktor.util.date.GMTDate(seen0, ...) next to ktor's
 		// functions GMTDate(timestamp) and GMTDate(seconds, ...).
-		if fs := nonExt(pkg.Funs[fn.Name]); len(fs) > 0 && !c.ctorsTakeOnly(c.classRef(fn), fs, x) {
+		// A typealias the code can't see constructs nothing next to
+		// them: a.A("") of private typealias A = B and fun A(x: Any).
+		if fs := nonExt(pkg.Funs[fn.Name]); len(fs) > 0 && (c.hiddenQualifiedAlias(fn) || !c.ctorsTakeOnly(c.classRef(fn), fs, x)) {
 			return c.resolve(x, methodCallees(fs, nil), want, sink)
 		}
 	} else if fs := c.libraryPackageFuns(fn); len(fs) > 0 && !c.ctorsTakeOnly(c.classRef(fn), fs, x) {
