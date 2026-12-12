@@ -1325,6 +1325,20 @@ fun f4(x: Int, p1: Promise<String>): Promise<*> =
 fun f5(x: Int, p1: Promise<String>): Promise<*> =
     when { x == 0 -> p1; else -> when { x == 3 -> mat(); else -> p1 } }
 `, []string{"7:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "11:CANNOT_INFER_PARAMETER_TYPE"}},
+		// A public declaration's object expression type, approximated
+		// by its supertype, stays a platform type: I!, not I?.
+		{"platform object expression type in a public declaration", `
+interface I { fun foo(): String }
+fun bar() = java.util.Collections.singletonList(object : I {
+    override fun foo() = ""
+    fun baz() = ""
+}).get(0)
+fun main() {
+    bar().baz()
+    bar().foo()
+    val s: String = bar()
+}
+`, []string{"8:UNRESOLVED_REFERENCE", "10:INITIALIZER_TYPE_MISMATCH"}},
 		// An inner typealias is an error, but K2 takes it as inner: its
 		// constructor is called on an instance of its class, of the
 		// instance's type arguments, though not where it expands to an
