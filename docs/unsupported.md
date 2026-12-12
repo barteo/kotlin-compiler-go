@@ -528,6 +528,11 @@ own tests.
   interface's methods are JVM default methods (`-jvm-default=enable`,
   the default, or `no-compatibility`), which are reported as unsupported: kotlinc writes
   them as native interface methods, which the JVM refuses to load.
+- Several labels on a `for` loop, `l1@ l2@ for (...)`: `kotlinc`'s
+  frontend doesn't report them, as it does on other loops and
+  expressions (`MULTIPLE_LABELS_ARE_FORBIDDEN`), but its JVM backend
+  fails on them. `kc` reports an error of its own, where the module has
+  no other errors.
 - Opt-in requirements (`@RequiresOptIn`, `@SubclassOptInRequired`) and
   `@Deprecated` are checked, the class path's read from its class files
   and metadata. Markers and deprecations with level `WARNING` (Java's

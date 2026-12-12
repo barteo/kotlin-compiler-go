@@ -1423,7 +1423,11 @@ type While struct {
 type For struct {
 	P     Pos
 	Label string // loop@ for
-	Var   string
+	// OuterLabelP is the position of the outermost of the labels before
+	// Label, l1@ l2@ for, which K2's frontend doesn't report but its JVM
+	// backend fails on; zero without them.
+	OuterLabelP Pos
+	Var         string
 	// VarP is the position of Var, and Unnamed is set when it is _, not
 	// in backticks.
 	VarP    Pos
@@ -2218,6 +2222,9 @@ type Lambda struct {
 	// that calls it at most once, callsInPlace(f, AT_MOST_ONCE): like
 	// Once, the vars it assigns keep their narrowing at its start.
 	AtMostOnce bool
+	// AtLeastOnce is set by the checker on a lambda passed to a function
+	// that calls it at least once, callsInPlace(f, AT_LEAST_ONCE).
+	AtLeastOnce bool
 	// InPlace is set by the checker on a lambda passed to a function
 	// whose contract says it calls it in place, any number of times.
 	InPlace bool

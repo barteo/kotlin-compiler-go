@@ -553,6 +553,10 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		// reported as such (backingFieldDecl); a class's, if its
 		// constructors don't assign it (definite assignment).
 		switch {
+		case owner == nil && !block && len(d.Contexts) == 0 && !(d.Mutable && d.Setter != nil && hasBody(d.Setter)):
+			// A top-level property can be assigned by the initializers
+			// after it, in lambdas run in place, as K2's file-level
+			// definite assignment checks (fileAssignment).
 		case owner == nil || owner.Interface || block:
 			c.errorf(d.P, "MUST_BE_INITIALIZED", "property must be initialized or be abstract")
 		case d.Mutable && d.Setter != nil && hasBody(d.Setter):

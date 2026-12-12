@@ -417,6 +417,15 @@ func (p *parser) peekAfterNL(i int) Kind {
 	return p.toks[i].Kind
 }
 
+// labelsBeforeFor reports whether the labels at index i, and the
+// newlines between them, precede a for loop.
+func (p *parser) labelsBeforeFor(i int) bool {
+	for p.toks[i].Kind == LABEL || p.toks[i].Kind == NL {
+		i++
+	}
+	return p.toks[i].Kind == FOR
+}
+
 // peekPastNL returns the kind of the first non-newline token.
 func (p *parser) peekPastNL() Kind { return p.peekAfterNL(p.i) }
 
@@ -2742,6 +2751,14 @@ func (p *parser) parseBody() *Block {
 		p.annotate(b, UseSiteAnnotations(as))
 		return b
 	}
+	if len(as) == 0 && p.at(LABEL) && p.toks[p.i+1].Kind == LBRACE && !p.lambdaParamsAt(p.i+2) {
+		// while (c) a@ { ... }: a labeled block, as kotlinc's grammar
+		// reads it (see lower's bodyOf), not a lambda that is never
+		// invoked. Its label names no loop or function, so a jump to it
+		// is an error.
+		p.next()
+		return p.parseBlock()
+	}
 	p.i = start
 	return &Block{P: pos, Stmts: []Stmt{p.parseStmt()}}
 }
@@ -2890,6 +2907,20 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 		// loop@ for, loop@ while, loop@ do, also with the loop on the
 		// next line.
 		switch p.peekAfterNL(p.i + 1) {
+		case LABEL:
+			// l1@ l2@ for (...): the innermost label is the loop's, and
+			// the others, which K2 doesn't report on a for loop, label
+			// nothing: break@l1 doesn't denote a loop.
+			if p.labelsBeforeFor(p.i + 1) {
+				p.next()
+				p.skipNL()
+				st := p.parseStmt()
+				if f, ok := st.(*For); ok {
+					f.OuterLabelP = t.Pos
+				}
+				p.deadLabel(st, t.Text)
+				return st
+			}
 		case FOR, WHILE, DO:
 			p.next()
 			p.skipNL()
@@ -3664,7 +3695,8 @@ func (p *parser) parsePrimary() Expr {
 		// can jump to it, but on a lambda in parentheses or with
 		// annotations, l@ ({ ... }), l@ @A { ... }, it is the lambda's.
 		// Of several, l1@ l2@ x, the innermost is, and the others are
-		// errors, as kotlinc's MULTIPLE_LABELS_ARE_FORBIDDEN.
+		// errors, as kotlinc's MULTIPLE_LABELS_ARE_FORBIDDEN (but see
+		// parseStmt's for loops).
 		p.next()
 		p.skipNL()
 		if p.at(LABEL) {

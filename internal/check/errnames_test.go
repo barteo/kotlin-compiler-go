@@ -705,6 +705,43 @@ class A {
     }
 }
 `, []string{"4:MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "6:CAPTURED_MEMBER_VAL_INITIALIZATION", "10:CAPTURED_VAL_INITIALIZATION"}},
+		{"top-level vals assigned by the initializers after them", `
+val g: Int
+val r = g
+val h = 1.also { g = 2 }
+val h2 = 1.also { g = 3 }
+var v: String
+val q = run { v = "a"; 1 }
+val i: Int
+val j by lazy { i = 2; 1 }
+val u: Int
+fun f() { u = 1 }
+`, []string{"3:UNINITIALIZED_VARIABLE", "5:VAL_REASSIGNMENT", "8:MUST_BE_INITIALIZED", "9:CAPTURED_VAL_INITIALIZATION",
+			"10:MUST_BE_INITIALIZED", "11:VAL_REASSIGNMENT"}},
+		{"references invoked with a receiver in parentheses", `
+fun <T> T.b(): Int = 10
+fun top(x: Int): Int = x
+fun test() {
+    val c = Int::b
+    5.(c)().inv()
+    5.(Int::b)().inv()
+    val t = ::top
+    5.(t)()
+    5.(Int::inv)()
+    val bound = 5::b
+    5.(bound)()
+}
+`, []string{"9:NO_RECEIVER_ALLOWED", "10:NO_RECEIVER_ALLOWED", "12:NO_RECEIVER_ALLOWED"}},
+		{"several labels on a for loop, which kotlinc's backend fails on", `
+fun f(xs: List<Int>) {
+    l1@ l2@ for (x in xs) { if (x > 0) continue@l2 }
+}
+`, []string{"3:"}},
+		{"several labels on a for loop with other errors", `
+fun f(xs: List<Int>) {
+    l1@ l2@ for (x in xs) { if (x > 0) break@l1 }
+}
+`, []string{"3:NOT_A_LOOP_LABEL"}},
 		{"private inline function called from a public one", `
 private inline fun hidden() {}
 inline fun shown() {

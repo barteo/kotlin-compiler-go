@@ -357,6 +357,7 @@ func unitGetter(g *types.FunSym) {
 
 func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 	c.state = state{scope: &scope{}, cls: cls, this: newThis(cls), init: cls != nil, declName: d.Name, plugin: d.Plugin}
+	c.state.fileInit = cls == nil && blockPropOwner(d) == nil && d.CompanionRecv == nil && d.Recv == nil
 	if k := blockPropOwner(d); k != nil {
 		defer c.enterStatic(k, nil)()
 	} else if d.CompanionRecv != nil && d.Sym != nil && d.Sym.CompanionRecv != nil {

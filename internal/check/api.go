@@ -528,8 +528,14 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 // JVM backend reports (JvmBackendErrors): CONFLICTING_JVM_DECLARATIONS,
 // CONFLICTING_INHERITED_JVM_DECLARATIONS, ACCIDENTAL_OVERRIDE,
 // DUPLICATE_CLASS_NAMES and PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR,
-// and the failure on a union type in a signature (unionSignatures).
-var backendErrorPrefixes = []string{"platform declaration clash", "inherited platform declarations clash", "accidental override", "duplicate JVM class name", "private type '", unionSignatureMsg}
+// and the failures on a union type in a signature (unionSignatures) and
+// on several labels on a for loop.
+var backendErrorPrefixes = []string{"platform declaration clash", "inherited platform declarations clash", "accidental override", "duplicate JVM class name", "private type '", unionSignatureMsg, multipleLoopLabelsMsg}
+
+// multipleLoopLabelsMsg is the message of the error of several labels on
+// a for loop, l1@ l2@ for, which K2's frontend doesn't report, but its
+// JVM backend fails on.
+const multipleLoopLabelsMsg = "the JVM back end can't compile several labels on a for loop"
 
 // dropBackendErrors returns a module's errors without those of kotlinc's
 // JVM backend if there are others: kotlinc doesn't run its backend on a

@@ -193,18 +193,16 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | Error | Count |
 |:---|---:|
 | `CANNOT_INFER_PARAMETER_TYPE` | 15 |
-| `UNRESOLVED_REFERENCE` | 14 |
 | `ARGUMENT_TYPE_MISMATCH` | 10 |
+| `UNRESOLVED_REFERENCE` | 10 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 8 |
 | `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 4 |
 | `NONE_APPLICABLE` | 4 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 2 |
-| `CANNOT_CHECK_FOR_ERASED` | 2 |
 | `CONFLICTING_JVM_DECLARATIONS` | 2 |
 | `FINAL_SUPERTYPE` | 2 |
 | `INITIALIZER_TYPE_MISMATCH` | 2 |
 | `MULTIPLE_VARARG_PARAMETERS` | 2 |
-| `NO_ELSE_IN_WHEN` | 2 |
 | `SUPERTYPE_NOT_INITIALIZED` | 2 |
 | `WRONG_MODIFIER_TARGET` | 2 |
 | `ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED` | 1 |
@@ -222,7 +220,9 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `INVISIBLE_REFERENCE` | 1 |
 | `JAVA_FIELD_SHADOWED_BY_KOTLIN_PROPERTY` | 1 |
 | `MISSING_DEPENDENCY_CLASS` | 1 |
-| *24 more* | |
+| `NO_COMPANION_OBJECT` | 1 |
+| `NO_CONTEXT_ARGUMENT` | 1 |
+| *19 more* | |
 
 ## Unsupported features
 

@@ -1371,3 +1371,59 @@ func TestFileFlags(t *testing.T) {
 		}
 	}
 }
+
+// TestLabeledBodies checks that a control structure's body written as a
+// labeled brace, while (c) a@ { ... }, is a block, as kotlinc's grammar
+// reads it, not a lambda that is never invoked, but for one that starts
+// with lambda parameters; and that of several labels on a for loop, which
+// K2 doesn't report, the innermost is the loop's.
+func TestLabeledBodies(t *testing.T) {
+	body := func(t *testing.T, src string) *Block {
+		t.Helper()
+		f, errs := ParseAll("t.kt", "fun f() {\n"+src+"\n}")
+		if len(errs) > 0 || len(f.Errors) > 0 {
+			t.Fatalf("%s: %v %v", src, errs, f.Errors)
+		}
+		switch s := f.Decls[0].(*FunDecl).Body.Stmts[0].(type) {
+		case *While:
+			return s.Body
+		case *For:
+			return s.Body
+		case *ExprStmt:
+			if i, ok := s.X.(*If); ok {
+				return i.Then
+			}
+		}
+		t.Fatalf("%s: not a loop or an if", src)
+		return nil
+	}
+	for _, src := range []string{
+		"while (c) a@ { g() }",
+		"do a@ { g() } while (c)",
+		"for (x in xs) a@ { g() }",
+		"if (c) a@ { g() } else b@ { h() }",
+	} {
+		b := body(t, src)
+		if len(b.Stmts) != 1 {
+			t.Fatalf("%s: got %d statements, want the block's 1", src, len(b.Stmts))
+		}
+		if s, ok := b.Stmts[0].(*ExprStmt); !ok || isLambda(s.X) {
+			t.Errorf("%s: the body is a lambda, want a block", src)
+		}
+	}
+	if s, ok := body(t, "while (c) a@ { x: Int -> g() }").Stmts[0].(*ExprStmt); !ok || !isLambda(s.X) {
+		t.Errorf("a labeled brace with lambda parameters: want a lambda")
+	}
+	f, errs := ParseAll("t.kt", "fun f() {\nl1@ l2@ for (x in xs) { break@l2 }\n}")
+	if len(errs) > 0 || len(f.Errors) > 0 {
+		t.Fatalf("l1@ l2@ for: %v %v", errs, f.Errors)
+	}
+	if s, ok := f.Decls[0].(*FunDecl).Body.Stmts[0].(*For); !ok || s.Label != "l2" {
+		t.Errorf("l1@ l2@ for: got %#v, want the for loop labeled l2", f.Decls[0].(*FunDecl).Body.Stmts[0])
+	}
+}
+
+func isLambda(x Expr) bool {
+	_, ok := x.(*Lambda)
+	return ok
+}

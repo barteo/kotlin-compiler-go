@@ -540,6 +540,11 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 	case *syntax.While:
 		return c.while(s)
 	case *syntax.For:
+		if s.OuterLabelP.Line != 0 {
+			// As kotlinc's JVM backend fails on it, a module without other
+			// errors (see dropBackendErrors).
+			c.errorf(s.OuterLabelP, "", multipleLoopLabelsMsg)
+		}
 		c.localAnnotations(s.Annotations, localVarSite)
 		if len(s.Names) > 0 && s.Var == "" {
 			// for ((k, v) in m) is for (e in m) { val (k, v) = e }.
@@ -889,6 +894,9 @@ func (c *Checker) smartCastFrom(x syntax.Expr, t types.Type) (types.Type, bool) 
 // where t != null means a != null, and that the value x safe-casts is of
 // the cast's type.
 func (c *Checker) bindValue(v *types.VarSym, x syntax.Expr, typed bool) {
+	if !typed {
+		c.entryValue(v, x)
+	}
 	if k, ok := c.narrowKeyOf(x); ok && !typed && c.aliasable(k) {
 		c.alias(v, k)
 	}
@@ -930,6 +938,21 @@ func (c *Checker) bindValue(v *types.VarSym, x syntax.Expr, typed bool) {
 		c.implied = map[*types.VarSym][]narrow{}
 	}
 	c.implied[v] = ns
+}
+
+// entryValue records that local v, assigned or declared without a type
+// with the value of x, is the enum entry x names, if it does: as K2's
+// flow has it, a when over v needn't cover the other entries, nor null,
+// after x = E.B. Not of a Boolean constant, nor of a val or var whose
+// type is given, var x: E = E.B.
+func (c *Checker) entryValue(v *types.VarSym, x syntax.Expr) {
+	var lit coverage
+	lit.add(x)
+	if len(lit.entries) != 1 || lit.null || lit.isTrue || lit.isFalse || len(lit.classes) > 0 || len(lit.types) > 0 {
+		return
+	}
+	k := narrow{sym: v, t: c.scope.narrowed(v)}
+	c.scope.narrows = c.excluding(c.scope.narrows, k, otherValues(x.Type(), &lit))
 }
 
 // condVal records the smart casts that v, a Boolean val of value x,
@@ -1268,6 +1291,10 @@ func (c *Checker) assignsDeferred(v *types.VarSym) bool {
 		return false
 	case v.Kind == types.Local:
 		return true
+	case v.Kind == types.Global:
+		// In the initializers of the file's properties, which run in the
+		// file's class's static initializer.
+		return c.state.fileInit && slices.ContainsFunc(c.file.Decls, func(d syntax.Decl) bool { return d == v.Decl })
 	}
 	return v.Kind == types.Prop && c.state.init && v.Owner == c.state.cls
 }

@@ -197,6 +197,45 @@ class KSub : K<String>("sub") {
     fun K<Int>.use2(): String = kb()
 }
 `, nil},
+		{"is check of a projected subject's subclass", `
+sealed class SG<T> {
+    class O1<T>(val p1: Int) : SG<T>()
+    class O2<T>(val p2: Int) : SG<T>()
+}
+open class Base<T>
+class Sub<T> : Base<T>()
+class Pair2<A, B> : Base<A>()
+class Fixed : Base<String>()
+interface Src<out T>
+class SrcImpl<T> : Src<T>
+fun t(i2: SG<out CharSequence>, i3: SG<in String>, b: Base<out Number>, s: Src<Number>, s2: Src<out Number>) {
+    if (i2 is SG.O2<CharSequence>) println(i2.p2)
+    if (i2 is SG.O2<in CharSequence>) println(i2.p2)
+    if (i2 is SG.O2<out CharSequence>) println(i2.p2)
+    if (i2 is SG.O2<String>) println(i2.p2)
+    if (i3 is SG.O1<String>) println(i3.p1)
+    if (i3 is SG.O1<Any>) println(i3.p1)
+    if (b is Sub<Number>) println(b)
+    if (b is Sub<Int>) println(b)
+    if (b is Pair2<Number, String>) println(b)
+    if (s is SrcImpl<Number>) println(s)
+    if (s is SrcImpl<Int>) println(s)
+    if (s2 is SrcImpl<Number>) println(s2)
+}
+`, []string{"16:CANNOT_CHECK_FOR_ERASED", "18:CANNOT_CHECK_FOR_ERASED", "20:CANNOT_CHECK_FOR_ERASED", "21:CANNOT_CHECK_FOR_ERASED", "23:CANNOT_CHECK_FOR_ERASED"}},
+		{"is check of a projected subject's own class", `
+open class Base<T>
+class Sub<T> : Base<T>()
+fun f(list: MutableList<out Any?>, b: Base<out Number>, a: Any, c: Collection<out Number>) {
+    if (list is ArrayList<Any?>) println(1)
+    if (list is MutableList<Any?>) println(2)
+    if (b is Base<Number>) println(3)
+    if (b is Sub<Number>) println(4)
+    if (a is Base<out Number>) { if (a is Sub<Number>) println(5) }
+    if (c is MutableList<Number>) println(6)
+    if (c is ArrayList<Number>) println(7)
+}
+`, []string{"6:CANNOT_CHECK_FOR_ERASED", "7:CANNOT_CHECK_FOR_ERASED", "9:CANNOT_CHECK_FOR_ERASED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := strings.Join(checkErrorNames(t, tc.src), " ")
