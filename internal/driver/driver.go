@@ -848,14 +848,19 @@ func (o *javaOutside) Supers(name string) ([]string, bool) {
 		// Its supertypes by the names written, which Java sources need
 		// for the member types it inherits: KotlinInner3 in a Java
 		// subclass of a Kotlin class whose superclass declares it. A
-		// supertype with type arguments is left out: the inner classes
-		// inherited through it would lose them, as SuperClass<String>'s
-		// NestedInSuperClass, whose T the Java sources' signatures can't
-		// give, so they stay unresolved.
+		// supertype with type arguments only where SuperSigs gives its
+		// signature: the inner classes inherited through it, as
+		// SuperClass<String>'s NestedInSuperClass, take their outer
+		// class's type arguments from it; else they stay unresolved.
 		var supers []string
 		for _, st := range k.decl.Supers {
-			if st.Type == nil || st.Type.Name == "" || len(st.Type.Args) > 0 {
+			if st.Type == nil || st.Type.Name == "" {
 				continue
+			}
+			if len(st.Type.Args) > 0 {
+				if _, ok := o.typeSig(k, st.Type); !ok {
+					continue
+				}
 			}
 			if n := o.kotlinType(k, st.Type.Name); n != "" {
 				supers = append(supers, n)
@@ -872,6 +877,103 @@ func (o *javaOutside) Supers(name string) ([]string, bool) {
 		supers = append([]string{info.Super}, supers...)
 	}
 	return supers, info.Access&cf.AccInterface != 0
+}
+
+// SuperSigs returns the type parameters of one of the program's Kotlin
+// classes and its supertypes' generic signatures, if it can write them
+// all (see typeSig).
+func (o *javaOutside) SuperSigs(name string) (tparams, sigs []string, ok bool) {
+	k := o.kotlin[name]
+	if k == nil {
+		return nil, nil, false
+	}
+	for _, tp := range k.decl.TypeParams {
+		tparams = append(tparams, tp.Name)
+	}
+	for _, st := range k.decl.Supers {
+		if st.Type == nil {
+			continue
+		}
+		sig, ok := o.typeSig(k, st.Type)
+		if !ok {
+			return nil, nil, false
+		}
+		sigs = append(sigs, sig)
+	}
+	return tparams, sigs, true
+}
+
+// InnerOf returns the class one of the program's inner Kotlin classes is
+// in, or "".
+func (o *javaOutside) InnerOf(name string) string {
+	if k := o.kotlin[name]; k != nil && k.decl.Inner {
+		return k.outer
+	}
+	return ""
+}
+
+// javaOfKotlin are the Java classes of the Kotlin types a Kotlin class's
+// supertypes' type arguments name by their simple names, as Java sees
+// them: kotlin.Int is java.lang.Integer.
+var javaOfKotlin = map[string]string{
+	"Any": "java/lang/Object", "String": "java/lang/String", "CharSequence": "java/lang/CharSequence",
+	"Number": "java/lang/Number", "Comparable": "java/lang/Comparable", "Throwable": "java/lang/Throwable",
+	"Int": "java/lang/Integer", "Long": "java/lang/Long", "Short": "java/lang/Short", "Byte": "java/lang/Byte",
+	"Char": "java/lang/Character", "Boolean": "java/lang/Boolean", "Float": "java/lang/Float", "Double": "java/lang/Double",
+	"Iterable": "java/lang/Iterable", "MutableIterable": "java/lang/Iterable",
+	"Collection": "java/util/Collection", "MutableCollection": "java/util/Collection",
+	"List": "java/util/List", "MutableList": "java/util/List", "Set": "java/util/Set", "MutableSet": "java/util/Set",
+	"Map": "java/util/Map", "MutableMap": "java/util/Map",
+}
+
+// typeSig returns the generic signature of a type written in Kotlin class
+// k's supertypes, with its type arguments, as Java sees it: a class of
+// the program or the class path, a built-in type named by its simple
+// name, or k's type parameter. Not a function type, a nested class's
+// type with its outer class's arguments, or a name it doesn't resolve.
+func (o *javaOutside) typeSig(k *kotlinClass, t *syntax.TypeRef) (string, bool) {
+	if t == nil || t.Name == "" {
+		return "", false
+	}
+	if len(t.Args) == 0 && !strings.Contains(t.Name, ".") {
+		for _, tp := range k.decl.TypeParams {
+			if tp.Name == t.Name {
+				return "T" + tp.Name + ";", true
+			}
+		}
+	}
+	n := o.kotlinType(k, t.Name)
+	if n == "" {
+		n = javaOfKotlin[t.Name]
+	}
+	if n == "" || strings.HasPrefix(n, "kotlin/") {
+		return "", false // a Kotlin type Java sees by another name
+	}
+	var b strings.Builder
+	b.WriteString("L" + n)
+	if len(t.Args) > 0 {
+		b.WriteByte('<')
+		for _, a := range t.Args {
+			if a.Variance == types.Star {
+				b.WriteByte('*')
+				continue
+			}
+			switch a.Variance {
+			case types.Out:
+				b.WriteByte('+')
+			case types.In:
+				b.WriteByte('-')
+			}
+			s, ok := o.typeSig(k, a.Type)
+			if !ok {
+				return "", false
+			}
+			b.WriteString(s)
+		}
+		b.WriteByte('>')
+	}
+	b.WriteByte(';')
+	return b.String(), true
 }
 
 // exists reports whether a class of the program or the class path has an

@@ -31,6 +31,20 @@ type Classes interface {
 	Constant(class, field string) (value any, desc string)
 }
 
+// GenericClasses is implemented by Classes that know the generic
+// supertypes and the inner classes of some of their classes: the module's
+// Kotlin classes, whose inner classes a Java source names as javac does,
+// with the type arguments their outer class has in its supertypes.
+type GenericClasses interface {
+	// SuperSigs returns the names of a class's type parameters and the
+	// generic signatures of its supertypes, Lp/A<Ljava/lang/String;>;,
+	// or false if it doesn't know them all.
+	SuperSigs(name string) (tparams, sigs []string, ok bool)
+	// InnerOf returns the class an inner class is in, or "" if the class
+	// isn't inner.
+	InnerOf(name string) string
+}
+
 // NewSet indexes the classes of files, nested ones too.
 func NewSet(files []*File) *Set {
 	s := &Set{classes: map[string]*Class{}}

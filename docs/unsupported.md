@@ -1128,10 +1128,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   toward an inherited member that must be overridden because it has
   several implementations; a class-path Java class's do not.
 - Java sources compiled with the program see the member classes a
-  Kotlin class inherits only through supertypes written without type
-  arguments: a Java subclass of `class K : Base<String>()` that names
-  `Inner`, declared in `Base<T>`, leaves the name unresolved in the
-  signatures `kc` reads, as the inner class's `T` would be lost.
+  Kotlin class inherits through a supertype with type arguments, as
+  `Base<String>.Inner` in a Java subclass of `class K :
+  Base<String>()`, only where those arguments are classes, built-in
+  types named by their simple names, or the class's type parameters,
+  each with such arguments: not function types, nor a nested class's
+  type with its outer class's arguments. Through other supertypes the
+  name stays unresolved in the signatures `kc` reads.
 - Without an expected type, a reference to a generic function whose
   type parameters its receiver's type doesn't give (`Box<Int>::first`
   for `fun <T> Box<T>.first()` is fine) is an error.
