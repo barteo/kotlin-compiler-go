@@ -32,6 +32,7 @@ type Parser struct {
 	// collapsed nodes, kept with their storage.
 	top       builder
 	reparsers []*reparser
+	evOpen    []evOpen // ParseEvents' stack of open nodes
 }
 
 // Parse parses text as the file at path. It never fails: syntax errors are
@@ -75,6 +76,46 @@ func (p *Parser) ParseOptions(path, text string, o psimode.Options) (*Snapshot, 
 		return p.parseMode(path, text, modeCompile)
 	}
 	return p.parse(path, text, false)
+}
+
+// ParseEvents parses text as ParseOptions does in compile mode, but
+// writes the tree to ev as events (see psimode.Events) rather than
+// building a Snapshot. ev's slices are reused. Stages but Positions are
+// timed.
+func (p *Parser) ParseEvents(path, text string, ev *psimode.Events) ParseStages {
+	var st ParseStages
+	t0 := time.Now()
+	var depth int
+	p.kinds, p.starts, p.soft, depth = tokenize(text, p.kinds[:0], p.starts[:0], p.soft[:0])
+	t1 := time.Now()
+	st.Lex = t1.Sub(t0)
+	ev.Ops, ev.Toks, ev.Bad = ev.Ops[:0], ev.Toks[:0], false
+	if depth > maxNesting {
+		ev.Bad = true
+		st.Events = time.Since(t1)
+		return st
+	}
+	// About 0.9 of the tokens aren't trivia, and there are 0.6 nodes for
+	// each of those.
+	if n := len(p.kinds); cap(ev.Toks) < n {
+		ev.Toks = make([]psimode.Tok, 0, n)
+		ev.Ops = make([]psimode.Op, 0, n+n*3/4)
+	}
+	b := &p.top
+	b.reset(text, p.kinds, p.starts, p.soft, false)
+	kp := createForTopLevelNonLazy(b)
+	if strings.HasSuffix(path, ".kts") {
+		kp.parseScript()
+	} else {
+		kp.parseFile()
+	}
+	t2 := time.Now()
+	st.Events = t2.Sub(t1)
+	w := eventWriter{ev: ev, open: p.evOpen[:0]}
+	w.emit(b)
+	p.evOpen = w.open
+	st.Publish = time.Since(t2)
+	return st
 }
 
 // parseMode is how parse builds the tree.

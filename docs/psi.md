@@ -271,6 +271,17 @@ lowering passes still cost too much: what is left of lowering is
 building the AST and walking a tree twice the size of `syntax`'s
 allocations, with no single site above 10%.
 
+- **Events.** `Parser.ParseEvents` parses as compile mode does but
+  writes the tree as a post-order list of leaves and node ends
+  (`psimode.Events`) rather than building a `Snapshot`: no node ranges,
+  no whitespace balancing, and slices reused between files
+  (`TestFusedEvents` checks it against the compile tree). It is the input
+  of a lowering that is to build the AST bottom-up, from each node's
+  children's values, without walking a tree. Parsing alone, it takes
+  27.5 ms for coroutines against compile mode's 42 ms (lex 11, grammar
+  13, writing the events 3.5), and 98 ms for testdata against 178 ms,
+  allocating 0.6 and 2.4 MB rather than 11 and 76 MB.
+
 ## analysis
 
 `analysis.AnalyzeArena(ctx, cfg, snapshots)` analyzes the snapshots as one

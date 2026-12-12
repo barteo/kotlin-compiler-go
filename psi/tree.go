@@ -1,6 +1,10 @@
 package psi
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/barteo/kotlin-compiler-go/internal/psimode"
+)
 
 // Tree building: a port of PsiBuilderImpl.balanceWhiteSpaces and of the
 // parts of its tree construction psi needs, plus the edge binders from
@@ -299,4 +303,83 @@ func (w *treeWriter) reparse(b *builder, lo, hi int, k Kind) {
 	}
 	w.emit(sb)
 	w.reparsers = append(w.reparsers, r)
+}
+
+// eventWriter writes a compile tree as psimode.Events, in post-order and
+// without trivia. Nodes keep no ranges, so whitespace isn't balanced: a
+// node's position is that of its first token, which balancing doesn't
+// change.
+type eventWriter struct {
+	ev   *psimode.Events
+	open []evOpen // the nodes not ended yet
+	kids int32    // children of the innermost open node so far
+}
+
+type evOpen struct{ kids, tok int32 }
+
+// leaves writes the tokens [from, to) of b, but trivia and empty ones.
+func (w *eventWriter) leaves(b *builder, from, to int) {
+	ev := w.ev
+	for i := from; i < to; i++ {
+		s, e := b.starts[i], b.starts[i+1]
+		if t := b.types[i]; s < e && !isWhitespaceOrComment(t) {
+			ev.Ops = append(ev.Ops, psimode.Op{Kind: uint16(t), Kids: -1, Tok: int32(len(ev.Toks))})
+			ev.Toks = append(ev.Toks, psimode.Tok{Kind: uint16(t), Start: s, End: e})
+			w.kids++
+		}
+	}
+}
+
+// emit writes b's production list, setting Bad at an error element.
+func (w *eventWriter) emit(b *builder) {
+	b.compact()
+	ev := w.ev
+	prods := b.prods
+	tok := 0
+	for i := 0; i < len(prods); i++ {
+		p := prods[i]
+		md := &b.markers[p.m]
+		at := int(p.lex)
+		switch p.kind {
+		case prodStart:
+			w.leaves(b, tok, at)
+			tok = at
+			if md.typ == KindERROR_ELEMENT || md.flags&mLazy != 0 {
+				ev.Bad = true
+				return
+			}
+			if md.flags&mCollapsed != 0 {
+				j := i + 1
+				for prods[j].m != p.m || prods[j].kind != prodDone {
+					j++
+				}
+				end := int(prods[j].lex)
+				// As treeWriter, even when empty.
+				ev.Ops = append(ev.Ops, psimode.Op{Kind: uint16(md.typ), Kids: -1, Tok: int32(len(ev.Toks))})
+				ev.Toks = append(ev.Toks, psimode.Tok{Kind: uint16(md.typ), Start: b.starts[at], End: b.starts[end]})
+				w.kids++
+				tok, i = end, j
+				continue
+			}
+			w.open = append(w.open, evOpen{kids: w.kids, tok: int32(len(ev.Toks))})
+			w.kids = 0
+		case prodDone:
+			if i == len(prods)-1 {
+				at = b.n // the root keeps every token
+			}
+			w.leaves(b, tok, at)
+			tok = at
+			k := md.typ
+			if i == len(prods)-1 && k == KindKT_FILE {
+				k = KindFILE
+			}
+			o := w.open[len(w.open)-1]
+			w.open = w.open[:len(w.open)-1]
+			ev.Ops = append(ev.Ops, psimode.Op{Kind: uint16(k), Kids: w.kids, Tok: o.tok})
+			w.kids = o.kids + 1
+		case prodError:
+			ev.Bad = true
+			return
+		}
+	}
 }
