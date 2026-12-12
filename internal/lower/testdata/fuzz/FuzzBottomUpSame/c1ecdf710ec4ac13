@@ -1,0 +1,2 @@
+go test fuzz v1
+string("open class A interface A interface A fun (A00):A0=00(000A 0&&000A 0)A0000 '000000000000000000000000000000000000000000000000000000000000000000000000'class A<A>(A:A)fun<A00>(A:A<ou&A0>,A:A<ou&A0>){(0!=0){val A00=0.val(A)//\n}}")

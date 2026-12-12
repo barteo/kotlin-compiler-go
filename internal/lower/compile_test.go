@@ -166,8 +166,53 @@ func TestDeclineReport(t *testing.T) {
 		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".kt") {
 			b, _ := os.ReadFile(p)
 			path, src = p, string(b)
+			if os.Getenv("KC_DECLINES_VALID") != "" {
+				f, _, errs := File(psi.Parse(p, src))
+				if len(errs) > 0 || f == nil || len(f.Errors) > 0 {
+					return nil
+				}
+			}
 			c.File(path, src)
 		}
 		return err
+	})
+}
+
+// FuzzBottomUpSame checks, from the test files, which the bottom-up
+// lowering covers, rather than from fragments, that Compiler.File lowers
+// as it does top-down: the same AST and errors, or a decline.
+func FuzzBottomUpSame(f *testing.F) {
+	for _, root := range []string{"../../testdata", "../../psi/testdata/src"} {
+		filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && strings.HasSuffix(path, ".kt") {
+				if b, err := os.ReadFile(path); err == nil && len(b) < 4096 {
+					f.Add(string(b))
+				}
+			}
+			return err
+		})
+	}
+	f.Fuzz(func(t *testing.T, src string) {
+		var bu Compiler
+		td := Compiler{TopDown: true}
+		got, gerrs, gok := bu.File("F.kt", src)
+		want, werrs, wok := td.File("F.kt", src)
+		if gok != wok {
+			t.Fatalf("ok is %v, top-down %v", gok, wok)
+		}
+		if a, b := errorList(werrs), errorList(gerrs); a != b {
+			t.Fatalf("errors differ:\ntop-down:  %s\nbottom-up: %s", a, b)
+		}
+		if (want == nil) != (got == nil) {
+			t.Fatalf("top-down gives %v, bottom-up %v", want != nil, got != nil)
+		}
+		if len(werrs) > 0 || want == nil {
+			// Such a file is lowered again by File; Diff can't match the
+			// maps' keys of declarations an error dropped.
+			return
+		}
+		if d := syntax.Diff(want, got, false); d != "" {
+			t.Error("ASTs differ:\n" + d)
+		}
 	})
 }

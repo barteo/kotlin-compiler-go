@@ -38,7 +38,7 @@ func (u *bottomUp) typeWith(n *buEntry, recv bool) (*syntax.TypeRef, []syntax.An
 		case psi.KindMODIFIER_LIST:
 			nmods++
 		case psi.KindUSER_TYPE, psi.KindFUNCTION_TYPE, psi.KindNULLABLE_TYPE, psi.KindDYNAMIC_TYPE,
-			psi.KindINTERSECTION_TYPE, psi.KindTYPE_REFERENCE:
+			psi.KindINTERSECTION_TYPE, psi.KindUNION_TYPE, psi.KindTYPE_REFERENCE:
 			elem = c
 		case psi.KindQUEST:
 			quest = c
@@ -148,6 +148,19 @@ func (u *bottomUp) typeElem(n *buEntry, recv bool) *syntax.TypeRef {
 		}
 		t.And = u.typeRef(right)
 		return t
+	case psi.KindUNION_TYPE:
+		ut := &syntax.TypeRef{}
+		nk := u.kids(n)
+		for i := range nk {
+			if nk[i].kind == psi.KindTYPE_REFERENCE {
+				ut.Union = append(ut.Union, u.typeRef(&nk[i]))
+			}
+		}
+		if len(ut.Union) == 0 {
+			u.decline()
+		}
+		ut.P = ut.Union[0].P
+		return ut
 	case psi.KindFUNCTION_TYPE:
 		ft := &syntax.TypeRef{P: u.pos(n)}
 		var recvNode *buEntry

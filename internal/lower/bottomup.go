@@ -326,8 +326,17 @@ func (u *bottomUp) annotated(r *buEntry, kk []buEntry) {
 	if inner.fl&flLead != 0 {
 		a.next = inner.c
 	}
+	if inner.kind == psi.KindLABELED_EXPRESSION {
+		switch exprKid(u.innermostLabel(inner)).kind {
+		case psi.KindFOR, psi.KindWHILE, psi.KindDO_WHILE, psi.KindBLOCK:
+		default:
+			// @A l@{ }: its value, kept for its statement (expr).
+			a.expr = u.expr(inner)
+		}
+	}
 	switch {
-	case inner.kind == psi.KindBLOCK, inner.kind == psi.KindLABELED_EXPRESSION, inner.vk == buAssign,
+	case inner.kind == psi.KindLABELED_EXPRESSION:
+	case inner.kind == psi.KindBLOCK, inner.vk == buAssign,
 		inner.kind == psi.KindFOR, inner.kind == psi.KindWHILE, inner.kind == psi.KindDO_WHILE:
 		// Only a statement: see stmt and bodyOf.
 	case inner.kind == psi.KindANNOTATED_EXPRESSION:
@@ -565,7 +574,7 @@ func (u *bottomUp) act(r *buEntry, kk []buEntry) {
 		syntax.Parenthesized(x)
 		r.vk = buExpr
 		u.setX(r, x)
-	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION:
+	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION, psi.KindERROR_SAFE_ACCESS_EXPRESSION:
 		u.qualified(r, kk)
 	case psi.KindCALL_EXPRESSION:
 		u.call(r, kk)
@@ -696,6 +705,7 @@ var deferredKinds = func() *kindSet {
 		psi.KindCLASS_INITIALIZER, psi.KindTYPEALIAS, psi.KindPACKAGE_DIRECTIVE,
 		psi.KindIMPORT_DIRECTIVE, psi.KindIMPORT_ALIAS, psi.KindFILE_ANNOTATION_LIST, psi.KindCONTEXT_PARAMETER_LIST,
 		psi.KindCONTEXT_RECEIVER, psi.KindCOMPANION_BLOCK, psi.KindDYNAMIC_TYPE, psi.KindINTERSECTION_TYPE,
+		psi.KindUNION_TYPE, psi.KindENUM_ENTRY_SUPERCLASS_REFERENCE_EXPRESSION,
 	} {
 		m[k] = true
 	}

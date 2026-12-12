@@ -28,7 +28,13 @@ func (u *bottomUp) expr(e *buEntry) syntax.Expr {
 	case buDefer:
 		switch e.kind {
 		case psi.KindLABELED_EXPRESSION:
-			return u.labeledExpr(e)
+			// Once: an annotated one's may be asked again (annotated).
+			if x := u.xOf(e); x != nil {
+				return x
+			}
+			x := u.labeledExpr(e)
+			u.setX(e, x)
+			return x
 		case psi.KindANNOTATED_EXPRESSION:
 			if u.xOf(e) != nil {
 				return u.xOf(e)
@@ -360,23 +366,24 @@ func (u *bottomUp) postfix(r *buEntry, kk []buEntry) {
 	}
 }
 
-// qualified is lowerer.qualified, for a DOT_QUALIFIED_EXPRESSION or a
-// SAFE_ACCESS_EXPRESSION.
+// qualified is lowerer.qualified, for a DOT_QUALIFIED_EXPRESSION, a
+// SAFE_ACCESS_EXPRESSION or an ERROR_SAFE_ACCESS_EXPRESSION.
 func (u *bottomUp) qualified(r *buEntry, kk []buEntry) {
 	x, y, n := operands(kk)
 	if n != 2 {
 		u.decline()
 	}
 	safe := r.kind == psi.KindSAFE_ACCESS_EXPRESSION
+	errorSafe := r.kind == psi.KindERROR_SAFE_ACCESS_EXPRESSION
 	var recv syntax.Expr
 	if e := &kk[x]; e.vk == buCall {
-		recv = u.finishCall(e, !safe)
+		recv = u.finishCall(e, r.kind == psi.KindDOT_QUALIFIED_EXPRESSION)
 	} else {
 		recv = u.expr(e)
 	}
 	var dot syntax.Pos
 	for i := x + 1; i < y; i++ {
-		if k := kk[i].kind; k == psi.KindDOT || k == psi.KindSAFE_ACCESS {
+		if k := kk[i].kind; k == psi.KindDOT || k == psi.KindSAFE_ACCESS || k == psi.KindERROR_SAFE_ACCESS {
 			dot = u.pos(&kk[i])
 		}
 	}
@@ -384,14 +391,30 @@ func (u *bottomUp) qualified(r *buEntry, kk []buEntry) {
 	sel := &kk[y]
 	switch sel.vk {
 	case buRef:
-		u.setX(r, u.member(recv, sel, safe, dot))
+		m := u.member(recv, sel, safe, dot)
+		m.ErrorSafe = errorSafe
+		u.setX(r, m)
 		return
 	case buCall:
 		p := &u.calls[sel.a]
 		if p.callee.vk != buRef {
-			break
+			// r.(f)(args) is (f)(r, args).
+			if safe || errorSafe || p.callee.kind != psi.KindPARENTHESIZED || p.targsOnly || p.c.TypeArgs != nil {
+				break
+			}
+			c := p.c
+			c.Fun = u.expr(&p.callee)
+			syntax.LabelLambdas(c)
+			c.Args = append([]syntax.Expr{recv}, c.Args...)
+			c.Recv = true
+			if c.Names != nil {
+				c.Names = append([]string{""}, c.Names...)
+			}
+			u.setX(r, c)
+			return
 		}
 		m := u.member(recv, &p.callee, safe, dot)
+		m.ErrorSafe = errorSafe
 		if p.targsOnly {
 			u.propTypeArg(m, p)
 			u.setX(r, m)
@@ -437,7 +460,19 @@ func (u *bottomUp) call(r *buEntry, kk []buEntry) {
 		}
 	}
 	if callee.vk == buRef && ta == nil && args == nil && u.text(callee) == "suspend" {
-		u.decline() // suspend { }
+		// suspend { ... }: a lambda with the suspend modifier (lowerer.call).
+		la := &kk[len(kk)-1]
+		if ak := u.kids(la); lambdas == 1 && la.kind == psi.KindLAMBDA_ARGUMENT && len(ak) > 0 && u.lambdaLike(&ak[0]) &&
+			!strings.Contains(u.l.src[callee.end:la.start], "\n") {
+			lam, ok := u.expr(&ak[0]).(*syntax.Lambda)
+			if !ok {
+				u.decline()
+			}
+			lam.P, lam.SuspendMod = u.pos(callee), true
+			r.vk = buExpr
+			u.setX(r, lam)
+			return
+		}
 	}
 	r.vk, r.a = buCall, int32(len(u.calls))
 	if ta != nil && args == nil && lambdas == 0 {
@@ -604,7 +639,9 @@ func (u *bottomUp) colonColon(r *buEntry, kk []buEntry) {
 	if left := prevKid(kk, cc); left != nil {
 		switch {
 		case left.kind == psi.KindQUEST:
-			u.decline()
+			// A?::f, a.B?::class: lowerer.colonColonLeft, of a name.
+			name, at := u.dottedName(prevKid(kk, left))
+			ref = &syntax.TypeRef{P: at, Name: name, Nullable: true}
 		case left.fl&flTargs != 0:
 			// A<T>::f: lowerer.genericName, of a name.
 			if left.kind != psi.KindCALL_EXPRESSION || left.vk != buCall {
@@ -1041,4 +1078,43 @@ func (u *bottomUp) numberAnons() {
 			return true
 		})
 	}
+}
+
+// dottedName returns the name a.b.C that e, lowered, spells, and the
+// position of its last name, or declines (lowerer.dottedName).
+func (u *bottomUp) dottedName(e *buEntry) (string, syntax.Pos) {
+	if e == nil {
+		u.decline()
+	}
+	if e.vk == buRef {
+		if e.sub != psi.KindIDENTIFIER {
+			u.decline()
+		}
+		return u.ident(e), u.pos(e)
+	}
+	if e.kind != psi.KindDOT_QUALIFIED_EXPRESSION || e.vk != buExpr {
+		u.decline()
+	}
+	var walk func(x syntax.Expr) string
+	walk = func(x syntax.Expr) string {
+		switch x := x.(type) {
+		case *syntax.Ident:
+			if x.Grouped {
+				break
+			}
+			return x.Name
+		case *syntax.Member:
+			if x.Safe || x.Grouped || x.ErrorSafe {
+				break
+			}
+			return walk(x.X) + "." + x.Name
+		}
+		u.decline()
+		return ""
+	}
+	m, ok := u.xOf(e).(*syntax.Member)
+	if !ok {
+		u.decline()
+	}
+	return walk(m), m.P
 }
