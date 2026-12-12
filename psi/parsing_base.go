@@ -13,6 +13,8 @@ type abstractParsing struct {
 	base   *builder
 	direct bool
 	isLazy bool
+	marks  *builder // the builder under b's views
+
 }
 
 // probe readies a negative fast path, which returns early where the
@@ -55,12 +57,8 @@ func (p *abstractParsing) getLastToken() Kind {
 func (p *abstractParsing) error(msg string)     { p.b.error(msg) }
 func (p *abstractParsing) lookahead(k int) Kind { return p.b.lookAhead(k) }
 
-func (p *abstractParsing) mark() Marker {
-	if p.direct {
-		return p.base.mark()
-	}
-	return p.b.mark()
-}
+// mark calls the underlying builder's mark, which no view overrides.
+func (p *abstractParsing) mark() Marker { return p.marks.mark() }
 
 func (p *abstractParsing) eof() bool {
 	if b := p.base; b.st != stUnchecked {
@@ -202,6 +200,13 @@ func (p *abstractParsing) tokenMatches(t, k Kind) bool {
 }
 
 func (p *abstractParsing) at(k Kind) bool {
+	if hardKind[k] && p.base.st >= stKnown {
+		return p.base.curTT == k
+	}
+	return p.atRest(k)
+}
+
+func (p *abstractParsing) atRest(k Kind) bool {
 	b := p.base
 	if b.st < stKnown && p.direct {
 		b.tokenTypeSlow()

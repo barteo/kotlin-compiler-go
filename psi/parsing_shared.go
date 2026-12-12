@@ -64,8 +64,8 @@ func newKotlinParsing(b psiBuilder, isTopLevel, isLazy bool) *kotlinParsing {
 	if !direct {
 		base = noBuilder
 	}
-	p := &kotlinParsing{abstractParsing: abstractParsing{b: b, base: base, direct: direct, isLazy: isLazy}}
-	p.expr = &exprParsing{abstractParsing: abstractParsing{b: b, base: base, direct: direct, isLazy: isLazy}, kp: p}
+	p := &kotlinParsing{abstractParsing: abstractParsing{b: b, base: base, direct: direct, isLazy: isLazy, marks: b.base()}}
+	p.expr = &exprParsing{abstractParsing: abstractParsing{b: b, base: base, direct: direct, isLazy: isLazy, marks: b.base()}, kp: p}
 	if !isTopLevel {
 		p.expr.byClause = b.(*byClauseBuilder)
 	}

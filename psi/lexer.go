@@ -1,6 +1,7 @@
 package psi
 
 import (
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -54,7 +55,9 @@ type lexer struct {
 // [starts[i], starts[i+1]); starts has one extra entry equal to len(src).
 // soft[i] is the soft keyword an IDENTIFIER token spells, or 0, so that
 // the parser matches soft keywords without comparing text.
-func tokenize(src string, kinds []Kind, starts []int32, soft []Kind) ([]Kind, []int32, []Kind) {
+//
+// It also returns the maximum bracket nesting of the tokens.
+func tokenize(src string, kinds []Kind, starts []int32, soft []Kind) ([]Kind, []int32, []Kind, int) {
 	if n := len(src)/3 + 16; cap(kinds) < n {
 		// About one token per three bytes of Kotlin.
 		kinds = make([]Kind, 0, n)
@@ -62,6 +65,7 @@ func tokenize(src string, kinds []Kind, starts []int32, soft []Kind) ([]Kind, []
 		soft = make([]Kind, 0, n)
 	}
 	lx := lexer{src: src, interpReq: -1}
+	d, m := 0, 0
 	for {
 		k, ok := lx.next()
 		if !ok {
@@ -70,10 +74,23 @@ func tokenize(src string, kinds []Kind, starts []int32, soft []Kind) ([]Kind, []
 		kinds = append(kinds, k)
 		starts = append(starts, int32(lx.tokStart))
 		soft = append(soft, lx.soft)
+		d += int(nestingDelta[k])
+		m = max(m, d)
 	}
 	starts = append(starts, int32(len(src)))
-	return kinds, starts, soft
+	return kinds, starts, soft, m
 }
+
+// nestingDelta is the change of bracket nesting at each kind of token.
+var nestingDelta = func() (t [1 << 16]int8) {
+	for _, k := range []Kind{KindLPAR, KindLBRACE, KindLBRACKET, KindLONG_TEMPLATE_ENTRY_START} {
+		t[k] = 1
+	}
+	for _, k := range []Kind{KindRPAR, KindRBRACE, KindRBRACKET, KindLONG_TEMPLATE_ENTRY_END} {
+		t[k] = -1
+	}
+	return t
+}()
 
 func (lx *lexer) push(st lexState) {
 	lx.stack = append(lx.stack, lexFrame{lx.state, lx.lBraces, lx.interpReq})
@@ -407,6 +424,22 @@ var multiOpsByFirst = func() (t [256][]struct {
 	return t
 }()
 
+// asciiSpace holds the whitespace characters.
+var asciiSpace = [256]bool{' ': true, '\n': true, '\t': true, '\f': true}
+
+// simpleOps holds the single-character operators that start no other
+// token: lexMain's rules before singleOps match nothing at them.
+var simpleOps = func() (t [256]Kind) {
+	for c := range 128 {
+		if singleOps[c] == 0 || len(multiOpsByFirst[c]) > 0 || isDigit(byte(c)) || asciiIdentStart[c] || asciiSpace[c] ||
+			strings.IndexByte("\"$/#'`.!", byte(c)) >= 0 {
+			continue
+		}
+		t[c] = singleOps[c]
+	}
+	return t
+}()
+
 func (lx *lexer) lexMain() (Kind, bool) {
 	p := lx.pos
 	c := lx.src[p]
@@ -415,6 +448,21 @@ func (lx *lexer) lexMain() (Kind, bool) {
 	// starts with a letter.
 	if asciiIdentStart[c] {
 		return lx.lexWord(p, lx.identEnd(p+1)), true
+	}
+
+	// Whitespace, and punctuation that no rule below but singleOps
+	// matches, except braces in a long template entry.
+	if asciiSpace[c] {
+		j := p + 1
+		for j < len(lx.src) && asciiSpace[lx.src[j]] {
+			j++
+		}
+		lx.pos = j
+		return KindWHITE_SPACE, true
+	}
+	if k := simpleOps[c]; k != 0 && (lx.state != stLongTemplate || c != '{' && c != '}') {
+		lx.pos = p + 1
+		return k, true
 	}
 
 	// String start: {INTERPOLATION}?\"

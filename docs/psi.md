@@ -192,6 +192,45 @@ cost left to remove. At about 137 ms for testdata it is three times the
 45 ms of `syntax`'s parsing, which is more than the separate tree and
 lowering passes leave room for under the strict gate.
 
+- **Engine, second pass.** The builder keeps the current token's type
+  in a register, which whatever moves the cursor, remaps a token,
+  changes the joining mode or starts a speculative parse clears; the
+  parser's `tt`, `at`, `eof`, `advance` and `mark` answer from it in
+  code the compiler inlines, `at` for hard keywords and punctuation by a
+  table. Where the ported grammar marked, found nothing and rolled back
+  or dropped the marker (after every call, for a trailing lambda; before
+  every declaration, for modifiers) it now checks first, leaving the
+  builder as the mark and rollback would have. Marks fell from 2.07 to
+  1.22 per token and rollbacks from 0.42 to 0.09 (`go test -tags
+  psistats -run TestEngineStats ./psi` counts them). Markers are 8
+  bytes. Bracket nesting is counted while lexing, and whitespace and
+  plain punctuation take a fast path in the lexer. Parsed eagerly, the
+  grammar went from about 140 to about 77 ms (runs interleaved with the
+  previous engine's) and the whole parse from 218 to 156 ms. Trees are
+  unchanged (`TestCorpusTrees`, `TestEagerLazySame`, and the
+  differential fuzz against the previous engine, lazy and eager, fresh
+  and reused `Parser`).
+
+After the second engine pass, medians of 6 runs:
+
+| Path | testdata ms/op | testdata MB/op | testdata allocs/op | coroutines ms/op | coroutines MB/op | coroutines allocs/op |
+|---|---:|---:|---:|---:|---:|---:|
+| `syntax` | 121 | 85 | 483k | 27 | 15 | 99k |
+| `psi-compile` | 354 | 193 | 945k | 85 | 36 | 193k |
+
+| `psi-compile` stage | testdata ms/op | coroutines ms/op |
+|---|---:|---:|
+| lex | 25 | 11 |
+| events | 52 | 12 |
+| publish | 82 | 17 |
+| positions | 6 | 3 |
+| lowering | 187 | 38 |
+
+Eager parsing of testdata now takes about 25 ms to lex, 77 ms for the
+grammar and 45 ms for the full tree. What is left of the grammar's time
+is spread over the ported grammar's own functions and the builder calls
+they make, with no single site above 10%.
+
 ## analysis
 
 `analysis.AnalyzeArena(ctx, cfg, snapshots)` analyzes the snapshots as one

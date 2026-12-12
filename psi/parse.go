@@ -72,7 +72,8 @@ func (p *Parser) ParseMeasured(path, text string) (*Snapshot, ParseStages) {
 func (p *Parser) parse(path, text string, eager bool) (*Snapshot, ParseStages) {
 	var st ParseStages
 	t0 := time.Now()
-	p.kinds, p.starts, p.soft = tokenize(text, p.kinds[:0], p.starts[:0], p.soft[:0])
+	var depth int
+	p.kinds, p.starts, p.soft, depth = tokenize(text, p.kinds[:0], p.starts[:0], p.soft[:0])
 	p.lexed = append(p.lexed[:0], p.kinds...)
 	t1 := time.Now()
 	st.Lex = t1.Sub(t0)
@@ -80,7 +81,7 @@ func (p *Parser) parse(path, text string, eager bool) (*Snapshot, ParseStages) {
 	// The tree's arena goes to the snapshot. Kotlin has about 1.7 nodes
 	// per token.
 	w := treeWriter{nodes: make([]node, 1, len(p.kinds)+len(p.kinds)*3/4+16), lexed: p.lexed, reparsers: p.reparsers}
-	if nesting(p.kinds) > maxNesting {
+	if depth > maxNesting {
 		w.open(KindFILE, 0)
 		b := newBuilder(text, p.kinds, p.starts, p.soft, false)
 		w.leaves(b, 0, b.n)
@@ -114,19 +115,4 @@ func (p *Parser) parse(path, text string, eager bool) (*Snapshot, ParseStages) {
 	s := newSnapshot(path, text, nodes, w.diags)
 	st.Positions = time.Since(t3)
 	return s, st
-}
-
-// nesting returns the maximum bracket nesting of a token stream.
-func nesting(kinds []Kind) int {
-	d, m := 0, 0
-	for _, k := range kinds {
-		switch k {
-		case KindLPAR, KindLBRACE, KindLBRACKET, KindLONG_TEMPLATE_ENTRY_START:
-			d++
-			m = max(m, d)
-		case KindRPAR, KindRBRACE, KindRBRACKET, KindLONG_TEMPLATE_ENTRY_END:
-			d--
-		}
-	}
-	return m
 }
