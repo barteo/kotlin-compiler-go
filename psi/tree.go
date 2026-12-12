@@ -93,9 +93,9 @@ func (b *builder) edgePosition(binder binderID, lo, hi int) int {
 // binderOf returns the edge binder of production entry p.
 func (b *builder) binderOf(p prod) binderID {
 	if p.kind == prodStart {
-		return b.markers[p.m].left
+		return b.markers[p.m].left()
 	}
-	return b.markers[p.m].right
+	return b.markers[p.m].right()
 }
 
 // balanceWhiteSpaces is PsiBuilderImpl.balanceWhiteSpaces: it moves every
@@ -221,13 +221,13 @@ func (w *treeWriter) emit(b *builder) {
 		case prodStart:
 			w.leaves(b, tok, at)
 			tok = at
-			if md.collapsed {
+			if md.flags&mCollapsed != 0 {
 				j := i + 1
 				for prods[j].m != p.m || prods[j].kind != prodDone {
 					j++
 				}
 				end := int(prods[j].lex)
-				if md.lazy {
+				if md.flags&mLazy != 0 {
 					w.reparse(b, at, end, md.typ)
 				} else {
 					w.leaf(md.typ, b.starts[at], b.starts[end])
@@ -242,7 +242,7 @@ func (w *treeWriter) emit(b *builder) {
 			w.open(k, b.starts[at])
 			if k == KindERROR_ELEMENT {
 				pend = append(pend, len(w.diags))
-				w.syntaxError(b.starts[at], b.starts[at], b.msgOf(md))
+				w.syntaxError(b.starts[at], b.starts[at], b.msgOf(p.m))
 			}
 		case prodDone:
 			if i == len(prods)-1 {
@@ -266,7 +266,7 @@ func (w *treeWriter) emit(b *builder) {
 			s := b.starts[at]
 			w.open(KindERROR_ELEMENT, s)
 			w.close(s)
-			w.syntaxError(s, s, b.msgOf(md))
+			w.syntaxError(s, s, b.msgOf(p.m))
 		}
 	}
 }

@@ -38,20 +38,29 @@ type prod struct {
 	kind uint8
 }
 
-// markerData holds no pointers, so that the garbage collector needn't
-// scan the marker list: error messages are in builder.msgs.
+// markerData is a marker's data, in 8 bytes without pointers, so that
+// the garbage collector needn't scan the marker list and mark stores it
+// whole: error messages are in builder.msgs.
 type markerData struct {
-	typ       Kind
-	left      binderID
-	right     binderID
-	collapsed bool
-	lazy      bool  // collapsed lazily; reparsed when the tree is built
-	start     int32 // lexeme index of the start production
-	msg       int32 // 1 + the index in builder.msgs of an ERROR_ELEMENT's or error item's message, or 0
+	typ   Kind
+	bind  uint8 // the left binder, and the right one << 4
+	flags uint8 // mCollapsed, mLazy, mHasMsg
 	// prod is the index the start production had when it was added;
 	// Precede can since have moved it to a later index (startIndex).
 	prod int32
 }
+
+const (
+	mCollapsed uint8 = 1 << iota
+	mLazy            // collapsed lazily; reparsed when the tree is built
+	mHasMsg          // an ERROR_ELEMENT or error item with a message in builder.msgs
+)
+
+// defaultBinders is markerData.bind for the default edge binders.
+const defaultBinders = uint8(defaultLeftBinder) | uint8(defaultRightBinder)<<4
+
+func (d *markerData) left() binderID  { return binderID(d.bind & 15) }
+func (d *markerData) right() binderID { return binderID(d.bind >> 4) }
 
 // Marker is PsiBuilder.Marker.
 type Marker struct {
@@ -78,7 +87,10 @@ type builder struct {
 
 	markers []markerData
 	prods   []prod
-	msgs    []string // error messages (markerData.msg)
+	// msgs holds the error messages of the markers whose mHasMsg is set.
+	// A marker index can be reused after a rollback, which the flag
+	// guards against.
+	msgs map[int32]string
 
 	// newlines and join are the stacks of the newline and complex-token
 	// joining modes, whose tops are newlinesOn and joinOn.
@@ -113,21 +125,29 @@ func (b *builder) reset(src string, types []Kind, starts []int32, soft []Kind, l
 	markers, prods, msgs, remaps := b.markers[:0], b.prods[:0], b.msgs, b.remaps[:0]
 	newlines, join := append(b.newlines[:0], true), append(b.join[:0], true)
 	clear(msgs)
-	// About 1.5 markers and productions per token.
+	// Up to about 1.5 markers and 2 productions per token.
 	if n := len(types) + len(types)/2 + 16; cap(markers) < n {
 		markers = make([]markerData, 0, n)
+	}
+	if n := 2*len(types) + 16; cap(prods) < n {
 		prods = make([]prod, 0, n)
 	}
 	*b = builder{
 		src: src, types: types, starts: starts, soft: soft, n: len(types),
-		markers: markers, prods: prods, msgs: msgs[:0], remaps: remaps,
+		markers: markers, prods: prods, msgs: msgs, remaps: remaps,
 		newlines: newlines, join: join, newlinesOn: true, joinOn: true, lazy: lazy, lastPrecede: -1,
 	}
 }
 
-func isWhitespaceOrComment(k Kind) bool {
-	return k == KindWHITE_SPACE || k == KindEOL_COMMENT || k == KindBLOCK_COMMENT || k == kDocComment || k == KindSHEBANG_COMMENT
-}
+func isWhitespaceOrComment(k Kind) bool { return trivia[k] }
+
+// trivia holds the whitespace and comment kinds, indexed by any Kind.
+var trivia = func() (t [1 << 16]bool) {
+	for _, k := range []Kind{KindWHITE_SPACE, KindEOL_COMMENT, KindBLOCK_COMMENT, kDocComment, KindSHEBANG_COMMENT} {
+		t[k] = true
+	}
+	return t
+}()
 
 // ---- PsiBuilderImpl ----
 
@@ -260,7 +280,7 @@ func (b *builder) mark() Marker {
 		b.skipWhitespace()
 	}
 	i := int32(len(b.markers))
-	b.markers = append(b.markers, markerData{left: defaultLeftBinder, right: defaultRightBinder, start: int32(b.cur), prod: int32(len(b.prods))})
+	b.markers = append(b.markers, markerData{bind: defaultBinders, prod: int32(len(b.prods))})
 	b.prods = append(b.prods, prod{m: i, lex: int32(b.cur), kind: prodStart})
 	return Marker{b, i}
 }
@@ -303,7 +323,8 @@ func (b *builder) error(msg string) {
 		}
 	}
 	i := int32(len(b.markers))
-	b.markers = append(b.markers, markerData{typ: KindERROR_ELEMENT, msg: b.addMsg(msg), right: defaultRightBinder})
+	b.markers = append(b.markers, markerData{typ: KindERROR_ELEMENT, bind: uint8(defaultRightBinder) << 4})
+	b.setMsg(i, msg)
 	b.prods = append(b.prods, prod{m: i, lex: int32(b.cur), kind: prodError})
 }
 
@@ -338,8 +359,8 @@ func (m Marker) Done(k Kind) {
 	// previous token. The left-bound types are the two Kotlin
 	// KtLeftBoundNodeTypes and, since the IntelliJ platform bundled with
 	// Kotlin 2.4, TokenType.ERROR_ELEMENT.
-	if (k == KindCONSTRUCTOR_DELEGATION_CALL || k == KindCONSTRUCTOR_DELEGATION_REFERENCE || k == KindERROR_ELEMENT) && m.b.isEmpty(int(d.start), m.b.cur) {
-		d.left = defaultRightBinder
+	if (k == KindCONSTRUCTOR_DELEGATION_CALL || k == KindCONSTRUCTOR_DELEGATION_REFERENCE || k == KindERROR_ELEMENT) && m.b.isEmpty(int(m.b.prods[m.b.startIndex(m.i)].lex), m.b.cur) {
+		d.bind = d.bind&^15 | uint8(defaultRightBinder)
 	}
 	m.b.prods = append(m.b.prods, prod{m: m.i, lex: int32(m.b.cur), kind: prodDone})
 }
@@ -350,30 +371,33 @@ func (m Marker) Collapse(k Kind) {
 	if statsOn {
 		stats.collapses++
 	}
-	m.b.markers[m.i].collapsed = true
+	m.b.markers[m.i].flags |= mCollapsed
 	if m.b.lazy && (k == KindBLOCK || k == KindLAMBDA_EXPRESSION) {
-		m.b.markers[m.i].lazy = true
+		m.b.markers[m.i].flags |= mLazy
 	}
 }
 
 // Error is Marker.error: done as an ERROR_ELEMENT with a message.
 func (m Marker) Error(msg string) {
 	m.Done(KindERROR_ELEMENT)
-	m.b.markers[m.i].msg = m.b.addMsg(msg)
+	m.b.setMsg(m.i, msg)
 }
 
-// addMsg stores an error message for markerData.msg.
-func (b *builder) addMsg(msg string) int32 {
-	b.msgs = append(b.msgs, msg)
-	return int32(len(b.msgs))
+// setMsg gives marker m an error message.
+func (b *builder) setMsg(m int32, msg string) {
+	if b.msgs == nil {
+		b.msgs = map[int32]string{}
+	}
+	b.msgs[m] = msg
+	b.markers[m].flags |= mHasMsg
 }
 
-// msgOf returns the error message of marker data md.
-func (b *builder) msgOf(md *markerData) string {
-	if md.msg == 0 {
+// msgOf returns the error message of marker m.
+func (b *builder) msgOf(m int32) string {
+	if b.markers[m].flags&mHasMsg == 0 {
 		return ""
 	}
-	return b.msgs[md.msg-1]
+	return b.msgs[m]
 }
 
 // Drop is Marker.drop.
@@ -410,7 +434,7 @@ func (m Marker) Precede() Marker {
 	i := b.startIndex(m.i)
 	n := int32(len(b.markers))
 	b.lastPrecede = n
-	b.markers = append(b.markers, markerData{left: defaultLeftBinder, right: defaultRightBinder, start: b.prods[i].lex, prod: int32(i)})
+	b.markers = append(b.markers, markerData{bind: defaultBinders, prod: int32(i)})
 	b.prods = append(b.prods, prod{})
 	copy(b.prods[i+1:], b.prods[i:])
 	b.prods[i] = prod{m: n, lex: b.prods[i+1].lex, kind: prodStart}
@@ -419,8 +443,7 @@ func (m Marker) Precede() Marker {
 
 // SetCustomEdgeTokenBinders is Marker.setCustomEdgeTokenBinders.
 func (m Marker) SetCustomEdgeTokenBinders(left, right binderID) {
-	m.b.markers[m.i].left = left
-	m.b.markers[m.i].right = right
+	m.b.markers[m.i].bind = uint8(left) | uint8(right)<<4
 }
 
 // ---- SemanticWhitespaceAwarePsiBuilderImpl ----

@@ -57,7 +57,7 @@ func (p *Parser) RetainedBytes() int {
 // retainedBytes returns the size of the slices b keeps for reuse.
 func (b *builder) retainedBytes() int {
 	return cap(b.markers)*int(unsafe.Sizeof(markerData{})) + cap(b.prods)*int(unsafe.Sizeof(prod{})) +
-		cap(b.msgs)*int(unsafe.Sizeof("")) + cap(b.remaps)*int(unsafe.Sizeof(remap{})) + cap(b.newlines) + cap(b.join)
+		len(b.msgs)*int(unsafe.Sizeof("")) + cap(b.remaps)*int(unsafe.Sizeof(remap{})) + cap(b.newlines) + cap(b.join)
 }
 
 // ParseMeasured is Parse that also reports stage timings.

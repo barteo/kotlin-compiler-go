@@ -90,18 +90,18 @@ func kpRS(s tokenSet) *tokenSet { return &s }
 // kpSetLeftBinder and kpSetRightBinder are setCustomEdgeTokenBinders
 // with a null right or left argument (which keeps the current binder).
 func kpSetLeftBinder(m Marker, left binderID) {
-	m.SetCustomEdgeTokenBinders(left, m.b.markers[m.i].right)
+	m.SetCustomEdgeTokenBinders(left, m.b.markers[m.i].right())
 }
 
 func kpSetRightBinder(m Marker, right binderID) {
-	m.SetCustomEdgeTokenBinders(m.b.markers[m.i].left, right)
+	m.SetCustomEdgeTokenBinders(m.b.markers[m.i].left(), right)
 }
 
 func (p *kotlinParsing) initPatterns() {
 	p.lastDotAfterReceiverLParPattern = newFirstBefore(
 		p.atSetPred(kpReceiverTypeTerminators, kpReceiverTypeTerminators),
 		func(topLevel bool) bool {
-			if topLevel && p.atSet(kpDefinitelyOutOfReceiverSet) {
+			if topLevel && p.atSet(&kpDefinitelyOutOfReceiverSet) {
 				return true
 			}
 			return topLevel && !p.at(KindQUEST) && !p.at(KindLPAR) && !p.at(KindRPAR)
@@ -110,7 +110,7 @@ func (p *kotlinParsing) initPatterns() {
 	p.lastDotAfterReceiverNotLParPattern = newLastBefore(
 		p.atSetPred(kpReceiverTypeTerminators, kpReceiverTypeTerminators),
 		func(topLevel bool) bool {
-			if topLevel && (p.atSet(kpDefinitelyOutOfReceiverSet) || p.at(KindLPAR)) {
+			if topLevel && (p.atSet(&kpDefinitelyOutOfReceiverSet) || p.at(KindLPAR)) {
 				return true
 			}
 			if topLevel && p.at(KindIDENTIFIER) {
@@ -577,7 +577,7 @@ func (p *kotlinParsing) doParseModifierList(tokenConsumer func(Kind), modifierKe
 			return false
 		}
 		t := p.tt()
-		if t != KindAT && t != KindCONTEXT_KEYWORD && (t != KindIDENTIFIER || p.b.softKeyword() != KindCONTEXT_KEYWORD) && !p.atSet(modifierKeywords) {
+		if t != KindAT && t != KindCONTEXT_KEYWORD && (t != KindIDENTIFIER || p.b.softKeyword() != KindCONTEXT_KEYWORD) && !p.atSet(&modifierKeywords) {
 			return false
 		}
 	}
@@ -595,12 +595,12 @@ func (p *kotlinParsing) doParseModifierList(tokenConsumer func(Kind), modifierKe
 
 func (p *kotlinParsing) tryParseModifier(tokenConsumer func(Kind), noModifiersBefore, modifierKeywords tokenSet) bool {
 	// Fast path: no modifier keyword here; atSet changes nothing when false.
-	if p.probe() && !p.atSet(modifierKeywords) {
+	if p.probe() && !p.atSet(&modifierKeywords) {
 		return false
 	}
 	marker := p.mark()
 
-	if p.atSet(modifierKeywords) {
+	if p.atSet(&modifierKeywords) {
 		lookahead := p.lookahead(1)
 
 		if p.at(KindFUN_KEYWORD) && lookahead != KindINTERFACE_KEYWORD {
@@ -802,7 +802,7 @@ func (p *kotlinParsing) parseAnnotationTargetIfNeeded(mode annotationParsingMode
 	}
 
 	targetKeyword := kNone
-	if p.atSet(kpAnnotationTargets) {
+	if p.atSet(&kpAnnotationTargets) {
 		targetKeyword = p.tt()
 	}
 	if mode == annFileAnnotationsWhenPackageOmitted && !(targetKeyword == KindFILE_KEYWORD && p.lookahead(1) == KindCOLON) {
@@ -948,7 +948,7 @@ func (p *kotlinParsing) parseClassOrObject(object bool, nameMode nameParsingMode
 	hasConstructorModifiers := p.parseModifierList(kpEmpty)
 
 	// Some modifiers found, but no parentheses following: class has already ended, and we are looking at something else
-	if hasConstructorModifiers && !p.atSet(kpLparLbraceColonConstructorKeywordSet) {
+	if hasConstructorModifiers && !p.atSet(&kpLparLbraceColonConstructorKeywordSet) {
 		beforeConstructorModifiers.RollbackTo()
 		if object {
 			return KindOBJECT_DECLARATION
@@ -1088,7 +1088,7 @@ func (p *kotlinParsing) parseEnumEntry() kpParseEnumEntryResult {
 
 	p.parseModifierList(kpNoModifiersBeforeForEnumEntry)
 
-	if !p.atSet(kpSoftKeywordsAtMemberStart) && p.at(KindIDENTIFIER) {
+	if !p.atSet(&kpSoftKeywordsAtMemberStart) && p.at(KindIDENTIFIER) {
 		p.advance() // IDENTIFIER
 
 		if p.at(KindLPAR) {
@@ -1420,7 +1420,7 @@ func (p *kotlinParsing) parseProperty(mode declarationParsingMode) Kind {
 				propertyComponentKind = p.parsePropertyComponent(&alreadyRead)
 			}
 
-			if !p.atSet(kpEOLOrSemicolonRbraceSet) {
+			if !p.atSet(&kpEOLOrSemicolonRbraceSet) {
 				if p.getLastToken() != KindSEMICOLON {
 					p.errorUntil(
 						"Property getter or setter expected",
@@ -1482,7 +1482,7 @@ func (p *kotlinParsing) parseMultiDeclarationEntry(follow, recoverySet tokenSet,
 
 	p.advance() // LPAR | LBRACKET
 
-	if !p.atSet(follow) {
+	if !p.atSet(&follow) {
 		for {
 			if p.at(KindCOMMA) {
 				p.errorAndAdvance("Expecting a name")
@@ -1593,7 +1593,7 @@ func (p *kotlinParsing) parsePropertyComponent(notAllowedKind *kpPropertyCompone
 
 	if !p.at(KindLPAR) && propertyComponentKind != kpComponentField {
 		// Account for Jet-114 (val a : int get {...})
-		if !p.atSet(kpAccessorFirstOrPropertyEnd) {
+		if !p.atSet(&kpAccessorFirstOrPropertyEnd) {
 			p.errorUntil("Accessor body expected", orSet(kpAccessorFirstOrPropertyEnd, newSet(KindLBRACE, KindLPAR, KindEQ)))
 		} else {
 			closeDeclarationWithCommentBinders(propertyComponent, KindPROPERTY_ACCESSOR, true)
@@ -1767,7 +1767,7 @@ func (p *kotlinParsing) parseReceiverType(title string, nameFollow tokenSet) boo
 
 	p.createTruncatedBuilder(lastDot).parseTypeRefWithoutIntersectionsOrUnions()
 
-	if p.atSet(kpReceiverTypeTerminators) {
+	if p.atSet(&kpReceiverTypeTerminators) {
 		p.advance() // expectation
 	} else {
 		p.errorWithRecovery("Expecting '.' before a "+title+" name", &nameFollow)
@@ -1790,7 +1790,7 @@ func (p *kotlinParsing) lastDotAfterReceiver() int {
  * IDENTIFIER
  */
 func (p *kotlinParsing) parseFunctionOrPropertyName(receiverFound bool, title string, nameFollow, recoverySet tokenSet, nameRequired bool) {
-	if !nameRequired && p.atSet(nameFollow) {
+	if !nameRequired && p.atSet(&nameFollow) {
 		return // no name
 	}
 
@@ -2042,7 +2042,7 @@ func (p *kotlinParsing) parseFunctionContract() bool {
  *   ;
  */
 func (p *kotlinParsing) parseTypeParameter() {
-	if p.atSet(kpTypeParameterGtRecoverySet) {
+	if p.atSet(&kpTypeParameterGtRecoverySet) {
 		p.error("Type parameter declaration expected")
 		return
 	}
@@ -2469,7 +2469,7 @@ func (p *kotlinParsing) valueParameterLoop(inFunctionTypeContext bool, recoveryS
 
 	noError := true
 
-	if !p.at(KindRPAR) && !p.atSet(recoverySet) {
+	if !p.at(KindRPAR) && !p.atSet(&recoverySet) {
 		for {
 			offsetBefore := p.b.currentOffset()
 			if p.at(KindRPAR) {
@@ -2493,7 +2493,7 @@ func (p *kotlinParsing) valueParameterLoop(inFunctionTypeContext bool, recoveryS
 				if inFunctionTypeContext {
 					first = kpLambdaValueParameterFirst
 				}
-				if !p.atSet(first) {
+				if !p.atSet(&first) {
 					break
 				}
 				if offsetBefore == p.b.currentOffset() {

@@ -217,7 +217,7 @@ func (e *exprParsing) parseExpression() {
 
 // parseExpressionMsg is parseExpression(String messageIfNotExpressionFirst).
 func (e *exprParsing) parseExpressionMsg(messageIfNotExpressionFirst string) {
-	if !e.atSet(kpExpressionFirst) {
+	if !e.atSet(&kpExpressionFirst) {
 		e.error(messageIfNotExpressionFirst)
 		return
 	}
@@ -322,7 +322,7 @@ func (e *exprParsing) parsePrefixExpression() {
 		if e.isAtLabelDefinitionOrMissingIdentifier() {
 			e.b.restoreJoiningComplexTokensState()
 			e.parseLabeledExpression()
-		} else if e.atSet(epPrefixOperations) {
+		} else if e.atSet(&epPrefixOperations) {
 			expression := e.mark()
 
 			e.parseOperationReference()
@@ -443,7 +443,7 @@ func (e *exprParsing) parsePostfixExpression() {
 			e.parseSelectorCallExpression()
 
 			expression.Done(expressionType)
-		} else if e.atSet(epPostfixOperations) {
+		} else if e.atSet(&epPostfixOperations) {
 			e.parseOperationReference()
 			expression.Done(KindPOSTFIX_EXPRESSION)
 		} else {
@@ -863,14 +863,14 @@ func (e *exprParsing) parseWhenEntry() {
 		if e.at(KindARROW) {
 			e.advance() // ARROW
 
-			if e.atSet(epWhenConditionRecoverySet) {
+			if e.atSet(&epWhenConditionRecoverySet) {
 				e.error("Expecting an element")
 			} else {
 				e.parseControlStructureBody()
 			}
 		} else if e.at(KindLBRACE) { // no arrow, probably it's simply missing
 			e.parseControlStructureBody()
-		} else if !e.atSet(epWhenConditionRecoverySet) {
+		} else if !e.atSet(&epWhenConditionRecoverySet) {
 			e.errorAndAdvance("Expecting '->'")
 		}
 	} else {
@@ -902,7 +902,7 @@ func (e *exprParsing) parseWhenEntryNotElse() {
 	e.parseWhenEntryGuardOrSuggest()
 
 	e.expectRS(KindARROW, "Expecting '->'", &epWhenConditionRecoverySet)
-	if e.atSet(epWhenConditionRecoverySet) {
+	if e.atSet(&epWhenConditionRecoverySet) {
 		e.error("Expecting an element")
 	} else {
 		e.parseControlStructureBody()
@@ -926,7 +926,7 @@ func (e *exprParsing) parseWhenCondition() {
 		e.advance() // IN_KEYWORD or NOT_IN
 		mark.Done(KindOPERATION_REFERENCE)
 
-		if e.atSet(epWhenConditionRecoverySetWithArrow) {
+		if e.atSet(&epWhenConditionRecoverySetWithArrow) {
 			e.error("Expecting an element")
 		} else {
 			e.parseExpression()
@@ -935,7 +935,7 @@ func (e *exprParsing) parseWhenCondition() {
 	case KindIS_KEYWORD, KindNOT_IS:
 		e.advance() // IS_KEYWORD or NOT_IS
 
-		if e.atSet(epWhenConditionRecoverySetWithArrow) {
+		if e.atSet(&epWhenConditionRecoverySetWithArrow) {
 			e.error("Expecting a type")
 		} else {
 			e.kp.parseTypeRef()
@@ -1250,10 +1250,10 @@ func (e *exprParsing) parseStatementsScript(isScriptTopLevel bool) {
 		e.advance() // SEMICOLON
 	}
 	for !e.eof() && !e.at(KindRBRACE) {
-		if !e.atSet(epStatementFirst) {
+		if !e.atSet(&epStatementFirst) {
 			e.errorAndAdvance("Expecting an element")
 		}
-		if e.atSet(epStatementFirst) {
+		if e.atSet(&epStatementFirst) {
 			e.parseStatement(isScriptTopLevel)
 		}
 		if e.at(KindSEMICOLON) {
@@ -1265,7 +1265,7 @@ func (e *exprParsing) parseStatementsScript(isScriptTopLevel bool) {
 		} else if !isScriptTopLevel && !e.newlineBefore() {
 			severalStatementsError := "Unexpected tokens (use ';' to separate expressions on the same line)"
 
-			if e.atSet(epStatementNewLineQuickRecoverySet) {
+			if e.atSet(&epStatementNewLineQuickRecoverySet) {
 				e.error(severalStatementsError)
 			} else {
 				e.errorUntil(severalStatementsError, epSeveralStatementsRecoverySet)
@@ -1282,7 +1282,7 @@ func (e *exprParsing) parseStatementsScript(isScriptTopLevel bool) {
  */
 func (e *exprParsing) parseStatement(isScriptTopLevel bool) {
 	if !e.parseLocalDeclaration( /* rollbackIfDefinitelyNotExpression = */ false /* isScriptTopLevel = */, isScriptTopLevel) {
-		if !e.atSet(epExpressionFirst) {
+		if !e.atSet(&epExpressionFirst) {
 			e.errorAndAdvance("Expecting a statement")
 		} else if isScriptTopLevel {
 			scriptInitializer := e.mark()
@@ -1501,12 +1501,12 @@ func (e *exprParsing) parseTry() {
 		catchBlock := e.mark()
 		e.advance() // CATCH_KEYWORD
 
-		if e.atSet(epTryCatchRecoveryTokenSet) {
+		if e.atSet(&epTryCatchRecoveryTokenSet) {
 			e.error("Expecting exception variable declaration")
 		} else {
 			parameters := e.mark()
 			e.expectRS(KindLPAR, "Expecting '('", &epTryCatchRecoveryTokenSet)
-			if !e.atSet(epTryCatchRecoveryTokenSet) {
+			if !e.atSet(&epTryCatchRecoveryTokenSet) {
 				e.kp.parseValueParameter( /*typeRequired = */ true)
 				if e.at(KindCOMMA) {
 					e.advance() // trailing comma
@@ -1619,7 +1619,7 @@ func (e *exprParsing) parseReturn() {
 
 	e.parseLabelReferenceWithNoWhitespace()
 
-	if e.atSet(epExpressionFirst) && !e.at(kEOLOrSemicolon) {
+	if e.atSet(&epExpressionFirst) && !e.at(kEOLOrSemicolon) {
 		e.parseExpression()
 	}
 
@@ -1781,7 +1781,7 @@ func (e *exprParsing) parseValueArgumentList() {
 					e.errorAndAdvanceN("Unexpected type specification", 2)
 				}
 				if !e.at(KindCOMMA) {
-					if e.atSet(kpExpressionFirst) {
+					if e.atSet(&kpExpressionFirst) {
 						e.error("Expecting ','")
 						continue
 					} else {

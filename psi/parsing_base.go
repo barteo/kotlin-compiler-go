@@ -202,9 +202,26 @@ func (p *abstractParsing) tokenMatches(t, k Kind) bool {
 }
 
 func (p *abstractParsing) at(k Kind) bool {
-	if hardKind[k] {
-		if b := p.base; b.st >= stKnown {
-			return b.curTT == k
+	b := p.base
+	if b.st < stKnown && p.direct {
+		b.tokenTypeSlow()
+	}
+	if b.st >= stKnown {
+		// Fast path: the known token is k, or can match k only as
+		// IDENTIFIER, a soft keyword or EOL_OR_SEMICOLON can.
+		t := b.curTT
+		if t == k {
+			return true
+		}
+		if hardKind[k] {
+			return false
+		}
+		if k == KindIDENTIFIER {
+			if !isSoftKeyword(t) {
+				return false
+			}
+		} else if k != kEOLOrSemicolon && t != KindIDENTIFIER {
+			return false // k is a soft keyword
 		}
 	}
 	return p.atSlow(k)
@@ -242,7 +259,7 @@ func (p *abstractParsing) atSlow(k Kind) bool {
 }
 
 // _atSet is the side-effect-free atSet.
-func (p *abstractParsing) _atSet(s tokenSet) bool {
+func (p *abstractParsing) _atSet(s *tokenSet) bool {
 	t := p.tt()
 	if s.has(t) {
 		return true
@@ -255,7 +272,25 @@ func (p *abstractParsing) _atSet(s tokenSet) bool {
 	return false
 }
 
-func (p *abstractParsing) atSet(s tokenSet) bool {
+func (p *abstractParsing) atSet(s *tokenSet) bool {
+	b := p.base
+	if b.st < stKnown && p.direct {
+		b.tokenTypeSlow()
+	}
+	if b.st >= stKnown {
+		// Fast path: a known token is in s, or matches nothing else of s.
+		t := b.curTT
+		if s.has(t) {
+			return true
+		}
+		if t != KindIDENTIFIER && !isSoftKeyword(t) && !s.has(kEOLOrSemicolon) {
+			return false
+		}
+	}
+	return p.atSetSlow(s)
+}
+
+func (p *abstractParsing) atSetSlow(s *tokenSet) bool {
 	if statsOn {
 		stats.atSets++
 	}
@@ -441,7 +476,7 @@ func (p *abstractParsing) atPred(lookFor Kind, topLevelOnly bool) tokenStreamPre
 
 // atSetPred is AbstractKotlinParsing.AtSet.
 func (p *abstractParsing) atSetPred(lookFor, topLevelOnly tokenSet) tokenStreamPredicate {
-	return func(topLevel bool) bool { return (topLevel || !p.atSet(topLevelOnly)) && p.atSet(lookFor) }
+	return func(topLevel bool) bool { return (topLevel || !p.atSet(&topLevelOnly)) && p.atSet(&lookFor) }
 }
 
 func (p *abstractParsing) matchTokenStreamPredicate(pattern tokenStreamPattern) int {
