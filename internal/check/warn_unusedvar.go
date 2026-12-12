@@ -252,17 +252,18 @@ func (c *Checker) unusedVarWarnings() {
 		if vs != nil && neverWritten(vs) {
 			// The variables of var [a, b] = e share the var: it can be
 			// val only if none of them is assigned, as kotlinc judges.
-			ok := true
-			if d := u.destr[vs]; d != nil {
+			p, ok := vs.P, true
+			if d := u.destr[vs]; d != nil && (d.Form == nil || !d.Form.Full) {
+				p = d.P
 				for _, e := range d.Stmts {
-					if e.P == vs.P && u.vars[e.Sym] != nil && !neverWritten(e) {
+					if u.vars[e.Sym] != nil && !neverWritten(e) {
 						ok = false
 					}
 				}
 			}
-			if ok && !canBeVal[vs.P] {
-				canBeVal[vs.P] = true
-				c.warnf(vs.P, "CAN_BE_VAL", "this 'var' property is never written to, it can be declared as 'val'")
+			if ok && !canBeVal[p] {
+				canBeVal[p] = true
+				c.warnf(p, "CAN_BE_VAL", "this 'var' property is never written to, it can be declared as 'val'")
 			}
 		}
 		if vs != nil && vs.Mutable && vs.Init == nil && !delegated && !v.annot && len(v.updates) == 0 && !v.incDec {

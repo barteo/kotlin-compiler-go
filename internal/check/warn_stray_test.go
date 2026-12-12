@@ -111,9 +111,14 @@ fun f() {
     var (v5, v6) = Pair(1, "")
     v5 = 2
     print(v5); print(v6)
+    var [v7, v8] = Pair(1, "")
+    print(v7); print(v8)
+    var [v9, v10] = Pair(1, "")
+    v10 = ""
+    print(v9); print(v10)
 }
-`, Options{Warnings: true, ExtraWarnings: true})
-	if want := []string{"3:CAN_BE_VAL"}; !slices.Equal(got, want) {
+`, Options{Warnings: true, ExtraWarnings: true, Features: langfeat.Set(0).With(langfeat.NameBasedDestructuring, true)})
+	if want := []string{"12:CAN_BE_VAL", "3:CAN_BE_VAL"}; !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
