@@ -20,6 +20,19 @@ import (
 // from the class path are the JDK's Java methods and that have an
 // implementation of the program's (see checkJDKImpls).
 func (c *Checker) inheritedFunGroups(d *syntax.ClassDecl, jdk bool) [][]*types.FunSym {
+	return c.funGroupsOf(d, jdk, false)
+}
+
+// libraryFunGroups returns the groups inheritedFunGroups leaves out that
+// have members from the class path, as a Kotlin library's, which the
+// checks of their parameter names judge.
+func (c *Checker) libraryFunGroups(d *syntax.ClassDecl) [][]*types.FunSym {
+	return c.funGroupsOf(d, false, true)
+}
+
+// funGroupsOf returns inheritedFunGroups(d, jdk), or libraryFunGroups(d)
+// with lib.
+func (c *Checker) funGroupsOf(d *syntax.ClassDecl, jdk, lib bool) [][]*types.FunSym {
 	cls := d.Sym
 	this := cls.This()
 	var delegated []*types.ClassSym
@@ -78,7 +91,7 @@ func (c *Checker) inheritedFunGroups(d *syntax.ClassDecl, jdk bool) [][]*types.F
 			if slices.ContainsFunc(gr, func(g *types.FunSym) bool { return g.Owner.External && renamedJDK(g) }) {
 				continue
 			}
-		} else if external[i] {
+		} else if external[i] != lib {
 			continue
 		}
 		if len(gr) < 2 || !sameJVMParams(gr, jdk) {
@@ -211,6 +224,9 @@ func (c *Checker) checkInheritedFuns(d *syntax.ClassDecl, mixed bool) map[string
 	cls := d.Sym
 	this := cls.This()
 	reported := map[string]bool{}
+	for _, gr := range c.libraryFunGroups(d) {
+		c.supertypeParamNameWarnings(d, gr)
+	}
 	for _, gr := range c.inheritedFunGroups(d, false) {
 		name := gr[0].Name
 		c.supertypeParamNameWarnings(d, gr)
