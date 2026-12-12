@@ -591,6 +591,13 @@ func (u *unusedVars) unreadAfter(sym *types.VarSym, v *localVar, loc stmtLoc) bo
 			}
 			b, i = l.block, l.index
 		case *syntax.Try:
+			if b == p.Finally && u.tryLeaves(p) {
+				// The end of a finally block after a block and catches
+				// that each return or throw goes on with that jump: the
+				// enclosing tries' catches and finally blocks are
+				// checked above.
+				return true
+			}
 			// The end of its block or a catch goes through the finally
 			// block.
 			if p.Finally != nil && b != p.Finally {
@@ -742,6 +749,22 @@ func (u *unusedVars) tryKills(x *syntax.Try, sym *types.VarSym) bool {
 		return true
 	}
 	return u.blockKills(x.Body, sym) && catchesKill && (x.Finally == nil || !readsVar(x.Finally, sym))
+}
+
+// tryLeaves reports whether try statement x's block and each of its
+// catches end in a return or a throw on every path, so that its finally
+// block is entered only on the way out of the function.
+func (u *unusedVars) tryLeaves(x *syntax.Try) bool {
+	none := &types.VarSym{} // a variable that nothing reads or writes
+	if !u.blockKills(x.Body, none) {
+		return false
+	}
+	for _, ct := range x.Catches {
+		if !u.blockKills(ct.Body, none) {
+			return false
+		}
+	}
+	return true
 }
 
 // blockKills reports whether block b overwrites variable sym, or leaves

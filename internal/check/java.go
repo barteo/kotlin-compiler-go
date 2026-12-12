@@ -1496,7 +1496,7 @@ func (c *Checker) resolveImports() {
 		fs := ext.pkgFuns(pkg, simple)
 		if cls != nil {
 			c.imports[alias] = cls
-			c.classImports = append(c.classImports, memberImport{owner: cls, name: simple, p: imp.P, path: pkg})
+			c.classImports = append(c.classImports, memberImport{owner: cls, name: simple, p: imp.P, path: pkg, funs: slices.ContainsFunc(fs, c.funVisible)})
 			if c.libraryAliasPath(imp.Path, cls) {
 				if c.aliasClassImports == nil {
 					c.aliasClassImports = map[string]bool{}

@@ -128,7 +128,11 @@ own tests.
     null-marked code makes not null, which stays a platform type, being
     both the mutable collection and the read-only one: the result of a
     Java method, a Java field, or a `val` initialized with them, where
-    K2's type is `(Mutable)List<T>`.
+    K2's type is `(Mutable)List<T>`. Not of a lambda's parameter of type
+    `V` of an extension on `ConcurrentMap<K, V>` called on a
+    `ConcurrentHashMap<String, Int>`, which K2 warns of as an `Int`
+    until language version 2.6 (KTLC-416), where `kc` has an `Int!`
+    (`testsWithStdLib/problems/LambdaInConcurrentMap.kt`).
   - `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` and
     `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`, of the
     nullability that the Java annotations `kotlinc` only warns by
@@ -358,7 +362,10 @@ own tests.
     always jumps, in the right operand of `true ||` and `false &&` and
     in the body of `while (false)`, not after a loop whose only `break`
     is in such an operand, nor the dead code of a class's
-    initialization order;
+    initialization order; once for each statement, where its dead code
+    starts, as `kotlinc`'s command line prints it, though the test data
+    marks each range of it apart, as the arguments after one of type
+    `Nothing` on a later line (`deadCode/commentsInDeadCode.kt`);
     `ASSIGNED_VALUE_IS_NEVER_READ` and
     `VARIABLE_INITIALIZER_IS_REDUNDANT` only where no statement that
     may read the value comes before it is overwritten or out of scope,

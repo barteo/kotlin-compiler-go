@@ -490,3 +490,35 @@ fun inl5() {
     invokeInline { foo = 3 }
     use(foo)
 }
+fun finallyAfterThrow() {
+    var n: Int
+    try {
+        n = 1 // ASSIGNED_VALUE_IS_NEVER_READ
+        throw Exception()
+    } finally {
+        n = 2 // ASSIGNED_VALUE_IS_NEVER_READ
+    }
+    n.hashCode() // RETURN_VALUE_NOT_USED UNREACHABLE_CODE
+}
+fun finallyAfterCatchReturns() {
+    var n: Int // CAN_BE_VAL_DELAYED_INITIALIZATION VARIABLE_NEVER_READ
+    try {
+        return
+    } catch (e: Exception) {
+        throw e
+    } finally {
+        n = 3 // ASSIGNED_VALUE_IS_NEVER_READ
+    }
+}
+fun finallyReadByOuterCatch(): Int {
+    var n = 0
+    try {
+        try {
+            throw Exception()
+        } finally {
+            n = 2
+        }
+    } catch (e: Exception) {
+        return n
+    }
+}
