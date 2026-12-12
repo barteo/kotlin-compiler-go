@@ -138,6 +138,21 @@ func (c *Checker) declareEqualityBound(d *syntax.FunDecl, owner *types.ClassSym)
 			return
 		}
 	} else {
+		if cls, vals, ok := c.starClasses(name.String()); ok && len(targs) == 0 && len(lhs) == 1 {
+			// A name star imports give several classes of: the class
+			// literal's, the body phase's, is the one that is a value,
+			// if one is, and the types phase finds them all (KT-88044).
+			// If none is, it is the class literal's NONE_APPLICABLE.
+			if len(vals) == 1 {
+				var names []string
+				for _, k := range cls {
+					names = append(names, starProjected(k).String())
+				}
+				c.boundDiags(a, boundDiag{p: pos, name: "AMBIGUOUSLY_RESOLVED_EQUALITY_BOUND_ARGUMENT",
+					msg: "Equality bound argument is ambiguous between following candidates: " + strings.Join(names, ", ") + "."})
+			}
+			return
+		}
 		cls := c.classRef(qualifiedExpr(name.String(), pos))
 		if cls == nil {
 			if name.String() != "Any" && name.String() != "kotlin.Any" {

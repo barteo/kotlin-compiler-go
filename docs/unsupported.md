@@ -477,13 +477,7 @@ own tests.
   `-XXLanguage:+StrictEquals` on the command line, which `kc` accepts.
   StrictEqualsForStructuralClasses, which bounds data and value classes'
   `equals` without the annotation, isn't supported. The checks differ
-  from `kotlinc`'s in these shapes (all its conformance tests agree):
-  - An argument that names a class two star imports both declare,
-    `@EqualityBound(B::class)`, reports
-    `EQUALITY_BOUND_NOT_SUPERTYPE_OF_CONTAINING_CLASS` where `kotlinc`
-    reports `AMBIGUOUSLY_RESOLVED_EQUALITY_BOUND_ARGUMENT` (KT-88044);
-    where neither class has a companion object, `kotlinc`'s
-    `NONE_APPLICABLE` isn't reported.
+  from `kotlinc`'s in this shape (all its conformance tests agree):
   - A member a bound's smart cast hides where an extension of the
     original type exists reports `UNRESOLVED_REFERENCE` where `kotlinc`
     reports `UNRESOLVED_REFERENCE_WRONG_RECEIVER`.
