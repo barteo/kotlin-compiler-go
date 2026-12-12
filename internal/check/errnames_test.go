@@ -1293,6 +1293,21 @@ fun test(m: Mapper.Impl<String, *>, out: Out<*>, s: Out<String>) {
     m.get().bar(out)
 }
 `, []string{"11:ARGUMENT_TYPE_MISMATCH"}},
+		// K2 captures a stable receiver's projections once, also where
+		// a member's type holds the capture as an inner class's outer
+		// argument: outer.set(outer.bar()) of an Outer<out String>.
+		{"inner class value read from the same projected receiver", `
+class Outer<E> {
+    inner class Inner
+    fun bar(): Inner = Inner()
+    fun set(inner: Inner) {}
+}
+fun f(outer: Outer<out String>, other: Outer<out String>, x: Outer<String>.Inner) {
+    outer.set(outer.bar())
+    outer.set(other.bar())
+    outer.set(x)
+}
+`, []string{"9:ARGUMENT_TYPE_MISMATCH", "10:ARGUMENT_TYPE_MISMATCH"}},
 		// An inner typealias is an error, but K2 takes it as inner: its
 		// constructor is called on an instance of its class, of the
 		// instance's type arguments, though not where it expands to an

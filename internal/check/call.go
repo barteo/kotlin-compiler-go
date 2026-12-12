@@ -5384,6 +5384,11 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 		// of a Container<*>.
 		return
 	}
+	if c.sameCaptureTypeArg(x, cl, i, from, want) {
+		// The same, of a type that holds the capture:
+		// outer.set(outer.bar()) of an inner class's values.
+		return
+	}
 	name := projectedOut(x, cl, i, want)
 	if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil && name == "ARGUMENT_TYPE_MISMATCH" && cl.f.Builtin != types.ArrayLiteral {
 		// A callable reference passed for a parameter it doesn't fit is
