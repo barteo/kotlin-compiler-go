@@ -517,6 +517,13 @@ var complexTokens = func() (t [1 << 16]bool) {
 	return t
 }()
 
+// joinStarts holds the kinds that start a complex token, indexed by any
+// Kind: joinedTokenType returns any other as it is.
+var joinStarts = func() (t [1 << 16]bool) {
+	t[KindQUEST], t[KindOR], t[KindEXCL] = true, true, true
+	return t
+}()
+
 func (b *builder) joinedTokenType(raw Kind, steps int) Kind {
 	switch raw {
 	case KindQUEST:
@@ -549,9 +556,16 @@ func (b *builder) tokenType() Kind {
 }
 
 func (b *builder) tokenTypeSlow() Kind {
-	t := b.rawTokenType()
-	if b.joinOn {
-		t = b.joinedTokenType(t, 1)
+	if b.st == stUnchecked {
+		b.st = stChecked
+		b.skipWhitespace()
+	}
+	t := kNone
+	if b.cur < b.n {
+		t = b.kind(b.cur)
+		if b.joinOn && joinStarts[t] {
+			t = b.joinedTokenType(t, 1)
+		}
 	}
 	b.curTT, b.st = t, stKnown
 	if b.cur < b.n && !isComplexToken(t) {
