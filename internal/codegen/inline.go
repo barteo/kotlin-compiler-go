@@ -990,7 +990,8 @@ func (in *inliner) invoke(i int) {
 // its try in an inlined lambda. The copy isn't in the range of the body's
 // handlers, and the locals' references have their types at the handler.
 // Its jump targets have labels of their own, whose frames the copy's
-// edges give: the handler's frames have its exception in a local.
+// edges give: the handler's frames have its exception in a local. The
+// block's own handlers protect their copied ranges.
 func (in *inliner) copyFinally(f inline.Finally) {
 	c := in.c
 	start := c.Pos()
@@ -1007,9 +1008,28 @@ func (in *inliner) copyFinally(f inline.Finally) {
 			in.labels[off] = cf.NewLabel()
 		}
 	}
+	type tryStart struct {
+		snap cf.Snapshot
+		pos  int
+	}
+	starts := map[int]tryStart{} // by the handler's index in f.Handlers
 	for k := f.Start; k < f.End; k++ {
-		if off := in.b.Insns[k].Off; in.b.Frames[off] != nil {
+		off := in.b.Insns[k].Off
+		// A range ends before its handler's code, whose label is
+		// reachable once the handler is added.
+		for i, h := range f.Handlers {
+			if s, ok := starts[i]; ok && h.End == off {
+				c.Catch(s.snap, [][2]int{{s.pos, c.Pos()}}, in.labels[h.Handler], h.Catch)
+				delete(starts, i)
+			}
+		}
+		if in.b.Frames[off] != nil {
 			in.place(off)
+		}
+		for i, h := range f.Handlers {
+			if h.Start == off {
+				starts[i] = tryStart{c.Snapshot(), c.Pos()}
+			}
 		}
 		if !in.b.Drop[k] && !in.skip[k] {
 			in.insn(k)

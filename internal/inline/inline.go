@@ -154,15 +154,18 @@ type Param struct {
 // jump out of its range runs: the instructions [Start, End), by index,
 // between the handler's InlineMarker.finallyStart and finallyEnd calls.
 // Frame is the offset of the handler, whose frame gives the types of the
-// locals there.
+// locals there. Handlers are the body's exception handlers that lie
+// wholly in the block, ranges and targets, which its copy has too:
+// stdlib 2.0's use closes in a try of its own.
 type Finally struct {
 	Start, End, Frame int
+	Handlers          []cf.Handler
 }
 
 // Finallies returns the finally blocks that a jump from the instruction
 // at offset off out of the body runs, innermost first. It reports false
 // if a handler of any exception covers off whose finally block kc
-// can't copy: one without kotlinc's markers, or with jumps.
+// can't copy: one without kotlinc's markers, or with jumps out of it.
 func (b *Body) Finallies(off int) ([]Finally, bool) {
 	var out []Finally
 	seen := map[int]bool{}
@@ -183,7 +186,8 @@ func (b *Body) Finallies(off int) ([]Finally, bool) {
 // finallyAt finds the finally block of the handler at offset off: it
 // stores the exception, runs the block between the markers, then loads
 // and rethrows the exception. The block may branch within itself, as the
-// loops of ReentrantReadWriteLock.write's do.
+// loops of ReentrantReadWriteLock.write's do, and have trys of its own,
+// as stdlib 2.0's use does.
 func (b *Body) finallyAt(off int) (Finally, bool) {
 	i, ok := b.Index[off]
 	if !ok || b.Insns[i].Op != cf.ASTORE {
@@ -205,6 +209,9 @@ func (b *Body) finallyAt(off int) (Finally, bool) {
 				return Finally{}, false
 			}
 			f := Finally{Start: start, End: k, Frame: off}
+			if !b.innerHandlers(&f) {
+				return Finally{}, false
+			}
 			return f, b.closed(i+1, f)
 		case in.Op >= cf.IFEQ && in.Op <= cf.IF_ACMPNE, in.Op == cf.GOTO, in.Op == cf.IFNULL, in.Op == cf.IFNONNULL:
 			if start < 0 {
@@ -217,18 +224,40 @@ func (b *Body) finallyAt(off int) (Finally, bool) {
 	return Finally{}, false
 }
 
+// innerHandlers sets the handlers of finally block f, those whose
+// ranges and targets lie in it, the target after the range. It reports
+// false if another handler's range or target is partly in the block: a
+// handler whose range holds the whole block doesn't protect its copy.
+func (b *Body) innerHandlers(f *Finally) bool {
+	start, end := b.Insns[f.Start].Off, b.Insns[f.End].Off
+	in := func(off int) bool { return start <= off && off < end }
+	for _, h := range b.Handlers {
+		switch {
+		case in(h.Start) && h.End <= end && in(h.Handler) && h.Handler >= h.End:
+			f.Handlers = append(f.Handlers, h)
+		case in(h.Handler), in(h.Start), h.Start < start && h.End > start && h.End < end:
+			return false
+		}
+	}
+	return true
+}
+
 // closed reports whether the finally block f only branches within
-// itself, to targets with an empty stack, and nothing else jumps into it
-// or into its handler's code before it, from index from: a copy of the
-// block has labels of its own.
+// itself, to targets with an empty stack, but for the exception at the
+// targets of its handlers, and nothing else jumps into it or into its
+// handler's code before it, from index from: a copy of the block has
+// labels of its own.
 func (b *Body) closed(from int, f Finally) bool {
 	inside := func(off int) bool {
 		k, ok := b.Index[off]
 		return ok && f.Start <= k && k < f.End
 	}
+	handler := func(off int) bool {
+		return slices.ContainsFunc(f.Handlers, func(h cf.Handler) bool { return h.Handler == off })
+	}
 	for k := from; k < f.End; k++ {
 		in := &b.Insns[k]
-		if fr := b.Frames[in.Off]; fr != nil && (k < f.Start || len(fr.Stack) > 0) {
+		if fr := b.Frames[in.Off]; fr != nil && (k < f.Start || len(fr.Stack) > 0 && !(len(fr.Stack) == 1 && handler(in.Off))) {
 			return false
 		}
 		if isBranch(in.Op) && !inside(in.Target) {
