@@ -441,12 +441,11 @@ func (c *Checker) applyTypeArgs(cls *types.ClassSym, ref *syntax.TypeRef) types.
 		if a.Variance == types.Star {
 			continue
 		}
+		// An argument of an error type, Foo<Unresolved>, or a
+		// placeholder, Foo<_>, is reported and keeps the class, as in
+		// FIR: its members resolve, and a call it's passed to infers
+		// Foo<Unresolved>.
 		args[i].T = c.resolveType(a.Type)
-		// A placeholder, Foo<_>, is reported and keeps the class, as in
-		// FIR.
-		if args[i].T.K == types.Invalid && !c.u.partial && !a.Type.Placeholder {
-			return types.InvalidType
-		}
 		c.projection(a, ps[i], cls)
 	}
 	if extra != nil {

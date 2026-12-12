@@ -2319,7 +2319,9 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		return types.InvalidType
 	}
 	if t.K != types.Invalid && !t.Flex().IsNumeric() && t.Flex() != types.CharType {
-		c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, t)
+		if !c.intersectionWrongRecv(u.P, opNames[u.Op], t, false) {
+			c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, t)
+		}
 		return types.InvalidType
 	}
 	return t

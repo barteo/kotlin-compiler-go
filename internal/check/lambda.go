@@ -1420,6 +1420,65 @@ func resultPos(x *syntax.Lambda) syntax.Pos {
 	return x.P
 }
 
+// notAllowedReturn checks the value of return x, which can't leave the
+// function it names, x.Target, from a local function or an object in it,
+// against that function's return type, as K2 does besides
+// RETURN_NOT_ALLOWED: return@f of a local function in an f(): String is
+// a mismatch. It reports whether it checked it.
+func (c *Checker) notAllowedReturn(x *syntax.Jump) bool {
+	d := x.Target
+	if d == nil || d.Sym == nil {
+		return false
+	}
+	var rt types.Type
+	switch {
+	case (d.Ret != nil || d.ExprBody != nil) && d.Sym.Resolved:
+		rt = d.Sym.Ret
+	case d.Ret == nil && d.Body != nil:
+		rt = types.UnitType
+	case d.Ret == nil && d.ExprBody != nil && d.Sym.InProgress:
+		// Its type is being inferred: the value is checked against
+		// it once it is, return@h of a local function in h() = run {
+		// ...; 1 } against Int.
+		r := notAllowedRet{t: types.UnitType, p: x.P}
+		if x.X != nil {
+			r.t, r.p = c.value(x.X, noWant), syntax.StartPos(x.X)
+		}
+		if c.notAllowedRets == nil {
+			c.notAllowedRets = map[*syntax.FunDecl][]notAllowedRet{}
+		}
+		c.notAllowedRets[d] = append(c.notAllowedRets[d], r)
+		return true
+	default:
+		return false
+	}
+	if x.X != nil {
+		c.assignable(c.value(x.X, rt), rt, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
+	} else if rt.K != types.Unit && rt.K != types.Invalid {
+		c.errorf(x.P, "RETURN_TYPE_MISMATCH", "this function must return a value of type %s", rt)
+	}
+	return true
+}
+
+// notAllowedRet is the value of a return that can't leave the function
+// it names, of type t at p: see notAllowedReturn.
+type notAllowedRet struct {
+	t types.Type
+	p syntax.Pos
+}
+
+// checkNotAllowedRets checks the values of returns that can't leave d,
+// whose type has been inferred, against it.
+func (c *Checker) checkNotAllowedRets(d *syntax.FunDecl) {
+	rt := d.Sym.Ret
+	for _, r := range c.notAllowedRets[d] {
+		if r.t.K != types.Invalid && rt.K != types.Invalid && !c.subtype(r.t, rt) {
+			c.errorf(r.p, "RETURN_TYPE_MISMATCH", "return type mismatch: expected '%s', actual '%s'", rt, r.t)
+		}
+	}
+	delete(c.notAllowedRets, d)
+}
+
 // labeledReturn checks return@label. It reports false if the label names
 // the enclosing function, so that this is a plain return. A return from an
 // outer lambda or the function can leave only inlined lambdas.
@@ -1448,6 +1507,9 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 		// A function or lambda outside the one being checked, which
 		// return@outer from a local function or an object can't leave.
 		c.errorf(x.P, "RETURN_NOT_ALLOWED", "'return@%s' is not allowed here", x.Label)
+		if c.notAllowedReturn(x) {
+			return true
+		}
 		return fail()
 	case i < 0 && x.LabelKind == syntax.LabelNotFun:
 		c.errorf(x.P, "NOT_A_FUNCTION_LABEL", "target label does not denote a function: %s", x.Label)
@@ -1644,12 +1706,36 @@ func (c *Checker) setThis(l *syntax.Lambda) {
 func (c *Checker) invoke(x *syntax.Call, want types.Type, sink *system) types.Type {
 	n := len(c.errs)
 	ft := c.value(x.Fun, noWant)
+	if id, ok := x.Fun.(*syntax.Ident); ok && ft.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM" && c.errs[n].Pos == id.P && inProgressVar(id) {
+		// A property whose type is being inferred, called: as K2, for
+		// which it's an error type, with no invoke, i() in i's
+		// initializer is unresolved. (One a cycle left an error type for
+		// gives way to a function of the name, in K2, which kc doesn't
+		// look for.)
+		c.errs[n].Name, c.errs[n].Msg = "UNRESOLVED_REFERENCE", "unresolved reference: "+id.Name
+	}
 	if id, ok := x.Fun.(*syntax.Ident); ok && types.MayBeNull(ft) && !ft.P {
 		if t, ok := c.outerInvokeValue(id, n); ok {
 			ft = t
 		}
 	}
 	return c.invokeValue(x, ft, want, sink)
+}
+
+// inProgressVar reports whether id names a property whose type's
+// inference is in progress, or its delegate's: val x by x().
+func inProgressVar(id *syntax.Ident) bool {
+	v := id.Sym
+	if id.Member != nil && id.Member.Prop != nil {
+		v = id.Member.Prop
+	}
+	if v == nil {
+		return false
+	}
+	if d, ok := v.Decl.(*syntax.PropDecl); ok && d.Field != nil && d.Field.DelegateOf == d && d.Field.Sym != nil && d.Field.Sym.InProgress && !d.Field.Sym.Resolved {
+		return true
+	}
+	return v.InProgress && !v.Resolved
 }
 
 // outerInvokeValue checks again id, called as a function, that is a
@@ -1683,6 +1769,25 @@ func (c *Checker) outerInvokeValue(id *syntax.Ident, n int) (types.Type, bool) {
 	}
 	c.errs = c.errs[:n]
 	return t, true
+}
+
+// funNamed reports whether a simple name may call a function of the
+// name: a local one, the file's, its package's or a library's.
+func (c *Checker) funNamed(name string) bool {
+	if fs, _ := c.scope.findFuns(name); len(fs) > 0 {
+		return true
+	}
+	return len(c.topFuns(name)) > 0 || c.libraryCallable(name)
+}
+
+// uninferredLambdaParam reports whether v is a lambda's parameter,
+// declared without a type, whose type wasn't inferred.
+func uninferredLambdaParam(v *types.VarSym) bool {
+	if v == nil || v.Kind != types.Param || v.Type.K != types.Invalid {
+		return false
+	}
+	p, ok := v.Decl.(*syntax.LambdaParam)
+	return ok && p.Type == nil
 }
 
 // failedSyntheticInit reports whether v is a local variable without a
@@ -1777,6 +1882,15 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		// no invoke to call: its name is unresolved. (Not in a lambda,
 		// where kotlinc's builder inference can still infer the values
 		// kc fails to.)
+		c.errorf(id.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", id.Name)
+		c.args(x, nil)
+		return types.InvalidType
+	}
+	if id, ok := x.Fun.(*syntax.Ident); ok && ft.K == types.Invalid && uninferredLambdaParam(id.Sym) && !c.funNamed(id.Name) {
+		// A lambda's parameter whose type nothing infers, called: as
+		// K2, for which it's an error type without an invoke, x() of
+		// callAny { x -> x() } is unresolved. (A function of the name
+		// is called instead, in K2, which kc doesn't look for.)
 		c.errorf(id.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", id.Name)
 		c.args(x, nil)
 		return types.InvalidType
@@ -4586,7 +4700,17 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			// callParam { p -> p } for a callParam(arg: T).
 			s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
 		}
-		if pt.HasVars() {
+		if pt.HasVars() && lt.K != types.Invalid && l.Ref == nil && pt.Flex().NonNull().K == types.Class {
+			// Of a class type that no function type is a subtype of
+			// whatever its variables: as K2, the lambda doesn't fit, and
+			// constrains nothing, foo { 1 } for a foo(a: A<T, R>).
+			trial := s.clone()
+			if trial.sub(lt, pt); !trial.ok {
+				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected", lt, pt)
+				return
+			}
+			s.sub(lt, pt)
+		} else if pt.HasVars() {
 			s.sub(lt, pt)
 		} else if c.projectedLambdas[l] {
 			c.assignable(lt, pt, l.P, "MEMBER_PROJECTED_OUT")

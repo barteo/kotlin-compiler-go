@@ -729,6 +729,17 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 			// Whatever the receiver's own errors, as an ambiguity's
 			// (callReceiver leaves the call to errorRecvExt).
 			if t, ok := c.errorRecvExt(x, fn, rt, want, sink); ok {
+				if fn.Safe && t.K != types.Invalid {
+					// As K2, whose safe call is nullable whatever its
+					// receiver: a?.foo() ?: x of an unresolved a isn't
+					// a useless elvis.
+					fn.SafeT = t
+					if t.K != types.Unit {
+						fn.Nothing = t.K == types.Nothing && !t.N
+						fn.SelNonNull = !types.MayBeNull(t)
+						t = t.Nullable()
+					}
+				}
 				return t
 			}
 		}
@@ -897,6 +908,16 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 				return c.safeInvoke(x, fn, want, sink)
 			}
 			ensureVar(p)
+			if p.InProgress && !p.Resolved {
+				// Whose type is being inferred: as K2, for which it's
+				// an error type, no function, C().h() in h's
+				// initializer, instead of the recursion.
+				p.ReentryReported++
+				c.u.reentries.Add(1)
+				c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type <ERROR> cannot be invoked as a function", fn.Name)
+				c.args(x, nil)
+				return types.InvalidType
+			}
 			fn.Prop = p
 			if !c.propVisible(p) {
 				c.invisibleProp(fn.P, p)

@@ -142,6 +142,11 @@ type Checker struct {
 	// componentCalls are the componentN() calls of destructuring
 	// declarations (componentStmt).
 	componentCalls map[*syntax.Call]bool
+	// notAllowedRets are the values of returns that can't leave the
+	// expression-bodied function they name, whose return type is being
+	// inferred, by the function: checked against it once it is (see
+	// notAllowedReturn).
+	notAllowedRets map[*syntax.FunDecl][]notAllowedRet
 	// ctxViews are the views of functions that calls passing context
 	// arguments by name resolve against (see ctxView).
 	ctxViews map[ctxViewKey]*types.FunSym
