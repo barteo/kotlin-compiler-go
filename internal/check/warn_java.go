@@ -314,7 +314,11 @@ func (c *Checker) declMismatchWarning(x syntax.Expr, w types.WarnNull, t types.T
 // whether the Kotlin type t is one null isn't of, reported at the start
 // of at.
 func (c *Checker) typeMismatchWarningIn(x syntax.Expr, w types.WarnNull, nonNull bool, t types.Type, at syntax.Expr) {
-	if x == nil || c.mutabilityMismatchWarning(x, t, at) {
+	if x == nil || c.hasErrorAt(syntax.StartPos(at), "") || c.mutabilityMismatchWarning(x, t, at) {
+		// Not of a value already reported as a mismatch, as K2 reports
+		// one diagnostic of an argument: a @ReadOnly @Nullable list
+		// passed for a MutableList<String>, whose read-only type is
+		// strict and whose nullability only warns.
 		return
 	}
 	bad := false

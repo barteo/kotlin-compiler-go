@@ -217,10 +217,13 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 	// A local class that captures type parameters is checked as written
 	// even without arguments (see applyTypeArgs).
 	_, hidden := localOwnParams(c.lookupClass(ref.Name))
-	old, oldLit := c.refLHS, c.classLitLHS
+	old, oldLit, oldRef := c.refLHS, c.classLitLHS, c.classLitRef
 	c.refLHS, c.classLitLHS = callable && (written || len(hidden) > 0), true
+	if !callable {
+		c.classLitRef = ref
+	}
 	t := c.resolveType(ref)
-	c.refLHS, c.classLitLHS = old, oldLit
+	c.refLHS, c.classLitLHS, c.classLitRef = old, oldLit, oldRef
 	if t.K == types.Invalid || callable {
 		return t
 	}

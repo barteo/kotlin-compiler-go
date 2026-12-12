@@ -499,9 +499,10 @@ func (t *classTable) warnAsArg(own []string, scopes []jsr305Scope, pos string) b
 // t with nullability w for warnings, if code null-marked by annotations
 // kotlinc only warns by (warnAsArg) makes its type arguments or elements
 // not null, and no type annotation inside it, among nulls, says
-// otherwise: Array<String>? of a String @Nullable [] there. It returns
+// otherwise: Array<String>? of a String @Nullable [] there; sig says
+// which of its arguments are written ? (see keepForcedStars). It returns
 // nil if that changes nothing inside t.
-func (t *classTable) warnElems(pt types.Type, w types.WarnNull, nulls []classfile.TypeNull, j int, scopes []jsr305Scope) *types.Type {
+func (t *classTable) warnElems(pt types.Type, w types.WarnNull, nulls []classfile.TypeNull, j int, scopes []jsr305Scope, sig *sigStar) *types.Type {
 	if pt.K != types.Class || pt.A == nil || pt.IsFunc() || !t.warnAsArg(nil, scopes, "PARAMETER") {
 		return nil
 	}
@@ -515,7 +516,7 @@ func (t *classTable) warnElems(pt types.Type, w types.WarnNull, nulls []classfil
 			u.add(n.Path, d, false)
 		}
 	}
-	e := u.apply(pt, nil, true)
+	e := t.keepForcedStars(pt, u.apply(pt, nil, true), sig)
 	if e.A == pt.A {
 		return nil
 	}
@@ -532,6 +533,149 @@ func (t *classTable) warnElems(pt types.Type, w types.WarnNull, nulls []classfil
 		return nil
 	}
 	return &e
+}
+
+// keepForcedStars returns e, Java type pt as warnElems enhances it, with
+// the arguments of pt that its signature writes ?, as sig says (see
+// sigStars), and that are stars forced flexible, out B! (see
+// forcedStars), as they are: null-marked code's default doesn't make
+// them non-null, as K2's types for warnings keep them.
+func (t *classTable) keepForcedStars(pt, e types.Type, sig *sigStar) types.Type {
+	if sig == nil || pt.K != types.Class || pt.A == nil || e.K != types.Class || e.A == nil || e.A.Len() != pt.A.Len() || len(sig.args) != pt.A.Len() {
+		return e
+	}
+	var forced [][]string
+	if t.cp != nil {
+		if info, err := t.cp.Load(pt.C.Name); err == nil && info.Kotlin == nil {
+			forced = info.BoundAnnotations
+		}
+	}
+	args := slices.Clone(e.A.List)
+	changed := false
+	for i, a := range pt.A.List {
+		switch {
+		case sig.args[i] == nil:
+		case sig.args[i].star:
+			if a.V == types.Out && a.T.P && i < len(forced) && forcesFlexibility(forced[i]) && args[i] != a {
+				args[i], changed = a, true
+			}
+		case a.V != types.Star:
+			if n := t.keepForcedStars(a.T, args[i].T, sig.args[i]); n != args[i].T {
+				args[i].T, changed = n, true
+			}
+		}
+	}
+	if !changed {
+		return e
+	}
+	e.A = types.MakeArgs(args)
+	if slices.Equal(e.A.List, pt.A.List) {
+		e.A = pt.A
+	}
+	return e
+}
+
+// sigStar is a type of a Java generic signature, as far as which of its
+// type arguments, and theirs, are written ?: star is set on a ?, and
+// args are a class type's arguments, nil for one it doesn't follow.
+type sigStar struct {
+	star bool
+	args []*sigStar
+}
+
+// sigStars returns the sigStar of parameter j of a method of generic
+// signature sig, or nil if sig doesn't have n parameters or has a type
+// it doesn't follow.
+func sigStars(sig string, j, n int) *sigStar {
+	i := 0
+	if strings.HasPrefix(sig, "<") {
+		depth := 0
+		for ; i < len(sig); i++ {
+			if sig[i] == '<' {
+				depth++
+			} else if sig[i] == '>' {
+				if depth--; depth == 0 {
+					i++
+					break
+				}
+			}
+		}
+	}
+	if i >= len(sig) || sig[i] != '(' {
+		return nil
+	}
+	i++
+	var params []*sigStar
+	for i < len(sig) && sig[i] != ')' {
+		var st *sigStar
+		var ok bool
+		if st, i, ok = sigStarType(sig, i); !ok {
+			return nil
+		}
+		params = append(params, st)
+	}
+	if len(params) != n || j >= n {
+		return nil
+	}
+	return params[j]
+}
+
+// sigStarType reads the type of a generic signature at s[i:], returning
+// its sigStar and where it ends.
+func sigStarType(s string, i int) (*sigStar, int, bool) {
+	if i >= len(s) {
+		return nil, i, false
+	}
+	switch s[i] {
+	case 'B', 'C', 'D', 'F', 'I', 'J', 'S', 'Z', 'V':
+		return nil, i + 1, true
+	case '[':
+		_, i, ok := sigStarType(s, i+1)
+		return nil, i, ok
+	case 'T':
+		k := strings.IndexByte(s[i:], ';')
+		if k < 0 {
+			return nil, i, false
+		}
+		return nil, i + k + 1, true
+	case 'L':
+		st := &sigStar{}
+		for i++; i < len(s) && s[i] != '<' && s[i] != ';'; i++ {
+			if s[i] == '.' {
+				return nil, i, false // an inner class of a generic one
+			}
+		}
+		if i < len(s) && s[i] == '<' {
+			for i++; i < len(s) && s[i] != '>'; {
+				switch s[i] {
+				case '*':
+					st.args = append(st.args, &sigStar{star: true})
+					i++
+				case '+', '-':
+					_, k, ok := sigStarType(s, i+1)
+					if !ok {
+						return nil, k, false
+					}
+					st.args, i = append(st.args, nil), k
+				default:
+					a, k, ok := sigStarType(s, i)
+					if !ok {
+						return nil, k, false
+					}
+					st.args, i = append(st.args, a), k
+				}
+			}
+			i++ // >
+			if i < len(s) && s[i] == '.' {
+				return nil, i, false
+			}
+		}
+		if i >= len(s) || s[i] != ';' {
+			return nil, i, false
+		}
+		return st, i + 1, true
+	}
+	return nil, i, false
 }
 
 // warnTypeNullDesc returns the descriptor of the nullability annotation

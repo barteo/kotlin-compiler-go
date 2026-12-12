@@ -199,7 +199,8 @@ func returnValueStatuses(checkers []*Checker) {
 	u.rvAnnotations = map[*syntax.ClassDecl][]syntax.Annotation{}
 	// The local classes and object expressions, which c.classes may
 	// lack, and the local functions, the only declarations kotlinc
-	// computes as local: a local class's members aren't.
+	// computes as local: a local class's members aren't, but don't take
+	// the file's status.
 	locals := make([][]*syntax.ClassDecl, len(checkers))
 	localFuns := make([][]*syntax.FunDecl, len(checkers))
 	for i, c := range checkers {
@@ -411,14 +412,16 @@ func (c *Checker) computeReturnValue(as []syntax.Annotation, cd *syntax.ClassDec
 		}
 		return types.ReturnUnspecified
 	}
+	if c.rvAnnotated(as, "", ignorableAnnotations) {
+		// A local function's too: kotlinc reads its annotations when it
+		// reports its calls.
+		return types.ReturnIgnorable
+	}
 	if local {
 		if fun && mode == ReturnValueFull {
 			return types.ReturnMustUse
 		}
 		return types.ReturnUnspecified
-	}
-	if c.rvAnnotated(as, "", ignorableAnnotations) {
-		return types.ReturnIgnorable
 	}
 	if overrides && over == types.ReturnMustUse {
 		return types.ReturnMustUse
@@ -426,16 +429,22 @@ func (c *Checker) computeReturnValue(as []syntax.Annotation, cd *syntax.ClassDec
 	if mode == ReturnValueFull && !overrides {
 		return types.ReturnMustUse
 	}
-	if c.rvAnnotated(as, "", mustUseAnnotations) || c.rvAnnotated(prop, "", mustUseAnnotations) ||
-		c.rvAnnotated(c.file.Annotations, "file", mustUseAnnotations) {
+	if c.rvAnnotated(as, "", mustUseAnnotations) || c.rvAnnotated(prop, "", mustUseAnnotations) {
 		return types.ReturnMustUse
 	}
+	// The classes cd is in, up to a local class or object expression:
+	// kotlinc doesn't look past one, to its outer classes or the file.
+	inLocal := false
 	if cd != nil {
-		for k := cd.Sym; k != nil; k = k.Outer {
+		for k := cd.Sym; k != nil && !inLocal; k = k.Outer {
 			if c.classMustUse(k) {
 				return types.ReturnMustUse
 			}
+			inLocal = k.Local
 		}
+	}
+	if !inLocal && c.rvAnnotated(c.file.Annotations, "file", mustUseAnnotations) {
+		return types.ReturnMustUse
 	}
 	if overrides {
 		return over

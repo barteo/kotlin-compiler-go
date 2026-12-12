@@ -532,7 +532,9 @@ func (c *Checker) castWarnings(x *syntax.As) {
 		}
 	}
 	target := x.Target
-	if target.K == types.Invalid || target.K == types.TypeVar {
+	if target.K == types.Invalid || target.K == types.TypeVar || hasErrorType(target) {
+		// Nor of a type with an argument that doesn't resolve, as
+		// Box<List<Foo>>, which kc's subtyping takes any type for.
 		return
 	}
 	if r := x.Ref; r != nil && r.Known == nil && target.K == types.Class && builtinJava[target.C.Name] && c.namesPlatformClass(r.Name, target.C) {
@@ -553,12 +555,17 @@ func (c *Checker) castWarnings(x *syntax.As) {
 		}
 		return t.N == target.N && (t == target || c.sameType(t, target))
 	}
-	t := x.X.Type()
-	switch {
-	case exact(t):
-	case x.Safe && t.K == types.Null && !types.MayBeNull(target):
+	useless := func(t types.Type) bool {
 		// A value that is always null, as? a type that excludes it.
-	default:
+		return exact(t) || x.Safe && t.K == types.Null && !types.MayBeNull(target)
+	}
+	if !useless(x.X.Type()) {
+		return
+	}
+	if t, ok := c.castFirst[x]; ok && t.K != types.Invalid && t.K != types.TypeVar && !t.HasVars() && !useless(t) {
+		// Not of a value that the cast itself made a T, checked again.
+		// (In a builder's lambda, the first check may not know the
+		// value's type yet.)
 		return
 	}
 	if intLiteral(x.X) {

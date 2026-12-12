@@ -135,6 +135,12 @@ func (c *Checker) emptyIntersectionWarningAt(x *syntax.Call, p syntax.Pos) {
 			return
 		}
 	}
+	if c.failedCallAt(p) || c.failedCallAt(x.P) || c.failedCallAt(syntax.StartPos(x)) {
+		// A call reported as a mismatch, or whose other type arguments
+		// aren't inferred: K2's candidate failed, and its variables
+		// aren't fixed as the warning says.
+		return
+	}
 	var names []string
 	for _, t := range e.comps {
 		names = append(names, t.Flex().String())
@@ -144,6 +150,20 @@ func (c *Checker) emptyIntersectionWarningAt(x *syntax.Call, p syntax.Pos) {
 		return
 	}
 	c.warnf(p, "INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING", "type argument for type parameter '%s' cannot be inferred because it has incompatible upper bounds: %s (multiple incompatible classes). This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-51221", e.tp.Name, strings.Join(names, ", "))
+}
+
+// failedCallAt reports whether an error at p says that a call there
+// failed: not one that K2 reports beside the warning, of the reified
+// intersection the call infers or of a class missing from the class
+// path.
+func (c *Checker) failedCallAt(p syntax.Pos) bool {
+	for _, e := range c.errs {
+		if e.Pos == p && !strings.HasPrefix(e.Msg, "type argument for reified type parameter ") &&
+			!strings.HasPrefix(e.Msg, "cannot access class ") && !strings.HasPrefix(e.Msg, "cannot read class ") {
+			return true
+		}
+	}
+	return false
 }
 
 // varOf returns the variable of system s that t is, or nil.

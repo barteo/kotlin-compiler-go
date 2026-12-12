@@ -317,7 +317,8 @@ own tests.
     parameter used in a callable reference, a safe call or a context
     argument, nor the invocation kind where its calls are in a loop
     that jumps, a lambda that jumps, or a `when` without `else` that
-    isn't exhaustive, or in a function that never returns normally.
+    isn't exhaustive, or in a function that never returns normally but
+    by a last `throw` or `TODO()` without using the parameter.
   - `MULTIPLE_DEFAULTS_INHERITED_FROM_SUPERTYPES_DEPRECATION_WARNING`
     not of a class that doesn't override the function.
   - `UNNECESSARY_LATEINIT` not where an object expression or a local
@@ -916,6 +917,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `private fun f(b: Boolean) = if (b) 1 else ""`, erases to the
   intersection's first type (here `Comparable`), where kotlinc erases it
   to `Object`.
+- K2's compatibility resolution isn't done: of the functions of an
+  inner scope, as an object's members, a candidate whose variable is
+  inferred into an empty intersection
+  (`INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING`) is chosen,
+  with the warning, where K2 goes on to the outer scopes and calls a
+  candidate there that infers without one. Where none does, both choose
+  the first, with the warning.
 - Variables are fixed in K2's readiness order, but their constraints
   are bounds without K2's kinds and origins: an invariant argument is
   two bounds rather than an equality, and of the origins only declared
