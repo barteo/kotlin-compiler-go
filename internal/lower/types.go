@@ -10,7 +10,7 @@ import (
 
 // typeRef lowers a TYPE_REFERENCE, or any node holding a type with its
 // modifiers, parentheses and '?': NULLABLE_TYPE, FUNCTION_TYPE_RECEIVER.
-func (l *lowerer) typeRef(n psi.NodeRef) *syntax.TypeRef {
+func (l *lowerer) typeRef(n nref) *syntax.TypeRef {
 	t, as := l.typeWith(n, false)
 	if len(as) > 0 {
 		l.failAt(as[0].P, "this annotation is not applicable to target 'type usage' and use-site target '@receiver'")
@@ -21,18 +21,18 @@ func (l *lowerer) typeRef(n psi.NodeRef) *syntax.TypeRef {
 // recvType lowers the receiver type of an extension, and returns the
 // annotations before it with the use-site target receiver, which are the
 // receiver parameter's.
-func (l *lowerer) recvType(n psi.NodeRef) (*syntax.TypeRef, []syntax.Annotation) {
+func (l *lowerer) recvType(n nref) (*syntax.TypeRef, []syntax.Annotation) {
 	return l.typeWith(n, true)
 }
 
-func (l *lowerer) typeWith(n psi.NodeRef, recv bool) (*syntax.TypeRef, []syntax.Annotation) {
+func (l *lowerer) typeWith(n nref, recv bool) (*syntax.TypeRef, []syntax.Annotation) {
 	var (
-		elem      psi.NodeRef
-		quest     psi.NodeRef
-		mods      []psi.NodeRef
+		elem      nref
+		quest     nref
+		mods      []nref
 		recvAs    []syntax.Annotation
 		leading   = true // still before the type's other annotations
-		suspendAt psi.NodeRef
+		suspendAt nref
 	)
 	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
@@ -139,7 +139,7 @@ func (l *lowerer) typeWith(n psi.NodeRef, recv bool) (*syntax.TypeRef, []syntax.
 
 // typeElem lowers a type element: a user type, a function type, a
 // nullable or intersection type, or a type reference in parentheses.
-func (l *lowerer) typeElem(n psi.NodeRef, recv bool) *syntax.TypeRef {
+func (l *lowerer) typeElem(n nref, recv bool) *syntax.TypeRef {
 	switch n.NumericKind() {
 	case psi.KindTYPE_REFERENCE, psi.KindNULLABLE_TYPE:
 		t, _ := l.typeWith(n, false)
@@ -150,7 +150,7 @@ func (l *lowerer) typeElem(n psi.NodeRef, recv bool) *syntax.TypeRef {
 		return record(l, &syntax.TypeRef{P: l.pos(n), Name: "dynamic"}, n)
 	case psi.KindINTERSECTION_TYPE:
 		ks := l.kids(n)
-		var left, right psi.NodeRef
+		var left, right nref
 		for _, c := range ks {
 			if c.NumericKind() == psi.KindTYPE_REFERENCE {
 				if !left.Valid() {
@@ -180,7 +180,7 @@ func (l *lowerer) typeElem(n psi.NodeRef, recv bool) *syntax.TypeRef {
 	case psi.KindFUNCTION_TYPE:
 		ft := &syntax.TypeRef{P: l.pos(n)}
 		record(l, ft, n)
-		var recvNode psi.NodeRef
+		var recvNode nref
 		for _, c := range l.kids(n) {
 			switch c.NumericKind() {
 			case psi.KindCONTEXT_PARAMETER_LIST:
@@ -241,7 +241,7 @@ func (l *lowerer) typeElem(n psi.NodeRef, recv bool) *syntax.TypeRef {
 // can't have, which kotlinc's grammar accepts: modifiers, annotations,
 // val or var, and a default value, as (vararg x: Int = 0) -> Unit. kc's
 // parser rejects them; the type is lowered without them.
-func (l *lowerer) functionTypeParamExtras(p psi.NodeRef) {
+func (l *lowerer) functionTypeParamExtras(p nref) {
 	// Walked without kids, which allocates, for every parameter of every
 	// function type.
 	for c := p.FirstChild(); c.Valid(); c = c.NextSibling() {
@@ -262,15 +262,15 @@ func (l *lowerer) functionTypeParamExtras(p psi.NodeRef) {
 
 // userType lowers a USER_TYPE: a.b.C<T>, or Outer<A>.Inner<B>, whose
 // outer type is that of the generic class it is in.
-func (l *lowerer) userType(n psi.NodeRef) *syntax.TypeRef {
+func (l *lowerer) userType(n nref) *syntax.TypeRef {
 	type seg struct {
 		name string
 		pos  syntax.Pos
-		args psi.NodeRef
+		args nref
 	}
 	var segs []seg
-	var flatten func(u psi.NodeRef)
-	flatten = func(u psi.NodeRef) {
+	var flatten func(u nref)
+	flatten = func(u nref) {
 		var s seg
 		for _, c := range l.kids(u) {
 			switch c.NumericKind() {
@@ -298,7 +298,7 @@ func (l *lowerer) userType(n psi.NodeRef) *syntax.TypeRef {
 	flatten(n)
 	ref := &syntax.TypeRef{P: l.pos(n), Name: segs[0].name, Parts: []syntax.Pos{segs[0].pos}, Placeholder: l.placeholderType(n)}
 	i := 0
-	for segs[i].args == (psi.NodeRef{}) && i+1 < len(segs) {
+	for segs[i].args == (nref{}) && i+1 < len(segs) {
 		i++
 		ref.Name += "." + segs[i].name
 		ref.Parts = append(ref.Parts, segs[i].pos)
@@ -326,14 +326,14 @@ func (l *lowerer) userType(n psi.NodeRef) *syntax.TypeRef {
 
 // placeholderType reports whether the USER_TYPE n is _ without
 // back-ticks or a qualifier, as _ or _<T> (see TypeRef.Placeholder).
-func (l *lowerer) placeholderType(n psi.NodeRef) bool {
+func (l *lowerer) placeholderType(n nref) bool {
 	ks := l.kids(n)
 	return len(ks) >= 1 && ks[0].NumericKind() == psi.KindREFERENCE_EXPRESSION && first(ks[0]).Text() == "_" &&
 		(len(ks) == 1 || len(ks) == 2 && ks[1].NumericKind() == psi.KindTYPE_ARGUMENT_LIST)
 }
 
 // typeArgs lowers a TYPE_ARGUMENT_LIST: <A, out B, in C, *>.
-func (l *lowerer) typeArgs(n psi.NodeRef) []*syntax.TypeArg {
+func (l *lowerer) typeArgs(n nref) []*syntax.TypeArg {
 	args := []*syntax.TypeArg{}
 	for _, c := range l.kids(n) {
 		if c.NumericKind() != psi.KindTYPE_PROJECTION {
@@ -377,7 +377,7 @@ func (l *lowerer) typeArgs(n psi.NodeRef) []*syntax.TypeArg {
 
 // projectionAnnotations applies the annotations in a type projection's
 // modifiers to its type, as those before the type.
-func (l *lowerer) projectionAnnotations(m psi.NodeRef, t *syntax.TypeRef) {
+func (l *lowerer) projectionAnnotations(m nref, t *syntax.TypeRef) {
 	for _, c := range l.kids(m) {
 		if c.NumericKind() != psi.KindANNOTATION_ENTRY {
 			continue
@@ -394,7 +394,7 @@ func (l *lowerer) projectionAnnotations(m psi.NodeRef, t *syntax.TypeRef) {
 }
 
 // typeParams lowers a TYPE_PARAMETER_LIST: <T, out U : Bound>.
-func (l *lowerer) typeParams(n psi.NodeRef) []*syntax.TypeParam {
+func (l *lowerer) typeParams(n nref) []*syntax.TypeParam {
 	if !n.Valid() {
 		return nil
 	}
@@ -446,7 +446,7 @@ func (l *lowerer) typeParams(n psi.NodeRef) []*syntax.TypeParam {
 }
 
 // whereClause adds the bounds of a TYPE_CONSTRAINT_LIST to tps.
-func (l *lowerer) whereClause(n psi.NodeRef, tps []*syntax.TypeParam) {
+func (l *lowerer) whereClause(n nref, tps []*syntax.TypeParam) {
 	if !n.Valid() {
 		return
 	}
@@ -481,10 +481,10 @@ func (l *lowerer) whereClause(n psi.NodeRef, tps []*syntax.TypeParam) {
 // ---- annotations and modifiers ----
 
 // annotation lowers an ANNOTATION_ENTRY.
-func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
+func (l *lowerer) annotation(n nref) syntax.Annotation {
 	a := syntax.Annotation{P: l.pos(n)}
 	if l.annots != nil {
-		l.annots[a.P] = n.ID()
+		l.annots[a.P] = n.psiID()
 	}
 	if t := child(n, psi.KindANNOTATION_TARGET); t.Valid() {
 		a.Target = t.Text()
@@ -518,8 +518,8 @@ func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 
 // segments returns the REFERENCE_EXPRESSIONs of a USER_TYPE's names, in
 // order.
-func (l *lowerer) segments(u psi.NodeRef) []psi.NodeRef {
-	var out []psi.NodeRef
+func (l *lowerer) segments(u nref) []nref {
+	var out []nref
 	for _, c := range l.kids(u) {
 		switch c.NumericKind() {
 		case psi.KindUSER_TYPE:
@@ -533,7 +533,7 @@ func (l *lowerer) segments(u psi.NodeRef) []psi.NodeRef {
 
 // annotationArgs lowers an annotation's VALUE_ARGUMENT_LIST to its
 // arguments' tokens.
-func (l *lowerer) annotationArgs(n psi.NodeRef) []syntax.AnnotationArg {
+func (l *lowerer) annotationArgs(n nref) []syntax.AnnotationArg {
 	var args []syntax.AnnotationArg
 	for _, c := range l.kids(n) {
 		if c.NumericKind() != psi.KindVALUE_ARGUMENT {
@@ -545,11 +545,11 @@ func (l *lowerer) annotationArgs(n psi.NodeRef) []syntax.AnnotationArg {
 			arg.Name = ident(first(first(start)))
 			start = next(next(start)) // after the '='
 		}
-		psi.WalkNodes(c, func(k psi.NodeRef) bool {
+		walkNodes(c, func(k nref) bool {
 			if k.NumericKind() == psi.KindCALL_EXPRESSION {
 				if list := child(k, psi.KindVALUE_ARGUMENT_LIST); list.Valid() {
 					if l.annots != nil {
-						l.annots[l.pos(list)] = k.ID()
+						l.annots[l.pos(list)] = k.psiID()
 					}
 				}
 			}
@@ -582,7 +582,7 @@ func (l *lowerer) annotationArgs(n psi.NodeRef) []syntax.AnnotationArg {
 
 // modifiers lowers a MODIFIER_LIST, as kc's parser reads a declaration's
 // modifiers. n may be invalid: no modifiers.
-func (l *lowerer) modifiers(n psi.NodeRef) syntax.Modifiers {
+func (l *lowerer) modifiers(n nref) syntax.Modifiers {
 	if !n.Valid() {
 		return syntax.Modifiers{}
 	}
@@ -590,7 +590,7 @@ func (l *lowerer) modifiers(n psi.NodeRef) syntax.Modifiers {
 }
 
 // modifiersOf lowers the children of a MODIFIER_LIST.
-func (l *lowerer) modifiersOf(cs []psi.NodeRef) syntax.Modifiers {
+func (l *lowerer) modifiersOf(cs []nref) syntax.Modifiers {
 	var m syntax.Modifiers
 	variance := "" // the first of in and out written, where they don't apply
 	for _, c := range cs {
@@ -637,7 +637,7 @@ func (l *lowerer) modifiersOf(cs []psi.NodeRef) syntax.Modifiers {
 
 // contextParams lowers a CONTEXT_PARAMETER_LIST of a declaration, as kc's
 // parser reads context(a: A, _: B): every entry must be named.
-func (l *lowerer) contextParams(n psi.NodeRef) []*syntax.Param {
+func (l *lowerer) contextParams(n nref) []*syntax.Param {
 	ps := []*syntax.Param{}
 	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
@@ -707,7 +707,7 @@ func (l *lowerer) contextParams(n psi.NodeRef) []*syntax.Param {
 // missingType reports whether the psi node e is an empty error element
 // where a type or the last name of a qualified type is missing: A. or
 // List<@A(x)>, which the lowering of a type leaves out as FIR does.
-func missingType(e psi.NodeRef) bool {
+func missingType(e nref) bool {
 	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() || next(e).Valid() {
 		return false
 	}
@@ -733,9 +733,9 @@ func missingType(e psi.NodeRef) bool {
 // declInExpr reports whether n holds a class or an object declaration
 // in expression position, which kc's parser of annotation arguments
 // can't read: "a" open class C {} of a dangling file annotation.
-func declInExpr(n psi.NodeRef) bool {
+func declInExpr(n nref) bool {
 	found := false
-	psi.WalkNodes(n, func(k psi.NodeRef) bool {
+	walkNodes(n, func(k nref) bool {
 		switch k.NumericKind() {
 		case psi.KindCLASS, psi.KindOBJECT_DECLARATION:
 			if inExpressionContext(k) {

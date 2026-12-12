@@ -32,13 +32,14 @@ func TestCompileSame(t *testing.T) {
 		t.Fatal("no test files")
 	}
 	var p psi.Parser
+	var c Compiler
 	checked := 0
 	for _, path := range files {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if d := compileDiff(&p, path, string(b)); d != "" {
+		if d := compileDiff(&p, &c, path, string(b)); d != "" {
 			t.Errorf("%s: %s", path, d)
 		}
 		checked++
@@ -46,15 +47,30 @@ func TestCompileSame(t *testing.T) {
 	t.Logf("%d files", checked)
 }
 
-// compileDiff describes how Compile of the compile tree of src differs
-// from File of its full tree, or returns "" when they agree or the full
-// parse has diagnostics.
-func compileDiff(p *psi.Parser, path, src string) string {
+// compileDiff describes how Compile of the compile tree of src, and
+// Compiler.File of src, differ from File of its full tree, or returns ""
+// when they agree or the full parse has diagnostics.
+func compileDiff(p *psi.Parser, c *Compiler, path, src string) string {
 	full := psi.Parse(path, src)
-	if len(full.Diagnostics()) > 0 {
+	cf, cerrs, ok := c.File(path, src)
+	if ok != (len(full.Diagnostics()) == 0) {
+		return fmt.Sprintf("Compiler.File's ok is %v, with diagnostics %v", ok, full.Diagnostics())
+	}
+	if !ok {
 		return ""
 	}
 	want, _, werrs := File(full)
+	if a, b := errorList(werrs), errorList(cerrs); a != b {
+		return fmt.Sprintf("Compiler.File's errors differ:\nFile:     %s\nCompiler: %s", a, b)
+	}
+	if (want == nil) != (cf == nil) {
+		return fmt.Sprintf("File gives %v, Compiler.File %v", want != nil, cf != nil)
+	}
+	if want != nil {
+		if d := syntax.Diff(want, cf, false); d != "" {
+			return "Compiler.File's AST differs:\n" + d
+		}
+	}
 	snap, _ := p.ParseOptions(path, src, psimode.Options{Compile: true})
 	if ds := snap.Diagnostics(); len(ds) > 0 {
 		return fmt.Sprintf("compile mode reports %v", ds[0])
@@ -95,7 +111,8 @@ func FuzzCompileSame(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, src string) {
 		var p psi.Parser
-		if d := compileDiff(&p, "F.kt", src); d != "" {
+		var c Compiler
+		if d := compileDiff(&p, &c, "F.kt", src); d != "" {
 			t.Error(d)
 		}
 	})

@@ -9,7 +9,7 @@ import (
 )
 
 // block lowers a BLOCK in braces.
-func (l *lowerer) block(n psi.NodeRef) *syntax.Block {
+func (l *lowerer) block(n nref) *syntax.Block {
 	if !n.Valid() {
 		l.failAt(l.posAt(len(l.src)), "expected '{'")
 	}
@@ -36,8 +36,8 @@ func (l *lowerer) block(n psi.NodeRef) *syntax.Block {
 // bodyBlock lowers the BLOCK body of a function, property accessor,
 // class initializer or secondary constructor: empty if Signatures skips
 // it (SkippedBody).
-func (l *lowerer) bodyBlock(n psi.NodeRef) *syntax.Block {
-	if !l.signatures || !n.Valid() || !SkippedBody(n) {
+func (l *lowerer) bodyBlock(n nref) *syntax.Block {
+	if !l.signatures || !n.Valid() || !skippedBody(n) {
 		return l.block(n)
 	}
 	lb, rb := child(n, psi.KindLBRACE), child(n, psi.KindRBRACE)
@@ -50,7 +50,7 @@ func (l *lowerer) bodyBlock(n psi.NodeRef) *syntax.Block {
 // missingBrace reports the closing brace missing at the end of n. When
 // recovering, n is kept, as FIR keeps it, and checked for errors of its
 // own; the error is reported with them.
-func (l *lowerer) missingBrace(n psi.NodeRef) {
+func (l *lowerer) missingBrace(n nref) {
 	if l.recovering {
 		l.errorLater(l.end(n), "expected '}'")
 		return
@@ -60,7 +60,7 @@ func (l *lowerer) missingBrace(n psi.NodeRef) {
 
 // stmts lowers the statements of a BLOCK, and reports whether one left out,
 // recovering, has a jump (syntax.Block.LostJump).
-func (l *lowerer) stmts(n psi.NodeRef) (out []syntax.Stmt, lostJump bool) {
+func (l *lowerer) stmts(n nref) (out []syntax.Stmt, lostJump bool) {
 	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindLBRACE, psi.KindRBRACE, psi.KindSEMICOLON:
@@ -96,7 +96,7 @@ func (l *lowerer) stmts(n psi.NodeRef) (out []syntax.Stmt, lostJump bool) {
 
 // hasJump reports whether n is or has a return or a throw, outside of
 // lambdas and local declarations, whose jumps are their own.
-func (l *lowerer) hasJump(n psi.NodeRef) bool {
+func (l *lowerer) hasJump(n nref) bool {
 	switch n.NumericKind() {
 	case psi.KindRETURN, psi.KindTHROW:
 		return true
@@ -120,7 +120,7 @@ func before(a, b syntax.Pos) bool {
 // failed to lower, so that its uses resolve: of an invalid type, which the
 // checker reports nothing about, and initialized. It returns nil if n
 // isn't a local variable with a name.
-func (l *lowerer) placeholderVar(n psi.NodeRef) *syntax.VarStmt {
+func (l *lowerer) placeholderVar(n nref) *syntax.VarStmt {
 	name := child(n, psi.KindIDENTIFIER)
 	if n.NumericKind() != psi.KindPROPERTY || !name.Valid() {
 		return nil
@@ -142,7 +142,7 @@ func (l *lowerer) placeholderVar(n psi.NodeRef) *syntax.VarStmt {
 
 // body lowers a control structure's body, a THEN, ELSE or BODY: a block,
 // or a single statement.
-func (l *lowerer) body(n psi.NodeRef) *syntax.Block {
+func (l *lowerer) body(n nref) *syntax.Block {
 	c := first(n)
 	if !c.Valid() || c.NumericKind() == psi.KindSEMICOLON {
 		// while (f());: the body is empty, at the semicolon. So is a
@@ -153,7 +153,7 @@ func (l *lowerer) body(n psi.NodeRef) *syntax.Block {
 }
 
 // bodyOf lowers statement n as a control structure's body.
-func (l *lowerer) bodyOf(n psi.NodeRef) *syntax.Block {
+func (l *lowerer) bodyOf(n nref) *syntax.Block {
 	if n.NumericKind() == psi.KindBLOCK {
 		return l.block(n)
 	}
@@ -185,7 +185,7 @@ func (l *lowerer) bodyOf(n psi.NodeRef) *syntax.Block {
 // them: the annotations before the first modifier keyword, which it
 // reads as a statement's, and the modifiers from that keyword on. It
 // returns the keyword's position, if there is one.
-func (l *lowerer) stmtModifiers(n psi.NodeRef) (as []syntax.Annotation, m syntax.Modifiers, kw syntax.Pos, hasKw bool) {
+func (l *lowerer) stmtModifiers(n nref) (as []syntax.Annotation, m syntax.Modifiers, kw syntax.Pos, hasKw bool) {
 	cs := l.kids(child(n, psi.KindMODIFIER_LIST))
 	i := 0
 	for ; i < len(cs); i++ {
@@ -208,7 +208,7 @@ func (l *lowerer) stmtModifiers(n psi.NodeRef) (as []syntax.Annotation, m syntax
 
 // leftOperandKinds are the expressions whose first child is their left
 // operand, where a statement's leading annotations end up in psi.
-var leftOperandKinds = map[psi.Kind]bool{
+var leftOperandKinds = kindSet{
 	psi.KindBINARY_EXPRESSION: true, psi.KindBINARY_WITH_TYPE: true, psi.KindIS_EXPRESSION: true,
 	psi.KindDOT_QUALIFIED_EXPRESSION: true, psi.KindSAFE_ACCESS_EXPRESSION: true,
 	psi.KindERROR_SAFE_ACCESS_EXPRESSION: true, psi.KindCALL_EXPRESSION: true,
@@ -218,7 +218,7 @@ var leftOperandKinds = map[psi.Kind]bool{
 
 // hoist returns the annotations that start statement n: kc reads them
 // as the statement's, where psi puts them on its leftmost operand.
-func (l *lowerer) hoist(n psi.NodeRef) []syntax.Annotation {
+func (l *lowerer) hoist(n nref) []syntax.Annotation {
 	var as []syntax.Annotation
 	for cur := n; cur.Valid(); {
 		for leftOperandKinds[cur.NumericKind()] && isExpr(first(cur)) {
@@ -235,7 +235,7 @@ func (l *lowerer) hoist(n psi.NodeRef) []syntax.Annotation {
 }
 
 // stmt lowers a statement.
-func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
+func (l *lowerer) stmt(n nref) syntax.Stmt {
 	switch n.NumericKind() {
 	case psi.KindPROPERTY:
 		return l.localVar(n)
@@ -323,7 +323,7 @@ func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
 // annotations hoist took annotates, if it is one that only a statement
 // can be: a loop, a labeled loop or an assignment, as in
 // @Suppress("x") while (f()) {}. Otherwise it returns n.
-func (l *lowerer) annotatedStmt(n psi.NodeRef) psi.NodeRef {
+func (l *lowerer) annotatedStmt(n nref) nref {
 	x := n
 	for x.NumericKind() == psi.KindANNOTATED_EXPRESSION && l.hoisted[x.ID()] {
 		x = exprChild(x)
@@ -332,7 +332,7 @@ func (l *lowerer) annotatedStmt(n psi.NodeRef) psi.NodeRef {
 	case psi.KindFOR, psi.KindWHILE, psi.KindDO_WHILE, psi.KindLABELED_EXPRESSION:
 		return x
 	case psi.KindBINARY_EXPRESSION:
-		if _, ok := assignOps[opOf(x).NumericKind()]; ok {
+		if assignOps[opOf(x).NumericKind()] != 0 {
 			return x
 		}
 	}
@@ -341,7 +341,7 @@ func (l *lowerer) annotatedStmt(n psi.NodeRef) psi.NodeRef {
 
 // typeParamOfOuter reports whether type reference t of typealias n is
 // a type parameter, nullable or not, of a declaration around n.
-func (l *lowerer) typeParamOfOuter(n, t psi.NodeRef) bool {
+func (l *lowerer) typeParamOfOuter(n, t nref) bool {
 	name := strings.TrimSuffix(strings.TrimSpace(t.Text()), "?")
 	for p := n.Parent(); p.Valid(); p = p.Parent() {
 		for _, tp := range l.kids(child(p, psi.KindTYPE_PARAMETER_LIST)) {
@@ -353,7 +353,7 @@ func (l *lowerer) typeParamOfOuter(n, t psi.NodeRef) bool {
 	return false
 }
 
-func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
+func (l *lowerer) stmt1(n nref) syntax.Stmt {
 	switch n.NumericKind() {
 	case psi.KindLABELED_EXPRESSION:
 		var outer []string
@@ -434,7 +434,7 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 		return record(l, w, n)
 	case psi.KindBINARY_EXPRESSION:
 		op := opOf(n)
-		if k, ok := assignOps[op.NumericKind()]; ok {
+		if k := assignOps[op.NumericKind()]; k != 0 {
 			ops := l.operands(n)
 			if len(ops) != 2 && l.recovering {
 				ops = withMissingOperands(n) // x += with nothing after
@@ -450,7 +450,7 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 }
 
 // loopBody lowers the BODY of a for or while loop.
-func (l *lowerer) loopBody(n psi.NodeRef) *syntax.Block {
+func (l *lowerer) loopBody(n nref) *syntax.Block {
 	b := child(n, psi.KindBODY)
 	if !b.Valid() {
 		l.failAt(l.end(n), "expected an expression")
@@ -459,7 +459,7 @@ func (l *lowerer) loopBody(n psi.NodeRef) *syntax.Block {
 }
 
 // localVar lowers a local PROPERTY.
-func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
+func (l *lowerer) localVar(n nref) *syntax.VarStmt {
 	as, m, kwPos, hasKw := l.stmtModifiers(n)
 	if m.Contexts != nil {
 		// As kotlinc, reported and dropped; the variable is kept.
@@ -497,7 +497,7 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 		// val String.n = 1: as kotlinc, a local variable, without the
 		// receiver, its type the one after the name.
 		l.errorLater(l.pos(r), "local extension properties are not allowed")
-		t = psi.NodeRef{}
+		t = nref{}
 		for c := next(name); c.Valid(); c = next(c) {
 			if c.NumericKind() == psi.KindTYPE_REFERENCE {
 				t = c

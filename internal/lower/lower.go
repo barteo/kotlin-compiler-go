@@ -87,12 +87,11 @@ type WhenSubject struct{ When *syntax.When }
 type bailout struct{}
 
 type lowerer struct {
-	kidArena []psi.NodeRef // see kids
 	// destructPos are the positions of the names of the destructuring
 	// declaration destructuringEntries lowered last.
 	destructPos []syntax.Pos
 	deadLabels  map[any][]string // see syntax.ResolveReturnLabels
-	s           *psi.Snapshot
+	s           *tree
 	src         string
 	path        string
 	lines       []int32 // the offsets at which lines start (Snapshot.LineStarts)
@@ -111,7 +110,7 @@ type lowerer struct {
 	later []*syntax.Error
 
 	// errorIDs are the ERROR_ELEMENT nodes, in order.
-	errorIDs []psi.NodeID
+	errorIDs []nodeID
 
 	annotated map[any][]syntax.Annotation
 	// propTypeArgs are File.PropTypeArgs.
@@ -126,11 +125,11 @@ type lowerer struct {
 
 	// hoisted are the ANNOTATED_EXPRESSIONs whose annotations were
 	// lowered as their statement's.
-	hoisted map[psi.NodeID]bool
+	hoisted map[nodeID]bool
 
 	// carry is the companion object name detachName left as a modifier
 	// of the next member.
-	carry psi.NodeRef
+	carry nref
 
 	suppressInvisible, suppressShadowed, suppressDSL bool
 
@@ -148,7 +147,7 @@ type lowerer struct {
 	// lost is what recovery left out of the file, and lostTops the
 	// declarations of lost.Bodies (see lose).
 	lost     syntax.Lost
-	lostTops map[psi.NodeID]bool
+	lostTops map[nodeID]bool
 	// signatures is set by Signatures: the bodies SkippedBody names are
 	// lowered empty.
 	signatures bool
@@ -158,7 +157,9 @@ type lowerer struct {
 // same source: after an error in a declaration, it goes on with the next
 // one, so it returns the first error of each declaration that fails.
 func File(s *psi.Snapshot) (*syntax.File, *Provenance, []*syntax.Error) {
-	return lowerFile(s, false, false, false)
+	t := treeOf(s)
+	defer t.release()
+	return lowerFile(t, s.Path(), false, false, false)
 }
 
 // FileRecovering lowers a file with syntax errors to check as much of it
@@ -168,7 +169,9 @@ func File(s *psi.Snapshot) (*syntax.File, *Provenance, []*syntax.Error) {
 // this way is kept with an invalid type, so its uses resolve without
 // errors of their own. The file is for checking only, never for code.
 func FileRecovering(s *psi.Snapshot) (*syntax.File, *Provenance, []*syntax.Error) {
-	return lowerFile(s, true, false, false)
+	t := treeOf(s)
+	defer t.release()
+	return lowerFile(t, s.Path(), true, false, false)
 }
 
 // Signatures lowers a file as FileRecovering does, but for the block
@@ -176,7 +179,9 @@ func FileRecovering(s *psi.Snapshot) (*syntax.File, *Provenance, []*syntax.Error
 // other files that doesn't check this one (check.Options.Only) needs of
 // it. The errors in the bodies it leaves out aren't found.
 func Signatures(s *psi.Snapshot) (*syntax.File, *Provenance, []*syntax.Error) {
-	return lowerFile(s, true, true, false)
+	t := treeOf(s)
+	defer t.release()
+	return lowerFile(t, s.Path(), true, true, false)
 }
 
 // SkippedBody reports whether n is a block body that Signatures lowers
@@ -184,12 +189,27 @@ func Signatures(s *psi.Snapshot) (*syntax.File, *Provenance, []*syntax.Error) {
 // secondary constructor, but for an inline function's or accessor's,
 // which the checker inlines into its callers, and one that starts with a
 // contract, which narrows its callers' types.
-func SkippedBody(n psi.NodeRef) bool {
+func SkippedBody(n psi.NodeRef) bool { return skippedBody(n) }
+
+// treeNode is what skippedBody needs of a node: psi's or lowering's.
+type treeNode[N any] interface {
+	Valid() bool
+	NumericKind() psi.Kind
+	Parent() N
+	ChildKind(psi.Kind) N
+	FirstChild() N
+	NextSibling() N
+	IsTrivia() bool
+	IsLeaf() bool
+	Text() string
+}
+
+func skippedBody[N treeNode[N]](n N) bool {
 	if n.NumericKind() != psi.KindBLOCK {
 		return false
 	}
 	p := n.Parent()
-	inline := func(n psi.NodeRef) bool {
+	inline := func(n N) bool {
 		return n.ChildKind(psi.KindMODIFIER_LIST).ChildKind(psi.KindINLINE_KEYWORD).Valid()
 	}
 	switch p.NumericKind() {
@@ -227,25 +247,27 @@ func SkippedBody(n psi.NodeRef) bool {
 // Compile lowers a compile-mode snapshot (psimode.Options.Compile) of a
 // file without syntax errors, as File does but without provenance.
 func Compile(s *psi.Snapshot) (*syntax.File, []*syntax.Error) {
-	f, _, errs := lowerFile(s, false, false, true)
+	t := treeOf(s)
+	f, _, errs := lowerFile(t, s.Path(), false, false, true)
+	t.release()
 	return f, errs
 }
 
 // lowerFile lowers s; with compile set, it records no provenance.
-func lowerFile(s *psi.Snapshot, recovering, signatures, compile bool) (*syntax.File, *Provenance, []*syntax.Error) {
-	l := &lowerer{recovering: recovering, signatures: signatures, s: s, src: s.Source(), path: s.Path(), lines: s.LineStarts(), hoisted: map[psi.NodeID]bool{}}
+func lowerFile(s *tree, path string, recovering, signatures, compile bool) (*syntax.File, *Provenance, []*syntax.Error) {
+	l := &lowerer{recovering: recovering, signatures: signatures, s: s, src: s.Source(), path: path, lines: s.lines, hoisted: map[nodeID]bool{}}
 	if !compile {
 		l.prov, l.annots, l.negated = map[any]psi.NodeID{}, map[syntax.Pos]psi.NodeID{}, map[psi.NodeID]*syntax.IntLit{}
 	}
 	if len(s.Diagnostics()) > 0 {
 		// Every ERROR_ELEMENT has a diagnostic.
-		for id := psi.NodeID(1); int(id) <= s.NodeCount(); id++ {
+		for id := nodeID(1); int(id) <= s.NodeCount(); id++ {
 			if s.Node(id).NumericKind() == psi.KindERROR_ELEMENT {
 				l.errorIDs = append(l.errorIDs, id)
 			}
 		}
 	}
-	f := l.file(s.RootNode())
+	f := l.file(s.root())
 	f.Lines = len(l.lines)
 	if len(l.errs) == 0 && !signatures {
 		// Every error element is under a declaration that reports it;
@@ -285,9 +307,9 @@ func lowerFile(s *psi.Snapshot, recovering, signatures, compile bool) (*syntax.F
 }
 
 // record notes that AST node x comes from n, and returns x.
-func record[T any](l *lowerer, x T, n psi.NodeRef) T {
+func record[T any](l *lowerer, x T, n nref) T {
 	if l.prov != nil {
-		l.prov[x] = n.ID()
+		l.prov[x] = n.psiID()
 	}
 	return x
 }
@@ -313,27 +335,32 @@ func (l *lowerer) posAt(off int) syntax.Pos {
 
 // pos returns the position of n's first token: its first leaf that isn't
 // trivia, or, for a node without one, the first after it.
-func (l *lowerer) pos(n psi.NodeRef) syntax.Pos {
+func (l *lowerer) pos(n nref) syntax.Pos {
 	return l.posAt(l.tokenStart(n))
 }
 
-func (l *lowerer) tokenStart(n psi.NodeRef) int { return l.tokenStartFrom(n.ID()) }
+func (l *lowerer) tokenStart(n nref) int {
+	if !n.Valid() {
+		return l.s.tokenStart(0) // as for psi's, from the first node
+	}
+	return l.s.tokenStart(n.get().tok)
+}
 
 // tokenStartFrom returns the offset of the first token at or after node
 // id in preorder, or the end of the source.
-func (l *lowerer) tokenStartFrom(from psi.NodeID) int {
-	for id := from; int(id) <= l.s.NodeCount(); id++ {
-		c := l.s.Node(id)
-		if c.IsLeaf() && !c.IsTrivia() {
-			return c.Range().Start
-		}
+func (l *lowerer) tokenStartFrom(from nodeID) int {
+	if int(from) > l.s.NodeCount() {
+		return len(l.src)
 	}
-	return len(l.src)
+	if from < 1 {
+		from = 1
+	}
+	return l.s.tokenStart(l.s.Node(from).get().tok)
 }
 
 // labeledKeywords are the expressions whose keyword kc scans together
 // with the label after it.
-var labeledKeywords = map[psi.Kind]bool{
+var labeledKeywords = kindSet{
 	psi.KindTHIS_EXPRESSION: true, psi.KindSUPER_EXPRESSION: true, psi.KindRETURN: true,
 	psi.KindBREAK: true, psi.KindCONTINUE: true,
 }
@@ -342,7 +369,7 @@ var labeledKeywords = map[psi.Kind]bool{
 // isn't trivia or a semicolon. kc scans a string template as one token,
 // and a keyword with its label, this@L, as another, so a leaf inside
 // one stands for the whole.
-func (l *lowerer) lastTok(n psi.NodeRef) syntax.Pos {
+func (l *lowerer) lastTok(n nref) syntax.Pos {
 	for id := n.SubtreeEnd() - 1; id >= n.ID(); id-- {
 		c := l.s.Node(id)
 		if !c.IsLeaf() || c.IsTrivia() || c.Range().Start == c.Range().End || c.NumericKind() == psi.KindSEMICOLON {
@@ -366,7 +393,7 @@ func (l *lowerer) lastTok(n psi.NodeRef) syntax.Pos {
 }
 
 // end returns the position just after n's text.
-func (l *lowerer) end(n psi.NodeRef) syntax.Pos { return l.posAt(n.Range().End) }
+func (l *lowerer) end(n nref) syntax.Pos { return l.posAt(n.Range().End) }
 
 // ---- errors ----
 
@@ -376,7 +403,7 @@ func (l *lowerer) failAt(pos syntax.Pos, format string, args ...any) {
 	panic(bailout{})
 }
 
-func (l *lowerer) fail(n psi.NodeRef, format string, args ...any) {
+func (l *lowerer) fail(n nref, format string, args ...any) {
 	l.failAt(l.pos(n), format, args...)
 }
 
@@ -401,7 +428,7 @@ func (l *lowerer) Unsupported(pos syntax.Pos, feature, format string, args ...an
 }
 
 // unexpected fails on node n, which kc's grammar has no place for.
-func (l *lowerer) unexpected(n psi.NodeRef) {
+func (l *lowerer) unexpected(n nref) {
 	if !n.Valid() {
 		l.failAt(l.posAt(len(l.src)), "unexpected end of file")
 	}
@@ -412,7 +439,7 @@ func (l *lowerer) unexpected(n psi.NodeRef) {
 // Errors inside a class body under n don't count: each member of a body
 // is lowered with decl, which reports them, so the class keeps its other
 // members.
-func (l *lowerer) syntaxError(n psi.NodeRef) {
+func (l *lowerer) syntaxError(n nref) {
 	lo, hi := n.ID(), n.SubtreeEnd()
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
@@ -428,7 +455,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 // entries of a destructuring declaration at the top level or in a class
 // body, val (a, b) = p, whose initializer the lowering keeps when
 // recovering (see lowerer.nonLocalDestructuring).
-func nonLocalDestructuring(e psi.NodeRef) bool {
+func nonLocalDestructuring(e nref) bool {
 	d := e.Parent()
 	if d.NumericKind() != psi.KindDESTRUCTURING_DECLARATION || first(e).NumericKind() != psi.KindLPAR || !has(d, psi.KindEQ) {
 		return false
@@ -440,7 +467,7 @@ func nonLocalDestructuring(e psi.NodeRef) bool {
 // namelessTypeParam reports whether the psi error element e is a type
 // parameter's keyword for a name, fun <break> f(), which the lowering
 // keeps with no usable name, as FIR does.
-func namelessTypeParam(e psi.NodeRef) bool {
+func namelessTypeParam(e nref) bool {
 	p := e.Parent()
 	return e.NumericKind() == psi.KindERROR_ELEMENT && p.NumericKind() == psi.KindTYPE_PARAMETER && !child(p, psi.KindIDENTIFIER).Valid() && !next(e).Valid() && !prev(e).Valid()
 }
@@ -448,7 +475,7 @@ func namelessTypeParam(e psi.NodeRef) bool {
 // destructuringClose reports whether the psi error element e is where a
 // destructuring's closing bracket is missing or mistyped, [a, b) -> or
 // [a, b -> in a lambda's parameters, whose entries FIR keeps.
-func destructuringClose(e psi.NodeRef) bool {
+func destructuringClose(e nref) bool {
 	d := e.Parent()
 	if e.NumericKind() != psi.KindERROR_ELEMENT || d.NumericKind() != psi.KindDESTRUCTURING_DECLARATION || next(e).Valid() || d.Parent().NumericKind() != psi.KindVALUE_PARAMETER {
 		return false
@@ -461,7 +488,7 @@ func destructuringClose(e psi.NodeRef) bool {
 // element of an annotated expression with nothing after its
 // annotations, @A at the end of a block, which the lowering keeps as an
 // expression of no type.
-func annotatedNothing(e psi.NodeRef) bool {
+func annotatedNothing(e nref) bool {
 	p := e.Parent()
 	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && !next(e).Valid() &&
 		p.NumericKind() == psi.KindANNOTATED_EXPRESSION && !exprChild(p).Valid()
@@ -470,7 +497,7 @@ func annotatedNothing(e psi.NodeRef) bool {
 // namelessRef reports whether the psi node e is the empty error element
 // of a callable reference without a receiver or a name, f(::), which the
 // lowering keeps as an expression of no type.
-func namelessRef(e psi.NodeRef) bool {
+func namelessRef(e nref) bool {
 	r := e.Parent()
 	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && !next(e).Valid() && !prev(e).Valid() &&
 		r.NumericKind() == psi.KindREFERENCE_EXPRESSION && r.Parent().NumericKind() == psi.KindCALLABLE_REFERENCE_EXPRESSION &&
@@ -480,7 +507,7 @@ func namelessRef(e psi.NodeRef) bool {
 // missingRange reports whether the psi error element e is where a for
 // loop's range is missing, for (x in ) or for (x, with stray tokens
 // only, which the loop's lowering replaces as FIR does.
-func missingRange(e psi.NodeRef) bool {
+func missingRange(e nref) bool {
 	p := e.Parent()
 	if p.NumericKind() == psi.KindLOOP_RANGE {
 		return p.Parent().NumericKind() == psi.KindFOR && !next(e).Valid() && !prev(e).Valid() && inertError(e)
@@ -492,7 +519,7 @@ func missingRange(e psi.NodeRef) bool {
 // among the indices of an indexing expression, a[i, , j], which FIR
 // drops, unless it is the last one, a[i, ], which cuts the call short;
 // not a missing bracket, a[i.
-func emptyIndex(e psi.NodeRef) bool {
+func emptyIndex(e nref) bool {
 	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() || e.Parent().NumericKind() != psi.KindINDICES {
 		return false
 	}
@@ -503,7 +530,7 @@ func emptyIndex(e psi.NodeRef) bool {
 // missingTargetColon reports whether the psi error element e is where
 // the colon after an annotation's use-site target is missing, @file A or
 // @file @A, which FIR takes as @file:A.
-func missingTargetColon(e psi.NodeRef) bool {
+func missingTargetColon(e nref) bool {
 	if e.NumericKind() != psi.KindERROR_ELEMENT || e.Parent().NumericKind() != psi.KindANNOTATION_ENTRY || prev(e).NumericKind() != psi.KindANNOTATION_TARGET {
 		return false
 	}
@@ -514,7 +541,7 @@ func missingTargetColon(e psi.NodeRef) bool {
 // missingOperand reports whether the psi node e is an error element
 // where an operand of a binary operator is missing, a + or ~/ b: empty or
 // a stray token, which FIR keeps the operator with.
-func missingOperand(e psi.NodeRef) bool {
+func missingOperand(e nref) bool {
 	if e.NumericKind() != psi.KindERROR_ELEMENT || e.Parent().NumericKind() != psi.KindBINARY_EXPRESSION {
 		return false
 	}
@@ -526,7 +553,7 @@ func missingOperand(e psi.NodeRef) bool {
 // FIR keeps a when entry with: a stray comma between its conditions,
 // a, , b, or its missing arrow, is A, is B with nothing after; the entry's
 // lowering skips the one and gives the other an invalid body.
-func whenEntryError(e psi.NodeRef) bool {
+func whenEntryError(e nref) bool {
 	if e.NumericKind() != psi.KindERROR_ELEMENT || e.Parent().NumericKind() != psi.KindWHEN_ENTRY {
 		return false
 	}
@@ -539,7 +566,7 @@ func whenEntryError(e psi.NodeRef) bool {
 // emptyArgument reports whether the psi node e is an empty error element
 // that is all of a value argument, f(g( at the end of a block, which a
 // call's lowering replaces with an argument of no type, as FIR does.
-func emptyArgument(e psi.NodeRef) bool {
+func emptyArgument(e nref) bool {
 	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && e.Parent().NumericKind() == psi.KindVALUE_ARGUMENT &&
 		!prev(e).Valid() && !next(e).Valid()
 }
@@ -547,7 +574,7 @@ func emptyArgument(e psi.NodeRef) bool {
 // emptyParens reports whether the psi node e is the empty error element
 // of parentheses with nothing in them, a infix (), which the lowering
 // keeps as an expression of no type.
-func emptyParens(e psi.NodeRef) bool {
+func emptyParens(e nref) bool {
 	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && e.Parent().NumericKind() == psi.KindPARENTHESIZED &&
 		prev(e).NumericKind() == psi.KindLPAR && next(e).NumericKind() == psi.KindRPAR
 }
@@ -555,7 +582,7 @@ func emptyParens(e psi.NodeRef) bool {
 // unnamedReturnLabel reports whether the psi node e is the error element
 // of a return's label without a name, return@ x, which FIR keeps as a
 // return without a label.
-func unnamedReturnLabel(e psi.NodeRef) bool {
+func unnamedReturnLabel(e nref) bool {
 	c := first(e)
 	return e.NumericKind() == psi.KindERROR_ELEMENT && e.Parent().NumericKind() == psi.KindRETURN &&
 		c.NumericKind() == psi.KindAT && !next(c).Valid()
@@ -565,7 +592,7 @@ func unnamedReturnLabel(e psi.NodeRef) bool {
 // element where the closing parenthesis of a parenthesized expression or
 // of an argument list is missing, f((a at the end of a block, which
 // changes nothing.
-func missingRParen(e psi.NodeRef) bool {
+func missingRParen(e nref) bool {
 	if !inertError(e) || next(e).Valid() {
 		return false
 	}
@@ -583,7 +610,7 @@ func missingRParen(e psi.NodeRef) bool {
 // tokens where a call's callee is missing, = { x } after an operand,
 // which the call's lowering replaces with an expression of no type, as
 // FIR does.
-func errorCallee(e psi.NodeRef) bool {
+func errorCallee(e nref) bool {
 	c := e.Parent()
 	return inertError(e) && !prev(e).Valid() && c.NumericKind() == psi.KindCALL_EXPRESSION && !exprChild(c).Valid() &&
 		(has(c, psi.KindVALUE_ARGUMENT_LIST) || has(c, psi.KindLAMBDA_ARGUMENT))
@@ -592,7 +619,7 @@ func errorCallee(e psi.NodeRef) bool {
 // missingInit reports whether the psi node n, a PROPERTY or a FUN, has
 // an = with nothing after it but psi's empty error element, val x: Int =
 // or fun f(): Int =, which FIR builds without an initializer or a body.
-func missingInit(n psi.NodeRef) bool {
+func missingInit(n nref) bool {
 	if k := n.NumericKind(); k != psi.KindPROPERTY && k != psi.KindFUN {
 		return false
 	}
@@ -608,7 +635,7 @@ func missingInit(n psi.NodeRef) bool {
 // a PROPERTY or a FUN that missingInit lowers without an initializer:
 // the empty one after =, or, in a property, one of stray tokens after it,
 // val x: Int = ? (Property getter or setter expected).
-func missingInitError(e psi.NodeRef) bool {
+func missingInitError(e nref) bool {
 	p := e.Parent()
 	if e.NumericKind() != psi.KindERROR_ELEMENT || !missingInit(p) {
 		return false
@@ -623,7 +650,7 @@ func missingInitError(e psi.NodeRef) bool {
 // of a block where a declaration is expected, { ... } at the top level:
 // an empty error element, then the block, maybe after modifiers,
 // @A companion { ... } in a class without companion blocks.
-func namelessFun(n psi.NodeRef) bool {
+func namelessFun(n nref) bool {
 	e := first(n)
 	if e.NumericKind() == psi.KindMODIFIER_LIST {
 		e = next(e)
@@ -637,7 +664,7 @@ func namelessFun(n psi.NodeRef) bool {
 // keeps the receiver as FIR does. A receiver of names only may be a
 // package or a class, which FIR resolves differently, and isn't kept,
 // but in a string template.
-func (l *lowerer) emptySelector(e psi.NodeRef) bool {
+func (l *lowerer) emptySelector(e nref) bool {
 	p := e.Parent()
 	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() || next(e).Valid() ||
 		p.NumericKind() != psi.KindDOT_QUALIFIED_EXPRESSION && p.NumericKind() != psi.KindSAFE_ACCESS_EXPRESSION {
@@ -666,7 +693,7 @@ func (l *lowerer) emptySelector(e psi.NodeRef) bool {
 // a primary constructor's constructor keyword and parameters are
 // missing after its modifiers, class A @Anno {}, which the class's
 // lowering keeps as FIR does.
-func missingCtorKeyword(e psi.NodeRef) bool {
+func missingCtorKeyword(e nref) bool {
 	pc := prev(e)
 	return e.Parent().NumericKind() == psi.KindCLASS && !first(e).Valid() && pc.NumericKind() == psi.KindPRIMARY_CONSTRUCTOR &&
 		!has(pc, psi.KindVALUE_PARAMETER_LIST) && !has(pc, psi.KindCONSTRUCTOR_KEYWORD) && has(pc, psi.KindMODIFIER_LIST)
@@ -680,7 +707,7 @@ func missingCtorKeyword(e psi.NodeRef) bool {
 // class keeps as FIR does and reports, or a property type's unclosed type
 // argument list, which prop keeps as far as it parsed, as FIR does, and
 // reports.
-func (l *lowerer) recoverable(e psi.NodeRef) bool {
+func (l *lowerer) recoverable(e nref) bool {
 	p := e.Parent()
 	if l.unclosedPropType(e) {
 		return true
@@ -713,7 +740,7 @@ func (l *lowerer) recoverable(e psi.NodeRef) bool {
 // unnamedSubject reports whether n is the PROPERTY of a when subject
 // written without its name, when (val = x), which psi reports missing.
 // when keeps x as its subject, as FIR does, and reports the error.
-func (l *lowerer) unnamedSubject(n psi.NodeRef) bool {
+func (l *lowerer) unnamedSubject(n nref) bool {
 	if n.NumericKind() != psi.KindPROPERTY || n.Parent().NumericKind() != psi.KindWHEN || has(n, psi.KindIDENTIFIER) || !has(n, psi.KindEQ) {
 		return false
 	}
@@ -731,7 +758,7 @@ func (l *lowerer) unnamedSubject(n psi.NodeRef) bool {
 
 // enumWithoutKeyword reports whether n is a CLASS psi parses from enum and
 // a name, without the class keyword it reports missing.
-func enumWithoutKeyword(n psi.NodeRef) bool {
+func enumWithoutKeyword(n nref) bool {
 	return n.NumericKind() == psi.KindCLASS && !has(n, psi.KindCLASS_KEYWORD) && !has(n, psi.KindINTERFACE_KEYWORD) &&
 		has(n, psi.KindIDENTIFIER) && has(child(n, psi.KindMODIFIER_LIST), psi.KindENUM_KEYWORD)
 }
@@ -740,7 +767,7 @@ func enumWithoutKeyword(n psi.NodeRef) bool {
 // type's unclosed type argument list, Bar<out P in val x: Bar<out P!!>, or
 // the rest of the property after that type, which psi leaves in one error
 // element.
-func (l *lowerer) unclosedPropType(e psi.NodeRef) bool {
+func (l *lowerer) unclosedPropType(e nref) bool {
 	p := e.Parent()
 	if p.NumericKind() == psi.KindPROPERTY {
 		t := prev(e)
@@ -764,10 +791,10 @@ func (l *lowerer) unclosedPropType(e psi.NodeRef) bool {
 
 // unclosedTypeArgs returns the error element that ends an unclosed type
 // argument list in type reference t, or an invalid NodeRef.
-func (l *lowerer) unclosedTypeArgs(t psi.NodeRef) psi.NodeRef {
-	var found psi.NodeRef
-	var walk func(n psi.NodeRef)
-	walk = func(n psi.NodeRef) {
+func (l *lowerer) unclosedTypeArgs(t nref) nref {
+	var found nref
+	var walk func(n nref)
+	walk = func(n nref) {
 		for _, c := range l.kids(n) {
 			if found.Valid() {
 				return
@@ -785,7 +812,7 @@ func (l *lowerer) unclosedTypeArgs(t psi.NodeRef) psi.NodeRef {
 
 // inBlock reports whether e is inside a BLOCK strictly under n, whose
 // statements stmts lowers one by one when recovering.
-func (l *lowerer) inBlock(e, n psi.NodeRef) bool {
+func (l *lowerer) inBlock(e, n nref) bool {
 	for p := e.Parent(); p.Valid() && p.ID() > n.ID(); p = p.Parent() {
 		if p.NumericKind() == psi.KindBLOCK {
 			return true
@@ -796,7 +823,7 @@ func (l *lowerer) inBlock(e, n psi.NodeRef) bool {
 
 // inWhenEntry reports whether e is inside a WHEN_ENTRY strictly under n,
 // which when lowers on its own when recovering.
-func (l *lowerer) inWhenEntry(e, n psi.NodeRef) bool {
+func (l *lowerer) inWhenEntry(e, n nref) bool {
 	for p := e.Parent(); p.Valid() && p.ID() > n.ID(); p = p.Parent() {
 		if p.NumericKind() == psi.KindWHEN_ENTRY {
 			return true
@@ -806,7 +833,7 @@ func (l *lowerer) inWhenEntry(e, n psi.NodeRef) bool {
 }
 
 // inBody reports whether e is inside a CLASS_BODY strictly under n.
-func (l *lowerer) inBody(e, n psi.NodeRef) bool {
+func (l *lowerer) inBody(e, n nref) bool {
 	for p := e.Parent(); p.Valid() && p.ID() > n.ID(); p = p.Parent() {
 		if p.NumericKind() == psi.KindCLASS_BODY {
 			return true
@@ -816,14 +843,14 @@ func (l *lowerer) inBody(e, n psi.NodeRef) bool {
 }
 
 // failSyntax fails on the psi error element e, with its message.
-func (l *lowerer) failSyntax(e psi.NodeRef) {
+func (l *lowerer) failSyntax(e nref) {
 	pos, msg := l.syntaxMessage(e)
 	l.failAt(pos, "%s", msg)
 }
 
 // syntaxMessage returns the position and message of the psi error
 // element e.
-func (l *lowerer) syntaxMessage(e psi.NodeRef) (syntax.Pos, string) {
+func (l *lowerer) syntaxMessage(e nref) (syntax.Pos, string) {
 	msg := "syntax error"
 	r := e.Range()
 	for _, d := range l.s.Diagnostics() {
@@ -837,7 +864,7 @@ func (l *lowerer) syntaxMessage(e psi.NodeRef) (syntax.Pos, string) {
 
 // decl lowers one declaration with lower. An error is recorded, and
 // lowering goes on after the declaration.
-func (l *lowerer) decl(n psi.NodeRef, lower func()) {
+func (l *lowerer) decl(n nref, lower func()) {
 	if !l.attempt(func() {
 		l.syntaxError(n)
 		lower()
@@ -852,12 +879,12 @@ func (l *lowerer) decl(n psi.NodeRef, lower func()) {
 // no other declaration sees into (SkippedBody), or else as code that can
 // change what the module sees. An error element of tokens alone, such
 // as a stray brace, loses nothing: kotlinc builds nothing of it either.
-func (l *lowerer) lose(n psi.NodeRef) {
+func (l *lowerer) lose(n nref) {
 	if !l.recovering || inertError(n) {
 		return
 	}
 	l.lost.Dropped = append(l.lost.Dropped, syntax.Span{From: l.pos(n), To: l.end(n)})
-	var top, body psi.NodeRef
+	var top, body nref
 	for p := n.Parent(); p.Valid(); p = p.Parent() {
 		switch p.NumericKind() {
 		case psi.KindFUN, psi.KindPROPERTY, psi.KindCLASS_INITIALIZER, psi.KindSECONDARY_CONSTRUCTOR:
@@ -871,7 +898,7 @@ func (l *lowerer) lose(n psi.NodeRef) {
 	}
 	// The outermost body decides: a local declaration's callers are all
 	// inside it.
-	if !top.Valid() || !body.Valid() || !SkippedBody(body) {
+	if !top.Valid() || !body.Valid() || !skippedBody(body) {
 		l.lost.Decls = true
 		return
 	}
@@ -881,7 +908,7 @@ func (l *lowerer) lose(n psi.NodeRef) {
 		top = top.Parent().Parent()
 	}
 	if l.lostTops == nil {
-		l.lostTops = map[psi.NodeID]bool{}
+		l.lostTops = map[nodeID]bool{}
 	}
 	if !l.lostTops[top.ID()] {
 		l.lostTops[top.ID()] = true
@@ -890,7 +917,7 @@ func (l *lowerer) lose(n psi.NodeRef) {
 }
 
 // inertError reports whether n is an error element of tokens alone.
-func inertError(n psi.NodeRef) bool {
+func inertError(n nref) bool {
 	if n.NumericKind() != psi.KindERROR_ELEMENT {
 		return false
 	}
@@ -923,32 +950,10 @@ func (l *lowerer) attempt(lower func()) (ok bool) {
 // ---- tree helpers ----
 
 // kids returns n's children that aren't trivia.
-func (l *lowerer) kids(n psi.NodeRef) []psi.NodeRef {
-	a := l.kidArena
-	start := len(a)
-	for c := n.FirstChild(); c.Valid(); c = c.NextSibling() {
-		if c.IsTrivia() {
-			continue
-		}
-		if len(a) == cap(a) {
-			// Move the children found so far to a new chunk; the old one
-			// stays with the slices carved from it.
-			b := make([]psi.NodeRef, len(a)-start, max(min(2*cap(a), kidChunk), 64, 2*(len(a)-start)))
-			copy(b, a[start:])
-			a, start = b, 0
-		}
-		a = append(a, c)
-	}
-	l.kidArena = a
-	return a[start:len(a):len(a)]
-}
-
-// kidChunk is the largest size of the chunks kids carves its slices
-// from; they start small, as most files are.
-const kidChunk = 4096
+func (l *lowerer) kids(n nref) []nref { return n.kids() }
 
 // first returns n's first child that isn't trivia.
-func first(n psi.NodeRef) psi.NodeRef {
+func first(n nref) nref {
 	c := n.FirstChild()
 	for c.Valid() && c.IsTrivia() {
 		c = c.NextSibling()
@@ -957,7 +962,7 @@ func first(n psi.NodeRef) psi.NodeRef {
 }
 
 // next returns the first sibling after n that isn't trivia.
-func next(n psi.NodeRef) psi.NodeRef {
+func next(n nref) nref {
 	c := n.NextSibling()
 	for c.Valid() && c.IsTrivia() {
 		c = c.NextSibling()
@@ -966,7 +971,7 @@ func next(n psi.NodeRef) psi.NodeRef {
 }
 
 // prev returns the first sibling before n that isn't trivia.
-func prev(n psi.NodeRef) psi.NodeRef {
+func prev(n nref) nref {
 	c := n.PreviousSibling()
 	for c.Valid() && c.IsTrivia() {
 		c = c.PreviousSibling()
@@ -975,17 +980,17 @@ func prev(n psi.NodeRef) psi.NodeRef {
 }
 
 // child returns n's first child of kind k.
-func child(n psi.NodeRef, k psi.Kind) psi.NodeRef { return n.ChildKind(k) }
+func child(n nref, k psi.Kind) nref { return n.ChildKind(k) }
 
 // has reports whether n has a child of kind k.
-func has(n psi.NodeRef, k psi.Kind) bool { return n.ChildKind(k).Valid() }
+func has(n nref, k psi.Kind) bool { return n.ChildKind(k).Valid() }
 
 // childAfter returns the first child of n after the first child of kind
 // after that isn't trivia.
-func childAfter(n psi.NodeRef, after psi.Kind) psi.NodeRef {
+func childAfter(n nref, after psi.Kind) nref {
 	c := n.ChildKind(after)
 	if !c.Valid() {
-		return psi.NodeRef{}
+		return nref{}
 	}
 	return next(c)
 }
@@ -993,7 +998,7 @@ func childAfter(n psi.NodeRef, after psi.Kind) psi.NodeRef {
 // ident returns the text of an IDENTIFIER leaf without backticks.
 // underscoreRef reports leaf t, a name in a reference, if it is all
 // underscores and not in backticks, as kc's parser does.
-func (l *lowerer) underscoreRef(t psi.NodeRef) {
+func (l *lowerer) underscoreRef(t nref) {
 	if s := t.Text(); s != "" && strings.Trim(s, "_") == "" {
 		l.errorLater(l.pos(t), "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")
 	}
@@ -1001,13 +1006,13 @@ func (l *lowerer) underscoreRef(t psi.NodeRef) {
 
 // reserved reports name, an IDENTIFIER, if it is only underscores, as
 // syntax.ReservedName does.
-func (l *lowerer) reserved(name psi.NodeRef, unnamed bool) {
+func (l *lowerer) reserved(name nref, unnamed bool) {
 	if name.Valid() {
 		syntax.ReservedName(ident(name), strings.HasPrefix(name.Text(), "`"), unnamed, l.pos(name), l)
 	}
 }
 
-func ident(n psi.NodeRef) string {
+func ident(n nref) string {
 	s := n.Text()
 	if len(s) >= 2 && s[0] == '`' && s[len(s)-1] == '`' {
 		return s[1 : len(s)-1]
@@ -1017,15 +1022,15 @@ func ident(n psi.NodeRef) string {
 
 // newlineBetween reports whether there is a line break between nodes a
 // and b, siblings or not.
-func (l *lowerer) newlineBetween(a, b psi.NodeRef) bool {
+func (l *lowerer) newlineBetween(a, b nref) bool {
 	return strings.Contains(l.src[a.Range().End:l.tokenStart(b)], "\n")
 }
 
 // isExpr reports whether n is an expression node.
-func isExpr(n psi.NodeRef) bool { return exprKinds[n.NumericKind()] }
+func isExpr(n nref) bool { return exprKinds[n.NumericKind()] }
 
-var exprKinds = func() map[psi.Kind]bool {
-	m := map[psi.Kind]bool{}
+var exprKinds = func() *kindSet {
+	m := new(kindSet)
 	for _, k := range []psi.Kind{
 		psi.KindREFERENCE_EXPRESSION, psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION,
 		psi.KindERROR_SAFE_ACCESS_EXPRESSION, psi.KindCALL_EXPRESSION, psi.KindBINARY_EXPRESSION, psi.KindBINARY_WITH_TYPE, psi.KindIS_EXPRESSION,
@@ -1045,27 +1050,34 @@ var exprKinds = func() map[psi.Kind]bool {
 	return m
 }()
 
+// kindSet is a set of kinds; kindMap maps kinds to AST kinds, 0 (EOF)
+// for none.
+type (
+	kindSet [psi.KindCount]bool
+	kindMap [psi.KindCount]syntax.Kind
+)
+
 // exprChild returns n's first child that is an expression.
-func exprChild(n psi.NodeRef) psi.NodeRef {
+func exprChild(n nref) nref {
 	for c := n.FirstChild(); c.Valid(); c = c.NextSibling() {
 		if isExpr(c) {
 			return c
 		}
 	}
-	return psi.NodeRef{}
+	return nref{}
 }
 
 // exprAfter returns the first expression child of n after its first
 // child of kind k.
-func exprAfter(n psi.NodeRef, k psi.Kind) psi.NodeRef {
+func exprAfter(n nref, k psi.Kind) nref {
 	c := n.ChildKind(k)
 	if !c.Valid() {
-		return psi.NodeRef{}
+		return nref{}
 	}
 	for c = c.NextSibling(); c.Valid(); c = c.NextSibling() {
 		if isExpr(c) {
 			return c
 		}
 	}
-	return psi.NodeRef{}
+	return nref{}
 }

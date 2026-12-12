@@ -282,6 +282,35 @@ allocations, with no single site above 10%.
   13, writing the events 3.5), and 98 ms for testdata against 178 ms,
   allocating 0.6 and 2.4 MB rather than 11 and 76 MB.
 
+- **Compact tree.** `internal/lower` lowers from its own tree (`tree.go`)
+  rather than psi's: psi's nodes without trivia, with each node's
+  children adjacent in one array (listing them is free), preorder IDs as
+  psi's but counting no trivia, and token indices, so a position is one
+  lookup. Full mode builds it from a snapshot in one pass in ID order
+  (`Snapshot.Raw`), keeping psi's ranges and node IDs for provenance;
+  `lower.Compiler` builds it straight from `ParseEvents`, with no
+  snapshot, and lowers it without provenance, reusing its buffers
+  between files (`ok` is false for a file with syntax errors, which the
+  caller parses in full). There is still one lowering. A differential
+  harness against the lowering before it (`File`, `FileRecovering`,
+  `Signatures`, `TreeErrors` and provenance on testdata, `testdata/errors`
+  and `psi/testdata/src`, and a fuzz run) found no difference, and
+  `TestCompileSame` and `FuzzCompileSame` check `Compiler` against
+  `File`. Full mode (`psi+lower`) is about 3% slower than before, for
+  building the tree.
+
+  On a quiet machine, `psi-compile` now takes about 220 ms for testdata
+  (`syntax` 113) and 55 ms for coroutines (`syntax` 27), allocating 85
+  and 16 MB (562k and 121k allocations; `syntax` 85 and 15 MB, 483k and
+  99k). Coroutines' stages: lex 11, events 15, writing them 3.7, the
+  tree 6.2, lowering 19.5 ms. For `kc` on kotlinx-coroutines-core
+  (medians of 10 runs, two rounds), the `parse` phase is still about 43
+  ms longer than `syntax`'s at `-j 1` (66 against 109 ms) and 25 ms at
+  `-j 4`, 5 to 6% of the wall time against a 2% budget; the class files
+  are identical. psi's parse alone (lex and grammar, 26 ms for
+  coroutines) now takes as long as `syntax`'s whole parse into the AST,
+  so no lowering can meet the gates: they need a faster grammar engine.
+
 ## analysis
 
 `analysis.AnalyzeArena(ctx, cfg, snapshots)` analyzes the snapshots as one

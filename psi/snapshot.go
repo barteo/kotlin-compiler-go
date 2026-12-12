@@ -119,6 +119,16 @@ func (s *Snapshot) Node(id NodeID) NodeRef {
 	return NodeRef{s, id}
 }
 
+// Raw returns node id's kind, whether it is a leaf and whether trivia
+// (whitespace or a comment), its byte range and the ID after its subtree:
+// a fast way to walk every node in ID order (preorder). id must be one of
+// [1, NodeCount()].
+func (s *Snapshot) Raw(id NodeID) (k Kind, leaf, trivia bool, start, end int32, subtreeEnd NodeID) {
+	p := &s.nodes[id]
+	trivia = p.leaf && (p.kind == KindWHITE_SPACE || commentTokens.has(p.kind))
+	return p.kind, p.leaf, trivia, p.start, p.end, p.subtreeEnd
+}
+
 // NodeAt returns the leaf containing byte offset off; at the end of the
 // source it returns the last leaf.
 func (s *Snapshot) NodeAt(off int) NodeRef {

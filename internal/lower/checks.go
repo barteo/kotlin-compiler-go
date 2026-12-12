@@ -19,17 +19,19 @@ import (
 //
 // kc's parser rejects the first two, and stops at them; the driver reports
 // these for a file kc's parser rejects, which psi parses with recovery.
-func TreeErrors(s *psi.Snapshot) []*syntax.Error {
-	l := &lowerer{s: s, src: s.Source(), path: s.Path(), lines: s.LineStarts()}
+func TreeErrors(snap *psi.Snapshot) []*syntax.Error {
+	s := treeOf(snap)
+	defer s.release()
+	l := &lowerer{s: s, src: s.Source(), path: snap.Path(), lines: s.lines}
 	var errs []*syntax.Error
-	report := func(n psi.NodeRef, msg string) {
+	report := func(n nref, msg string) {
 		errs = append(errs, &syntax.Error{File: l.path, Pos: l.pos(n), Msg: msg, Name: syntax.ErrorName(msg)})
 	}
-	for id := psi.NodeID(1); int(id) <= s.NodeCount(); id++ {
+	for id := nodeID(1); int(id) <= s.NodeCount(); id++ {
 		n := s.Node(id)
 		switch n.NumericKind() {
 		case psi.KindBINARY_EXPRESSION:
-			if _, ok := assignOps[operation(n)]; ok && inExpressionContext(n) {
+			if assignOps[operation(n)] != 0 && inExpressionContext(n) {
 				report(n, "assignments are not expressions, and only expressions are allowed in this context")
 			}
 		case psi.KindWHILE, psi.KindDO_WHILE, psi.KindFOR:
@@ -72,7 +74,7 @@ func TreeErrors(s *psi.Snapshot) []*syntax.Error {
 // gluedAffix reports whether the leaf l, next to a literal, may not touch
 // it: an identifier, a number or a keyword. Whitespace, comments and any
 // other token separate the two.
-func gluedAffix(l psi.NodeRef) bool {
+func gluedAffix(l nref) bool {
 	if !l.Valid() {
 		return false
 	}
@@ -85,7 +87,7 @@ func gluedAffix(l psi.NodeRef) bool {
 // ancestors, which aren't leaves, and what ends before it. Checking the
 // offset, not only the order, finds the same leaves in a compile tree,
 // which has no whitespace or comment leaves.
-func prevLeaf(n psi.NodeRef) psi.NodeRef {
+func prevLeaf(n nref) nref {
 	s := n.ContainingFile()
 	for id := n.ID() - 1; id > 0; id-- {
 		if c := s.Node(id); c.IsLeaf() {
@@ -95,12 +97,12 @@ func prevLeaf(n psi.NodeRef) psi.NodeRef {
 			break
 		}
 	}
-	return psi.NodeRef{}
+	return nref{}
 }
 
 // nextLeaf returns the leaf that starts where n ends, or an invalid
 // NodeRef.
-func nextLeaf(n psi.NodeRef) psi.NodeRef {
+func nextLeaf(n nref) nref {
 	s := n.ContainingFile()
 	for id := n.SubtreeEnd(); int(id) <= s.NodeCount(); id++ {
 		if c := s.Node(id); c.IsLeaf() {
@@ -110,21 +112,21 @@ func nextLeaf(n psi.NodeRef) psi.NodeRef {
 			break
 		}
 	}
-	return psi.NodeRef{}
+	return nref{}
 }
 
 // confusingOps are the binary operators of a when condition with a subject
 // that kotlinc reserves: x == y there reads as subject == (x == y).
 const confusingMsg = "confusing branch condition: wrap it in parentheses, or use a guard (if)"
 
-var confusingOps = map[psi.Kind]bool{
+var confusingOps = kindSet{
 	psi.KindIN_KEYWORD: true, psi.KindNOT_IN: true,
 	psi.KindLT: true, psi.KindGT: true, psi.KindLTEQ: true, psi.KindGTEQ: true,
 	psi.KindEQEQ: true, psi.KindEXCLEQ: true, psi.KindEQEQEQ: true, psi.KindEXCLEQEQ: true,
 	psi.KindANDAND: true, psi.KindOROR: true,
 }
 
-func confusing(x psi.NodeRef) bool {
+func confusing(x nref) bool {
 	switch x.NumericKind() {
 	case psi.KindIS_EXPRESSION:
 		return true
@@ -136,7 +138,7 @@ func confusing(x psi.NodeRef) bool {
 
 // operation returns the kind of the operator token of a binary
 // expression, or 0.
-func operation(n psi.NodeRef) psi.Kind {
+func operation(n nref) psi.Kind {
 	if op := child(n, psi.KindOPERATION_REFERENCE); op.Valid() {
 		if t := first(op); t.Valid() {
 			return t.NumericKind()
@@ -146,7 +148,7 @@ func operation(n psi.NodeRef) psi.Kind {
 }
 
 // lastKid returns n's last child that isn't trivia.
-func lastKid(n psi.NodeRef) psi.NodeRef {
+func lastKid(n nref) nref {
 	c := n.FirstChild()
 	for x := c; x.Valid(); x = x.NextSibling() {
 		c = x
@@ -160,7 +162,7 @@ func lastKid(n psi.NodeRef) psi.NodeRef {
 // expressionContexts are the parents whose children that are expressions
 // must be expressions, not statements: the initializer of a property, an
 // operand, an argument, a returned value, a function's expression body.
-var expressionContexts = map[psi.Kind]bool{
+var expressionContexts = kindSet{
 	psi.KindPROPERTY: true, psi.KindFUN: true, psi.KindBINARY_EXPRESSION: true,
 	psi.KindBINARY_WITH_TYPE: true, psi.KindIS_EXPRESSION: true,
 	psi.KindPREFIX_EXPRESSION: true, psi.KindPOSTFIX_EXPRESSION: true,
@@ -174,7 +176,7 @@ var expressionContexts = map[psi.Kind]bool{
 
 // inExpressionContext reports whether n, past the annotations and labels
 // on it, is where kotlinc expects an expression.
-func inExpressionContext(n psi.NodeRef) bool {
+func inExpressionContext(n nref) bool {
 	p := n.Parent()
 	for k := p.NumericKind(); k == psi.KindANNOTATED_EXPRESSION || k == psi.KindLABELED_EXPRESSION; k = p.NumericKind() {
 		p = p.Parent()
@@ -188,7 +190,7 @@ func inExpressionContext(n psi.NodeRef) bool {
 }
 
 // prevIsEq reports whether the child of p that n is in follows '='.
-func prevIsEq(p, n psi.NodeRef) bool {
+func prevIsEq(p, n nref) bool {
 	for n.Parent() != p {
 		n = n.Parent()
 	}
@@ -210,7 +212,7 @@ func prevIsEq(p, n psi.NodeRef) bool {
 // out: the checker knows only the annotations of what is kept.
 func (l *lowerer) redundantPrefixes() []syntax.Pos {
 	var ps []syntax.Pos
-	for id := psi.NodeID(1); int(id) <= l.s.NodeCount(); id++ {
+	for id := nodeID(1); int(id) <= l.s.NodeCount(); id++ {
 		n := l.s.Node(id)
 		if n.NumericKind() != psi.KindSTRING_TEMPLATE {
 			continue
@@ -240,8 +242,8 @@ func (l *lowerer) redundantPrefixes() []syntax.Pos {
 // error, or under an annotation that may suppress its
 // REDUNDANT_INTERPOLATION_PREFIX warning: a @Suppress of that name or of
 // all warnings.
-func prefixWarningOff(n psi.NodeRef) bool {
-	off := func(a psi.NodeRef) bool {
+func prefixWarningOff(n nref) bool {
+	off := func(a nref) bool {
 		t := strings.ToLower(a.Text())
 		return strings.Contains(t, "suppress") && (strings.Contains(t, "redundant_interpolation_prefix") || strings.Contains(t, `"warnings"`))
 	}

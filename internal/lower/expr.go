@@ -11,7 +11,7 @@ import (
 
 // binaryOps maps the operator leaves of binary expressions to kc's
 // operator kinds.
-var binaryOps = map[psi.Kind]syntax.Kind{
+var binaryOps = kindMap{
 	psi.KindPLUS: syntax.PLUS, psi.KindMINUS: syntax.MINUS, psi.KindMUL: syntax.STAR,
 	psi.KindDIV: syntax.SLASH, psi.KindPERC: syntax.PERCENT, psi.KindRANGE: syntax.RANGE,
 	psi.KindRANGE_UNTIL: syntax.RANGE_LT, psi.KindEQEQ: syntax.EQ, psi.KindEXCLEQ: syntax.NE,
@@ -22,22 +22,22 @@ var binaryOps = map[psi.Kind]syntax.Kind{
 }
 
 // assignOps maps the operator leaves of assignments to kc's.
-var assignOps = map[psi.Kind]syntax.Kind{
+var assignOps = kindMap{
 	psi.KindEQ: syntax.ASSIGN, psi.KindPLUSEQ: syntax.PLUS_EQ, psi.KindMINUSEQ: syntax.MINUS_EQ,
 	psi.KindMULTEQ: syntax.STAR_EQ, psi.KindDIVEQ: syntax.SLASH_EQ, psi.KindPERCEQ: syntax.PERCENT_EQ,
 }
 
-var prefixOps = map[psi.Kind]syntax.Kind{
+var prefixOps = kindMap{
 	psi.KindMINUS: syntax.MINUS, psi.KindPLUS: syntax.PLUS, psi.KindEXCL: syntax.NOT,
 	psi.KindPLUSPLUS: syntax.INC, psi.KindMINUSMINUS: syntax.DEC,
 }
 
 // opOf returns the operator leaf of an expression's OPERATION_REFERENCE.
-func opOf(n psi.NodeRef) psi.NodeRef { return first(child(n, psi.KindOPERATION_REFERENCE)) }
+func opOf(n nref) nref { return first(child(n, psi.KindOPERATION_REFERENCE)) }
 
 // operands returns the expression children of n.
-func (l *lowerer) operands(n psi.NodeRef) []psi.NodeRef {
-	var out []psi.NodeRef
+func (l *lowerer) operands(n nref) []nref {
+	var out []nref
 	for _, c := range l.kids(n) {
 		if isExpr(c) {
 			out = append(out, c)
@@ -47,7 +47,7 @@ func (l *lowerer) operands(n psi.NodeRef) []psi.NodeRef {
 }
 
 // expr lowers an expression.
-func (l *lowerer) expr(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) expr(n nref) syntax.Expr {
 	if !n.Valid() {
 		l.failAt(l.posAt(len(l.src)), "expected an expression")
 	}
@@ -62,7 +62,7 @@ func (l *lowerer) expr(n psi.NodeRef) syntax.Expr {
 		return x
 	}
 	if _, ok := l.prov[x]; !ok {
-		l.prov[x] = n.ID()
+		l.prov[x] = n.psiID()
 	}
 	return x
 }
@@ -71,7 +71,7 @@ func (l *lowerer) expr(n psi.NodeRef) syntax.Expr {
 // expected, fun f() = class C {}, which TreeErrors reports. Recovering,
 // it is kept as FIR keeps it, and checked as a local class: in a lambda,
 // the expression of no type.
-func (l *lowerer) declExpr(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) declExpr(n nref) syntax.Expr {
 	if !l.recovering {
 		l.fail(n, "expected an expression, found a declaration")
 	}
@@ -85,7 +85,7 @@ func (l *lowerer) declExpr(n psi.NodeRef) syntax.Expr {
 	return &syntax.As{P: p, X: lam, Ref: &syntax.TypeRef{P: p, Known: &types.InvalidType}}
 }
 
-func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) expr1(n nref) syntax.Expr {
 	switch n.NumericKind() {
 	case psi.KindREFERENCE_EXPRESSION:
 		return l.ident(n)
@@ -139,7 +139,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 		ix := &syntax.Index{X: l.expr(exprChild(n))}
 		indices := child(n, psi.KindINDICES)
 		ix.P = l.pos(indices)
-		var last psi.NodeRef
+		var last nref
 		for _, c := range l.kids(indices) {
 			if isExpr(c) {
 				ix.Args = append(ix.Args, l.expr(c))
@@ -225,8 +225,12 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 	case psi.KindTRY:
 		return l.try(n)
 	case psi.KindRETURN, psi.KindBREAK, psi.KindCONTINUE:
-		kind := map[psi.Kind]syntax.Kind{psi.KindRETURN: syntax.RETURN, psi.KindBREAK: syntax.BREAK,
-			psi.KindCONTINUE: syntax.CONTINUE}[n.NumericKind()]
+		kind := syntax.RETURN
+		if k := n.NumericKind(); k == psi.KindBREAK {
+			kind = syntax.BREAK
+		} else if k == psi.KindCONTINUE {
+			kind = syntax.CONTINUE
+		}
 		j := &syntax.Jump{Kind: kind, Label: l.label(n)}
 		j.P = l.pos(n)
 		if x := exprChild(n); x.Valid() {
@@ -329,7 +333,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 }
 
 // describeNode names a node for an error message.
-func describeNode(n psi.NodeRef) string {
+func describeNode(n nref) string {
 	if n.IsLeaf() {
 		return "'" + n.Text() + "'"
 	}
@@ -337,7 +341,7 @@ func describeNode(n psi.NodeRef) string {
 }
 
 // ident lowers a REFERENCE_EXPRESSION.
-func (l *lowerer) ident(n psi.NodeRef) *syntax.Ident {
+func (l *lowerer) ident(n nref) *syntax.Ident {
 	t := first(n)
 	if !t.IsLeaf() || t.NumericKind() == psi.KindTHIS_KEYWORD || t.NumericKind() == psi.KindSUPER_KEYWORD {
 		l.fail(t, "unexpected %s", describeNode(t))
@@ -354,7 +358,7 @@ func (l *lowerer) ident(n psi.NodeRef) *syntax.Ident {
 
 // checkGlued reports a literal n written against an identifier, a number
 // or a keyword, as kc's lexer does for its parser (see TreeErrors).
-func (l *lowerer) checkGlued(n psi.NodeRef) {
+func (l *lowerer) checkGlued(n nref) {
 	if p := prevLeaf(n); gluedAffix(p) {
 		l.errorLater(l.pos(p), syntax.TrailingWhitespaceMsg)
 	}
@@ -366,7 +370,7 @@ func (l *lowerer) checkGlued(n psi.NodeRef) {
 // innermostLabel returns the innermost of the labels n starts with, as
 // a@ b@ while (c), reporting the others, as kotlinc does.
 // The others' names are returned, outermost first.
-func (l *lowerer) innermostLabel(n psi.NodeRef) (psi.NodeRef, []string) {
+func (l *lowerer) innermostLabel(n nref) (nref, []string) {
 	var outer []string
 	for x := exprChild(n); x.NumericKind() == psi.KindLABELED_EXPRESSION; x = exprChild(n) {
 		l.errorLater(l.pos(child(n, psi.KindLABEL_QUALIFIER)), "multiple labels are forbidden")
@@ -392,7 +396,7 @@ func (l *lowerer) deadLabel(n any, labels ...string) {
 // it breaks the line (a comment that spans lines doesn't). It reads the
 // source between them, as a compile-mode tree has no trivia leaves:
 // siblings tile their parent, so that text is the trivia between them.
-func newLineBefore(n psi.NodeRef) bool {
+func newLineBefore(n nref) bool {
 	start := n.Parent().Range().Start
 	c := n.PreviousSibling()
 	for c.Valid() && c.IsTrivia() {
@@ -440,7 +444,7 @@ func newlineInTrivia(text string) bool {
 }
 
 // label returns the label of n's LABEL_QUALIFIER, or "".
-func (l *lowerer) label(n psi.NodeRef) string {
+func (l *lowerer) label(n nref) string {
 	q := child(n, psi.KindLABEL_QUALIFIER)
 	if !q.Valid() {
 		return ""
@@ -454,7 +458,7 @@ func (l *lowerer) label(n psi.NodeRef) string {
 }
 
 // annotationsOf lowers the annotations of an ANNOTATED_EXPRESSION.
-func (l *lowerer) annotationsOf(n psi.NodeRef) []syntax.Annotation {
+func (l *lowerer) annotationsOf(n nref) []syntax.Annotation {
 	var as []syntax.Annotation
 	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
@@ -467,7 +471,7 @@ func (l *lowerer) annotationsOf(n psi.NodeRef) []syntax.Annotation {
 	return as
 }
 
-func (l *lowerer) binary(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) binary(n nref) syntax.Expr {
 	ops := l.operands(n)
 	op := opOf(n)
 	if len(ops) != 2 && l.recovering {
@@ -499,7 +503,8 @@ func (l *lowerer) binary(n psi.NodeRef) syntax.Expr {
 		b.P = opPos
 		return b
 	}
-	k, ok := binaryOps[op.NumericKind()]
+	k := binaryOps[op.NumericKind()]
+	ok := k != 0
 	if !ok {
 		l.fail(op, "unexpected '%s'", op.Text())
 	}
@@ -512,9 +517,9 @@ func (l *lowerer) binary(n psi.NodeRef) syntax.Expr {
 // a missing one (see missingOperand) as an error element that expr lowers
 // to an expression of no type, recorded in File.MissingOperands; nil if
 // one is neither.
-func withMissingOperands(n psi.NodeRef) []psi.NodeRef {
+func withMissingOperands(n nref) []nref {
 	op := child(n, psi.KindOPERATION_REFERENCE)
-	ops := []psi.NodeRef{prev(op), next(op)}
+	ops := []nref{prev(op), next(op)}
 	for _, o := range ops {
 		if !isExpr(o) && !missingOperand(o) {
 			return nil
@@ -525,7 +530,7 @@ func withMissingOperands(n psi.NodeRef) []psi.NodeRef {
 
 // missingOperandExpr returns the expression of no type that stands for
 // the missing operand e, recorded in File.MissingOperands.
-func (l *lowerer) missingOperandExpr(e psi.NodeRef) syntax.Expr {
+func (l *lowerer) missingOperandExpr(e nref) syntax.Expr {
 	x := syntax.Invalid(l.pos(e))
 	if l.missingOps == nil {
 		l.missingOps = map[syntax.Expr]bool{}
@@ -534,9 +539,10 @@ func (l *lowerer) missingOperandExpr(e psi.NodeRef) syntax.Expr {
 	return x
 }
 
-func (l *lowerer) prefix(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) prefix(n nref) syntax.Expr {
 	op := opOf(n)
-	k, ok := prefixOps[op.NumericKind()]
+	k := prefixOps[op.NumericKind()]
+	ok := k != 0
 	if !ok {
 		l.unexpected(op)
 	}
@@ -547,7 +553,7 @@ func (l *lowerer) prefix(n psi.NodeRef) syntax.Expr {
 		if last := l.lastLeaf(operand); last.NumericKind() == psi.KindINTEGER_LITERAL && !strings.ContainsAny(last.Text(), "uU") &&
 			syntax.NegateLiteral(lit, last.Text(), l.pos(op)) {
 			if l.negated != nil {
-				l.negated[n.ID()] = lit
+				l.negated[n.psiID()] = lit
 			}
 			return lit
 		}
@@ -558,8 +564,8 @@ func (l *lowerer) prefix(n psi.NodeRef) syntax.Expr {
 }
 
 // lastLeaf returns the last non-trivia leaf in n.
-func (l *lowerer) lastLeaf(n psi.NodeRef) psi.NodeRef {
-	var last psi.NodeRef
+func (l *lowerer) lastLeaf(n nref) nref {
+	var last nref
 	for id := n.ID(); id < n.SubtreeEnd(); id++ {
 		if c := l.s.Node(id); c.IsLeaf() && !c.IsTrivia() {
 			last = c
@@ -569,7 +575,7 @@ func (l *lowerer) lastLeaf(n psi.NodeRef) psi.NodeRef {
 }
 
 // qualified lowers a DOT_QUALIFIED_EXPRESSION or SAFE_ACCESS_EXPRESSION.
-func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) qualified(n nref) syntax.Expr {
 	ops := l.operands(n)
 	if len(ops) == 1 && l.recovering && l.emptySelector(child(n, psi.KindERROR_ELEMENT)) {
 		// a.b(). with no selector: as FIR, the receiver is checked, and
@@ -590,7 +596,7 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 			dot = l.pos(d)
 		}
 	}
-	member := func(name psi.NodeRef) *syntax.Member {
+	member := func(name nref) *syntax.Member {
 		m := l.memberExpr(x, name, safe)
 		m.Dot, m.ErrorSafe = dot, errorSafe
 		return m
@@ -643,7 +649,7 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 	return nil
 }
 
-func (l *lowerer) memberExpr(x syntax.Expr, name psi.NodeRef, safe bool) *syntax.Member {
+func (l *lowerer) memberExpr(x syntax.Expr, name nref, safe bool) *syntax.Member {
 	t := first(name)
 	if t.NumericKind() != psi.KindIDENTIFIER {
 		l.fail(t, "expected a name")
@@ -655,7 +661,7 @@ func (l *lowerer) memberExpr(x syntax.Expr, name psi.NodeRef, safe bool) *syntax
 }
 
 // typeArgsOf returns the type arguments of a CALL_EXPRESSION, or nil.
-func (l *lowerer) typeArgsOf(n psi.NodeRef) []*syntax.TypeArg {
+func (l *lowerer) typeArgsOf(n nref) []*syntax.TypeArg {
 	if ta := child(n, psi.KindTYPE_ARGUMENT_LIST); ta.Valid() {
 		return l.typeArgs(ta)
 	}
@@ -663,7 +669,7 @@ func (l *lowerer) typeArgsOf(n psi.NodeRef) []*syntax.TypeArg {
 }
 
 // call lowers a CALL_EXPRESSION.
-func (l *lowerer) call(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) call(n nref) syntax.Expr {
 	if e := first(n); l.recovering && errorCallee(e) {
 		return l.callOn(syntax.Invalid(l.pos(e)), nil, n)
 	}
@@ -696,7 +702,7 @@ func (l *lowerer) call(n psi.NodeRef) syntax.Expr {
 
 // lambdaLike reports whether n is a lambda or an anonymous function,
 // which may have annotations and a label.
-func lambdaLike(n psi.NodeRef) bool {
+func lambdaLike(n nref) bool {
 	for {
 		switch n.NumericKind() {
 		case psi.KindLAMBDA_EXPRESSION, psi.KindFUN:
@@ -715,7 +721,7 @@ func lambdaLike(n psi.NodeRef) bool {
 // reports (File.PropTypeArgs). Before a safe call, C<Int>?.x, it is such
 // a value too; not before a dot, C<Int>.Companion, which FIR takes as a
 // qualifier (typedQualifier).
-func (l *lowerer) typeArgsOnly(n psi.NodeRef) bool {
+func (l *lowerer) typeArgsOnly(n nref) bool {
 	if !has(n, psi.KindTYPE_ARGUMENT_LIST) ||
 		has(n, psi.KindVALUE_ARGUMENT_LIST) || has(n, psi.KindLAMBDA_ARGUMENT) {
 		return false
@@ -734,7 +740,7 @@ func (l *lowerer) typeArgsOnly(n psi.NodeRef) bool {
 // takes as a qualifier with type arguments (File.QualifierTypeArgs).
 // Before a safe call, C<Int>?.x, it is a value, with its type arguments
 // reported (typeArgsOnly).
-func (l *lowerer) typedQualifier(n psi.NodeRef) bool {
+func (l *lowerer) typedQualifier(n nref) bool {
 	if !has(n, psi.KindTYPE_ARGUMENT_LIST) ||
 		has(n, psi.KindVALUE_ARGUMENT_LIST) || has(n, psi.KindLAMBDA_ARGUMENT) {
 		return false
@@ -750,7 +756,7 @@ func (l *lowerer) typedQualifier(n psi.NodeRef) bool {
 
 // propTypeArg returns x, the name or member access that CALL_EXPRESSION
 // n calls with type arguments only, noting them (File.PropTypeArgs).
-func (l *lowerer) propTypeArg(x syntax.Expr, n psi.NodeRef) syntax.Expr {
+func (l *lowerer) propTypeArg(x syntax.Expr, n nref) syntax.Expr {
 	if l.propTypeArgs == nil {
 		l.propTypeArgs = map[syntax.Expr]syntax.Pos{}
 	}
@@ -764,7 +770,7 @@ func (l *lowerer) propTypeArg(x syntax.Expr, n psi.NodeRef) syntax.Expr {
 
 // callOn returns a call of fn with type arguments targs and the value
 // and lambda arguments of n.
-func (l *lowerer) callOn(fn syntax.Expr, targs []*syntax.TypeArg, n psi.NodeRef) *syntax.Call {
+func (l *lowerer) callOn(fn syntax.Expr, targs []*syntax.TypeArg, n nref) *syntax.Call {
 	c := &syntax.Call{Fun: fn, TypeArgs: targs}
 	args := child(n, psi.KindVALUE_ARGUMENT_LIST)
 	if args.Valid() {
@@ -835,7 +841,7 @@ func (l *lowerer) callOn(fn syntax.Expr, targs []*syntax.TypeArg, n psi.NodeRef)
 
 // dottedName returns the name a.b.C that n spells, and the node of its
 // last name.
-func (l *lowerer) dottedName(n psi.NodeRef) (string, psi.NodeRef, bool) {
+func (l *lowerer) dottedName(n nref) (string, nref, bool) {
 	switch n.NumericKind() {
 	case psi.KindREFERENCE_EXPRESSION:
 		if t := first(n); t.NumericKind() == psi.KindIDENTIFIER {
@@ -851,12 +857,12 @@ func (l *lowerer) dottedName(n psi.NodeRef) (string, psi.NodeRef, bool) {
 			}
 		}
 	}
-	return "", psi.NodeRef{}, false
+	return "", nref{}, false
 }
 
 // genericName returns the type a.b.C<T> that n, before ::, spells, if it
 // has type arguments.
-func (l *lowerer) genericName(n psi.NodeRef) *syntax.TypeRef {
+func (l *lowerer) genericName(n nref) *syntax.TypeRef {
 	prefix := ""
 	var parts []syntax.Pos
 	if n.NumericKind() == psi.KindDOT_QUALIFIED_EXPRESSION {
@@ -888,7 +894,7 @@ func (l *lowerer) genericName(n psi.NodeRef) *syntax.TypeRef {
 }
 
 // dottedParts returns the positions of the names of n, a dotted name.
-func (l *lowerer) dottedParts(n psi.NodeRef) []syntax.Pos {
+func (l *lowerer) dottedParts(n nref) []syntax.Pos {
 	switch n.NumericKind() {
 	case psi.KindREFERENCE_EXPRESSION:
 		return []syntax.Pos{l.pos(first(n))}
@@ -903,7 +909,7 @@ func (l *lowerer) dottedParts(n psi.NodeRef) []syntax.Pos {
 // colonColonLeft returns the left side of a class literal or callable
 // reference: the expression, or the type when it has type arguments or
 // is nullable.
-func (l *lowerer) colonColonLeft(n psi.NodeRef) (syntax.Expr, *syntax.TypeRef) {
+func (l *lowerer) colonColonLeft(n nref) (syntax.Expr, *syntax.TypeRef) {
 	cc := child(n, psi.KindCOLONCOLON)
 	left := prev(cc)
 	if !left.Valid() {
@@ -944,7 +950,7 @@ func (l *lowerer) colonColonLeft(n psi.NodeRef) (syntax.Expr, *syntax.TypeRef) {
 // it: Outer<A>.Inner<B> or (Outer<A>).Inner<B>. A dotted name's position
 // is its last name's, as kc's parser gives it, but in parentheses, where
 // the parser reads a type, its first's.
-func (l *lowerer) typeChain(n psi.NodeRef, lastPos bool) (*syntax.TypeRef, bool) {
+func (l *lowerer) typeChain(n nref, lastPos bool) (*syntax.TypeRef, bool) {
 	switch n.NumericKind() {
 	case psi.KindPARENTHESIZED:
 		return l.typeChain(exprChild(n), false)
@@ -1001,7 +1007,7 @@ func hasTypeArgs(ref *syntax.TypeRef) bool {
 	return false
 }
 
-func (l *lowerer) classLit(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) classLit(n nref) syntax.Expr {
 	cc := child(n, psi.KindCOLONCOLON)
 	x, ref := l.colonColonLeft(n)
 	if x == nil && ref == nil {
@@ -1012,7 +1018,7 @@ func (l *lowerer) classLit(n psi.NodeRef) syntax.Expr {
 	return cl
 }
 
-func (l *lowerer) callableRef(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) callableRef(n nref) syntax.Expr {
 	cc := child(n, psi.KindCOLONCOLON)
 	if e := first(next(cc)); l.recovering && namelessRef(e) {
 		// f(::): an expression of no type, as FIR's error reference.
@@ -1030,7 +1036,7 @@ func (l *lowerer) callableRef(n psi.NodeRef) syntax.Expr {
 // stringLit lowers a STRING_TEMPLATE. Its expressions are parsed apart
 // in kc, so annotations in them aren't recorded and anonymous functions
 // in them are numbered from 1.
-func (l *lowerer) stringLit(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) stringLit(n nref) syntax.Expr {
 	s := &syntax.StringLit{Src: n.Text()}
 	s.P = l.pos(n)
 	if p := child(n, psi.KindSTRING_INTERPOLATION_PREFIX); p.Valid() {
@@ -1082,7 +1088,7 @@ func (l *lowerer) stringLit(n psi.NodeRef) syntax.Expr {
 }
 
 // lambda lowers a LAMBDA_EXPRESSION.
-func (l *lowerer) lambda(n psi.NodeRef) *syntax.Lambda {
+func (l *lowerer) lambda(n nref) *syntax.Lambda {
 	fl := child(n, psi.KindFUNCTION_LITERAL)
 	lbrace := child(fl, psi.KindLBRACE)
 	lam := &syntax.Lambda{}
@@ -1134,7 +1140,7 @@ func (l *lowerer) lambda(n psi.NodeRef) *syntax.Lambda {
 // afterToken returns the position of the token after leaf t, as kc's
 // lexer gives it: a line break is a token, at the end of the line's last
 // token.
-func (l *lowerer) afterToken(t psi.NodeRef) syntax.Pos {
+func (l *lowerer) afterToken(t nref) syntax.Pos {
 	end := t.Range().End
 	nextStart := l.tokenStartFrom(t.ID() + 1)
 	if l.newlineIn(end, nextStart) {
@@ -1154,7 +1160,7 @@ func (l *lowerer) newlineIn(from, to int) bool {
 // syntax.Destructure.Annotations), and the form of Kotlin 2.5 it is
 // written in, nil for (a, b) with no name in backticks (see
 // syntax.DestructForm).
-func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeRef, [][]syntax.Annotation, *syntax.DestructForm) {
+func (l *lowerer) destructuringEntries(d nref) ([]string, []*syntax.TypeRef, [][]syntax.Annotation, *syntax.DestructForm) {
 	l.destructPos = nil
 	var names []string
 	var types []*syntax.TypeRef
@@ -1231,7 +1237,7 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 }
 
 // anonFun lowers an anonymous FUN, with label, or one of its own.
-func (l *lowerer) anonFun(n psi.NodeRef, label string) *syntax.Lambda {
+func (l *lowerer) anonFun(n nref, label string) *syntax.Lambda {
 	lam := &syntax.Lambda{Arrow: true, Anon: true, Label: label}
 	lam.P = l.pos(child(n, psi.KindFUN_KEYWORD))
 	if label == "" {
@@ -1339,7 +1345,7 @@ func (l *lowerer) anonFun(n psi.NodeRef, label string) *syntax.Lambda {
 	return lam
 }
 
-func (l *lowerer) ifExpr(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) ifExpr(n nref) syntax.Expr {
 	x := &syntax.If{Cond: l.expr(exprChild(child(n, psi.KindCONDITION)))}
 	x.P = l.pos(n)
 	then := child(n, psi.KindTHEN)
@@ -1357,7 +1363,7 @@ func (l *lowerer) ifExpr(n psi.NodeRef) syntax.Expr {
 
 // confusingCond lowers x, a condition of w, reporting it as kc's parser
 // does if w has a subject and x is one kotlinc reserves (see confusing).
-func (l *lowerer) confusingCond(w *syntax.When, x psi.NodeRef) syntax.Expr {
+func (l *lowerer) confusingCond(w *syntax.When, x nref) syntax.Expr {
 	e := l.expr(x)
 	if w.Subject != nil && confusing(x) {
 		l.errorLater(l.pos(x), confusingMsg)
@@ -1365,7 +1371,7 @@ func (l *lowerer) confusingCond(w *syntax.When, x psi.NodeRef) syntax.Expr {
 	return e
 }
 
-func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) when(n nref) syntax.Expr {
 	w := &syntax.When{}
 	w.P = l.pos(n)
 	if has(n, psi.KindLPAR) {
@@ -1385,7 +1391,7 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 				// when (context(a: A) val x = e): as kotlinc, only the
 				// context parameters are reported.
 				l.errorLater(l.pos(m), "context parameters are unsupported in this position")
-				m = psi.NodeRef{}
+				m = nref{}
 			}
 			if m.Valid() || has(pd, psi.KindVAR_KEYWORD) || noInit {
 				if has(pd, psi.KindTYPE_REFERENCE) && has(pd, psi.KindDOT) || !noInit && !has(pd, psi.KindEQ) {
@@ -1440,7 +1446,7 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 }
 
 // whenEntry lowers WHEN_ENTRY e of when w.
-func (l *lowerer) whenEntry(w *syntax.When, e psi.NodeRef) *syntax.WhenBranch {
+func (l *lowerer) whenEntry(w *syntax.When, e nref) *syntax.WhenBranch {
 	br := &syntax.WhenBranch{P: l.pos(e), Else: has(e, psi.KindELSE_KEYWORD)}
 	for _, c := range l.kids(e) {
 		var wc syntax.WhenCond
@@ -1492,7 +1498,7 @@ func (l *lowerer) whenEntry(w *syntax.When, e psi.NodeRef) *syntax.WhenBranch {
 // WHEN_ENTRY e that has a syntax error: its condition and its value have
 // an invalid type, so that they report nothing of their own, and the when
 // keeps its other branches.
-func (l *lowerer) placeholderEntry(e psi.NodeRef) *syntax.WhenBranch {
+func (l *lowerer) placeholderEntry(e nref) *syntax.WhenBranch {
 	p := l.pos(e)
 	invalid := func() syntax.Expr {
 		x := &syntax.As{X: &syntax.NullLit{}, Ref: &syntax.TypeRef{P: p, Known: &types.InvalidType}}
@@ -1515,14 +1521,14 @@ func (l *lowerer) placeholderEntry(e psi.NodeRef) *syntax.WhenBranch {
 	return br
 }
 
-func (l *lowerer) try(n psi.NodeRef) syntax.Expr {
+func (l *lowerer) try(n nref) syntax.Expr {
 	t := &syntax.Try{Body: l.block(child(n, psi.KindBLOCK))}
 	t.P = l.pos(n)
 	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindCATCH:
 			ps := child(c, psi.KindVALUE_PARAMETER_LIST)
-			var p psi.NodeRef
+			var p nref
 			for _, x := range l.kids(ps) {
 				if x.NumericKind() == psi.KindVALUE_PARAMETER {
 					p = x

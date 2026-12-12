@@ -9,7 +9,7 @@ import (
 )
 
 // file lowers the FILE node, as parseFile parses a file.
-func (l *lowerer) file(root psi.NodeRef) *syntax.File {
+func (l *lowerer) file(root nref) *syntax.File {
 	f := &syntax.File{}
 	for _, c := range l.kids(root) {
 		switch c.NumericKind() {
@@ -83,7 +83,7 @@ func (l *lowerer) file(root psi.NodeRef) *syntax.File {
 
 // dotted returns the dotted name of the identifiers under n, without
 // backticks.
-func (l *lowerer) dotted(n psi.NodeRef) string {
+func (l *lowerer) dotted(n nref) string {
 	name := ""
 	end := n.SubtreeEnd()
 	for id := n.ID(); id < end; id++ {
@@ -98,7 +98,7 @@ func (l *lowerer) dotted(n psi.NodeRef) string {
 	return name
 }
 
-func (l *lowerer) importDirective(n psi.NodeRef) *syntax.Import {
+func (l *lowerer) importDirective(n nref) *syntax.Import {
 	imp := record(l, &syntax.Import{P: l.pos(n)}, n)
 	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
@@ -115,7 +115,7 @@ func (l *lowerer) importDirective(n psi.NodeRef) *syntax.Import {
 }
 
 // topLevel lowers a top-level declaration.
-func (l *lowerer) topLevel(f *syntax.File, n psi.NodeRef) {
+func (l *lowerer) topLevel(f *syntax.File, n nref) {
 	m := l.modifiers(child(n, psi.KindMODIFIER_LIST))
 	syntax.ParamOnly(m, l)
 	add := func(d syntax.Decl) {
@@ -153,12 +153,12 @@ func (l *lowerer) topLevel(f *syntax.File, n psi.NodeRef) {
 }
 
 // fun lowers a FUN, a named function, but for its modifiers.
-func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
+func (l *lowerer) fun(n nref) *syntax.FunDecl {
 	if has(n, psi.KindINTERFACE_KEYWORD) {
 		l.fail(child(n, psi.KindINTERFACE_KEYWORD), "'interface' is not allowed here: local interfaces are not supported")
 	}
 	fd := record(l, &syntax.FunDecl{P: l.pos(child(n, psi.KindFUN_KEYWORD))}, n)
-	var tpl, where psi.NodeRef
+	var tpl, where nref
 	seenName, seenColon := false, false
 	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
@@ -224,7 +224,7 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 
 // params lowers the VALUE_PARAMETER_LIST of a function or a secondary
 // constructor.
-func (l *lowerer) params(n psi.NodeRef, of string) []*syntax.Param {
+func (l *lowerer) params(n nref, of string) []*syntax.Param {
 	var ps []*syntax.Param
 	for _, c := range l.kids(n) {
 		if c.NumericKind() != psi.KindVALUE_PARAMETER {
@@ -264,15 +264,15 @@ func (l *lowerer) params(n psi.NodeRef, of string) []*syntax.Param {
 }
 
 // prop lowers a PROPERTY with modifiers m.
-func (l *lowerer) prop(n psi.NodeRef, m syntax.Modifiers) *syntax.PropDecl {
+func (l *lowerer) prop(n nref, m syntax.Modifiers) *syntax.PropDecl {
 	kw := first(n)
 	for kw.Valid() && kw.NumericKind() == psi.KindMODIFIER_LIST {
 		kw = next(kw)
 	}
 	pd := record(l, &syntax.PropDecl{Modifiers: m, P: l.pos(kw), Mutable: kw.NumericKind() == psi.KindVAR_KEYWORD}, n)
 	seenName, seenColon := false, false
-	var delegate psi.NodeRef
-	var accessors []psi.NodeRef
+	var delegate nref
+	var accessors []nref
 	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindTYPE_PARAMETER_LIST:
@@ -338,7 +338,7 @@ func (l *lowerer) prop(n psi.NodeRef, m syntax.Modifiers) *syntax.PropDecl {
 
 // backingField lowers the BACKING_FIELD of property pd, field: T = init.
 // Its annotations without a target are the field's.
-func (l *lowerer) backingField(pd *syntax.PropDecl, n psi.NodeRef) {
+func (l *lowerer) backingField(pd *syntax.PropDecl, n nref) {
 	m := l.modifiers(child(n, psi.KindMODIFIER_LIST))
 	kw := child(n, psi.KindFIELD_KEYWORD)
 	if pd.BackingField != nil {
@@ -362,7 +362,7 @@ func (l *lowerer) backingField(pd *syntax.PropDecl, n psi.NodeRef) {
 }
 
 // accessor lowers a PROPERTY_ACCESSOR of property pd.
-func (l *lowerer) accessor(pd *syntax.PropDecl, n psi.NodeRef) {
+func (l *lowerer) accessor(pd *syntax.PropDecl, n nref) {
 	m := l.modifiers(child(n, psi.KindMODIFIER_LIST))
 	kw := child(n, psi.KindGET_KEYWORD)
 	name := "get"
@@ -383,7 +383,7 @@ func (l *lowerer) accessor(pd *syntax.PropDecl, n psi.NodeRef) {
 	}
 	fd := record(l, &syntax.FunDecl{P: pos, Name: name, Property: pd.Name}, n)
 	fd.External, fd.ExternalP = m.External, m.ExternalP
-	ret := psi.NodeRef{}
+	ret := nref{}
 	if c := child(n, psi.KindCOLON); c.Valid() {
 		ret = next(c)
 	}
@@ -438,7 +438,7 @@ func (l *lowerer) accessor(pd *syntax.PropDecl, n psi.NodeRef) {
 }
 
 // typeAlias lowers a TYPEALIAS.
-func (l *lowerer) typeAlias(n psi.NodeRef, m syntax.Modifiers) *syntax.TypeAliasDecl {
+func (l *lowerer) typeAlias(n nref, m syntax.Modifiers) *syntax.TypeAliasDecl {
 	d := record(l, &syntax.TypeAliasDecl{Modifiers: m, P: l.pos(child(n, psi.KindTYPE_ALIAS_KEYWORD)),
 		Name: ident(child(n, psi.KindIDENTIFIER))}, n)
 	l.reserved(child(n, psi.KindIDENTIFIER), false)
@@ -456,8 +456,8 @@ func (l *lowerer) typeAlias(n psi.NodeRef, m syntax.Modifiers) *syntax.TypeAlias
 const NoNameProvided = "<no name provided>"
 
 // class lowers a CLASS or an OBJECT_DECLARATION with modifiers m.
-func (l *lowerer) class(n psi.NodeRef, m syntax.Modifiers) *syntax.ClassDecl {
-	var kw psi.NodeRef
+func (l *lowerer) class(n nref, m syntax.Modifiers) *syntax.ClassDecl {
+	var kw nref
 	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindCLASS_KEYWORD, psi.KindINTERFACE_KEYWORD, psi.KindOBJECT_KEYWORD:
@@ -553,7 +553,7 @@ func (l *lowerer) class(n psi.NodeRef, m syntax.Modifiers) *syntax.ClassDecl {
 // detachName lowers the name psi gives companion object n from the line
 // after it as kc reads it: a modifier of the next member, which member
 // takes from carry.
-func (l *lowerer) detachName(n, name psi.NodeRef) {
+func (l *lowerer) detachName(n, name nref) {
 	if next(name).Valid() || !syntax.IsModifier(name.Text()) || n.Parent().NumericKind() != psi.KindCLASS_BODY {
 		l.fail(name, "expected member declaration, found '%s'", name.Text())
 	}
@@ -561,7 +561,7 @@ func (l *lowerer) detachName(n, name psi.NodeRef) {
 }
 
 // ctorParams lowers a primary constructor's VALUE_PARAMETER_LIST.
-func (l *lowerer) ctorParams(n psi.NodeRef) []*syntax.CtorParam {
+func (l *lowerer) ctorParams(n nref) []*syntax.CtorParam {
 	var ps []*syntax.CtorParam
 	for _, c := range l.kids(n) {
 		if c.NumericKind() != psi.KindVALUE_PARAMETER {
@@ -604,7 +604,7 @@ func (l *lowerer) ctorParams(n psi.NodeRef) []*syntax.CtorParam {
 }
 
 // supertypes lowers a SUPER_TYPE_LIST.
-func (l *lowerer) supertypes(n psi.NodeRef) []*syntax.SuperType {
+func (l *lowerer) supertypes(n nref) []*syntax.SuperType {
 	var out []*syntax.SuperType
 	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
@@ -627,7 +627,7 @@ func (l *lowerer) supertypes(n psi.NodeRef) []*syntax.SuperType {
 }
 
 // classBody lowers a CLASS_BODY: an enum class's entries, then members.
-func (l *lowerer) classBody(cd *syntax.ClassDecl, n psi.NodeRef) {
+func (l *lowerer) classBody(cd *syntax.ClassDecl, n nref) {
 	members := false
 	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
@@ -650,13 +650,13 @@ func (l *lowerer) classBody(cd *syntax.ClassDecl, n psi.NodeRef) {
 // follow.
 func (l *lowerer) noCarry() {
 	if c := l.carry; c.Valid() {
-		l.carry = psi.NodeRef{}
+		l.carry = nref{}
 		l.failAt(l.end(c), "expected member declaration, found newline")
 	}
 }
 
 // enumEntry lowers an ENUM_ENTRY of enum class cd.
-func (l *lowerer) enumEntry(cd *syntax.ClassDecl, n psi.NodeRef) {
+func (l *lowerer) enumEntry(cd *syntax.ClassDecl, n nref) {
 	l.syntaxError(n)
 	var anns []syntax.Annotation
 	var external syntax.Pos
@@ -712,7 +712,7 @@ func (l *lowerer) enumEntry(cd *syntax.ClassDecl, n psi.NodeRef) {
 // paramType lowers the type of VALUE_PARAMETER c named name. A parameter
 // written without one is an error, reported with the checker's, and has
 // an invalid type, so the declaration it is in is kept.
-func (l *lowerer) paramType(c, name psi.NodeRef) *syntax.TypeRef {
+func (l *lowerer) paramType(c, name nref) *syntax.TypeRef {
 	tr := child(c, psi.KindTYPE_REFERENCE)
 	if !tr.Valid() {
 		pos, msg := l.end(name), "a type annotation is required on a value parameter"
@@ -733,7 +733,7 @@ func (l *lowerer) paramType(c, name psi.NodeRef) *syntax.TypeRef {
 // bracketAnnotations lowers an ANNOTATION, @[A B] or @t:[A B], to its
 // entries, each with the ANNOTATION's target. Without entries it is an
 // annotation without a name, which kc skips.
-func (l *lowerer) bracketAnnotations(n psi.NodeRef) []syntax.Annotation {
+func (l *lowerer) bracketAnnotations(n nref) []syntax.Annotation {
 	target := ""
 	if t := child(n, psi.KindANNOTATION_TARGET); t.Valid() {
 		target = t.Text()
@@ -755,11 +755,11 @@ func (l *lowerer) bracketAnnotations(n psi.NodeRef) []syntax.Annotation {
 }
 
 // member lowers a member of class cd.
-func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
+func (l *lowerer) member(cd *syntax.ClassDecl, n nref) {
 	ms := l.kids(child(n, psi.KindMODIFIER_LIST))
 	if c := l.carry; c.Valid() {
-		l.carry = psi.NodeRef{}
-		ms = append([]psi.NodeRef{c}, ms...)
+		l.carry = nref{}
+		ms = append([]nref{c}, ms...)
 	}
 	m := l.modifiersOf(ms)
 	syntax.ParamOnly(m, l)
@@ -819,7 +819,7 @@ func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
 // declaration follows, to check as kotlinc does. psi reports the missing
 // declaration in an error element after n; if there is none, n is
 // reported.
-func (l *lowerer) dangling(n psi.NodeRef) syntax.Modifiers {
+func (l *lowerer) dangling(n nref) syntax.Modifiers {
 	if next(n).NumericKind() != psi.KindERROR_ELEMENT {
 		l.fail(n, "unexpected declaration")
 	}
@@ -832,7 +832,7 @@ func (l *lowerer) dangling(n psi.NodeRef) syntax.Modifiers {
 // (a, b) = 1 to 2 without the standard library has an unresolved to. With
 // annotations, m's, it is a hidden private property, whose annotations
 // are checked as a property's, as kotlinc checks them.
-func (l *lowerer) nonLocalDestructuring(n psi.NodeRef, m syntax.Modifiers) syntax.Decl {
+func (l *lowerer) nonLocalDestructuring(n nref, m syntax.Modifiers) syntax.Decl {
 	lp := l.pos(child(n, psi.KindLPAR))
 	if e := child(n, psi.KindERROR_ELEMENT); e.Valid() {
 		lp = l.pos(e) // which holds the entries
@@ -854,7 +854,7 @@ func (l *lowerer) nonLocalDestructuring(n psi.NodeRef, m syntax.Modifiers) synta
 }
 
 // secondaryCtor lowers a SECONDARY_CONSTRUCTOR with modifiers m.
-func (l *lowerer) secondaryCtor(n psi.NodeRef, m syntax.Modifiers) *syntax.SecondaryCtor {
+func (l *lowerer) secondaryCtor(n nref, m syntax.Modifiers) *syntax.SecondaryCtor {
 	sc := record(l, &syntax.SecondaryCtor{Modifiers: m, P: l.pos(child(n, psi.KindCONSTRUCTOR_KEYWORD))}, n)
 	sc.Params = l.params(child(n, psi.KindVALUE_PARAMETER_LIST), "secondary constructor")
 	if dc := child(n, psi.KindCONSTRUCTOR_DELEGATION_CALL); dc.Valid() {
@@ -875,7 +875,7 @@ func (l *lowerer) secondaryCtor(n psi.NodeRef, m syntax.Modifiers) *syntax.Secon
 
 // localClass lowers a local CLASS or OBJECT_DECLARATION with modifiers
 // m.
-func (l *lowerer) localClass(n psi.NodeRef, m syntax.Modifiers) *syntax.LocalClass {
+func (l *lowerer) localClass(n nref, m syntax.Modifiers) *syntax.LocalClass {
 	syntax.NoContexts(&m, "classes", l)
 	if m.Enum {
 		l.errorLater(l.pos(child(n, psi.KindCLASS_KEYWORD)), "local enum classes are not allowed")
@@ -887,7 +887,7 @@ func (l *lowerer) localClass(n psi.NodeRef, m syntax.Modifiers) *syntax.LocalCla
 }
 
 // localFun lowers a local FUN with modifiers m.
-func (l *lowerer) localFun(n psi.NodeRef, m syntax.Modifiers) *syntax.LocalFun {
+func (l *lowerer) localFun(n nref, m syntax.Modifiers) *syntax.LocalFun {
 	syntax.ParamOnly(m, l)
 	fd := l.fun(n)
 	fd.Modifiers = m
@@ -897,7 +897,7 @@ func (l *lowerer) localFun(n psi.NodeRef, m syntax.Modifiers) *syntax.LocalFun {
 }
 
 // objectExpr lowers an OBJECT_LITERAL.
-func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
+func (l *lowerer) objectExpr(n nref) *syntax.ObjectExpr {
 	od := child(n, psi.KindOBJECT_DECLARATION)
 	kw := child(od, psi.KindOBJECT_KEYWORD)
 	cd := record(l, &syntax.ClassDecl{P: l.pos(kw), Anonymous: true, HasPrimary: true}, od)
@@ -934,7 +934,7 @@ func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
 
 // emptyParam reports whether the VALUE_PARAMETER c is only an empty
 // error element, as between the commas of f(a: Int, , c: Char).
-func (l *lowerer) emptyParam(c psi.NodeRef) bool {
+func (l *lowerer) emptyParam(c nref) bool {
 	ks := l.kids(c)
 	return len(ks) == 1 && ks[0].NumericKind() == psi.KindERROR_ELEMENT && !first(ks[0]).Valid()
 }
@@ -943,7 +943,7 @@ func (l *lowerer) emptyParam(c psi.NodeRef) bool {
 // constructor's VALUE_PARAMETER written without its name, val or val:
 // Int, whose missing name psi reports in an empty error element after
 // val or var.
-func namelessCtorParam(c psi.NodeRef) bool {
+func namelessCtorParam(c nref) bool {
 	if c.NumericKind() != psi.KindVALUE_PARAMETER || has(c, psi.KindIDENTIFIER) || c.Parent().Parent().NumericKind() != psi.KindPRIMARY_CONSTRUCTOR {
 		return false
 	}
