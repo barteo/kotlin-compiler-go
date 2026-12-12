@@ -40,6 +40,10 @@ func (c *Checker) shadowWarnings() {
 func (c *Checker) extShadowed(d syntax.Decl) {
 	switch d := d.(type) {
 	case *syntax.FunDecl:
+		if d.Sym != nil && d.Sym.CompanionRecv != nil && !d.Sym.Ext && !d.Generated && d.Name != "" && d.Name != noName {
+			c.companionExtShadowed(d)
+			return
+		}
 		if d.Recv == nil || d.Sym == nil || !d.Sym.Ext || d.Generated || d.Name == "" || d.Name == noName {
 			return
 		}
@@ -56,6 +60,24 @@ func (c *Checker) extShadowed(d syntax.Decl) {
 		}
 		if _, ok := c.shadowingProp(d.Getter.Sym.Recv, d.Name); ok || c.builtinPropShadows(d.Getter.Sym.Recv, d.Name) {
 			c.warnf(d.P, "EXTENSION_SHADOWED_BY_MEMBER", "extension is shadowed by a member: %s", d.Name)
+		}
+	}
+}
+
+// companionExtShadowed reports companion extension function d, companion
+// fun C.f(), if a function of C's companion blocks that is visible
+// everywhere shadows it: C.f() calls that one. C's instance members
+// don't.
+func (c *Checker) companionExtShadowed(d *syntax.FunDecl) {
+	e := d.Sym
+	if d.Expect || d.Actual || d.Find("", "internal.HidesMembers") != nil || d.Find("", "HidesMembers") != nil {
+		return
+	}
+	ensureFun(e)
+	for _, m := range e.CompanionRecv.Statics[d.Name] {
+		if m.CompanionBlock && !m.Private && !m.Protected && c.funShadows(m, nil, e) {
+			c.warnf(d.P, "EXTENSION_SHADOWED_BY_MEMBER", "extension is shadowed by a member: %s", d.Name)
+			return
 		}
 	}
 }

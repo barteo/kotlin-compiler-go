@@ -194,3 +194,26 @@ func TestSigStars(t *testing.T) {
 		}
 	}
 }
+
+// TestCompanionExtensionShadowed checks that a companion extension,
+// companion fun C.f(), is shadowed by a function of C's companion block,
+// not by an instance member, as kotlinc reports it.
+func TestCompanionExtensionShadowed(t *testing.T) {
+	got := checkWarningsWith(t, `
+class C {
+    fun member() {}
+    companion {
+        fun static() {}
+        private fun hidden() {}
+        fun other(x: Int) {}
+    }
+}
+companion fun C.member() {}
+companion fun C.static() {}
+companion fun C.hidden() {}
+companion fun C.other(x: String) {}
+`, Options{Warnings: true, Features: langfeat.Set(0).With(langfeat.CompanionBlocks, true).With(langfeat.CompanionExtensions, true)})
+	if want := []string{"11:EXTENSION_SHADOWED_BY_MEMBER"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
