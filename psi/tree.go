@@ -427,3 +427,114 @@ func (w *eventWriter) emit(b *builder) {
 		n.End = n.Start
 	}
 }
+
+// sinkWriter gives a compile tree to a psimode.Sink in post-order, from
+// the production list, as eventWriter writes it.
+type sinkWriter struct {
+	sink   psimode.Sink
+	srcLen int32
+	open   []sinkOpen // the nodes not ended yet
+	// started is the number of open nodes that have a token: the others
+	// are those after them.
+	started int
+	lastEnd int32 // the end of the last token given
+	given   int32 // the items given and not taken
+}
+
+type sinkOpen struct {
+	kids  int32 // the items given before the node
+	start int32 // the start of its first token, once it has one
+}
+
+// leaf gives a token, the first of the open nodes that have none.
+func (w *sinkWriter) leaf(k Kind, s, e int32) {
+	for j := w.started; j < len(w.open); j++ {
+		w.open[j].start = s
+	}
+	w.started = len(w.open)
+	w.lastEnd = e
+	w.given++
+	w.sink.Leaf(uint16(k), s, e)
+}
+
+func (w *sinkWriter) leaves(b *builder, from, to int) {
+	for i := from; i < to; i++ {
+		s, e := b.starts[i], b.starts[i+1]
+		if t := b.types[i]; s < e && !isWhitespaceOrComment(t) {
+			w.leaf(t, s, e)
+		}
+	}
+}
+
+// emit gives b's production list to the sink. It returns false at an
+// error element, or when the sink stops.
+func (w *sinkWriter) emit(b *builder) bool {
+	prods := b.prods
+	tok := 0
+	for i := 0; i < len(prods); i++ {
+		p := prods[i]
+		if p.kind == prodDropped {
+			continue
+		}
+		md := &b.markers[p.m]
+		at := int(p.lex)
+		switch p.kind {
+		case prodStart:
+			w.leaves(b, tok, at)
+			tok = at
+			if md.typ == KindERROR_ELEMENT || md.flags&mLazy != 0 {
+				return false
+			}
+			if md.flags&mCollapsed != 0 {
+				j := i + 1
+				for prods[j].m != p.m || prods[j].kind != prodDone {
+					j++
+				}
+				end := int(prods[j].lex)
+				w.leaf(md.typ, b.starts[at], b.starts[end])
+				tok, i = end, j
+				continue
+			}
+			w.open = append(w.open, sinkOpen{kids: w.given})
+		case prodDone:
+			if i == len(prods)-1 {
+				at = b.n // the root keeps every token
+			}
+			w.leaves(b, tok, at)
+			tok = at
+			k := md.typ
+			if i == len(prods)-1 && k == KindKT_FILE {
+				k = KindFILE
+			}
+			o := w.open[len(w.open)-1]
+			w.open = w.open[:len(w.open)-1]
+			var s, e int32
+			if w.started > len(w.open) {
+				s, e = o.start, w.lastEnd
+				w.started = len(w.open)
+			} else {
+				s = w.nextStart(b, at)
+				e = s
+			}
+			kids := w.given - o.kids
+			w.given = o.kids + 1
+			if !w.sink.Node(uint16(k), kids, s, e) {
+				return false
+			}
+		case prodError:
+			return false
+		}
+	}
+	return true
+}
+
+// nextStart returns the start of the first token from b's token at that
+// is given as a leaf, or the end of the source.
+func (w *sinkWriter) nextStart(b *builder, at int) int32 {
+	for i := at; i < b.n; i++ {
+		if s := b.starts[i]; s < b.starts[i+1] && !isWhitespaceOrComment(b.types[i]) {
+			return s
+		}
+	}
+	return w.srcLen
+}

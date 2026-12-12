@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"strings"
 	"sync"
 
 	"github.com/barteo/kotlin-compiler-go/internal/psimode"
@@ -340,11 +341,19 @@ func (t *tree) fromEvents(src string, ev *psimode.Events) {
 	if !t.ownsLines {
 		t.lines, t.ownsLines = nil, true
 	}
-	t.lines = append(t.lines[:0], 0)
-	for i := 0; i < len(src); i++ {
-		if src[i] == '\n' {
-			t.lines = append(t.lines, int32(i+1))
+	t.lines = lineStarts(src, t.lines)
+}
+
+// lineStarts sets lines to the offsets at which src's lines start.
+func lineStarts(src string, lines []int32) []int32 {
+	lines = append(lines[:0], 0)
+	for i := 0; ; {
+		j := strings.IndexByte(src[i:], '\n')
+		if j < 0 {
+			return lines
 		}
+		i += j + 1
+		lines = append(lines, int32(i))
 	}
 }
 

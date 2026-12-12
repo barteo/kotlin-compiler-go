@@ -33,6 +33,8 @@ type Parser struct {
 	top       builder
 	reparsers []*reparser
 	ew        eventWriter // ParseEvents' writer, kept for its storage
+	sw        sinkWriter  // ParseInto's
+	deep      bool        // ParseInto's input nests too deep
 }
 
 // Parse parses text as the file at path. It never fails: syntax errors are
@@ -95,13 +97,6 @@ func (p *Parser) ParseEvents(path, text string, ev *psimode.Events) ParseStages 
 		st.Events = time.Since(t1)
 		return st
 	}
-	// About 0.9 of the tokens aren't trivia, and there are 0.6 nodes for
-	// each of those.
-	if n := len(p.kinds); cap(ev.Toks) < n {
-		ev.Toks = make([]int32, 0, n)
-		ev.Nodes = make([]psimode.Node, 0, n+n*3/4)
-		ev.Kids = make([]int32, 0, n+n*3/4)
-	}
 	b := &p.top
 	b.reset(text, p.kinds, p.starts, p.soft, false)
 	kp := createForTopLevelNonLazy(b)
@@ -112,12 +107,68 @@ func (p *Parser) ParseEvents(path, text string, ev *psimode.Events) ParseStages 
 	}
 	t2 := time.Now()
 	st.Events = t2.Sub(t1)
-	w := &p.ew
-	*w = eventWriter{ev: ev, srcLen: int32(len(text)), stack: w.stack[:0], open: w.open[:0], ends: w.ends[:0], empty: w.empty[:0]}
-	w.emit(b)
-	w.ev = nil
+	p.writeEvents(text, ev)
 	st.Publish = time.Since(t2)
 	return st
+}
+
+// ParseInto parses text as ParseEvents does, but gives the tree to sink
+// as it is written. ok is false when the parse has an error element, or
+// when sink stopped the tree; WriteEvents then writes the same parse as
+// events, until the Parser parses again. Stages but Positions are timed.
+func (p *Parser) ParseInto(path, text string, sink psimode.Sink) (st ParseStages, ok bool) {
+	t0 := time.Now()
+	var depth int
+	p.kinds, p.starts, p.soft, depth = tokenize(text, p.kinds[:0], p.starts[:0], p.soft[:0])
+	t1 := time.Now()
+	st.Lex = t1.Sub(t0)
+	b := &p.top
+	if depth > maxNesting {
+		p.deep = true
+		st.Events = time.Since(t1)
+		return st, false
+	}
+	p.deep = false
+	b.reset(text, p.kinds, p.starts, p.soft, false)
+	kp := createForTopLevelNonLazy(b)
+	if strings.HasSuffix(path, ".kts") {
+		kp.parseScript()
+	} else {
+		kp.parseFile()
+	}
+	t2 := time.Now()
+	st.Events = t2.Sub(t1)
+	w := &p.sw
+	*w = sinkWriter{sink: sink, srcLen: int32(len(text)), open: w.open[:0]}
+	ok = w.emit(b)
+	w.sink = nil
+	st.Publish = time.Since(t2)
+	return st, ok
+}
+
+// WriteEvents writes the parse ParseInto made last to ev, as ParseEvents
+// would have. ev's slices are reused.
+func (p *Parser) WriteEvents(text string, ev *psimode.Events) {
+	ev.Nodes, ev.Kids, ev.Toks, ev.Bad = ev.Nodes[:0], ev.Kids[:0], ev.Toks[:0], false
+	if p.deep {
+		ev.Bad = true
+		return
+	}
+	p.writeEvents(text, ev)
+}
+
+func (p *Parser) writeEvents(text string, ev *psimode.Events) {
+	// About 0.9 of the tokens aren't trivia, and there are 0.6 nodes for
+	// each of those.
+	if n := len(p.kinds); cap(ev.Toks) < n {
+		ev.Toks = make([]int32, 0, n)
+		ev.Nodes = make([]psimode.Node, 0, n+n*3/4)
+		ev.Kids = make([]int32, 0, n+n*3/4)
+	}
+	w := &p.ew
+	*w = eventWriter{ev: ev, srcLen: int32(len(text)), stack: w.stack[:0], open: w.open[:0], ends: w.ends[:0], empty: w.empty[:0]}
+	w.emit(&p.top)
+	w.ev = nil
 }
 
 // parseMode is how parse builds the tree.

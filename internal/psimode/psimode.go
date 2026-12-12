@@ -47,3 +47,17 @@ type Node struct {
 	Pre, Size        int32 // preorder number from 1, and the subtree's size
 	PsiID            int32 // the psi node, in trees built from a snapshot
 }
+
+// Sink receives a compile-mode tree in post-order (psi.Parser.ParseInto):
+// each node after its children, which are the last kids items Leaf and
+// Node gave that no node has taken yet.
+type Sink interface {
+	// Leaf is a token but whitespace, comments and empty ones; a
+	// collapsed node is one token, even when empty.
+	Leaf(kind uint16, start, end int32)
+	// Node ends a node of kids children. Its range is that of its first
+	// and last tokens; an empty node's is empty, at the start of the
+	// token after it or at the end of the source. Node returns false to
+	// stop the tree: the parse is then to be written by WriteEvents.
+	Node(kind uint16, kids int32, start, end int32) bool
+}

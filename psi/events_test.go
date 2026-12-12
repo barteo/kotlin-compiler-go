@@ -43,6 +43,9 @@ func TestFusedEvents(t *testing.T) {
 		if d := sameEvents(s, &ev); d != "" {
 			t.Errorf("%s: %s", path, d)
 		}
+		if d := sameInto(&cp, path, src, &ev); d != "" {
+			t.Errorf("%s: ParseInto: %s", path, d)
+		}
 	}
 	t.Logf("%d files, %d bad", len(files), bad)
 }
@@ -58,7 +61,62 @@ func FuzzFusedEvents(f *testing.F) {
 		if d := sameEvents(cs, &ev); d != "" {
 			t.Error(d)
 		}
+		if d := sameInto(&p, "F.kt", src, &ev); d != "" {
+			t.Error("ParseInto: ", d)
+		}
 	})
+}
+
+// recSink records what ParseInto gives it as the nodes of a compact tree,
+// with only Kind, Leaf, Start, End and NKids set; it stops at stop nodes.
+type recSink struct {
+	nodes []psimode.Node
+	stop  int
+}
+
+func (r *recSink) Leaf(k uint16, s, e int32) {
+	r.nodes = append(r.nodes, psimode.Node{Kind: k, Leaf: true, Start: s, End: e})
+}
+
+func (r *recSink) Node(k uint16, kids, s, e int32) bool {
+	r.nodes = append(r.nodes, psimode.Node{Kind: k, Start: s, End: e, NKids: kids})
+	return len(r.nodes) != r.stop
+}
+
+// sameInto describes how ParseInto's post-order differs from ev, written
+// by ParseEvents for the same source, and checks that WriteEvents, after
+// ParseInto stops halfway, writes ev.
+func sameInto(p *Parser, path, src string, ev *psimode.Events) string {
+	var r recSink
+	_, ok := p.ParseInto(path, src, &r)
+	if ok == ev.Bad {
+		return fmt.Sprintf("ok is %v, Bad %v", ok, ev.Bad)
+	}
+	if ok {
+		if len(r.nodes) != len(ev.Nodes) {
+			return fmt.Sprintf("%d nodes, want %d", len(r.nodes), len(ev.Nodes))
+		}
+		for i, n := range ev.Nodes {
+			g := r.nodes[i]
+			if g.Kind != n.Kind || g.Leaf != n.Leaf || g.Start != n.Start || g.End != n.End || (!n.Leaf && g.NKids != n.NKids) {
+				return fmt.Sprintf("node %d is %s %v [%d,%d) %d kids, want %s %v [%d,%d) %d kids", i,
+					Kind(g.Kind), g.Leaf, g.Start, g.End, g.NKids, Kind(n.Kind), n.Leaf, n.Start, n.End, n.NKids)
+			}
+		}
+	}
+	r = recSink{stop: len(r.nodes) / 2}
+	p.ParseInto(path, src, &r)
+	var ev2 psimode.Events
+	p.WriteEvents(src, &ev2)
+	if ev2.Bad != ev.Bad || len(ev2.Nodes) != len(ev.Nodes) || len(ev2.Toks) != len(ev.Toks) {
+		return "WriteEvents differs from ParseEvents"
+	}
+	for i := range ev.Nodes {
+		if ev.Nodes[i] != ev2.Nodes[i] {
+			return fmt.Sprintf("WriteEvents: node %d differs", i)
+		}
+	}
+	return ""
 }
 
 // sameEvents describes how ev differs from the compact tree of compile
