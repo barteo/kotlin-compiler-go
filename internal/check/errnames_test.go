@@ -705,6 +705,19 @@ class A {
     }
 }
 `, []string{"4:MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "6:CAPTURED_MEMBER_VAL_INITIALIZATION", "10:CAPTURED_VAL_INITIALIZATION"}},
+		{"top-level vals assigned by the initializers after them", `
+val g: Int
+val r = g
+val h = 1.also { g = 2 }
+val h2 = 1.also { g = 3 }
+var v: String
+val q = run { v = "a"; 1 }
+val i: Int
+val j by lazy { i = 2; 1 }
+val u: Int
+fun f() { u = 1 }
+`, []string{"3:UNINITIALIZED_VARIABLE", "5:VAL_REASSIGNMENT", "8:MUST_BE_INITIALIZED", "9:CAPTURED_VAL_INITIALIZATION",
+			"10:MUST_BE_INITIALIZED", "11:VAL_REASSIGNMENT"}},
 		{"private inline function called from a public one", `
 private inline fun hidden() {}
 inline fun shown() {

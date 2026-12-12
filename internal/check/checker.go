@@ -1075,6 +1075,10 @@ type state struct {
 	// init blocks and secondary constructors, which can assign its vals
 	// declared without a value.
 	init bool
+	// fileInit is set in the initializer or delegate of a top-level
+	// property, which can assign the file's vals declared without a
+	// value.
+	fileInit bool
 	// thisBase is the number of lambdas that don't capture this: in an
 	// object expression's members, the ones around the object, whose
 	// this is another.

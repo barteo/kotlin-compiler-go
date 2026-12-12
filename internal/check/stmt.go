@@ -1268,6 +1268,10 @@ func (c *Checker) assignsDeferred(v *types.VarSym) bool {
 		return false
 	case v.Kind == types.Local:
 		return true
+	case v.Kind == types.Global:
+		// In the initializers of the file's properties, which run in the
+		// file's class's static initializer.
+		return c.state.fileInit && slices.ContainsFunc(c.file.Decls, func(d syntax.Decl) bool { return d == v.Decl })
 	}
 	return v.Kind == types.Prop && c.state.init && v.Owner == c.state.cls
 }

@@ -604,11 +604,30 @@ func transient(pd *syntax.PropDecl) bool {
 
 // fileAssignment checks that a file's top-level properties aren't read
 // before their initializers run, in order, in the file's class.
+// Those declared without a value must be assigned by the initializers
+// after them, in lambdas run in place (1.also { x = 2 }), as K2 checks
+// them, or are reported (MUST_BE_INITIALIZED).
 func (c *Checker) fileAssignment(decls []syntax.Decl) {
 	a := c.newAssignment(nil)
+	var props []*syntax.PropDecl
+	for _, d := range decls {
+		if pd, ok := d.(*syntax.PropDecl); ok && pd.Sym != nil && pd.Sym.Deferred && pd.Sym.Kind == types.Global &&
+			pd.Recv == nil && pd.Init == nil && !pd.Lateinit && !pd.Expect && len(pd.Contexts) == 0 && pd.BackingField == nil &&
+			!(pd.Mutable && pd.Setter != nil && hasBody(pd.Setter)) {
+			props = append(props, pd)
+			a.depth[pd.Sym] = 0
+		}
+	}
 	a.trackInits(decls)
-	if len(a.inited) > 0 {
-		a.inits(decls, newDAState())
+	if len(a.inited) == 0 && len(props) == 0 {
+		return
+	}
+	s := newDAState()
+	a.inits(decls, s)
+	for _, pd := range props {
+		if !s.def[pd.Sym] {
+			c.errorf(pd.P, "MUST_BE_INITIALIZED", "property must be initialized")
+		}
 	}
 }
 
