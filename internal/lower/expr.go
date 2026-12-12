@@ -361,16 +361,25 @@ func (l *lowerer) checkGlued(n psi.NodeRef) {
 }
 
 // innermostLabel returns the innermost of the labels n starts with, as
-// a@ b@ while (c), reporting the others, as kotlinc does.
-// The others' names are returned, outermost first.
+// a@ b@ while (c), reporting the others, as kotlinc does, but on a for
+// loop, which K2 doesn't check: a@ b@ for (...) is b's loop, and break@a
+// doesn't denote a loop. The others' names are returned, outermost
+// first.
 func (l *lowerer) innermostLabel(n psi.NodeRef) (psi.NodeRef, []string) {
-	var outer []string
+	var outer []psi.NodeRef
 	for x := exprChild(n); x.NumericKind() == psi.KindLABELED_EXPRESSION; x = exprChild(n) {
-		l.errorLater(l.pos(child(n, psi.KindLABEL_QUALIFIER)), "multiple labels are forbidden")
-		outer = append(outer, l.label(n))
+		outer = append(outer, n)
 		n = x
 	}
-	return n, outer
+	forLoop := exprChild(n).NumericKind() == psi.KindFOR
+	var names []string
+	for _, o := range outer {
+		if !forLoop {
+			l.errorLater(l.pos(child(o, psi.KindLABEL_QUALIFIER)), "multiple labels are forbidden")
+		}
+		names = append(names, l.label(o))
+	}
+	return n, names
 }
 
 // deadLabel records labels on n, a statement or an expression that a

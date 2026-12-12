@@ -357,6 +357,7 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 	switch n.NumericKind() {
 	case psi.KindLABELED_EXPRESSION:
 		var outer []string
+		first := n
 		n, outer = l.innermostLabel(n)
 		x := exprChild(n)
 		switch x.NumericKind() {
@@ -365,6 +366,9 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 			switch s := s.(type) {
 			case *syntax.For:
 				s.Label = l.label(n)
+				if len(outer) > 0 {
+					s.OuterLabelP = l.pos(child(first, psi.KindLABEL_QUALIFIER))
+				}
 			case *syntax.While:
 				s.Label = l.label(n)
 			}

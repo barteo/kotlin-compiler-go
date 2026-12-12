@@ -1423,7 +1423,11 @@ type While struct {
 type For struct {
 	P     Pos
 	Label string // loop@ for
-	Var   string
+	// OuterLabelP is the position of the outermost of the labels before
+	// Label, l1@ l2@ for, which K2's frontend doesn't report but its JVM
+	// backend fails on; zero without them.
+	OuterLabelP Pos
+	Var         string
 	// VarP is the position of Var, and Unnamed is set when it is _, not
 	// in backticks.
 	VarP    Pos

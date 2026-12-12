@@ -540,6 +540,11 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 	case *syntax.While:
 		return c.while(s)
 	case *syntax.For:
+		if s.OuterLabelP.Line != 0 {
+			// As kotlinc's JVM backend fails on it, a module without other
+			// errors (see dropBackendErrors).
+			c.errorf(s.OuterLabelP, "", multipleLoopLabelsMsg)
+		}
 		c.localAnnotations(s.Annotations, localVarSite)
 		if len(s.Names) > 0 && s.Var == "" {
 			// for ((k, v) in m) is for (e in m) { val (k, v) = e }.

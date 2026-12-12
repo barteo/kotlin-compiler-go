@@ -718,6 +718,16 @@ val u: Int
 fun f() { u = 1 }
 `, []string{"3:UNINITIALIZED_VARIABLE", "5:VAL_REASSIGNMENT", "8:MUST_BE_INITIALIZED", "9:CAPTURED_VAL_INITIALIZATION",
 			"10:MUST_BE_INITIALIZED", "11:VAL_REASSIGNMENT"}},
+		{"several labels on a for loop, which kotlinc's backend fails on", `
+fun f(xs: List<Int>) {
+    l1@ l2@ for (x in xs) { if (x > 0) continue@l2 }
+}
+`, []string{"3:"}},
+		{"several labels on a for loop with other errors", `
+fun f(xs: List<Int>) {
+    l1@ l2@ for (x in xs) { if (x > 0) break@l1 }
+}
+`, []string{"3:NOT_A_LOOP_LABEL"}},
 		{"private inline function called from a public one", `
 private inline fun hidden() {}
 inline fun shown() {
