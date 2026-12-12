@@ -917,10 +917,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   index` from a function returning `Int` is a second error there
   (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
 - `dynamic`, which only Kotlin/JS has, is `UNSUPPORTED` as in
-  `kotlinc`'s JVM compiler, but `kc` resolves no call on such a
-  receiver, where K2 still checks its arguments: `sam(name = null, name
-  = null)` in an extension on `dynamic` isn't reported as
-  `ARGUMENT_PASSED_TWICE` (`dynamicTypes/withInvisibleSynthesized.kt`).
+  `kotlinc`'s JVM compiler. Of the calls on such a receiver, K2 checks
+  only those of a simple name in an extension on `dynamic`, as `kc`
+  does; `kc` resolves none written on a `dynamic` value, `d.f(x)`.
 - Intersection types (`A & B`) are inferred only for the shared
   supertypes of Kotlin classes and generic Java ones (a Java class's
   non-generic interfaces only when nothing else is shared), smart casts between a class type, `String` or a

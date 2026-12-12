@@ -96,6 +96,9 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 	if !isVar && c.unknownRecvCall(x, fn) {
 		return types.InvalidType
 	}
+	if c.dynamicRecvCall(x, fn) {
+		return dynamicType
+	}
 	if _, depth := c.scope.find(name); isVar && c.invokable(t) && c.innerMemberTakes(name, x, depth) && c.recvCall(x, fn) {
 		// A member of an implicit receiver nearer than the variable
 		// comes first, as each level of scope in Kotlin: foo() in
