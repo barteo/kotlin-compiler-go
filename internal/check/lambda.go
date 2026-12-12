@@ -864,6 +864,15 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	c.lrets = append(c.lrets[:len(c.lrets):len(c.lrets)], lr)
 	unit := w.ret.K == types.Unit
 	x.UnitCoerced = unit && !w.ret.N && x.Ref == nil && !x.Anon && !platUnit
+	// The aliases the body of a lambda that runs at least once makes of
+	// the vars declared outside it hold after the call, as in K2: y of
+	// run { y = x }; if (y is String) x.length is x (see keepAliases).
+	var exit *branchExit
+	savedWatch := c.exitWatch
+	c.exitWatch = nil
+	if x.Once || x.AtLeastOnce {
+		exit = c.watchExit(nil)
+	}
 	var bt types.Type
 	if unit {
 		if len(c.stubs) > 0 {
@@ -962,6 +971,10 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	} else {
 		c.reset(vars)
 	}
+	if exit != nil {
+		c.keepAliases(x, exit)
+	}
+	c.exitWatch = savedWatch
 	if lr.bare && !(w.check && w.ret.K != types.Invalid) {
 		// As kotlinc infers it, the last expression's value is dropped,
 		// and the lambda's other results must be Units:
@@ -1085,6 +1098,41 @@ func (c *Checker) stubTail(lr *lambdaResult) {
 	})
 	if r != nil {
 		r.add(t, types.UnitType)
+	}
+}
+
+// keepAliases makes the vars that the body of lambda x, which runs at
+// least once, ends making aliases of values declared outside it the same
+// aliases where the call is, as K2 has them: exit has those at the end of
+// its body. A return to the lambda may skip the assignment, and an alias
+// of its parameters ends with it.
+func (c *Checker) keepAliases(x *syntax.Lambda, exit *branchExit) {
+	if exit.jumped || exit.state == nil || len(exit.aliases) == 0 || returnsTo(x) {
+		return
+	}
+	var vars []*types.VarSym
+	for v := range exit.aliases {
+		vars = append(vars, v)
+	}
+	slices.SortFunc(vars, func(a, b *types.VarSym) int { return strings.Compare(a.Name, b.Name) })
+	for _, v := range vars {
+		if found, _ := c.scope.find(v.Name); found != v || len(c.sameAs[flowKey{sym: v}]) > 0 {
+			continue
+		}
+		i := slices.IndexFunc(exit.aliases[v], func(n narrow) bool {
+			base := n.sym
+			if n.recv != nil {
+				base = n.recv
+			}
+			if base.Kind != types.Local && base.Kind != types.Param {
+				return true
+			}
+			found, _ := c.scope.find(base.Name)
+			return found == base
+		})
+		if i >= 0 && c.branchAlias(v) {
+			c.alias(v, exit.aliases[v][i])
+		}
 	}
 }
 

@@ -94,3 +94,40 @@ fun someFun(someInterface: SomeInterface) {
 		})
 	}
 }
+
+// TestInPlaceLambdaAliases checks that, as in K2, a local assigned a
+// stable value in a lambda called exactly or at least once holds its
+// value after the call, and a smart cast of either is one of the other,
+// but not after a lambda that may not run or may run at any time, one
+// that may return before the assignment, or of its own parameter.
+func TestInPlaceLambdaAliases(t *testing.T) {
+	src := `
+import kotlin.contracts.*
+class C(val x: Int)
+@OptIn(ExperimentalContracts::class)
+inline fun atMost(f: () -> Unit) { contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }; f() }
+@OptIn(ExperimentalContracts::class)
+inline fun atLeast(f: () -> Unit) { contract { callsInPlace(f, InvocationKind.AT_LEAST_ONCE) }; f() }
+fun later(f: () -> Unit) {}
+fun t1(a: Any?) { var d: Any? = null; run { d = a }; if (d is C) a.x }
+fun t2(a: Any?) { val d: Any?; run { d = a }; if (a is C) d.x }
+fun t3(a: Any?) { var d: Any? = null; atLeast { d = a }; if (d is C) a.x }
+fun t4(a: Any?, b: Any?) { var d: Any? = null; if (b == a.also { d = b }) { if (d is C) b.x } }
+fun t5(a: Any?) { var d: Any? = null; atMost { d = a }; if (d is C) a.x }
+fun t6(a: Any?) { var d: Any? = null; later { d = a }; if (d is C) a.x }
+fun t7(a: Any?) { var d: Any? = null; listOf(1).forEach { d = a }; if (d is C) a.x }
+fun t8(a: Any?) { var d: Any? = null; a.let { d = it }; if (d is C) a.x }
+fun t9(a: Any?, b: Boolean) { var d: Any? = null; run { if (b) return@run; d = a }; if (d is C) a.x }
+fun t10(a: Any?) { var d: Any? = null; run { d = a; d = null }; if (d is C) a.x }
+fun t11(a: Any?) { var d: Any? = null; run { d = a }; d = null; if (d is C) a.x }
+`
+	want := []string{
+		"13:71:UNRESOLVED_REFERENCE", "14:70:UNRESOLVED_REFERENCE", "15:82:UNRESOLVED_REFERENCE",
+		"16:71:UNRESOLVED_REFERENCE", "17:99:UNRESOLVED_REFERENCE", "18:79:UNRESOLVED_REFERENCE",
+		"19:79:UNRESOLVED_REFERENCE",
+	}
+	got := strings.Join(checkErrors(t, src, true), " ")
+	if want := strings.Join(slices.Sorted(slices.Values(want)), " "); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
