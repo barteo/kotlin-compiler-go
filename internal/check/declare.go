@@ -125,7 +125,7 @@ func (c *Checker) declareClass(d *syntax.ClassDecl, name string, outer *types.Cl
 		// An enum class is final, but for a misplaced modality modifier,
 		// which K2 takes as its modality: a nested class of a sealed enum
 		// class may extend it.
-		Final: d.Object || !d.Open && !d.Abstract && !d.Interface && !d.Sealed,
+		Final:  d.Object || !d.Open && !d.Abstract && !d.Interface && !d.Sealed,
 		Object: d.Object, Outer: outer, Nested: map[string]*types.ClassSym{}, Aliases: map[string]*types.AliasSym{}, Sealed: d.Sealed,
 		File: c.file.Class(), ErrorClass: d.Error && !d.Interface && !d.Annotation && !d.Enum}
 	if d.Annotation {
