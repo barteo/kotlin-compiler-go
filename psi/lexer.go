@@ -387,8 +387,12 @@ func (lx *lexer) lexComment() (Kind, bool) {
 		}
 		return KindBLOCK_COMMENT, true
 	default:
-		_, n := lx.runeAt(p)
-		lx.pos += n
+		// Skip to the next '/' or '*' that may start "/*" or "*/".
+		j := p + 1
+		for j < len(lx.src) && lx.src[j] != '/' && lx.src[j] != '*' {
+			j++
+		}
+		lx.pos = j
 	}
 	return 0, false
 }

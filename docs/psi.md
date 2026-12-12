@@ -311,6 +311,11 @@ allocations, with no single site above 10%.
   coroutines) now takes as long as `syntax`'s whole parse into the AST,
   so no lowering can meet the gates: they need a faster grammar engine.
 
+- **Block comments.** The lexer skips a block comment's text up to the
+  next `/` or `*` in one loop rather than one character per call of
+  `next`: lexing coroutines, about half comments, goes from 12.7 to 6.8
+  ms (testdata, with few comments, is unchanged at about 26 ms).
+
 ## analysis
 
 `analysis.AnalyzeArena(ctx, cfg, snapshots)` analyzes the snapshots as one
