@@ -325,6 +325,17 @@ allocations, with no single site above 10%.
   the builder skips whitespace in one step) cut instructions but not
   time, and was dropped.
 
+  After this engine work, `BenchmarkFrontends` (minima of 5 runs) gives
+  `psi-compile` 50 ms for coroutines against `syntax`'s 28 (stages: lex
+  6, grammar 14.5, writing the tree 5.4, numbering it 2.5, lowering 20)
+  and 209 ms for testdata against 115, about 1.8 times. For `kc` on
+  kotlinx-coroutines-core (medians of 10 runs, two rounds), the `parse`
+  phase is about 37 ms longer than `syntax`'s at `-j 1` (was 43) and 12
+  to 26 ms at `-j 4`, 4 to 5% of the wall time against a 2% budget; the
+  class files are identical. Lowering is now the largest stage, and the
+  grammar's cost is spread over the builder's primitives with no site
+  above 2% of its instructions.
+
 - **Block comments.** The lexer skips a block comment's text up to the
   next `/` or `*` in one loop rather than one character per call of
   `next`: lexing coroutines, about half comments, goes from 12.7 to 6.8
