@@ -1161,11 +1161,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`@A T` where `typealias T = @A Int`). The arguments of a
   library's `SOURCE` annotation aren't checked, so they need not be
   constants.
-- A class that inherits a member from a Java interface and from a
-  Kotlin class overriding it, `class X : Base, Derived()`, has the
-  Kotlin member's parameter types whichever supertype comes first:
-  `kotlinc` takes the first's, so its `x.delete(s)` takes a `String?`
-  for Java's `String` (KT-50850), which `kc` rejects.
+- A class that inherits a member from a Java interface written first
+  and from a Kotlin class, `class X : Base, Derived()`, has the Java
+  method's parameter types, as in `kotlinc`, so `x.delete(s)` takes a
+  `String?` for Java's `String` (KT-50850), but only where neither
+  class nor the member is generic: otherwise it has the Kotlin
+  member's, which `kc` rejects the `String?` for.
 - A `return` that may not leave where it is, out of a local function or
   an `init` block to the function around it, is reported
   (`RETURN_NOT_ALLOWED`) without checking its value against that
