@@ -131,3 +131,104 @@ fun t11(a: Any?) { var d: Any? = null; run { d = a }; d = null; if (d is C) a.x 
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// TestAssignedEntryWhen checks that, as in K2's flow, a when over a local
+// assigned an enum entry, or declared with one and no type, needn't cover
+// the other entries, nor null, also through a val that holds its value,
+// but needs them after another value is assigned, after branches that
+// assign different entries, of a Boolean constant, and of a local whose
+// type is given.
+func TestAssignedEntryWhen(t *testing.T) {
+	src := `
+enum class MyEnum { A, B, C }
+sealed interface S { object A : S; object B : S; object C : S }
+fun w1(i: MyEnum): Int {
+    var x: MyEnum = i
+    x = MyEnum.B
+    return when (x) {
+        MyEnum.B -> 2
+    }
+}
+fun w2(i: MyEnum): Int {
+    var x: MyEnum = i
+    x = MyEnum.B
+    return when (x) {
+        MyEnum.A -> 2
+        MyEnum.C -> 2
+    }
+}
+fun w3(i: MyEnum): Int {
+    val x: MyEnum = MyEnum.B
+    return when (x) {
+        MyEnum.B -> 2
+    }
+}
+fun w4(i: S): Int {
+    var x: S = i
+    x = S.B
+    return when (x) {
+        S.B -> 2
+    }
+}
+fun w5(i: MyEnum, b: Boolean): Int {
+    var x: MyEnum = i
+    if (b) x = MyEnum.B else x = MyEnum.C
+    return when (x) {
+        MyEnum.B -> 2
+        MyEnum.C -> 2
+    }
+}
+fun w6(i: MyEnum): Int {
+    var x = MyEnum.B
+    return when (x) {
+        MyEnum.B -> 2
+    }
+}
+fun u1(c: Boolean): Int {
+    var b = c
+    b = true
+    return when (b) { true -> 1 }
+}
+fun u2(): Int {
+    val x = MyEnum.B
+    return when (x) { MyEnum.B -> 2 }
+}
+fun u3(): Int {
+    var x: MyEnum = MyEnum.B
+    return when (x) { MyEnum.B -> 2 }
+}
+fun u4(i: MyEnum): Int {
+    var x = i
+    x = MyEnum.B
+    val y = x
+    return when (y) { MyEnum.B -> 2 }
+}
+fun u5(i: MyEnum): Int {
+    var x = i
+    x = MyEnum.B
+    x = i
+    return when (x) { MyEnum.B -> 2 }
+}
+fun u6(i: MyEnum?): Int {
+    var x = i
+    x = MyEnum.B
+    return when (x) { MyEnum.B -> 2 }
+}
+fun u7(i: MyEnum): Int {
+    var x = i
+    x = MyEnum.B
+    run { }
+    return when (x) { MyEnum.B -> 2 }
+}
+fun u8(x: MyEnum): Int {
+    if (x == MyEnum.A) return 1
+    val y = x
+    return when (y) { MyEnum.B -> 2; MyEnum.C -> 3 }
+}
+`
+	want := []string{"14:12:NO_ELSE_IN_WHEN", "21:12:NO_ELSE_IN_WHEN", "35:12:NO_ELSE_IN_WHEN", "49:12:NO_ELSE_IN_WHEN", "57:12:NO_ELSE_IN_WHEN", "69:12:NO_ELSE_IN_WHEN"}
+	got := strings.Join(checkErrors(t, src, true), " ")
+	if want := strings.Join(slices.Sorted(slices.Values(want)), " "); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

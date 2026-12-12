@@ -490,6 +490,19 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		if not := c.scope.excluded(subj.recv, subj.sym); not != nil && (base == nil || c.varUntouched(base)) {
 			cov.merge(not)
 		}
+		// Or that a value it holds the value of is (see alias): those
+		// of x in if (x == E.A) return; val y = x; when (y), as in K2.
+		if base != nil && c.varUntouched(base) {
+			for _, p := range c.sameAs[flowKey{subj.recv, subj.sym}] {
+				pb := p.sym
+				if p.recv != nil {
+					pb = p.recv
+				}
+				if not := c.scope.excluded(p.recv, p.sym); not != nil && c.varUntouched(pb) {
+					cov.merge(not)
+				}
+			}
+		}
 	}
 	covered := x.Subject != nil && c.covers(st, &cov)
 	exhaustive := hasElse || covered

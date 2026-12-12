@@ -894,6 +894,9 @@ func (c *Checker) smartCastFrom(x syntax.Expr, t types.Type) (types.Type, bool) 
 // where t != null means a != null, and that the value x safe-casts is of
 // the cast's type.
 func (c *Checker) bindValue(v *types.VarSym, x syntax.Expr, typed bool) {
+	if !typed {
+		c.entryValue(v, x)
+	}
 	if k, ok := c.narrowKeyOf(x); ok && !typed && c.aliasable(k) {
 		c.alias(v, k)
 	}
@@ -935,6 +938,21 @@ func (c *Checker) bindValue(v *types.VarSym, x syntax.Expr, typed bool) {
 		c.implied = map[*types.VarSym][]narrow{}
 	}
 	c.implied[v] = ns
+}
+
+// entryValue records that local v, assigned or declared without a type
+// with the value of x, is the enum entry x names, if it does: as K2's
+// flow has it, a when over v needn't cover the other entries, nor null,
+// after x = E.B. Not of a Boolean constant, nor of a val or var whose
+// type is given, var x: E = E.B.
+func (c *Checker) entryValue(v *types.VarSym, x syntax.Expr) {
+	var lit coverage
+	lit.add(x)
+	if len(lit.entries) != 1 || lit.null || lit.isTrue || lit.isFalse || len(lit.classes) > 0 || len(lit.types) > 0 {
+		return
+	}
+	k := narrow{sym: v, t: c.scope.narrowed(v)}
+	c.scope.narrows = c.excluding(c.scope.narrows, k, otherValues(x.Type(), &lit))
 }
 
 // condVal records the smart casts that v, a Boolean val of value x,
