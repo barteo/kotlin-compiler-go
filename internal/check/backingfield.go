@@ -214,7 +214,10 @@ func (c *Checker) inferBackingField(d *syntax.PropDecl, owner *types.ClassSym) {
 	c.state = saved
 	sym.InProgress, sym.Resolved = false, true
 	d.BackingField.Redundant = c.sameFieldType(t, sym.Type)
-	if c.fieldNarrows(t, sym.Type, d.P) {
+	if c.fieldNarrows(t, sym.Type, d.P) || t.K != types.Invalid && t != sym.Type && !d.BackingField.Redundant {
+		// Reported if it doesn't narrow, but, as one of a type written
+		// (backingFieldType), still the field's type: field.toInt() of
+		// field = 3.14 in an Int property's getter is a Double's.
 		sym.FieldT = &t
 	}
 }

@@ -1,0 +1,89 @@
+package check
+
+import (
+	"slices"
+	"testing"
+)
+
+// Warnings kotlinc doesn't report, beside an error on the same element or
+// in code it compiles, from the diagnostics tests that kc reported them
+// in (bench/results/diagnostics.md).
+func TestWarningsKotlincDoesntReport(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"projections of a typealias's arguments on a class literal's left side", `
+class UpperBoundOutIn<out A, in T : A>
+typealias UB<A, T> = UpperBoundOutIn<A, T>
+fun f() {
+    val a = UB<in Int, in Long>::class
+    val b = UB<out Int, out Long>::class
+    val c = UB<in Int, out Long>::class
+    val x: UB<out Number, in Long>? = null
+}
+`, []string{"5:error", "6:error", "7:error", "8:REDUNDANT_PROJECTION", "8:REDUNDANT_PROJECTION"}},
+		{"type arguments of a super qualifier that isn't a supertype", `
+interface G<T> { fun foo() {} }
+class CG : G<Int> {
+    fun test() {
+        super<G<Int>>.foo()
+        super<G<E>>.foo()
+    }
+}
+`, []string{"5:TYPE_ARGUMENTS_REDUNDANT_IN_SUPER_QUALIFIER", "6:error"}},
+		{"is checks after an erroneous bare type", `
+fun foo(a: Any) {
+    when (a) {
+        is Map -> {}
+        is Map<out Any?, Any?> -> {}
+        is Map<*, *> -> {}
+        is List<*> -> {}
+        is List<*> -> {}
+        else -> {}
+    }
+}
+`, []string{"4:error", "8:DUPLICATE_BRANCH_CONDITION_IN_WHEN"}},
+		{"a conversion of an inferred backing field of another type than its property's", `
+val a: Int
+    field = 3.14
+    get() = field.toInt()
+val b: Int
+    field = 3
+    get() = field.toInt()
+`, []string{"2:error", "4:error", "6:REDUNDANT_EXPLICIT_BACKING_FIELD", "7:REDUNDANT_CALL_OF_CONVERSION_METHOD", "7:error"}},
+		{"a cast to a type with an argument that doesn't resolve", `
+class Box<T>
+fun f(z: Any) {
+    z as Box<List<Int>>
+    z as Box<List<Foo>>
+    z as Box<List<Int>>
+}
+`, []string{"4:UNCHECKED_CAST", "5:error", "6:USELESS_CAST"}},
+		{"an empty intersection of a call reported as a mismatch", `
+fun interface EventHandler<E : Event> { fun handle(event: E) }
+open class Event
+open class WrongMouseEvent
+fun consumeWrongMouseEvent(event: WrongMouseEvent) {}
+fun consumeEventHandler(handler: EventHandler<Event>) {}
+fun test() {
+    consumeEventHandler(EventHandler(::consumeWrongMouseEvent))
+    val h = EventHandler(::consumeWrongMouseEvent)
+}
+`, []string{"8:error", "9:INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING"}},
+		{"an empty intersection of a call whose other type argument isn't inferred", `
+class In<in K>()
+fun <T, R : Comparable<R>, K> Iterable<T>.maxOf(selector: (T) -> R, vararg x: In<K>) {}
+fun bar() {
+    listOf(1, 2, 3).maxOf({ foo }, In<String>(), In<Int>())
+    listOf(1, 2, 3).maxOf({ it }, In<String>(), In<Int>())
+}
+`, []string{"5:error", "5:error", "6:INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := checkWarnings(t, tc.src); !slices.Equal(got, tc.want) {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

@@ -2824,7 +2824,15 @@ func (c *Checker) superTarget(s *syntax.Super, name string, call bool) (types.Ty
 			}
 		}
 		if want.K == types.Invalid {
+			n := len(c.errs)
 			want = c.resolveType(s.Iface)
+			if want.K != types.Invalid && s.Iface.Args != nil && hasErrorType(want) {
+				// super<G<E>> of an unresolved E: K2 reports only that
+				// G<E> is no supertype.
+				c.errs = c.errs[:n]
+				c.errorf(s.Iface.P, "NOT_A_SUPERTYPE", "not an immediate supertype")
+				return types.InvalidType, false
+			}
 		}
 		if want.K == types.Invalid {
 			return want, false

@@ -532,7 +532,9 @@ func (c *Checker) castWarnings(x *syntax.As) {
 		}
 	}
 	target := x.Target
-	if target.K == types.Invalid || target.K == types.TypeVar {
+	if target.K == types.Invalid || target.K == types.TypeVar || hasErrorType(target) {
+		// Nor of a type with an argument that doesn't resolve, as
+		// Box<List<Foo>>, which kc's subtyping takes any type for.
 		return
 	}
 	if r := x.Ref; r != nil && r.Known == nil && target.K == types.Class && builtinJava[target.C.Name] && c.namesPlatformClass(r.Name, target.C) {

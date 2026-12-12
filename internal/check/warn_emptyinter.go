@@ -135,6 +135,12 @@ func (c *Checker) emptyIntersectionWarningAt(x *syntax.Call, p syntax.Pos) {
 			return
 		}
 	}
+	if c.hasErrorAt(p, "") || c.hasErrorAt(x.P, "") || c.hasErrorAt(syntax.StartPos(x), "") {
+		// A call reported as a mismatch, or whose other type arguments
+		// aren't inferred: K2's candidate failed, and its variables
+		// aren't fixed as the warning says.
+		return
+	}
 	var names []string
 	for _, t := range e.comps {
 		names = append(names, t.Flex().String())

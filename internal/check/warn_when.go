@@ -128,11 +128,15 @@ func (c *Checker) duplicateWhenConditions(x *syntax.When) {
 		switch {
 		case cond.Is || cond.NotIs:
 			t := cond.Target
-			if t.K == types.Invalid || hasInvalid(t, 0) {
+			if t.K == types.Invalid || hasInvalid(t, 0) || c.bareErrs[cond.Type] {
+				// Nor an erroneous bare type, is Map, which K2 doesn't
+				// compare with the conditions after it.
 				continue
 			}
 			k := isKey{t, cond.NotIs}
-			if slices.ContainsFunc(checked, func(o isKey) bool { return o.not == k.not && o.t.N == t.N && c.sameType(o.t, t) }) {
+			if slices.ContainsFunc(checked, func(o isKey) bool {
+				return o.not == k.not && o.t.N == t.N && c.sameType(o.t, t) && sameProjections(o.t, t)
+			}) {
 				c.warnf(cond.P, "DUPLICATE_BRANCH_CONDITION_IN_WHEN", "duplicate branch condition in 'when'")
 				continue
 			}
@@ -206,4 +210,21 @@ func whenConstant(x syntax.Expr) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// sameProjections reports whether t and u, types that are subtypes of each
+// other, project their type arguments alike, at every depth: K2 compares
+// the conditions' types as written, so Map<*, *> isn't
+// Map<out Any?, Any?>.
+func sameProjections(t, u types.Type) bool {
+	if t.A.Len() != u.A.Len() {
+		return false
+	}
+	for i := range t.A.Len() {
+		a, b := t.A.Get(i), u.A.Get(i)
+		if a.V != b.V || a.V != types.Star && !sameProjections(a.T, b.T) {
+			return false
+		}
+	}
+	return true
 }

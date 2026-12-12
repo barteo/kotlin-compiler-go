@@ -202,13 +202,17 @@ func (c *Checker) expandAlias(a *types.AliasSym, ref *syntax.TypeRef) types.Type
 	}
 	for i, arg := range args {
 		if (arg.V == types.In || arg.V == types.Out) && projectionConflicts(a.Type, a.TypeParams[i], arg.V) {
+			if ref == c.classLitRef {
+				args[i] = types.Arg{V: types.Star}
+				continue
+			}
 			c.errorf(ref.Args[i].P, "CONFLICTING_PROJECTION_IN_TYPEALIAS_EXPANSION", "conflicting projection in typealias expansion: typealias %s uses %s where '%s' conflicts with the variance", a.Name, a.TypeParams[i].Name, arg.V)
 			// As in K2, the argument is then a star.
 			args[i] = types.Arg{V: types.Star}
 		}
 	}
 	for i, arg := range args {
-		if (arg.V == types.In || arg.V == types.Out) && projectionRedundant(a.Type, a.TypeParams[i], arg.V) {
+		if (arg.V == types.In || arg.V == types.Out) && ref != c.classLitRef && projectionRedundant(a.Type, a.TypeParams[i], arg.V) {
 			c.redundantProjection(ref.Args[i].P)
 		}
 	}
