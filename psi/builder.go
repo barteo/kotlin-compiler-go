@@ -276,7 +276,7 @@ func (b *builder) mark() Marker {
 	if statsOn {
 		stats.marks++
 	}
-	if b.anyLive() {
+	if b.cur < b.n && isWhitespaceOrComment(b.types[b.cur]) && b.anyLive() {
 		b.skipWhitespace()
 	}
 	i := int32(len(b.markers))
@@ -339,6 +339,13 @@ func (b *builder) isEmpty(from, to int) bool {
 }
 
 func (b *builder) startIndex(m int32) int {
+	if i := b.markers[m].prod; int(i) < len(b.prods) && b.prods[i].m == m && b.prods[i].kind == prodStart {
+		return int(i)
+	}
+	return b.startIndexSlow(m)
+}
+
+func (b *builder) startIndexSlow(m int32) int {
 	// The start production is where it was added, or later by as many
 	// productions as Precede has since inserted before it: nothing else
 	// moves a live marker's start (Drop leaves a tombstone, and RollbackTo
@@ -499,9 +506,16 @@ func (b *builder) restoreJoiningComplexTokensState() {
 
 func (b *builder) joining() bool { return b.joinOn }
 
-func isComplexToken(k Kind) bool {
-	return k == KindSAFE_ACCESS || k == KindERROR_SAFE_ACCESS || k == KindELVIS || k == KindEXCLEXCL
-}
+func isComplexToken(k Kind) bool { return complexTokens[k] }
+
+// complexTokens holds the kinds joined from two tokens, indexed by any
+// Kind.
+var complexTokens = func() (t [1 << 16]bool) {
+	for _, k := range []Kind{KindSAFE_ACCESS, KindERROR_SAFE_ACCESS, KindELVIS, KindEXCLEXCL} {
+		t[k] = true
+	}
+	return t
+}()
 
 func (b *builder) joinedTokenType(raw Kind, steps int) Kind {
 	switch raw {

@@ -332,12 +332,14 @@ func (w *eventWriter) leaves(b *builder, from, to int) {
 
 // emit writes b's production list, setting Bad at an error element.
 func (w *eventWriter) emit(b *builder) {
-	b.compact()
 	ev := w.ev
 	prods := b.prods
 	tok := 0
 	for i := 0; i < len(prods); i++ {
 		p := prods[i]
+		if p.kind == prodDropped {
+			continue
+		}
 		md := &b.markers[p.m]
 		at := int(p.lex)
 		switch p.kind {
