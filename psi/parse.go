@@ -49,6 +49,14 @@ const nodeSize = 36
 
 // ParseMeasured is Parse that also reports stage timings.
 func (p *Parser) ParseMeasured(path, text string) (*Snapshot, ParseStages) {
+	return p.parse(path, text, false)
+}
+
+// parse parses text as the file at path. With eager set, blocks and
+// lambdas are parsed where they occur rather than collapsed and reparsed
+// when the tree is built, as Kotlin's non-lazy parser does; the tree is
+// the same (TestEagerLazySame).
+func (p *Parser) parse(path, text string, eager bool) (*Snapshot, ParseStages) {
 	var st ParseStages
 	t0 := time.Now()
 	p.kinds, p.starts = tokenize(text, p.kinds[:0], p.starts[:0])
@@ -65,8 +73,11 @@ func (p *Parser) ParseMeasured(path, text string) (*Snapshot, ParseStages) {
 		w.syntaxError(0, int32(len(text)), "nesting too deep")
 		st.Events = time.Since(t1)
 	} else {
-		b := newBuilder(text, p.kinds, p.starts, true)
+		b := newBuilder(text, p.kinds, p.starts, !eager)
 		kp := createForTopLevel(b)
+		if eager {
+			kp = createForTopLevelNonLazy(b)
+		}
 		if strings.HasSuffix(path, ".kts") {
 			kp.parseScript()
 		} else {

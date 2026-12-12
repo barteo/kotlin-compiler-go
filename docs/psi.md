@@ -102,6 +102,48 @@ Medians of 6 runs, Go 1.27.2, 4-core Intel Xeon (linux/amd64), on
   compiling kotlinx-coroutines-core: the parse ends after the class path's
   index, so nothing hides it.
 
+### One parser
+
+`kc` is to keep only `psi`'s grammar and drop its token parser, on the
+condition that the compiler gets no slower. The `psi-compile` benchmark
+is the path that is to replace `syntax`: today a reused `psi.Parser`
+followed by lowering; later a compile mode of `psi`, which builds a
+compact tree without trivia, parses blocks where they occur rather than
+collapsing and reparsing them (`TestEagerLazySame` checks that this gives
+the same tree), and is lowered without provenance. The token parser is
+removed only when both gates hold:
+
+- `psi-compile` is no slower than `syntax` in `BenchmarkFrontends`, and
+  allocates no more, on testdata and on kotlinx-coroutines-core;
+- `kc -j 1` and `kc -j <all CPUs>` compile kotlinx-coroutines-core
+  (`bench/coroutines-time.sh`) within 2% of the time they take with the
+  token parser.
+
+`bench/frontend.sh` runs both benchmarks on both corpora and compares
+`psi-compile` with `syntax` with benchstat; `BenchmarkFrontendStages`
+splits the `psi-compile` time into `psi`'s stages and lowering.
+
+The baseline, medians of 6 runs, Go 1.27.2, 4-core Intel Xeon
+(linux/amd64), on `testdata` (2.14 MB) and on kotlinx-coroutines-core
+1.11.0's main sources (`common`, `concurrent` and `jvm`, 1.47 MB):
+
+| Path | testdata ms/op | testdata MB/op | testdata allocs/op | coroutines ms/op | coroutines MB/op | coroutines allocs/op |
+|---|---:|---:|---:|---:|---:|---:|
+| `syntax` | 124 | 85 | 483k | 27 | 15 | 99k |
+| `psi-compile` | 625 | 315 | 1198k | 130 | 65 | 244k |
+
+| `psi-compile` stage | testdata ms/op | coroutines ms/op |
+|---|---:|---:|
+| lex | 66 | 20 |
+| events (parsing, but for collapsed blocks) | 127 | 28 |
+| publish (the tree, and the collapsed blocks' reparse) | 180 | 36 |
+| positions | 7 | 3 |
+| lowering | 214 | 45 |
+
+Parsed eagerly, the grammar itself takes about 240 ms of testdata's
+time and building the tree about 45 ms; trivia is 19% of the nodes. Half
+of `psi`'s allocation is the marker list and the tree.
+
 ## analysis
 
 `analysis.AnalyzeArena(ctx, cfg, snapshots)` analyzes the snapshots as one

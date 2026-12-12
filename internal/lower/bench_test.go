@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/psi"
@@ -12,18 +13,30 @@ import (
 
 type benchFile struct{ path, src string }
 
-// benchCorpus reads every .kt file under $KC_BENCH_CORPUS, or under
-// testdata when it is unset, that both frontends accept, so each benchmark
-// parses the same valid inputs.
+// benchCorpus reads every .kt file under the directories $KC_BENCH_CORPUS
+// lists (separated as in PATH), or under testdata when it is unset, that
+// both frontends accept, so each benchmark parses the same valid inputs.
 func benchCorpus(b *testing.B) ([]benchFile, int64) {
 	b.Helper()
-	root := os.Getenv("KC_BENCH_CORPUS")
-	if root == "" {
-		root = "../../testdata"
+	roots := filepath.SplitList(os.Getenv("KC_BENCH_CORPUS"))
+	if len(roots) == 0 {
+		roots = []string{"../../testdata"}
 	}
 	var files []benchFile
 	var size int64
-	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+	for _, root := range roots {
+		if err := walkCorpus(root, &files, &size); err != nil {
+			b.Fatal(err)
+		}
+	}
+	if len(files) == 0 {
+		b.Fatalf("no .kt files both frontends accept under %s", strings.Join(roots, ", "))
+	}
+	return files, size
+}
+
+func walkCorpus(root string, files *[]benchFile, size *int64) error {
+	return filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".kt") {
 			return err
 		}
@@ -38,17 +51,10 @@ func benchCorpus(b *testing.B) ([]benchFile, int64) {
 		if _, _, errs := File(psi.Parse(path, src)); len(errs) > 0 {
 			return nil
 		}
-		files = append(files, benchFile{path, src})
-		size += int64(len(src))
+		*files = append(*files, benchFile{path, src})
+		*size += int64(len(src))
 		return nil
 	})
-	if err != nil {
-		b.Fatal(err)
-	}
-	if len(files) == 0 {
-		b.Fatalf("no .kt files both frontends accept under %s", root)
-	}
-	return files, size
 }
 
 // BenchmarkFrontends compares the two paths the driver's parser can take
@@ -75,6 +81,43 @@ func BenchmarkFrontends(b *testing.B) {
 	var parser psi.Parser
 	run("psi-reused", func(f benchFile) { parser.Parse(f.path, f.src) })
 	run("psi+lower", func(f benchFile) { File(psi.Parse(f.path, f.src)) })
+	// psi-compile is the path that is to replace syntax: today a reused
+	// psi.Parser and File; later psi's compile mode and its lowering. It
+	// must be no slower than syntax and allocate no more (docs/psi.md).
+	var compile psi.Parser
+	run("psi-compile", func(f benchFile) { File(compile.Parse(f.path, f.src)) })
+}
+
+// BenchmarkFrontendStages reports where the psi-compile path of
+// BenchmarkFrontends spends its time, in milliseconds per pass over the
+// corpus: psi's stages (psi.ParseStages) and lowering.
+func BenchmarkFrontendStages(b *testing.B) {
+	files, size := benchCorpus(b)
+	b.SetBytes(size)
+	b.ReportAllocs()
+	var parser psi.Parser
+	var st psi.ParseStages
+	var lower time.Duration
+	n := 0
+	for b.Loop() {
+		n++
+		for _, f := range files {
+			s, fst := parser.ParseMeasured(f.path, f.src)
+			st.Lex += fst.Lex
+			st.Events += fst.Events
+			st.Publish += fst.Publish
+			st.Positions += fst.Positions
+			t := time.Now()
+			File(s)
+			lower += time.Since(t)
+		}
+	}
+	ms := func(d time.Duration) float64 { return float64(d) / float64(n) / float64(time.Millisecond) }
+	b.ReportMetric(ms(st.Lex), "lex-ms/op")
+	b.ReportMetric(ms(st.Events), "events-ms/op")
+	b.ReportMetric(ms(st.Publish), "publish-ms/op")
+	b.ReportMetric(ms(st.Positions), "positions-ms/op")
+	b.ReportMetric(ms(lower), "lower-ms/op")
 }
 
 // BenchmarkRecovery compares the driver's recovery of a file kc's parser
