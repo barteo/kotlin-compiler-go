@@ -1601,7 +1601,13 @@ func (c *Checker) extRefLocal(name string) bool {
 		return false
 	}
 	l, ok := s.Init.(*syntax.Lambda)
-	if !ok || l.Ref == nil || l.Ref.X == nil && l.Ref.Type == nil || l.Ref.Bound != nil || l.Body == nil || len(l.Body.Stmts) != 1 {
+	return ok && extRef(l)
+}
+
+// extRef reports whether checked lambda l is an unbound reference to an
+// extension function, A::foo.
+func extRef(l *syntax.Lambda) bool {
+	if l.Ref == nil || l.Ref.X == nil && l.Ref.Type == nil || l.Ref.Bound != nil || l.Body == nil || len(l.Body.Stmts) != 1 {
 		return false
 	}
 	es, ok := l.Body.Stmts[0].(*syntax.ExprStmt)
@@ -1610,6 +1616,20 @@ func (c *Checker) extRefLocal(name string) bool {
 	}
 	call, ok := es.X.(*syntax.Call)
 	return ok && call.Sym != nil && call.Sym.Ext
+}
+
+// extRefValue reports whether checked expression f, the callee of
+// r.(f)(), is an unbound reference to an extension function or a local
+// val holding one: K2 types it as an extension function's KFunction, so
+// r is passed as its receiver, its invoke's first argument.
+func (c *Checker) extRefValue(f syntax.Expr) bool {
+	switch f := f.(type) {
+	case *syntax.Ident:
+		return c.extRefLocal(f.Name)
+	case *syntax.Lambda:
+		return extRef(f)
+	}
+	return false
 }
 
 // callBound returns the bound of a type parameter t with several bounds

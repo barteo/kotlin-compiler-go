@@ -1928,6 +1928,17 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	if x.Recv && ft.K == types.Class && isKFunction(ft.C) {
+		// r.(f)() of a reference: its invoke takes r as its first
+		// argument if it is an extension function's, r.(Int::e)(), and
+		// no receiver otherwise, as K2.
+		if !c.extRefValue(x.Fun) {
+			c.errorf(x.P, "NO_RECEIVER_ALLOWED", "no receiver can be passed to a value of type %s", ft)
+			c.args(x, nil)
+			return types.InvalidType
+		}
+		x.Recv = false
+	}
 	if !ft.IsFunc() {
 		if !types.MayBeNull(ft) || ft.P {
 			if t, ok := c.invokeOp(x, ft.NonNull(), want, sink); ok {

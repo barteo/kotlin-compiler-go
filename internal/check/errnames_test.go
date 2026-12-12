@@ -718,6 +718,20 @@ val u: Int
 fun f() { u = 1 }
 `, []string{"3:UNINITIALIZED_VARIABLE", "5:VAL_REASSIGNMENT", "8:MUST_BE_INITIALIZED", "9:CAPTURED_VAL_INITIALIZATION",
 			"10:MUST_BE_INITIALIZED", "11:VAL_REASSIGNMENT"}},
+		{"references invoked with a receiver in parentheses", `
+fun <T> T.b(): Int = 10
+fun top(x: Int): Int = x
+fun test() {
+    val c = Int::b
+    5.(c)().inv()
+    5.(Int::b)().inv()
+    val t = ::top
+    5.(t)()
+    5.(Int::inv)()
+    val bound = 5::b
+    5.(bound)()
+}
+`, []string{"9:NO_RECEIVER_ALLOWED", "10:NO_RECEIVER_ALLOWED", "12:NO_RECEIVER_ALLOWED"}},
 		{"several labels on a for loop, which kotlinc's backend fails on", `
 fun f(xs: List<Int>) {
     l1@ l2@ for (x in xs) { if (x > 0) continue@l2 }
