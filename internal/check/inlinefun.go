@@ -35,8 +35,42 @@ func (c *Checker) inlineFun(d *syntax.FunDecl, owner *types.ClassSym) {
 			continue
 		}
 		d.Inlinable[i] = onlyInvoked(d, p.Name, p.Crossinline)
+		if d.Inlinable[i] {
+			invokeCalls(d, p.Name)
+		}
 	}
 	c.inlineDecls = append(c.inlineDecls, d)
+}
+
+// invokeCall returns the parameter that x invokes explicitly, name.invoke(args),
+// which inlines it as name(args) does in kotlinc.
+func invokeCall(x *syntax.Call, name string) *syntax.Ident {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || m.Name != "invoke" || m.Safe || m.ErrorSafe || m.Grouped || len(x.TypeArgs) > 0 {
+		return nil
+	}
+	if id, ok := m.X.(*syntax.Ident); ok && id.Name == name && !syntax.InParens(id) {
+		return id
+	}
+	return nil
+}
+
+// invokeCalls rewrites the body of d's explicit invokes of its inlinable
+// parameter name, name.invoke(args), as name(args), the form the checker
+// and the copies of the body inline.
+func invokeCalls(d *syntax.FunDecl, name string) {
+	visit := func(n any) bool {
+		if x, ok := n.(*syntax.Call); ok {
+			if id := invokeCall(x, name); id != nil {
+				x.Fun = id
+			}
+		}
+		return true
+	}
+	syntax.Inspect(d.Body, visit)
+	if d.ExprBody != nil {
+		syntax.Inspect(d.ExprBody, visit)
+	}
 }
 
 // nothingToInline warns of an inline function that has nothing for
@@ -196,8 +230,8 @@ func (c *Checker) libTakesObject(name string, x *syntax.Call, k int, ext bool) b
 }
 
 // onlyInvoked reports whether the body of d uses its parameter name only
-// to invoke it: name(args) or, for a function type with a receiver,
-// x.name(args), or to pass it to a call, which must be of an inline
+// to invoke it: name(args), name.invoke(args) or, for a function type
+// with a receiver, x.name(args), or to pass it to a call, which must be of an inline
 // function that inlines it in turn (see forwardedArgs). A crossinline
 // parameter used in a lambda, which may not be inlined, an object
 // expression or a local function is a function object: kc doesn't copy
@@ -214,6 +248,9 @@ func onlyInvoked(d *syntax.FunDecl, name string, crossinline bool) bool {
 		}
 		switch n := n.(type) {
 		case *syntax.Call:
+			if id := invokeCall(n, name); id != nil {
+				invoked[id] = true // name.invoke(args)
+			}
 			switch f := n.Fun.(type) {
 			case *syntax.Ident:
 				invoked[f] = f.Name == name

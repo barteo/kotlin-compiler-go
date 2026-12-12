@@ -124,7 +124,11 @@ own tests.
     type, a type parameter or a type `kc` couldn't resolve, but
     `UNNECESSARY_SAFE_CALL` and `UNNECESSARY_NOT_NULL_ASSERTION` of a
     value that Java annotations that only warn say isn't null (see
-    the next item).
+    the next item), and of a Java collection that an annotation or
+    null-marked code makes not null, which stays a platform type, being
+    both the mutable collection and the read-only one: the result of a
+    Java method, a Java field, or a `val` initialized with them, where
+    K2's type is `(Mutable)List<T>`.
   - `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` and
     `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`, of the
     nullability that the Java annotations `kotlinc` only warns by
@@ -177,9 +181,8 @@ own tests.
     and defaults for `TYPE_USE` reach type arguments, wildcards' bounds
     and array elements, from the declaration's scopes or a type
     annotation on the type itself, as K2 enhances them; a Java
-    collection they make non-null stays a platform type, so
-    `UNNECESSARY_NOT_NULL_ASSERTION` of one isn't reported, and a Java
-    override's strict nullability is merged with the methods' it
+    collection they make non-null stays a platform type (see the null
+    checks above), and a Java override's strict nullability is merged with the methods' it
     overrides only by the top of its types. `-Xjspecify-annotations` sets the report level of jSpecify's
     annotations as `kotlinc`'s does: `strict`, the default, makes types
     by them; `warn` only warns by them, as by Chromium's, which are
@@ -715,11 +718,12 @@ Java classes directly for the rest. Also:
   JVM 9 and later with `StringConcatFactory` string templates, is an
   error, as with `kotlinc` (`INLINE_FROM_HIGHER_PLATFORM`).
 - The program's inline function inlines the lambdas of a parameter that
-  its body only invokes, or passes on to another inline function. A
-  lambda for a parameter that it uses otherwise, as `c.invoke()`, is a
-  function object. A call of a suspend function in such a lambda, which
-  `kotlinc` inlines into a suspend function or lambda, is reported as
-  not supported.
+  its body only invokes, as `c(x)` or `c.invoke(x)`, or passes on to
+  another inline function. A lambda for a crossinline parameter that it
+  uses in a lambda, an object expression or a local function is a
+  function object, where `kotlinc` copies the lambda into theirs. A call
+  of a suspend function in a lambda that `kotlinc` inlines into a suspend
+  function or lambda and `kc` doesn't is reported as not supported.
 
 ## Coroutines
 

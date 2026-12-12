@@ -1808,6 +1808,9 @@ type NullLit struct {
 type ObjectExpr struct {
 	exprBase
 	Decl *ClassDecl
+	// TypeParams are those of object<T> { }, an error: kotlinc checks
+	// their bounds, and no code sees them.
+	TypeParams []*TypeParam
 }
 
 // PropRef is the KProperty of a delegated property, which its delegate's

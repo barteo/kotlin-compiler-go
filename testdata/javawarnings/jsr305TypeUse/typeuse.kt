@@ -11,6 +11,7 @@ fun results(a: A) {
     a.nullableElems().get(0).length // ERROR only safe (?.) or non-null asserted (!!.) calls are allowed
     a.nullableListOfNonNull()!!.get(0).length
     a.nullableListOfNonNull()!!.get(0)?.length // WARNING UNNECESSARY_SAFE_CALL
+    a.nullableElems()!! // WARNING UNNECESSARY_NOT_NULL_ASSERTION
     a.map().getValue("").inc() // ERROR only safe (?.) or non-null asserted (!!.) calls are allowed
     a.array()[0].length
     a.array()[0]?.length // WARNING UNNECESSARY_SAFE_CALL

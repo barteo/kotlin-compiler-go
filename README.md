@@ -49,7 +49,7 @@ How each number is measured, and the full tables with CPU time, are in
   lines, 97.4% under `kotlinc`'s names. Of the
   warnings, it reports more than 170 kinds, such as deprecations, opt-ins,
   useless and unchecked casts, unreachable code and unnecessary safe
-  calls: 99.1% of those the diagnostics tests expect.
+  calls: 99.2% of those the diagnostics tests expect.
 - **Anything but the JVM.** There is no Kotlin/Native, JS or Wasm, and no
   language versions.
 - **Incremental compilation, a Gradle plugin and IDE support.**

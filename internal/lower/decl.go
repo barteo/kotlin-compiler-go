@@ -904,9 +904,11 @@ func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
 	if mods := child(od, psi.KindMODIFIER_LIST); mods.Valid() {
 		l.fail(mods, "unexpected modifiers")
 	}
+	var tparams []*syntax.TypeParam
 	if tps := child(od, psi.KindTYPE_PARAMETER_LIST); tps.Valid() {
 		// object<T> { }, which kc's parser reads as comparisons.
 		l.errorLater(l.pos(tps), "type parameters are not allowed for objects")
+		tparams = l.typeParams(tps)
 	}
 	if pc := child(od, psi.KindPRIMARY_CONSTRUCTOR); pc.Valid() {
 		// object (val x: Int) { }: as kotlinc, the object is kept,
@@ -927,7 +929,7 @@ func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
 		cd.End = l.pos(child(body, psi.KindRBRACE))
 	}
 	l.locals = true
-	x := &syntax.ObjectExpr{Decl: cd}
+	x := &syntax.ObjectExpr{Decl: cd, TypeParams: tparams}
 	x.P = cd.P
 	return record(l, x, n)
 }

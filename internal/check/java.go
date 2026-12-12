@@ -708,7 +708,8 @@ func (t *classTable) load(cls *types.ClassSym) {
 					prev.Ambiguous = true
 					continue
 				}
-				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, javaFieldType(ft), classMarked, scopes), WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
+				fieldType, notNullColl := t.fieldNullabilityColl(fd, javaFieldType(ft), classMarked, scopes)
+				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, NotNullColl: notNullColl, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
 					JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0, Protected: fd.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate,
 					Deprecated: t.fieldDeprecation(&fd)}
 			}
@@ -747,7 +748,8 @@ func (t *classTable) load(cls *types.ClassSym) {
 			continue
 		}
 		if ok && ft.K != types.Unit {
-			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: t.fieldNullability(fd, ft, classMarked, scopes), WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), Kind: types.Static, Owner: cls, Resolved: true,
+			fieldType, notNullColl := t.fieldNullabilityColl(fd, ft, classMarked, scopes)
+			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, NotNullColl: notNullColl, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), Kind: types.Static, Owner: cls, Resolved: true,
 				Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0, PackagePrivate: pkgPrivate,
 				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: t.fieldDeprecation(&fd)}
 		}
@@ -774,8 +776,16 @@ func javaFieldType(ft types.Type) types.Type {
 // that isn't null stays a platform type: the field holds the box, not a
 // Long.
 func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked bool, scopes []jsr305Scope) types.Type {
+	e, _ := t.fieldNullabilityColl(fd, ft, marked, scopes)
+	return e
+}
+
+// fieldNullabilityColl is fieldNullability, which also reports whether
+// the field's type is a Java collection that its annotations or
+// null-marked code make not null (see types.VarSym.NotNullColl).
+func (t *classTable) fieldNullabilityColl(fd classfile.Member, ft types.Type, marked bool, scopes []jsr305Scope) (types.Type, bool) {
 	if !t.javaTypes {
-		return ft
+		return ft, false
 	}
 	decl := classfile.Nullability(fd.Annotations, fd.When)
 	array := arrayDepth(ft)
@@ -785,15 +795,17 @@ func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked
 		as, _ = t.withStrict(as, withUnknown(warnAnnotations(decl, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft), fd.When), scopes, "FIELD", ft)
 	}
 	e := enhance(as, withMutability(as, ft))
+	notNull := nullKindOf(as) == nullNotNull
 	u := t.typeUseOf(fd.TypeNulls, classfile.TargetField, 0, decl, array, false, marked, scopes)
 	if u.active() {
 		u.topKind = nullKindOf(as)
 		e = u.apply(e, nil, true)
+		notNull = notNull || u.marked && u.topKind == nullNone
 	}
 	if e.IsPrimitive() {
-		return ft
+		return ft, false
 	}
-	return e
+	return e, notNull && javaCollection(e) && e.P
 }
 
 // enhanceMethod gives the result and parameters of Java method f, of
@@ -821,11 +833,14 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 		f.WarnRetMut = warnMutOf(as, f.Ret)
 	}
 	f.Ret = enhanceSignature(as, withMutability(as, f.Ret))
+	f.NotNullRet = m.Name != "<init>" && nullKindOf(as) == nullNotNull
 	if u := t.typeUseOf(m.TypeNulls, classfile.TargetReturn, 0, decl, array, false, marked && m.Name != "<init>", rscopes); u.active() {
 		u.topKind = nullKindOf(as)
 		f.MarkedRet = u.marked && u.topKind == nullNone
 		f.Ret = u.apply(f.Ret, nil, true)
+		f.NotNullRet = f.NotNullRet || f.MarkedRet
 	}
+	f.NotNullRet = f.NotNullRet && javaCollection(f.Ret) && f.Ret.P
 	for j, p := range f.Params {
 		var as []string
 		if i := j - off; i >= 0 && i < len(m.ParamAnnotations) {
@@ -951,7 +966,7 @@ func (t *classTable) mergeOverridden(f *types.FunSym, m classfile.Member, supers
 			return as
 		}
 		if ret && kind(strict(append(classfile.Nullability(m2.Annotations, m2.When), topTypeNulls(m2.TypeNulls, classfile.TargetReturn, 0)...), retWarnAnnotations(m2, platform(f.Ret)), "METHOD", platform(f.Ret))) == nullNotNull {
-			f.Ret, f.MergedRet = platform(f.Ret), true
+			f.Ret, f.MergedRet, f.NotNullRet = platform(f.Ret), true, false
 			ret = false
 		}
 		off := len(f.Params) - len(m2.ParamAnnotations)

@@ -1,0 +1,16 @@
+close a
+close b
+b
+close failed: close a
+close failed: close b
+b
+close x
+body y
+close y
+close z
+close failed: close p
+close failed: close q
+close n
+1
+null
+body suppressed [close t]

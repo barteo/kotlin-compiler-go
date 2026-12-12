@@ -491,10 +491,10 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 `kc` agrees with `kotlinc` on every diagnostics test it runs.
 
 It reports 29,646 of the 29,660 expected errors (99.95%) on their
-lines, 28,947 of them (97.6%) under the names `kotlinc` gives them (the
+lines, 28,950 of them (97.6%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,585 of the 5,634 expected warnings (99.1%), with 5 warnings on
+and 5,591 of the 5,634 expected warnings (99.2%), with 5 warnings on
 lines that expect none: two of a JDK 17 test that `kc` runs on a later
 JDK, which deprecates more, one of the test infrastructure's mock JDK,
 whose `Object.finalize` isn't deprecated, and two where `kotlinc`

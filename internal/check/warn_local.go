@@ -86,7 +86,7 @@ func (c *Checker) localWarnings() {
 				}
 			}
 			if (definitelyNonNull(t) || t.K == types.Nothing && !t.N) && !maybeNull && !lambdaLike(n.X) && !c.classValues[n.X] || c.warnOfExpr(n.X) == types.WarnNotNull {
-				c.warnf(n.P, "UNNECESSARY_NOT_NULL_ASSERTION", "unnecessary non-null assertion (!!) on a non-null receiver of type '%s'", t)
+				c.warnf(n.P, "UNNECESSARY_NOT_NULL_ASSERTION", "unnecessary non-null assertion (!!) on a non-null receiver of type '%s'", nonNullShown(t))
 			}
 		case *syntax.Member:
 			c.platformArgWarning(n)
@@ -97,7 +97,7 @@ func (c *Checker) localWarnings() {
 			if _, super := n.X.(*syntax.Super); n.Safe && n.X != nil && !super { // super?.m is an error (see superSafeCall)
 				// As for ?:, a receiver of type Nothing too.
 				if t := n.X.Type(); definitelyNonNull(t) || t.K == types.Nothing && !t.N || c.warnOfExpr(n.X) == types.WarnNotNull {
-					c.warnf(n.P, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a receiver of non-null type '%s'", t)
+					c.warnf(n.P, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a receiver of non-null type '%s'", nonNullShown(t))
 				} else if c.qualifierSafe[n] {
 					c.warnf(n.P, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a non-null receiver")
 				}
@@ -388,6 +388,16 @@ func lambdaLike(x syntax.Expr) bool {
 // null: t isn't nullable, a platform type, a type parameter with a
 // nullable bound, an inference variable, Nothing or a type kc didn't
 // find.
+// nonNullShown returns t, the type of a value an unnecessary null check
+// is of, as the warning shows it: a platform type that Java annotations
+// make not null without !.
+func nonNullShown(t types.Type) types.Type {
+	if t.P {
+		return t.NonNull()
+	}
+	return t
+}
+
 func definitelyNonNull(t types.Type) bool {
 	switch t.K {
 	case types.Invalid, types.TypeVar, types.Null, types.Nothing, types.Range:

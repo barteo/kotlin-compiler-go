@@ -4,7 +4,9 @@ fun plain(f: () -> Unit) = f()
 
 inline fun allowed(p: () -> Unit, crossinline q: () -> Unit) {
     p()
+    p.invoke()
     inl { p() }
+    inl { p.invoke() }
     inl { inl { p() } }
     inl(p)
     cross { q() }
@@ -16,6 +18,12 @@ inline fun allowed(p: () -> Unit, crossinline q: () -> Unit) {
 inline fun inObject(p: () -> Unit) {
     val o = object {
         fun g() = p() // ERROR can't inline 'p' here: it may contain non-local returns
+    }
+}
+
+inline fun invokedInObject(p: () -> Unit) {
+    val o = object {
+        fun g() = p.invoke() // ERROR can't inline 'p' here: it may contain non-local returns
     }
 }
 

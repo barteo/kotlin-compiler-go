@@ -21,6 +21,11 @@ inline fun stored(s: () -> Unit) {
     val v = s // ERROR illegal usage of inline-parameter 's' in 'stored'
 }
 
+inline fun storedThenInvoked(s: () -> Unit) {
+    val g = s // ERROR illegal usage of inline-parameter 's' in 'storedThenInvoked'
+    g.invoke()
+}
+
 inline fun returned(s: () -> Unit): () -> Unit = s // ERROR illegal usage of inline-parameter 's'
 
 inline fun compared(s: () -> Unit) = s == s // ERROR illegal usage of inline-parameter 's'

@@ -340,6 +340,10 @@ type VarSym struct {
 	// WarnMut is, for a Java field, the mutability that annotations
 	// kotlinc only warns by give its collection type (see WarnMut).
 	WarnMut WarnMut
+	// NotNullColl is set on a Java field whose type, a Java collection,
+	// an annotation or null-marked code makes not null, which stays a
+	// platform type (see FunSym.NotNullRet).
+	NotNullColl bool
 	// WarnArg is set on a Java method's parameter whose type is a use
 	// of its class's type parameter in code that annotations kotlinc only
 	// warns by make null-marked, Chromium's @NullMarked: for warnings,
@@ -783,6 +787,12 @@ type FunSym struct {
 	// kotlinc only warns by give its collection result type (see
 	// WarnMut).
 	WarnRetMut WarnMut
+	// NotNullRet is set on a Java method whose result, a Java
+	// collection, an annotation or null-marked code makes not null: it
+	// stays a platform type, being both the mutable collection and the
+	// read-only one (see check.enhanceSignature), but for the warnings of
+	// unnecessary null checks it is K2's (Mutable)List<T>.
+	NotNullRet bool
 	// MarkedRet is set on a Java method whose result jSpecify's
 	// null-marked code, not an annotation, makes not a platform type:
 	// a method that overrides it doesn't inherit that nullability.
