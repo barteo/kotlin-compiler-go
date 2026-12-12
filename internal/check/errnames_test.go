@@ -1354,6 +1354,25 @@ fun test(box: Inv<String>, any: Inv<() -> String>) {
     Holder().mixed(box, "hello")
 }
 `, nil},
+		// An object expression's override of a protected var implements
+		// it, though the code around the object can't see the override:
+		// no other supertype's val is taken for it.
+		{"object expression's override of a protected var", `
+abstract class C {
+    protected abstract var x: String
+}
+interface I {
+    val x: String
+        get() = TODO()
+}
+abstract class D : C(), I
+val o = object : D() {
+    override var x: String = "42"
+}
+fun f() = object : D() {
+    override var x: String = "42"
+}
+`, nil},
 		// @HidesMembers on a member extension hides nothing, as in K2.
 		{"HidesMembers on a member extension", `
 class A {
