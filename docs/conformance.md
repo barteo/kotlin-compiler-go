@@ -489,6 +489,12 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on every diagnostics test it runs.
+Of the 14 expected errors it doesn't report on their lines
+([diagnostics-missed.tsv](../bench/results/diagnostics-missed.tsv)),
+all in tests it rejects, 5 are of the test environment (a name or
+import only the minimal standard library or mock JDK `kotlinc` is given
+there lacks), 4 are in code `kc`'s parser recovery leaves out, and 5 are
+differences [unsupported.md](unsupported.md) describes.
 
 It reports 29,646 of the 29,660 expected errors (99.95%) on their
 lines, 28,952 of them (97.6%) under the names `kotlinc` gives them (the

@@ -659,7 +659,12 @@ own tests.
   - A collection literal whose expected type is a builder's variable,
     `getOrPut(k) { [] }`, bounds it by a `List`, where K2 postpones it:
     after `this[0] = mutableSetOf<String>()`, the `add` of its result
-    is unresolved.
+    is unresolved. One passed with a builder's value that a smart cast
+    in the lambda makes an intersection, `expectThroughTV([42], x)`
+    after `x as B` of `x = get()`, infers the builder's variable from the
+    smart cast, `B`, so that a later `put(A.of())` is a mismatch, and
+    without a `put` infers it, where K2 leaves it uninferred
+    (`collectionLiterals/userTypes/intersectionExpectedTypes.kt`).
   - A fork of the constraint system over a builder's variables waits
     for its lambda's constraints. A call's variable that captures an
     `out` projection of a builder's variable is reported as uninferred,
@@ -904,6 +909,18 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Checking**
 
+- A value whose type comes from a call `kc` reports as unresolved or
+  inapplicable is of no type that further errors are reported against,
+  where K2 types it by the candidate it reports, a wrong receiver's:
+  `val index = references[1]` of an unresolved `references` is a
+  `MatchGroup?` in K2, by `MatchGroupCollection.get`, whose `return
+  index` from a function returning `Int` is a second error there
+  (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
+- `dynamic`, which only Kotlin/JS has, is `UNSUPPORTED` as in
+  `kotlinc`'s JVM compiler, but `kc` resolves no call on such a
+  receiver, where K2 still checks its arguments: `sam(name = null, name
+  = null)` in an extension on `dynamic` isn't reported as
+  `ARGUMENT_PASSED_TWICE` (`dynamicTypes/withInvisibleSynthesized.kt`).
 - Intersection types (`A & B`) are inferred only for the shared
   supertypes of Kotlin classes and generic Java ones (a Java class's
   non-generic interfaces only when nothing else is shared), smart casts between a class type, `String` or a
@@ -1031,6 +1048,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   setter's, takes `Nothing` for an invariant argument that a star or an
   `in` projection captures (`setW(w)` of a `KC<in String>`); a Kotlin
   property's assignment keeps the projection, as K2 approximates it.
+  A call's result is approximated too where it is the receiver of
+  another call, where K2 keeps its captures: `mapper.get().bar(out)` of
+  a `Mapper.Impl<*, *>`, whose `get()` is a `Foo<Out<I>>`, takes any
+  `Out<*>`, where K2's `bar` takes only an `Out` of the capture of `I`
+  (`tests/renderingOfTypesWithSameName.kt`); stored in a `val` first,
+  K2 takes it too.
 - Of K2's captured types, `kc` has only those of reading an explicit
   backing field through a stable receiver whose type projects the
   field's type parameters, `o.num` for an `o: C<*>`: the receiver is
@@ -1143,6 +1166,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   K2 rejects `n2<String>(null)` for a `<T extends @Nullable Object> void
   n2(T)`, and `val h: HC<String> = HC(null)` for a class `HC<T extends
   @Nullable Object>` whose constructor takes a `T`, which `kc` compiles.
+  An annotation of a Java source is its Java class, also where a Kotlin
+  source of the program redeclares the class (an error): K2 may resolve
+  it to the Kotlin one and read it by that one's targets, so that a
+  `@NotNull` method of a Java class, whose Kotlin redeclaration is a
+  type annotation, annotates its result array's element, and the array
+  is nullable as in the method it overrides
+  (`jsr305/overrideWithTypeUseInClasspathWithArray.kt`).
 - Of Java members, only those of the program's Java sources count
   toward an inherited member that must be overridden because it has
   several implementations; a class-path Java class's do not.
