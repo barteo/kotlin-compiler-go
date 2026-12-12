@@ -531,7 +531,12 @@ func approxTop(t types.Type) types.Type {
 		// object : ReadOnlyProperty<Any, Wrapper<T>>.
 		a = classSubst(n).Apply(n.C.Supers[0])
 	}
-	if types.MayBeNull(t) {
+	switch {
+	case t.P:
+		// A platform type stays one, I! of J.flexibleId(object : I {}),
+		// as K2 approximates the flexible type's bounds.
+		a = a.Nullable().Platform()
+	case types.MayBeNull(t):
 		a = a.Nullable()
 	}
 	return a

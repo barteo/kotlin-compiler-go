@@ -145,6 +145,31 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	return t
 }
 
+// starArgs reports whether t is a class type with a star projection
+// among its type arguments: Promise<*>.
+func starArgs(t types.Type) bool {
+	return t.K == types.Class && t.A != nil && slices.ContainsFunc(t.A.List, func(a types.Arg) bool { return a.V == types.Star })
+}
+
+// nestedBranches reports whether the value of branch b, its last
+// statement, is an if or a when.
+func nestedBranches(b *syntax.Block) bool {
+	if b == nil || len(b.Stmts) == 0 {
+		return false
+	}
+	es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	switch x := es.X.(type) {
+	case *syntax.If:
+		return x.Else != nil
+	case *syntax.When:
+		return true
+	}
+	return false
+}
+
 // joinBranches joins the type of a branch of an if or when, bt, with the
 // result of the branches before it, as joinBranch. A Unit and a null give
 // a Unit?, kotlin.Unit's class: when { b -> foo() else -> null }.
@@ -233,6 +258,16 @@ func (c *Checker) branch(b *syntax.Block, want types.Type, valueUsed bool, pendi
 // if (c) get(key, T::class.java) else get(key) is the other branch's T,
 // not Marker.
 func (c *Checker) ifBranch(b *syntax.Block, want types.Type, valueUsed, together bool, pending *[]pendingBranch) types.Type {
+	if valueUsed && starArgs(want) && nestedBranches(b) {
+		// An if or a when that is a branch's value is a synthetic call
+		// of K2's nested in this one's, whose variable a star of the
+		// expected type doesn't bound: its generic calls are inferred
+		// from its other branches, as without an expected type. Of
+		// if (x) p1 else if (y) materialize() else p2, for an expected
+		// Promise<*>, materialize's T is p2's, where of
+		// if (x) p1 else materialize() it can't be inferred.
+		want = types.InvalidType
+	}
 	if c.lambdaSink && valueUsed && want.K == types.Invalid && len(b.Stmts) == 1 {
 		// A lambda of an if or a when that is a call's argument is, as
 		// K2's synthetic call's, postponed with the call's: { -> } of

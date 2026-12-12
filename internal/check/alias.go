@@ -80,13 +80,59 @@ func (c *Checker) resolveAlias(a *types.AliasSym) {
 		// outerAliasType).
 		c.tparams = slices.Concat(a.TypeParams, a.Outer.TypeParams)
 	}
+	n := len(c.errs)
 	t := c.resolveType(d.Type)
+	if hasErrorType(t) && len(c.errs) > n && !a.Resolved {
+		a.ErrorArgs = onlyArgErrors(d.Type, c.errs[n:])
+	}
 	c.tparams, c.lookupCls, c.noBoundChecks, c.nestedAlias = savedParams, savedCls, savedChecks, savedNested
 	c.u.aliasStack = c.u.aliasStack[:len(c.u.aliasStack)-1]
 	a.Resolving = false
 	if !a.Resolved { // not already invalid as part of a cycle
 		a.Type, a.Resolved = t, true
 	}
+}
+
+// onlyArgErrors reports whether errs, those of resolving type ref, are
+// all unresolved names in its type arguments, its outer type's included:
+// Foo<X> or Outer<T>.Inner<X> of an unresolved X, but not X<Int>.
+func onlyArgErrors(ref *syntax.TypeRef, errs []*syntax.Error) bool {
+	if ref.Ret != nil || ref.Known != nil {
+		return false
+	}
+	in := map[syntax.Pos]bool{}
+	var walk func(r *syntax.TypeRef)
+	walk = func(r *syntax.TypeRef) {
+		if r == nil {
+			return
+		}
+		in[r.P] = true
+		for _, a := range r.Args {
+			walk(a.Type)
+		}
+		for _, p := range r.Params {
+			walk(p)
+		}
+		walk(r.Recv)
+		walk(r.Ret)
+		walk(r.Outer)
+	}
+	var args func(r *syntax.TypeRef)
+	args = func(r *syntax.TypeRef) {
+		for _, a := range r.Args {
+			walk(a.Type)
+		}
+		if r.Outer != nil {
+			args(r.Outer)
+		}
+	}
+	args(ref)
+	for _, e := range errs {
+		if e.Name != "UNRESOLVED_REFERENCE" || !in[e.Pos] {
+			return false
+		}
+	}
+	return true
 }
 
 // aliasClass returns the class a typealias expands to, if it expands to a
@@ -169,6 +215,11 @@ func (c *Checker) expandAlias(a *types.AliasSym, ref *syntax.TypeRef) types.Type
 	t := a.Expand(args)
 	if t.K == types.Invalid {
 		return t
+	}
+	if c.recvAlias != nil && c.recvAlias.a == a {
+		// recv.P() of an inner typealias P = Pair<T, T> of a C<T>: of
+		// the receiver's type arguments, as K2 takes them.
+		t = c.recvAlias.sub.Apply(t)
 	}
 	if !c.noBoundChecks {
 		known := make([]bool, len(args))

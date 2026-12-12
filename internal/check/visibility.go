@@ -619,6 +619,17 @@ func (c *Checker) checkAliasVisible(a *types.AliasSym, p syntax.Pos) {
 	}
 }
 
+// hiddenQualifiedAlias reports whether qualified name m names a
+// typealias of the program that the code can't see.
+func (c *Checker) hiddenQualifiedAlias(m *syntax.Member) bool {
+	a := c.qualifiedAlias(m)
+	if a == nil || a.Decl == nil {
+		return false
+	}
+	v, ok := declVisibility(a.Decl)
+	return ok && !c.canSee(v, a.Outer, c.aliasFileClass(a))
+}
+
 // aliasFileClass returns the class of the file that declares typealias a.
 func (c *Checker) aliasFileClass(a *types.AliasSym) string {
 	if f := c.u.aliasFile[a]; f != nil {

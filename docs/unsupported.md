@@ -974,7 +974,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   takes `Nothing` there, except a lambda's function type (see below),
   and a value read directly from the same stable receiver: a parameter,
   a local `val` or a `var` not assigned in the call's arguments, or
-  `this`, whose member's declared type is the same capture, as K2
+  `this`, whose member's declared type is the same capture, or a type
+  holding it in the parameter's place (`o.set(o.bar())` of an
+  `Outer<out String>` whose `bar()` and `set` take its inner class), as K2
   captures the receiver once (`a[0] = a[1]` of an `Array<*>`,
   `l.add(l[0])` of a `MutableList<*>`, `b.put(b.take())`, a Java
   method's `r.set(r.get())` of an `AtomicReference<*>`, and
@@ -990,7 +992,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   side's type, sees a star of it as below its bound. A star for a
   parameter with a recursive bound reads as that bound with a star for
   the parameter (`Out3<*>` is an `Out3<Out3<*>>` for `Out3<out T :
-  Out3<T>>`), as K2 approximates its capture. The capture of an
+  Out3<T>>`), as K2 approximates its capture, and a star for a
+  parameter whose bound names another, given a type without a projection,
+  reads as that bound with the argument (`Box<String, *>` of `Box<A, B
+  : List<A>>` holds a `List<String>`). The capture of an
   `in` projection is checked against the variable's bounds only at the
   top of an argument's type. A property written through a projected
   receiver takes `Nothing` for a generic extension property's type
@@ -1045,7 +1050,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   call of a function like `arrayOf`, `spread(*arrayOf({ "" }))`, which
   is then ambiguous between candidates taking different function types.
   `@HidesMembers` is read only on the
-  program's functions; the standard library's `forEach` hides only
+  program's top-level functions, as K2 reads it on no member extension or
+  local function; the standard library's `forEach` hides only
   members that just Java's collection interfaces declare.
 - `@OnlyInputTypes` (`contains`, `get`, `assertEquals`) is checked only
   when the types a call's variable is constrained by have no captured

@@ -979,6 +979,10 @@ type checking struct {
 	// outerSubst binds the outer class's type parameters of an inner class
 	// whose constructor call is being checked: see innerConstruct.
 	outerSubst types.Subst
+	// recvAlias is the inner typealias whose constructor is being called
+	// on an instance of its class, recv.P(), with the substitution of the
+	// receiver's type arguments for the class's type parameters.
+	recvAlias *recvAliasCall
 	// noCapture is an implicit receiver that a lookup tries, which this
 	// mustn't capture unless the lookup finds the name: see recvMember.
 	noCapture *types.VarSym

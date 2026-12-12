@@ -144,6 +144,56 @@ func (c *Checker) sameCaptureArg(x *syntax.Call, cl *callee, i int) bool {
 	return isCapture(want, capt) && got.K == types.TypeParam && got.Param() == want.Param()
 }
 
+// sameCaptureTypeArg reports whether argument i of the member call x, of
+// type from, passed for a parameter whose type holds a type parameter
+// that a projection of the receiver's type captures, is of that type as
+// read from the same stable receiver, which K2 captures once:
+// outer.set(outer.bar()) for an outer: Outer<out String> with fun bar():
+// Inner and fun set(inner: Inner) of an inner class Inner. The capture
+// is then in the outer class's argument of the inner class's type, which
+// sameCaptureArg doesn't see.
+func (c *Checker) sameCaptureTypeArg(x *syntax.Call, cl *callee, i int, from, want types.Type) bool {
+	if i >= len(x.Args) || cl == nil || cl.f == nil || cl.f.Owner == nil {
+		return false
+	}
+	if !want.Has(func(u types.Type) bool { return u.K == types.Nothing }) || c.subtype(from, want) {
+		return false
+	}
+	p := cl.param(i)
+	if p == nil || p.Vararg || p.Type.IsParam() || !p.Type.HasParams() {
+		return false
+	}
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || m.Safe {
+		return false
+	}
+	r := c.captRecv(m.X)
+	if r == nil {
+		return false
+	}
+	ar, decl, owner := readOf(x.Args[i])
+	if ar == nil || decl.IsParam() || c.captRecv(ar) != r {
+		return false
+	}
+	if isVar(r) && assignedIn(r, x.Args[:i+1]) {
+		return false
+	}
+	rt := m.X.Type().NonNull()
+	if !c.sameType(rt, ar.Type().NonNull()) {
+		return false
+	}
+	capt, ok := capturedType(rt)
+	if !ok {
+		return false
+	}
+	pt := c.memberSubst(capt, cl.f.Owner).Apply(p.Type)
+	got := c.memberSubst(capt, owner).Apply(decl)
+	if !pt.Has(func(u types.Type) bool { return isCapture(u, capt) }) {
+		return false
+	}
+	return c.sameType(pt, got)
+}
+
 // typeAt returns the part of at in the position of the type parameter tp
 // in pt, through invariant type arguments.
 func typeAt(pt, at types.Type, tp *types.TypeParamSym) (types.Type, bool) {

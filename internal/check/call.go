@@ -297,11 +297,12 @@ func (c *Checker) hidingExts(name string, rt types.Type, x *syntax.Call) []calle
 	return out
 }
 
-// hidesMembers reports whether function f of the program is annotated
-// @kotlin.internal.HidesMembers.
+// hidesMembers reports whether top-level function f of the program is
+// annotated @kotlin.internal.HidesMembers. As in K2, the annotation on a
+// member extension or a local function hides nothing.
 func hidesMembers(f *types.FunSym) bool {
 	d, ok := f.Decl.(*syntax.FunDecl)
-	return ok && (d.Find("", "internal.HidesMembers") != nil || d.Find("", "HidesMembers") != nil)
+	return ok && f.Owner == nil && (d.Find("", "internal.HidesMembers") != nil || d.Find("", "HidesMembers") != nil)
 }
 
 // notLowPriority leaves out the candidates marked
@@ -5382,6 +5383,11 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 		// from the same stable receiver: one capture to K2. A Java
 		// method's T!, Nothing! there, too: c.setSimple(c.getSimple())
 		// of a Container<*>.
+		return
+	}
+	if c.sameCaptureTypeArg(x, cl, i, from, want) {
+		// The same, of a type that holds the capture:
+		// outer.set(outer.bar()) of an inner class's values.
 		return
 	}
 	name := projectedOut(x, cl, i, want)

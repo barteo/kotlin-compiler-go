@@ -1408,6 +1408,11 @@ func lateinitVal(p *types.VarSym) bool {
 // that implements a property of its supertype s, of a name and context
 // parameters ctx, or nil.
 func (c *Checker) implementingProp(cls, s *types.ClassSym, name string, ctx []*types.VarSym) *types.VarSym {
+	if q := cls.Prop(name); q != nil && q.Owner == cls && len(ctx) == 0 && len(q.Contexts) == 0 && q.Alt == nil && !cls.External {
+		// cls's own, whether or not the code checking it can see it: an
+		// object expression's override of a protected property.
+		return q
+	}
 	q := c.memberProp(cls, name) // a superclass's private property is not cls's
 	if len(ctx) == 0 && (q == nil || q.Alt == nil) {
 		return q

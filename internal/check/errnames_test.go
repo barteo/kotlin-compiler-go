@@ -1277,6 +1277,155 @@ class Two<A, B> {
     typealias T2 = I
 }
 `, []string{"6:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "7:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "8:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "9:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "10:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "12:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "17:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS"}},
+		// A star whose parameter's bound names another parameter reads
+		// as the bound of that parameter's argument, as K2 bounds the
+		// star's capture: F of Impl<String, *> is a Foo<Out<String>>.
+		{"star bounded by another type argument", `
+interface Out<out T> { val arg: T }
+abstract class Foo<out R> { fun bar(arg: @UnsafeVariance R) {} }
+sealed interface Mapper<out E> {
+    sealed interface Impl<out I, F : Foo<Out<I>>> : Mapper<F>
+    fun get(): E
+}
+fun test(m: Mapper.Impl<String, *>, out: Out<*>, s: Out<String>) {
+    val f: Foo<Out<String>> = m.get()
+    m.get().bar(s)
+    m.get().bar(out)
+}
+`, []string{"11:ARGUMENT_TYPE_MISMATCH"}},
+		// K2 captures a stable receiver's projections once, also where
+		// a member's type holds the capture as an inner class's outer
+		// argument: outer.set(outer.bar()) of an Outer<out String>.
+		{"inner class value read from the same projected receiver", `
+class Outer<E> {
+    inner class Inner
+    fun bar(): Inner = Inner()
+    fun set(inner: Inner) {}
+}
+fun f(outer: Outer<out String>, other: Outer<out String>, x: Outer<String>.Inner) {
+    outer.set(outer.bar())
+    outer.set(other.bar())
+    outer.set(x)
+}
+`, []string{"9:ARGUMENT_TYPE_MISMATCH", "10:ARGUMENT_TYPE_MISMATCH"}},
+		// An if or a when that is a branch's value is K2's nested
+		// synthetic call, which a star of the expected type doesn't
+		// bound: its generic calls take the other branches' types.
+		{"generic call in a nested if with a star-projected expected type", `
+interface Promise<T>
+fun <T> mat(): Promise<T> = TODO()
+fun f1(x: Int, p1: Promise<String>, p2: Promise<Int>): Promise<*> =
+    if (x == 0) p1 else if (x == 3) mat() else p2
+fun f2(x: Int, p1: Promise<String>): Promise<*> =
+    if (x == 0) p1 else mat()
+fun f3(x: Int, p1: Promise<String>): Promise<*> =
+    if (x == 0) p1 else { if (x == 3) mat() else mat() }
+fun f4(x: Int, p1: Promise<String>): Promise<*> =
+    when { x == 0 -> p1; x == 3 -> mat(); else -> p1 }
+fun f5(x: Int, p1: Promise<String>): Promise<*> =
+    when { x == 0 -> p1; else -> when { x == 3 -> mat(); else -> p1 } }
+`, []string{"7:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "11:CANNOT_INFER_PARAMETER_TYPE"}},
+		// A public declaration's object expression type, approximated
+		// by its supertype, stays a platform type: I!, not I?.
+		{"platform object expression type in a public declaration", `
+interface I { fun foo(): String }
+fun bar() = java.util.Collections.singletonList(object : I {
+    override fun foo() = ""
+    fun baz() = ""
+}).get(0)
+fun main() {
+    bar().baz()
+    bar().foo()
+    val s: String = bar()
+}
+`, []string{"8:UNRESOLVED_REFERENCE", "10:INITIALIZER_TYPE_MISMATCH"}},
+		// A member whose own type parameter another argument fixes to a
+		// type no lambda is, through an invariant position, takes no
+		// lambda: K2 goes on to the extensions.
+		{"member whose fixed type parameter takes no lambda gives way to an extension", `
+class Inv<T>
+class Holder {
+    fun <T> mixed(box: Inv<T>, value: T) {}
+}
+fun <T> Holder.mixed(box: Inv<T>, value: () -> T) {}
+fun test(box: Inv<String>, any: Inv<() -> String>) {
+    Holder().mixed(box) { "hello" }
+    Holder().mixed(any) { "hello" }
+    Holder().mixed(box, "hello")
+}
+`, nil},
+		// An object expression's override of a protected var implements
+		// it, though the code around the object can't see the override:
+		// no other supertype's val is taken for it.
+		{"object expression's override of a protected var", `
+abstract class C {
+    protected abstract var x: String
+}
+interface I {
+    val x: String
+        get() = TODO()
+}
+abstract class D : C(), I
+val o = object : D() {
+    override var x: String = "42"
+}
+fun f() = object : D() {
+    override var x: String = "42"
+}
+`, nil},
+		// @HidesMembers on a member extension hides nothing, as in K2.
+		{"HidesMembers on a member extension", `
+class A {
+    fun forEach() = this
+}
+class B {
+    @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+    @kotlin.internal.HidesMembers
+    fun A.forEach() = this@B
+    fun test(a: A) {
+        val x: A = a.forEach()
+        with(a) { val y: A = forEach() }
+    }
+}
+`, nil},
+		// An inner typealias is an error, but K2 takes it as inner: its
+		// constructor is called on an instance of its class, of the
+		// instance's type arguments, though not where it expands to an
+		// inner class (KT-73273).
+		{"inner typealias's constructor called on an instance", `
+class Pair<X, Y>(val x: X, val y: Y)
+class C<T> {
+    inner typealias P = Pair<T, T>
+    inner typealias P1<X> = Pair<X, T>
+}
+class Outer {
+    inner class Inner
+    inner typealias TestInner = Inner
+}
+val c = C<Int>()
+val test0: Pair<Int, Int> = c.P(1, 1)
+val test1 = c.P1<String>("", 1)
+val test2: Pair<String, Int> = c.P1("", 1)
+val test3: Pair<String, String> = C<Int>().P(1, 1)
+val test4 = Outer().TestInner()
+`, []string{"4:WRONG_MODIFIER_TARGET", "5:WRONG_MODIFIER_TARGET", "9:WRONG_MODIFIER_TARGET",
+			"13:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "15:INITIALIZER_TYPE_MISMATCH", "16:UNRESOLVED_REFERENCE"}},
+		// A typealias whose expansion names a class with type arguments
+		// that don't resolve: K2 reports them at the typealias, and calls
+		// the class's constructor of them without another error.
+		{"constructor of a typealias with unresolved type arguments", `
+class Foo<A>
+typealias Bad = Foo<Unknown>
+typealias Bad2 = Unknown2
+fun h() = Bad()
+fun h2() = Bad2()
+open class Owner<TO> {
+    inner class InnerGeneric<TI>
+    typealias TA2<T> = Owner<T>.InnerGeneric<TO>
+    fun <T> t1() = Owner<T>().TA2<T>()
+    fun t2() = TA2()
+}
+`, []string{"3:UNRESOLVED_REFERENCE", "4:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE"}},
 		{"misplaced type arguments on a callable reference's left side, left out", `
 class Z<T> { fun foo() {} }
 class Outer<T> {
