@@ -93,6 +93,12 @@ type lambdaResult struct {
 	// inferred: a builder call there can't infer its variables, which are
 	// Nothing, and its lambda is checked with them (see returnValue).
 	nothingTail *syntax.Jump
+	// csrTail is the simple name the lambda ends with, when its result
+	// isn't known: as K2 resolves it against the lambda's result
+	// variable, whose lower bounds the values returned before it give,
+	// it resolves by their classes, as a branch's by the branches before
+	// it (see csrBranchValue): Y of myRun { if (b) return@myRun E.X; Y }.
+	csrTail *syntax.Ident
 }
 
 type postponedRet struct {
@@ -852,6 +858,9 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		w.ret = types.UnitType
 	}
 	lr := &lambdaResult{label: x.Label, want: w.ret, check: w.check, varRet: w.varRet, boundRet: w.boundRet, nothingTail: whenTailReturn(x)}
+	if id, ok := tailExpr(x.Body).(*syntax.Ident); ok && !id.Grouped && c.csrOn() && (w.ret.K == types.Invalid || !w.check) {
+		lr.csrTail = id
+	}
 	c.lrets = append(c.lrets[:len(c.lrets):len(c.lrets)], lr)
 	unit := w.ret.K == types.Unit
 	x.UnitCoerced = unit && !w.ret.N && x.Ref == nil && !x.Anon && !platUnit
@@ -971,6 +980,13 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			// fixed with the lambda's result type, the common supertype of
 			// its results: Int of run { if (b) return@run 0; id(1) }.
 			bt = c.tailResult(tail, bt, lr.types)
+		}
+		if bt.K == types.Invalid && len(c.errs) > 0 && slices.ContainsFunc(lr.types, func(t types.Type) bool { return t.K != types.Invalid }) {
+			// A last expression with an error, Y of myRun { if (b)
+			// return@myRun 1; Y }, is no bound of the result, which the
+			// values returned before give, as K2's error type is none:
+			// T is Int, not a variable it can't infer.
+			bt = types.NothingType
 		}
 		for _, t := range lr.types {
 			j, ok := c.join(bt, t)

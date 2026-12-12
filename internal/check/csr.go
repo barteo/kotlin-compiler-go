@@ -130,6 +130,8 @@ func (c *Checker) csrValue(x *syntax.Ident, want types.Type) (types.Type, bool) 
 	var ok bool
 	if lows, found := c.csrBranches[x]; found {
 		t, ok = c.csrBranchValue(x, want, lows)
+	} else if lr := c.csrLambdaTail(x); lr != nil {
+		t, ok = c.csrBranchValue(x, want, lr.types)
 	} else if cls := c.csrClass(want); want.K != types.Invalid && cls != nil {
 		t, ok = c.csrValueIn(x, cls)
 	} else {
@@ -258,6 +260,20 @@ func (c *Checker) csrBranch(body *syntax.Block, valueUsed bool, lows ...types.Ty
 	}
 	c.csrBranches[id] = lows
 	return func() { delete(c.csrBranches, id) }
+}
+
+// csrLambdaTail returns the innermost lambda's result if x is the simple
+// name it ends with and values it returns before give its result
+// variable lower bounds (see lambdaResult.csrTail).
+func (c *Checker) csrLambdaTail(x *syntax.Ident) *lambdaResult {
+	if len(c.lrets) == 0 {
+		return nil
+	}
+	lr := c.lrets[len(c.lrets)-1]
+	if lr.csrTail != x || len(lr.types) == 0 {
+		return nil
+	}
+	return lr
 }
 
 // csrBranchValue resolves simple name x, which ends a branch after

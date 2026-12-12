@@ -518,8 +518,6 @@ own tests.
     another file's private declaration both declare reports
     `NO_CONTEXT_ARGUMENT` in `kc`, where `kotlinc` resolves it by the
     expected type.
-  - A name a lambda returns through a type variable that an earlier
-    `return@` leaves unconstrained stays unresolved.
   - In an `if` or a `when` without an expected type, a name resolves by
     the types of the branches before its own, `Right` of
     `if (b) MySealed.Left else Right`, but not by those after it.
