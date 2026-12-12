@@ -13,34 +13,37 @@ type Options struct {
 	Compile bool
 }
 
-// Events is a parse in post-order, for lowering straight to kc's AST
-// without building a tree (psi.Parser.ParseEvents). It has the nodes of
-// the Compile tree, but no node ranges: a node's position is that of its
-// first token.
+// Events is a compile-mode parse written as a compact tree, for lowering
+// straight to kc's AST without a snapshot (psi.Parser.ParseEvents). It
+// has the nodes of the Compile tree, but for node ranges, which are those
+// of the node's first and last tokens.
 type Events struct {
-	// Ops are the tree's leaves and node ends in post-order: the
-	// children of a node are the Kids ops' subtrees just before its own.
-	Ops []Op
-	// Toks are the tokens but whitespace, comments and empty ones, in
-	// source order; a leaf of a collapsed node is one token of the node's
-	// kind.
-	Toks []Tok
-	// Bad is set when the parse made an error element: the events are
-	// then incomplete, and the file is to be parsed by Compile.
+	// Nodes are the tree's nodes in post-order, the root last. A node's
+	// children are Nodes[Kids[n.Kids]], ..., Nodes[Kids[n.Kids+n.NKids-1]].
+	Nodes []Node
+	Kids  []int32
+	// Toks are the start offsets of the tokens but whitespace, comments
+	// and empty ones, in source order; a collapsed node is one token.
+	Toks []int32
+	// Bad is set when the parse made an error element: the tree is then
+	// incomplete, and the file is to be parsed by Compile.
 	Bad bool
 }
 
-// Op is a leaf, with Kids -1, or the end of a node with Kids children.
-// Tok indexes Events.Toks: the leaf's token, or a node's first token
-// (len(Toks) for an empty node at the end of the source).
-type Op struct {
-	Kind uint16 // a psi.Kind
-	Kids int32
-	Tok  int32
-}
-
-// Tok is a token of Events.Toks.
-type Tok struct {
+// Node is a node of a compact tree. ParseEvents sets every field but Pre
+// and PsiID; internal/lower uses the rest.
+type Node struct {
 	Kind       uint16 // a psi.Kind
-	Start, End int32  // byte offsets
+	Leaf       bool
+	Start, End int32 // byte offsets
+	// Tok is the index in Toks of the node's first token, or of the first
+	// token after it if it has none; ETok is one past its last token's,
+	// Tok if it has none.
+	Tok, ETok int32
+	// Kids and NKids are the node's children in Events.Kids; Slot is the
+	// node's own entry there.
+	Kids, NKids, Slot int32
+	Parent           int32 // index in Nodes; -1 for the root
+	Pre, Size        int32 // preorder number from 1, and the subtree's size
+	PsiID            int32 // the psi node, in trees built from a snapshot
 }

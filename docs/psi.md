@@ -311,6 +311,20 @@ allocations, with no single site above 10%.
   coroutines) now takes as long as `syntax`'s whole parse into the AST,
   so no lowering can meet the gates: they need a faster grammar engine.
 
+- **Engine work.** Measured with instruction counts (cachegrind, with
+  `GODEBUG=asyncpreemptoff=1`) as well as time, since this machine's
+  timings vary by 30%. The lexer lexes identifiers, whitespace and
+  single-character operators without `next`'s dispatch and finds comment
+  ends with `IndexByte`; the event writer skips dropped markers rather
+  than compacting the production list. `ParseEvents` now writes the
+  compact tree lowering walks (`psimode.Events`: post-order nodes with
+  their children's indices adjacent, parents, sizes and token spans), so
+  lowering only numbers it in preorder: writing events and building the
+  tree go from 9.7 to 7.7 ms on coroutines and from 41 to 34 ms on
+  testdata. Precomputing each token's trivia run and newline (so that
+  the builder skips whitespace in one step) cut instructions but not
+  time, and was dropped.
+
 - **Block comments.** The lexer skips a block comment's text up to the
   next `/` or `*` in one loop rather than one character per call of
   `next`: lexing coroutines, about half comments, goes from 12.7 to 6.8

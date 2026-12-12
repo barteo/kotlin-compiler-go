@@ -343,7 +343,7 @@ func (l *lowerer) tokenStart(n nref) int {
 	if !n.Valid() {
 		return l.s.tokenStart(0) // as for psi's, from the first node
 	}
-	return l.s.tokenStart(n.get().tok)
+	return l.s.tokenStart(n.get().Tok)
 }
 
 // tokenStartFrom returns the offset of the first token at or after node
@@ -355,7 +355,7 @@ func (l *lowerer) tokenStartFrom(from nodeID) int {
 	if from < 1 {
 		from = 1
 	}
-	return l.s.tokenStart(l.s.Node(from).get().tok)
+	return l.s.tokenStart(l.s.Node(from).get().Tok)
 }
 
 // labeledKeywords are the expressions whose keyword kc scans together

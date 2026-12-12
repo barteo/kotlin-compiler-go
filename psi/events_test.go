@@ -61,8 +61,8 @@ func FuzzFusedEvents(f *testing.F) {
 	})
 }
 
-// sameEvents describes how ev differs from a post-order walk of compile
-// tree s.
+// sameEvents describes how ev differs from the compact tree of compile
+// tree s, built by a post-order walk.
 func sameEvents(s *Snapshot, ev *psimode.Events) string {
 	if hasDiags := len(s.Diagnostics()) > 0; ev.Bad != hasDiags {
 		return fmt.Sprintf("Bad is %v, diagnostics %v", ev.Bad, s.Diagnostics())
@@ -70,36 +70,61 @@ func sameEvents(s *Snapshot, ev *psimode.Events) string {
 	if ev.Bad {
 		return ""
 	}
-	var want []psimode.Op
-	var toks []psimode.Tok
-	var walk func(n NodeRef)
-	walk = func(n NodeRef) {
+	var nodes []psimode.Node
+	var kids, toks, ends []int32
+	var walk func(n NodeRef) int32
+	walk = func(n NodeRef) int32 {
+		i := int32(len(nodes))
+		tok := int32(len(toks))
 		if n.IsLeaf() {
 			r := n.Range()
-			want = append(want, psimode.Op{Kind: uint16(n.NumericKind()), Kids: -1, Tok: int32(len(toks))})
-			toks = append(toks, psimode.Tok{Kind: uint16(n.NumericKind()), Start: int32(r.Start), End: int32(r.End)})
-			return
+			toks, ends = append(toks, int32(r.Start)), append(ends, int32(r.End))
+			nodes = append(nodes, psimode.Node{Kind: uint16(n.NumericKind()), Leaf: true, Start: int32(r.Start), End: int32(r.End), Tok: tok, ETok: tok + 1, Size: 1})
+			return i
 		}
-		first := int32(len(toks))
-		kids := int32(0)
+		var cs []int32
 		for c := n.FirstChild(); c.Valid(); c = c.NextSibling() {
-			walk(c)
-			kids++
+			cs = append(cs, walk(c))
 		}
-		want = append(want, psimode.Op{Kind: uint16(n.NumericKind()), Kids: kids, Tok: first})
+		i = int32(len(nodes))
+		nd := psimode.Node{Kind: uint16(n.NumericKind()), Tok: tok, ETok: int32(len(toks)), Kids: int32(len(kids)), NKids: int32(len(cs)), Size: 1}
+		for _, c := range cs {
+			nodes[c].Parent, nodes[c].Slot = i, int32(len(kids))
+			nd.Size += nodes[c].Size
+			kids = append(kids, c)
+		}
+		nodes = append(nodes, nd)
+		return i
 	}
 	walk(s.Node(1))
-	if len(want) != len(ev.Ops) || len(toks) != len(ev.Toks) {
-		return fmt.Sprintf("%d ops and %d tokens, want %d and %d", len(ev.Ops), len(ev.Toks), len(want), len(toks))
-	}
-	for i, o := range want {
-		if ev.Ops[i] != o {
-			return fmt.Sprintf("op %d is %v, want %v (%s)", i, ev.Ops[i], o, Kind(o.Kind))
+	for i := range nodes {
+		if n := &nodes[i]; !n.Leaf {
+			n.Start = int32(len(s.Source()))
+			if int(n.Tok) < len(toks) {
+				n.Start = toks[n.Tok]
+			}
+			n.End = n.Start
+			if n.ETok > n.Tok {
+				n.End = ends[n.ETok-1]
+			}
 		}
 	}
-	for i, tk := range toks {
-		if ev.Toks[i] != tk {
-			return fmt.Sprintf("token %d is %v, want %v", i, ev.Toks[i], tk)
+	if len(nodes) != len(ev.Nodes) || len(kids) != len(ev.Kids) || len(toks) != len(ev.Toks) {
+		return fmt.Sprintf("%d nodes, %d kids and %d tokens, want %d, %d and %d", len(ev.Nodes), len(ev.Kids), len(ev.Toks), len(nodes), len(kids), len(toks))
+	}
+	for i, n := range nodes {
+		if ev.Nodes[i] != n {
+			return fmt.Sprintf("node %d is %+v, want %+v (%s)", i, ev.Nodes[i], n, Kind(n.Kind))
+		}
+	}
+	for i := range kids {
+		if ev.Kids[i] != kids[i] {
+			return fmt.Sprintf("kid %d is %d, want %d", i, ev.Kids[i], kids[i])
+		}
+	}
+	for i := range toks {
+		if ev.Toks[i] != toks[i] {
+			return fmt.Sprintf("token %d starts at %d, want %d", i, ev.Toks[i], toks[i])
 		}
 	}
 	return ""

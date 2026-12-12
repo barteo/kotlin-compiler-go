@@ -32,7 +32,7 @@ type Parser struct {
 	// collapsed nodes, kept with their storage.
 	top       builder
 	reparsers []*reparser
-	evOpen    []evOpen // ParseEvents' stack of open nodes
+	ew        eventWriter // ParseEvents' writer, kept for its storage
 }
 
 // Parse parses text as the file at path. It never fails: syntax errors are
@@ -89,7 +89,7 @@ func (p *Parser) ParseEvents(path, text string, ev *psimode.Events) ParseStages 
 	p.kinds, p.starts, p.soft, depth = tokenize(text, p.kinds[:0], p.starts[:0], p.soft[:0])
 	t1 := time.Now()
 	st.Lex = t1.Sub(t0)
-	ev.Ops, ev.Toks, ev.Bad = ev.Ops[:0], ev.Toks[:0], false
+	ev.Nodes, ev.Kids, ev.Toks, ev.Bad = ev.Nodes[:0], ev.Kids[:0], ev.Toks[:0], false
 	if depth > maxNesting {
 		ev.Bad = true
 		st.Events = time.Since(t1)
@@ -98,8 +98,9 @@ func (p *Parser) ParseEvents(path, text string, ev *psimode.Events) ParseStages 
 	// About 0.9 of the tokens aren't trivia, and there are 0.6 nodes for
 	// each of those.
 	if n := len(p.kinds); cap(ev.Toks) < n {
-		ev.Toks = make([]psimode.Tok, 0, n)
-		ev.Ops = make([]psimode.Op, 0, n+n*3/4)
+		ev.Toks = make([]int32, 0, n)
+		ev.Nodes = make([]psimode.Node, 0, n+n*3/4)
+		ev.Kids = make([]int32, 0, n+n*3/4)
 	}
 	b := &p.top
 	b.reset(text, p.kinds, p.starts, p.soft, false)
@@ -111,9 +112,10 @@ func (p *Parser) ParseEvents(path, text string, ev *psimode.Events) ParseStages 
 	}
 	t2 := time.Now()
 	st.Events = t2.Sub(t1)
-	w := eventWriter{ev: ev, open: p.evOpen[:0]}
+	w := &p.ew
+	*w = eventWriter{ev: ev, srcLen: int32(len(text)), stack: w.stack[:0], open: w.open[:0], ends: w.ends[:0], empty: w.empty[:0]}
 	w.emit(b)
-	p.evOpen = w.open
+	w.ev = nil
 	st.Publish = time.Since(t2)
 	return st
 }

@@ -305,29 +305,67 @@ func (w *treeWriter) reparse(b *builder, lo, hi int, k Kind) {
 	w.reparsers = append(w.reparsers, r)
 }
 
-// eventWriter writes a compile tree as psimode.Events, in post-order and
-// without trivia. Nodes keep no ranges, so whitespace isn't balanced: a
-// node's position is that of its first token, which balancing doesn't
-// change.
+// eventWriter writes a compile tree as psimode.Events, a compact tree in
+// post-order, from the production list.
 type eventWriter struct {
-	ev   *psimode.Events
-	open []evOpen // the nodes not ended yet
-	kids int32    // children of the innermost open node so far
+	ev     *psimode.Events
+	srcLen int32
+	stack  []int32  // the nodes whose parent hasn't ended
+	open   []evOpen // the nodes not ended yet
+	ends   []int32  // the end offsets of ev.Toks
+	// empty are the empty nodes ended before the token after them was
+	// written: their ranges are set at the end.
+	empty []int32
 }
 
-type evOpen struct{ kids, tok int32 }
+type evOpen struct{ stack, tok int32 }
+
+// leaf writes a leaf and its token.
+func (w *eventWriter) leaf(k Kind, s, e int32) {
+	ev := w.ev
+	tok := int32(len(ev.Toks))
+	w.stack = append(w.stack, int32(len(ev.Nodes)))
+	ev.Nodes = append(ev.Nodes, psimode.Node{Kind: uint16(k), Leaf: true, Start: s, End: e, Tok: tok, ETok: tok + 1, Size: 1})
+	ev.Toks = append(ev.Toks, s)
+	w.ends = append(w.ends, e)
+}
 
 // leaves writes the tokens [from, to) of b, but trivia and empty ones.
 func (w *eventWriter) leaves(b *builder, from, to int) {
-	ev := w.ev
 	for i := from; i < to; i++ {
 		s, e := b.starts[i], b.starts[i+1]
 		if t := b.types[i]; s < e && !isWhitespaceOrComment(t) {
-			ev.Ops = append(ev.Ops, psimode.Op{Kind: uint16(t), Kids: -1, Tok: int32(len(ev.Toks))})
-			ev.Toks = append(ev.Toks, psimode.Tok{Kind: uint16(t), Start: s, End: e})
-			w.kids++
+			w.leaf(t, s, e)
 		}
 	}
+}
+
+// node ends the node o of kind k: its children are the nodes on the
+// stack since o.
+func (w *eventWriter) node(k Kind, o evOpen) {
+	ev := w.ev
+	i := int32(len(ev.Nodes))
+	kids := w.stack[o.stack:]
+	n := psimode.Node{Kind: uint16(k), Tok: o.tok, ETok: o.tok, Kids: int32(len(ev.Kids)), NKids: int32(len(kids)), Size: 1}
+	for _, c := range kids {
+		kc := &ev.Nodes[c]
+		kc.Parent, kc.Slot = i, int32(len(ev.Kids))
+		n.Size += kc.Size
+		ev.Kids = append(ev.Kids, c)
+	}
+	if len(kids) > 0 {
+		n.ETok = ev.Nodes[kids[len(kids)-1]].ETok
+	}
+	switch {
+	case n.ETok > n.Tok:
+		n.Start, n.End = ev.Toks[n.Tok], w.ends[n.ETok-1]
+	case int(n.Tok) < len(ev.Toks):
+		n.Start, n.End = ev.Toks[n.Tok], ev.Toks[n.Tok]
+	default:
+		w.empty = append(w.empty, i)
+	}
+	w.stack = append(w.stack[:o.stack], i)
+	ev.Nodes = append(ev.Nodes, n)
 }
 
 // emit writes b's production list, setting Bad at an error element.
@@ -357,14 +395,11 @@ func (w *eventWriter) emit(b *builder) {
 				}
 				end := int(prods[j].lex)
 				// As treeWriter, even when empty.
-				ev.Ops = append(ev.Ops, psimode.Op{Kind: uint16(md.typ), Kids: -1, Tok: int32(len(ev.Toks))})
-				ev.Toks = append(ev.Toks, psimode.Tok{Kind: uint16(md.typ), Start: b.starts[at], End: b.starts[end]})
-				w.kids++
+				w.leaf(md.typ, b.starts[at], b.starts[end])
 				tok, i = end, j
 				continue
 			}
-			w.open = append(w.open, evOpen{kids: w.kids, tok: int32(len(ev.Toks))})
-			w.kids = 0
+			w.open = append(w.open, evOpen{stack: int32(len(w.stack)), tok: int32(len(ev.Toks))})
 		case prodDone:
 			if i == len(prods)-1 {
 				at = b.n // the root keeps every token
@@ -377,11 +412,18 @@ func (w *eventWriter) emit(b *builder) {
 			}
 			o := w.open[len(w.open)-1]
 			w.open = w.open[:len(w.open)-1]
-			ev.Ops = append(ev.Ops, psimode.Op{Kind: uint16(k), Kids: w.kids, Tok: o.tok})
-			w.kids = o.kids + 1
+			w.node(k, o)
 		case prodError:
 			ev.Bad = true
 			return
 		}
+	}
+	for _, i := range w.empty {
+		n := &ev.Nodes[i]
+		n.Start = w.srcLen
+		if int(n.Tok) < len(ev.Toks) {
+			n.Start = ev.Toks[n.Tok]
+		}
+		n.End = n.Start
 	}
 }

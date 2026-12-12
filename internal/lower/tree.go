@@ -17,27 +17,15 @@ import (
 // nodeID is a node's preorder number, from 1.
 type nodeID int32
 
-type cnode struct {
-	kind       psi.Kind
-	leaf       bool
-	start, end int32 // byte offsets
-	// tok is the index in tree.toks of the node's first token, or of the
-	// first token after it if it has none; etok is one past its last
-	// token's, tok if it has none.
-	tok, etok int32
-	// kids and nkid are the node's children: kidRefs[kids : kids+nkid];
-	// slot is the node's own entry there.
-	kids, nkid, slot int32
-	parent           int32 // index in nodes; -1 for the root
-	pre, size        int32 // preorder ID and the size of the subtree
-	psiID            psi.NodeID
-}
+// cnode is a node: psi writes them (psimode.Events), and treeOf builds
+// them from a snapshot.
+type cnode = psimode.Node
 
 // tree is a file's tree. Its buffers are reused by a Compiler. Nodes are
 // in post-order, as they end.
 type tree struct {
 	src     string
-	nodes   []cnode
+	nodes   []cnode // in post-order
 	kidRefs []nref  // the children of each node, adjacent
 	byPre   []int32 // byPre[id] is the index in nodes of preorder ID id
 	toks    []int32 // the start offsets of the tokens but trivia
@@ -64,7 +52,7 @@ func (n nref) ID() nodeID {
 	if n.t == nil {
 		return 0
 	}
-	return nodeID(n.get().pre)
+	return nodeID(n.get().Pre)
 }
 
 // psiID returns the psi node n was built from, or 0 (built from events).
@@ -72,21 +60,21 @@ func (n nref) psiID() psi.NodeID {
 	if n.t == nil {
 		return 0
 	}
-	return n.get().psiID
+	return psi.NodeID(n.get().PsiID)
 }
 
 func (n nref) NumericKind() psi.Kind {
 	if n.t == nil {
 		return 0
 	}
-	return n.get().kind
+	return psi.Kind(n.get().Kind)
 }
 
 func (n nref) Kind() string {
 	if n.t == nil {
 		return ""
 	}
-	return n.get().kind.String()
+	return psi.Kind(n.get().Kind).String()
 }
 
 func (n nref) Text() string {
@@ -94,7 +82,7 @@ func (n nref) Text() string {
 		return ""
 	}
 	c := n.get()
-	return n.t.src[c.start:c.end]
+	return n.t.src[c.Start:c.End]
 }
 
 func (n nref) Range() psi.Range {
@@ -102,7 +90,7 @@ func (n nref) Range() psi.Range {
 		return psi.Range{}
 	}
 	c := n.get()
-	return psi.Range{Start: int(c.start), End: int(c.end)}
+	return psi.Range{Start: int(c.Start), End: int(c.End)}
 }
 
 // SubtreeEnd returns the ID after the last of n's subtree.
@@ -111,14 +99,14 @@ func (n nref) SubtreeEnd() nodeID {
 		return 0
 	}
 	c := n.get()
-	return nodeID(c.pre + c.size)
+	return nodeID(c.Pre + c.Size)
 }
 
 func (n nref) Parent() nref {
 	if n.t == nil {
 		return nref{}
 	}
-	if p := n.get().parent; p >= 0 {
+	if p := n.get().Parent; p >= 0 {
 		return nref{n.t, p}
 	}
 	return nref{}
@@ -128,8 +116,8 @@ func (n nref) FirstChild() nref {
 	if n.t == nil {
 		return nref{}
 	}
-	if c := n.get(); c.nkid > 0 {
-		return n.t.kidRefs[c.kids]
+	if c := n.get(); c.NKids > 0 {
+		return n.t.kidRefs[c.Kids]
 	}
 	return nref{}
 }
@@ -139,11 +127,11 @@ func (n nref) NextSibling() nref {
 		return nref{}
 	}
 	c := n.get()
-	if c.parent < 0 {
+	if c.Parent < 0 {
 		return nref{}
 	}
-	if q := &n.t.nodes[c.parent]; c.slot+1 < q.kids+q.nkid {
-		return n.t.kidRefs[c.slot+1]
+	if q := &n.t.nodes[c.Parent]; c.Slot+1 < q.Kids+q.NKids {
+		return n.t.kidRefs[c.Slot+1]
 	}
 	return nref{}
 }
@@ -153,11 +141,11 @@ func (n nref) PreviousSibling() nref {
 		return nref{}
 	}
 	c := n.get()
-	if c.parent < 0 {
+	if c.Parent < 0 {
 		return nref{}
 	}
-	if c.slot > n.t.nodes[c.parent].kids {
-		return n.t.kidRefs[c.slot-1]
+	if c.Slot > n.t.nodes[c.Parent].Kids {
+		return n.t.kidRefs[c.Slot-1]
 	}
 	return nref{}
 }
@@ -168,15 +156,15 @@ func (n nref) ChildKind(k psi.Kind) nref {
 		return nref{}
 	}
 	c := n.get()
-	for _, r := range n.t.kidRefs[c.kids : c.kids+c.nkid] {
-		if n.t.nodes[r.i].kind == k {
+	for _, r := range n.t.kidRefs[c.Kids : c.Kids+c.NKids] {
+		if psi.Kind(n.t.nodes[r.i].Kind) == k {
 			return r
 		}
 	}
 	return nref{}
 }
 
-func (n nref) IsLeaf() bool { return n.t != nil && n.get().leaf }
+func (n nref) IsLeaf() bool { return n.t != nil && n.get().Leaf }
 
 // IsTrivia is false: the tree has no whitespace or comments.
 func (n nref) IsTrivia() bool { return false }
@@ -190,7 +178,7 @@ func (n nref) kids() []nref {
 		return nil
 	}
 	c := n.get()
-	return n.t.kidRefs[c.kids : c.kids+c.nkid : c.kids+c.nkid]
+	return n.t.kidRefs[c.Kids : c.Kids+c.NKids : c.Kids+c.NKids]
 }
 
 // Node returns the node of preorder ID id.
@@ -234,7 +222,7 @@ func (t *tree) reset(src string) {
 // leaf adds a leaf.
 func (t *tree) leaf(k psi.Kind, start, end, tok int32, id psi.NodeID) {
 	t.stack = append(t.stack, int32(len(t.nodes)))
-	t.nodes = append(t.nodes, cnode{kind: k, leaf: true, start: start, end: end, tok: tok, etok: tok + 1, size: 1, psiID: id})
+	t.nodes = append(t.nodes, cnode{Kind: uint16(k), Leaf: true, Start: start, End: end, Tok: tok, ETok: tok + 1, Size: 1, PsiID: int32(id)})
 }
 
 // node adds a node whose children are the last n nodes without a parent.
@@ -244,12 +232,12 @@ func (t *tree) node(k psi.Kind, n int, start, end, tok, etok int32, id psi.NodeI
 	size := int32(1)
 	for _, c := range t.stack[len(t.stack)-n:] {
 		kc := &t.nodes[c]
-		kc.parent, kc.slot = i, int32(len(t.kidRefs))
-		size += kc.size
+		kc.Parent, kc.Slot = i, int32(len(t.kidRefs))
+		size += kc.Size
 		t.kidRefs = append(t.kidRefs, nref{t, c})
 	}
 	t.stack = append(t.stack[:len(t.stack)-n], i)
-	t.nodes = append(t.nodes, cnode{kind: k, start: start, end: end, tok: tok, etok: etok, kids: off, nkid: int32(n), size: size, psiID: id})
+	t.nodes = append(t.nodes, cnode{Kind: uint16(k), Start: start, End: end, Tok: tok, ETok: etok, Kids: off, NKids: int32(n), Size: size, PsiID: int32(id)})
 }
 
 // finish numbers the nodes in preorder. In post-order, the subtree of
@@ -259,7 +247,7 @@ func (t *tree) node(k psi.Kind, n int, start, end, tok, etok int32, id psi.NodeI
 func (t *tree) finish() {
 	t.stack = t.stack[:0]
 	r := int32(len(t.nodes) - 1)
-	t.nodes[r].parent = -1
+	t.nodes[r].Parent = -1
 	if cap(t.byPre) < len(t.nodes)+1 {
 		t.byPre = make([]int32, len(t.nodes)+1, cap(t.nodes)+1)
 	}
@@ -272,11 +260,11 @@ func (t *tree) finish() {
 	// A node's parent ends after it: in reverse, parents come first.
 	for i := r; i >= 0; i-- {
 		c := &t.nodes[i]
-		if c.parent >= 0 {
-			depth[i] = depth[c.parent] + 1
+		if c.Parent >= 0 {
+			depth[i] = depth[c.Parent] + 1
 		}
-		c.pre = i - c.size + 2 + depth[i]
-		t.byPre[c.pre] = i
+		c.Pre = i - c.Size + 2 + depth[i]
+		t.byPre[c.Pre] = i
 	}
 }
 
@@ -306,9 +294,9 @@ func (t *tree) release() {
 
 // openNode is a node of a snapshot being added.
 type openNode struct {
-	kind       psi.Kind
-	start, end int32
-	tok, kids  int32 // the first token, and tree.stack's length, at the start
+	Kind       psi.Kind
+	Start, End int32
+	Tok, Kids  int32 // the first token, and tree.stack's length, at the start
 	id, sub    psi.NodeID
 }
 
@@ -320,7 +308,7 @@ func (t *tree) fromSnapshot(s *psi.Snapshot) {
 		for len(opens) > 0 && opens[len(opens)-1].sub <= id {
 			o := opens[len(opens)-1]
 			opens = opens[:len(opens)-1]
-			t.node(o.kind, len(t.stack)-int(o.kids), o.start, o.end, o.tok, int32(len(t.toks)), o.id)
+			t.node(o.Kind, len(t.stack)-int(o.Kids), o.Start, o.End, o.Tok, int32(len(t.toks)), o.id)
 		}
 	}
 	n := psi.NodeID(s.NodeCount())
@@ -340,33 +328,13 @@ func (t *tree) fromSnapshot(s *psi.Snapshot) {
 	t.opens = opens
 }
 
-// fromEvents builds t from the events of a parse of src without errors.
+// fromEvents makes t the tree psi wrote to ev, for a parse of src
+// without errors. t shares ev's nodes.
 func (t *tree) fromEvents(src string, ev *psimode.Events) {
 	t.reset(src)
-	for _, k := range ev.Toks {
-		t.toks = append(t.toks, k.Start)
-	}
-	toks := ev.Toks
-	srcEnd := int32(len(src))
-	for _, o := range ev.Ops {
-		if o.Kids < 0 {
-			k := toks[o.Tok]
-			t.leaf(psi.Kind(o.Kind), k.Start, k.End, o.Tok, 0)
-			continue
-		}
-		start := srcEnd
-		if int(o.Tok) < len(toks) {
-			start = toks[o.Tok].Start
-		}
-		etok := o.Tok
-		if o.Kids > 0 {
-			etok = t.nodes[t.stack[len(t.stack)-1]].etok
-		}
-		end := start
-		if etok > o.Tok {
-			end = toks[etok-1].End
-		}
-		t.node(psi.Kind(o.Kind), int(o.Kids), start, end, o.Tok, etok, 0)
+	t.nodes, t.toks = ev.Nodes, ev.Toks
+	for _, k := range ev.Kids {
+		t.kidRefs = append(t.kidRefs, nref{t, k})
 	}
 	t.finish()
 	if !t.ownsLines {
