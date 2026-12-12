@@ -555,12 +555,17 @@ func (c *Checker) castWarnings(x *syntax.As) {
 		}
 		return t.N == target.N && (t == target || c.sameType(t, target))
 	}
-	t := x.X.Type()
-	switch {
-	case exact(t):
-	case x.Safe && t.K == types.Null && !types.MayBeNull(target):
+	useless := func(t types.Type) bool {
 		// A value that is always null, as? a type that excludes it.
-	default:
+		return exact(t) || x.Safe && t.K == types.Null && !types.MayBeNull(target)
+	}
+	if !useless(x.X.Type()) {
+		return
+	}
+	if t, ok := c.castFirst[x]; ok && t.K != types.Invalid && t.K != types.TypeVar && !t.HasVars() && !useless(t) {
+		// Not of a value that the cast itself made a T, checked again.
+		// (In a builder's lambda, the first check may not know the
+		// value's type yet.)
 		return
 	}
 	if intLiteral(x.X) {

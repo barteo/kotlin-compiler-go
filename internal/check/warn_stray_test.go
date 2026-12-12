@@ -135,3 +135,21 @@ class C {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// TestUselessCastInCollectionLiteral checks that a cast in a collection
+// literal, which a call's candidates check again after the cast made its
+// value a T, isn't useless, as kotlinc doesn't report it.
+func TestUselessCastInCollectionLiteral(t *testing.T) {
+	got := checkWarningsWith(t, `
+fun foo(x: Any, y: List<String>) { }
+fun foo(x: Any, y: Set<Char>) { }
+fun test(z: Any, t: Any, c: Char) {
+    foo([z as Char], [z])
+    foo([if (true) t as Char else return], [t])
+    foo([c as Char], [c])
+}
+`, Options{Warnings: true, Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)})
+	if want := []string{"7:USELESS_CAST"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

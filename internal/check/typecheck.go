@@ -305,6 +305,12 @@ func (c *Checker) erasedSub(ts, us []types.Type) bool {
 
 func (c *Checker) asExpr(x *syntax.As) types.Type {
 	st := c.castOperand(x) // see expected.go
+	if _, ok := c.castFirst[x]; !ok {
+		if c.castFirst == nil {
+			c.castFirst = map[*syntax.As]types.Type{}
+		}
+		c.castFirst[x] = st
+	}
 	var known []types.Type
 	if v := c.narrowSym(x.X); v != nil && c.csrOn() {
 		// For context-sensitive resolution only (see csrSubjectClass).

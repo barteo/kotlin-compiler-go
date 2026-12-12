@@ -846,6 +846,10 @@ type checking struct {
 	// projection diagnostics, as K2 reports only
 	// CLASS_LITERAL_LHS_NOT_A_CLASS of them.
 	classLitRef *syntax.TypeRef
+	// castFirst is the type of a cast's operand when the cast was first
+	// checked: a call's candidates check a collection literal's
+	// elements again, [x as T], after the cast has made x a T.
+	castFirst map[*syntax.As]types.Type
 	// refLHSOuter is set while the outer class of an inner class on a
 	// callable reference's left side is resolved, Outer<A> of
 	// Outer<A>.Inner<B>::f: there, as on the left side itself, a class
