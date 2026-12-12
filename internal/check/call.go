@@ -1608,6 +1608,8 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			} else {
 				cd.params[j] = cd.sub.ApplyParam(cl.argType(j, x.Args))
 			}
+			// A T? or a Java T! that is Unit takes null: Unit?.
+			cd.params[j] = c.unitResult(cl.argType(j, x.Args), cd.params[j])
 			if targs != nil {
 				cd.params[j] = strictJavaTypeArg(cl.argType(j, x.Args), cd.params[j], cl.tparams, cd.sub, cd.explicit)
 				if x.Ctor == nil {

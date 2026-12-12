@@ -4149,7 +4149,8 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 		}
 		ensureVar(x.Prop)
 		c.recursiveVarRef(x.Prop, x.P)
-		t = c.memberSubst(rt, x.Prop.Owner).Apply(x.Prop.Type)
+		// A T? that is Unit is Unit?, which keeps its value.
+		t = c.unitResult(x.Prop.Type, c.memberSubst(rt, x.Prop.Owner).Apply(x.Prop.Type))
 		t = c.intersectionProp(xt.NonNull(), rt, x.Prop, t)
 		t = c.starBoundsProp(rt, x.Prop, t)
 		if !x.Safe && c.stableOn(x.Prop, rt) {
@@ -4168,7 +4169,7 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 		} else {
 			c.shadowedField(cls, x.Prop, x.P)
 		}
-		t = c.memberSubst(rt, x.Prop.Owner).Apply(x.Prop.Type)
+		t = c.unitResult(x.Prop.Type, c.memberSubst(rt, x.Prop.Owner).Apply(x.Prop.Type))
 	default:
 		t, found = c.javaProperty(x, rt)
 		c.protectedGetter(x)

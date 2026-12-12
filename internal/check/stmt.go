@@ -1447,7 +1447,15 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			// setter, its captured type where a star or an in projection
 			// replaces an invariant argument: a Container<in String>'s
 			// setWrapper(Wrapper<E>) takes no Wrapper<Any>.
-			return c.memberSubst(x.X.Type().NonNull(), x.Setter.Owner).ApplyParam(x.Setter.Params[0].Type), true
+			// A T! that is Unit takes null, as Unit? does, unless the
+			// getter's @NotNull T, which gives the property its type,
+			// doesn't.
+			decl := x.Setter.Params[0].Type
+			t := c.memberSubst(x.X.Type().NonNull(), x.Setter.Owner).ApplyParam(decl)
+			if x.Getter.Ret.N {
+				t = c.unitResult(decl, t)
+			}
+			return t, true
 		case x.Getter != nil:
 			if c.extSetterProjectedOut(x) {
 				return types.NothingType, true
@@ -1480,7 +1488,7 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 		// Through a projected receiver, the type that can be written
 		// differs from the one read: Nothing for Box<out T>.
 		if rt := x.X.Type(); rt.K == types.Class && rt.A != nil {
-			t = c.memberSubst(rt.NonNull(), x.Prop.Owner).ApplyIn(x.Prop.Type)
+			t = c.unitResult(x.Prop.Type, c.memberSubst(rt.NonNull(), x.Prop.Owner).ApplyIn(x.Prop.Type))
 		}
 		return t, true
 	}

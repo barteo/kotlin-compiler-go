@@ -5398,7 +5398,8 @@ func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (type
 	if annotElem && x.Getter.Name == x.Name {
 		return c.kclassOfJava(sub.Apply(x.Getter.Ret)), true // a Class element is a KClass
 	}
-	return notRaw(sub).Apply(x.Getter.Ret), true
+	// A getter's T? or T! that is Unit is Unit?, which keeps its value.
+	return c.unitResult(x.Getter.Ret, notRaw(sub).Apply(x.Getter.Ret)), true
 }
 
 // notRaw returns sub, a raw type's members' substitution among them,
