@@ -521,6 +521,14 @@ func (e *exprParsing) parseCallWithClosure() bool {
 	success := false
 
 	for {
+		// Fast path: nothing here starts an annotated lambda, which
+		// parseAnnotatedLambda would find before rolling back.
+		if e.probe() {
+			t := e.tt()
+			if t != KindAT && t != KindLBRACE && !isSoftKeyword(t) && (t != KindIDENTIFIER || e.b.rawLookup(1) != KindAT) {
+				break
+			}
+		}
 		argument := e.mark()
 
 		if !e.parseAnnotatedLambda( /* preferBlock = */ false) {

@@ -67,8 +67,14 @@ type builder struct {
 	n      int
 	base0  int // index of types[0] in the whole file's token array
 
-	cur     int
-	checked bool // whitespace before cur has been skipped
+	cur int
+	// st says whether the whitespace before cur has been skipped and
+	// whether curTT is the current token's type. Whatever moves cur,
+	// changes a token's kind or changes the joining mode forgets curTT,
+	// and so does the start of a speculative parse, which must see every
+	// read.
+	st    curState
+	curTT Kind
 
 	markers []markerData
 	prods   []prod
@@ -128,12 +134,13 @@ func isWhitespaceOrComment(k Kind) bool {
 func (b *builder) skipWhitespace() {
 	for b.cur < b.n && isWhitespaceOrComment(b.types[b.cur]) {
 		b.cur++
+		b.forget()
 	}
 }
 
 func (b *builder) rawEOF() bool {
-	if !b.checked {
-		b.checked = true
+	if b.st == stUnchecked {
+		b.st = stChecked
 		b.skipWhitespace()
 	}
 	return b.cur >= b.n
@@ -177,7 +184,7 @@ func (b *builder) rawAdvance() {
 	if b.rawEOF() {
 		return
 	}
-	b.checked = false
+	b.st = stUnchecked
 	b.cur++
 }
 
@@ -233,6 +240,7 @@ func (b *builder) remapCurrentToken(k Kind) {
 			b.remaps = append(b.remaps, remap{b.cur, b.types[b.cur], k})
 		}
 		b.types[b.cur] = k
+		b.forget()
 	}
 }
 
@@ -245,7 +253,10 @@ type remap struct {
 func (b *builder) originalText() string { return b.src }
 
 func (b *builder) mark() Marker {
-	if b.lastLive() >= 0 {
+	if statsOn {
+		stats.marks++
+	}
+	if b.anyLive() {
 		b.skipWhitespace()
 	}
 	i := int32(len(b.markers))
@@ -262,6 +273,15 @@ func (b *builder) lastLive() int {
 		i--
 	}
 	return i
+}
+
+// anyLive reports whether a production isn't a dropped marker's. The
+// first is usually the file's.
+func (b *builder) anyLive() bool {
+	if len(b.prods) > 0 && b.prods[0].kind != prodDropped {
+		return true
+	}
+	return b.lastLive() >= 0
 }
 
 // compact removes the dropped markers' productions.
@@ -327,6 +347,9 @@ func (m Marker) Done(k Kind) {
 // Collapse is Marker.collapse: the marker becomes a leaf.
 func (m Marker) Collapse(k Kind) {
 	m.Done(k)
+	if statsOn {
+		stats.collapses++
+	}
 	m.b.markers[m.i].collapsed = true
 	if m.b.lazy && (k == KindBLOCK || k == KindLAMBDA_EXPRESSION) {
 		m.b.markers[m.i].lazy = true
@@ -355,6 +378,9 @@ func (b *builder) msgOf(md *markerData) string {
 
 // Drop is Marker.drop.
 func (m Marker) Drop() {
+	if statsOn {
+		statDrop()
+	}
 	i := m.b.startIndex(m.i)
 	m.b.prods[i].kind = prodDropped
 }
@@ -362,8 +388,11 @@ func (m Marker) Drop() {
 // RollbackTo is Marker.rollbackTo.
 func (m Marker) RollbackTo() {
 	i := m.b.startIndex(m.i)
+	if statsOn {
+		statRollback(m.b.cur - int(m.b.prods[i].lex))
+	}
 	m.b.cur = int(m.b.prods[i].lex)
-	m.b.checked = true
+	m.b.st = stChecked
 	m.b.prods = m.b.prods[:i]
 	// The productions left reference only older markers, unless Precede
 	// placed a newer marker before m.
@@ -375,6 +404,9 @@ func (m Marker) RollbackTo() {
 // Precede is Marker.precede.
 func (m Marker) Precede() Marker {
 	b := m.b
+	if statsOn {
+		stats.precedes++
+	}
 	i := b.startIndex(m.i)
 	n := int32(len(b.markers))
 	b.lastPrecede = n
@@ -424,11 +456,22 @@ func (b *builder) restoreNewlinesState() {
 	b.newlinesOn = b.newlines[len(b.newlines)-1]
 }
 
-func (b *builder) disableJoiningComplexTokens() { b.join = append(b.join, false); b.joinOn = false }
-func (b *builder) enableJoiningComplexTokens()  { b.join = append(b.join, true); b.joinOn = true }
+func (b *builder) disableJoiningComplexTokens() {
+	b.join = append(b.join, false)
+	b.joinOn = false
+	b.forget()
+}
+
+func (b *builder) enableJoiningComplexTokens() {
+	b.join = append(b.join, true)
+	b.joinOn = true
+	b.forget()
+}
+
 func (b *builder) restoreJoiningComplexTokensState() {
 	b.join = b.join[:len(b.join)-1]
 	b.joinOn = b.join[len(b.join)-1]
+	b.forget()
 }
 
 func (b *builder) joining() bool { return b.joinOn }
@@ -459,10 +502,44 @@ func (b *builder) joinedTokenType(raw Kind, steps int) Kind {
 }
 
 func (b *builder) tokenType() Kind {
-	if !b.joining() {
-		return b.rawTokenType()
+	if statsOn {
+		stats.tokenTypes++
 	}
-	return b.joinedTokenType(b.rawTokenType(), 1)
+	if b.st >= stKnown {
+		return b.curTT
+	}
+	return b.tokenTypeSlow()
+}
+
+func (b *builder) tokenTypeSlow() Kind {
+	t := b.rawTokenType()
+	if b.joinOn {
+		t = b.joinedTokenType(t, 1)
+	}
+	b.curTT, b.st = t, stKnown
+	if b.cur < b.n && !isComplexToken(t) {
+		b.st = stSimple
+	}
+	return t
+}
+
+// curState says what the builder knows of the current token.
+type curState uint8
+
+const (
+	stUnchecked curState = iota // cur may be whitespace to skip
+	stChecked                   // cur is past the whitespace (or at whitespace a rollback returned to)
+	stKnown                     // and curTT is its type
+	// stSimple: and advancing moves to the next token, as the current
+	// one isn't joined and isn't the end of input.
+	stSimple
+)
+
+// forget forgets the current token's type.
+func (b *builder) forget() {
+	if b.st > stChecked {
+		b.st = stChecked
+	}
 }
 
 func (b *builder) advanceLexer() {

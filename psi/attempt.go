@@ -37,25 +37,36 @@ type failure struct {
 func (p *kotlinParsing) try(what attemptKind, parse func() bool) bool {
 	b := p.b.base()
 	by := p.expr.byClause
+	if statsOn {
+		stats.tries++
+	}
 	at := attempt{what, b.cur, b.newlinesOn, b.joinOn, by != nil && by.stackSize <= 0}
 	if f, ok := p.failed[at]; ok && slices.Equal(b.types[f.lo:f.lo+len(f.kinds)], f.kinds) {
 		b.readLo = min(b.readLo, f.lo)
 		b.readHi = max(b.readHi, f.lo+len(f.kinds)-1)
+		if statsOn {
+			stats.tryMemoHits++
+		}
 		for _, r := range f.remaps {
 			if b.attempts > 0 {
 				b.remaps = append(b.remaps, remap{r.tok, b.types[r.tok], r.kind})
 			}
 			b.types[r.tok] = r.kind
 		}
+		b.forget()
 		return false
 	}
 	lo, hi := b.readLo, b.readHi
 	b.readLo, b.readHi = b.cur, b.cur-1
+	b.forget() // the attempt's reads must go through kind
 	start := len(b.remaps)
 	b.attempts++
 	ok := parse()
 	b.attempts--
 	if !ok {
+		if statsOn {
+			stats.tryFailures++
+		}
 		remaps := slices.Clone(b.remaps[start:])
 		kinds := slices.Clone(b.types[b.readLo : b.readHi+1])
 		for i := len(remaps) - 1; i >= 0; i-- {

@@ -569,6 +569,18 @@ func (p *kotlinParsing) doParseModifierListBody(tokenConsumer func(Kind), modifi
 
 func (p *kotlinParsing) doParseModifierList(tokenConsumer func(Kind), modifierKeywords tokenSet,
 	annotationParsingMode annotationParsingMode, noModifiersBefore tokenSet, localDeclaration bool) bool {
+	// Fast path: no modifier list here. The body would stop at once, as
+	// at(AT) and at(CONTEXT_KEYWORD) are false (and the latter remaps
+	// nothing) and tryParseModifier finds no modifier.
+	if p.probe() {
+		if p.eof() {
+			return false
+		}
+		t := p.tt()
+		if t != KindAT && t != KindCONTEXT_KEYWORD && (t != KindIDENTIFIER || p.b.softKeyword() != KindCONTEXT_KEYWORD) && !p.atSet(modifierKeywords) {
+			return false
+		}
+	}
 	list := p.mark()
 
 	empty := p.doParseModifierListBody(tokenConsumer, modifierKeywords, annotationParsingMode, noModifiersBefore, localDeclaration)
@@ -582,6 +594,10 @@ func (p *kotlinParsing) doParseModifierList(tokenConsumer func(Kind), modifierKe
 }
 
 func (p *kotlinParsing) tryParseModifier(tokenConsumer func(Kind), noModifiersBefore, modifierKeywords tokenSet) bool {
+	// Fast path: no modifier keyword here; atSet changes nothing when false.
+	if p.probe() && !p.atSet(modifierKeywords) {
+		return false
+	}
 	marker := p.mark()
 
 	if p.atSet(modifierKeywords) {

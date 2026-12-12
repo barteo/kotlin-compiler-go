@@ -6,12 +6,42 @@ package psi
 
 type abstractParsing struct {
 	b psiBuilder
-	// base is b when b is a plain builder, and nil when it is a truncated
-	// or by-clause view, so that the hot paths below call the builder's
-	// methods directly rather than through the interface.
+	// base is b when b is a plain builder (direct is set), so that the
+	// hot paths below call the builder's methods directly rather than
+	// through the interface. Under a truncated or by-clause view it is
+	// noBuilder, which the fast paths below never take.
 	base   *builder
+	direct bool
 	isLazy bool
 }
+
+// probe readies a negative fast path, which returns early where the
+// ported code would mark, find nothing to parse and roll back. It does
+// what mark and RollbackTo together do to the builder: mark skips the
+// whitespace, and RollbackTo returns to that token, which is then
+// checked. It reports false, doing nothing, when the fast path can't be
+// taken: under a builder view, or before the first live production, as
+// mark skips no whitespace there but the ported code's token checks do.
+//
+// After probe, the fast path may return early only where the ported code
+// would roll back having done nothing else, such as remap the current
+// token, and it must read through the builder (tt, rawLookup and so on)
+// so that a speculative parse sees the reads.
+func (p *abstractParsing) probe() bool {
+	b := p.base
+	if !p.direct || !b.anyLive() {
+		return false
+	}
+	b.skipWhitespace()
+	if b.st == stUnchecked {
+		b.st = stChecked
+	}
+	return true
+}
+
+// noBuilder is the base of a parsing over a builder view: never written,
+// it knows no current token.
+var noBuilder = &builder{}
 
 func (p *abstractParsing) getLastToken() Kind {
 	i := 1
@@ -26,21 +56,39 @@ func (p *abstractParsing) error(msg string)     { p.b.error(msg) }
 func (p *abstractParsing) lookahead(k int) Kind { return p.b.lookAhead(k) }
 
 func (p *abstractParsing) mark() Marker {
-	if p.base != nil {
+	if p.direct {
 		return p.base.mark()
 	}
 	return p.b.mark()
 }
 
 func (p *abstractParsing) eof() bool {
-	if p.base != nil {
+	if b := p.base; b.st != stUnchecked {
+		return b.cur >= b.n
+	}
+	return p.eofSlow()
+}
+
+func (p *abstractParsing) eofSlow() bool {
+	if p.direct {
 		return p.base.eof()
 	}
 	return p.b.eof()
 }
 
+// advance's fast path is advanceLexer's for a current token that is
+// known and isn't a joined one.
 func (p *abstractParsing) advance() {
-	if p.base != nil {
+	if b := p.base; b.st == stSimple {
+		b.cur++
+		b.st = stUnchecked
+		return
+	}
+	p.advanceSlow()
+}
+
+func (p *abstractParsing) advanceSlow() {
+	if p.direct {
 		p.base.advanceLexer()
 		return
 	}
@@ -48,14 +96,24 @@ func (p *abstractParsing) advance() {
 }
 
 func (p *abstractParsing) tt() Kind {
-	if p.base != nil {
-		return p.base.tokenType()
+	if statsOn {
+		stats.tts++
+	}
+	if b := p.base; b.st >= stKnown {
+		return b.curTT
+	}
+	return p.ttSlow()
+}
+
+func (p *abstractParsing) ttSlow() Kind {
+	if p.direct {
+		return p.base.tokenTypeSlow()
 	}
 	return p.b.tokenType()
 }
 
 func (p *abstractParsing) newlineBefore() bool {
-	if p.base != nil {
+	if p.direct {
 		return p.base.newlineBeforeCurrentToken()
 	}
 	return p.b.newlineBeforeCurrentToken()
@@ -123,8 +181,13 @@ func (p *abstractParsing) errorAndAdvanceN(msg string, n int) {
 
 // _at is the side-effect-free at.
 func (p *abstractParsing) _at(k Kind) bool {
-	return p.tokenMatches(p.tt(), k)
+	if b := p.base; b.st >= stKnown && k != kEOLOrSemicolon {
+		return b.curTT == k
+	}
+	return p._atSlow(k)
 }
+
+func (p *abstractParsing) _atSlow(k Kind) bool { return p.tokenMatches(p.tt(), k) }
 
 func (p *abstractParsing) tokenMatches(t, k Kind) bool {
 	if t == k {
@@ -139,6 +202,30 @@ func (p *abstractParsing) tokenMatches(t, k Kind) bool {
 }
 
 func (p *abstractParsing) at(k Kind) bool {
+	if hardKind[k] {
+		if b := p.base; b.st >= stKnown {
+			return b.curTT == k
+		}
+	}
+	return p.atSlow(k)
+}
+
+// hardKind holds the kinds k for which at(k) is just tt() == k: not
+// IDENTIFIER, a soft keyword or EOL_OR_SEMICOLON, which can match other
+// tokens or remap the current one. It is indexed by any Kind, so that at
+// needs no bounds check.
+var hardKind [1 << 16]bool
+
+func init() {
+	for k := range Kind(512) {
+		hardKind[k] = k != KindIDENTIFIER && k != kEOLOrSemicolon && !isSoftKeyword(k)
+	}
+}
+
+func (p *abstractParsing) atSlow(k Kind) bool {
+	if statsOn {
+		stats.ats++
+	}
 	t := p.tt()
 	if p.tokenMatches(t, k) {
 		return true
@@ -169,6 +256,9 @@ func (p *abstractParsing) _atSet(s tokenSet) bool {
 }
 
 func (p *abstractParsing) atSet(s tokenSet) bool {
+	if statsOn {
+		stats.atSets++
+	}
 	if p._atSet(s) {
 		return true
 	}
