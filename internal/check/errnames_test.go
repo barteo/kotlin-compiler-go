@@ -1339,6 +1339,21 @@ fun main() {
     val s: String = bar()
 }
 `, []string{"8:UNRESOLVED_REFERENCE", "10:INITIALIZER_TYPE_MISMATCH"}},
+		// A member whose own type parameter another argument fixes to a
+		// type no lambda is, through an invariant position, takes no
+		// lambda: K2 goes on to the extensions.
+		{"member whose fixed type parameter takes no lambda gives way to an extension", `
+class Inv<T>
+class Holder {
+    fun <T> mixed(box: Inv<T>, value: T) {}
+}
+fun <T> Holder.mixed(box: Inv<T>, value: () -> T) {}
+fun test(box: Inv<String>, any: Inv<() -> String>) {
+    Holder().mixed(box) { "hello" }
+    Holder().mixed(any) { "hello" }
+    Holder().mixed(box, "hello")
+}
+`, nil},
 		// An inner typealias is an error, but K2 takes it as inner: its
 		// constructor is called on an instance of its class, of the
 		// instance's type arguments, though not where it expands to an

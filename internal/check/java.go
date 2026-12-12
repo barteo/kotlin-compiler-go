@@ -5871,6 +5871,33 @@ func unsignedLiteral(x syntax.Expr) bool {
 // lambdasFitMember reports whether member callee cl may take call x's
 // lambdas, its parameters' types substituted as its receiver gives
 // them: format(value: T) of a Fmt<Comps> takes no { }.
+// fixedByArgs returns the type that an argument of call x other than
+// the i-th, of types ts, gives callee cl's type parameter tp through an
+// invariant position of its parameter's type: String of Inv<T> for an
+// Inv<String>. It reports false if none does, or the type isn't proper.
+func (c *Checker) fixedByArgs(cl callee, x *syntax.Call, ts []types.Type, i int, tp *types.TypeParamSym) (types.Type, bool) {
+	for j, b := range x.Args {
+		if j == i || j >= len(ts) {
+			continue
+		}
+		if _, ok := b.(*syntax.Lambda); ok {
+			continue
+		}
+		pt, at := cl.argType(j, x.Args), ts[j]
+		if pt.K != types.Class || pt.A == nil || at.K != types.Class || at.P {
+			continue
+		}
+		sup, ok := c.asSuper(at.NonNull(), pt.C)
+		if !ok {
+			continue
+		}
+		if t, ok := typeAt(pt, sup, tp); ok && t != pt && t.K != types.Invalid && !t.HasParams() && !t.HasVars() && t.K != types.TypeParam {
+			return t, true
+		}
+	}
+	return types.Type{}, false
+}
+
 func (c *Checker) lambdasFitMember(cl callee, x *syntax.Call) bool {
 	if !c.mayTake(cl.f, x) {
 		return false
@@ -5880,12 +5907,28 @@ func (c *Checker) lambdasFitMember(cl callee, x *syntax.Call) bool {
 		return false
 	}
 	cl.amap, cl.names = amap, x.Names
+	var ts []types.Type
 	for i, a := range x.Args {
 		l, ok := a.(*syntax.Lambda)
 		if !ok {
 			continue
 		}
 		p := cl.argType(i, x.Args)
+		if p.K == types.TypeParam && slices.Contains(cl.f.TypeParams, p.Param()) {
+			// The member's own type parameter, which another argument
+			// fixes through an invariant position to a type no lambda
+			// is: mixedOverload(box: Inv<T>, value: T) of an
+			// Inv<String> takes no { "hello" }, and K2 goes on to an
+			// extension mixedOverload(box: Inv<T>, value: () -> T)
+			// (CheckLambdaAgainstTypeVariableContradictionInResolution).
+			if ts == nil {
+				ts = c.argTypes(x)
+			}
+			if t, ok := c.fixedByArgs(cl, x, ts, i, p.Param()); ok && !c.lambdaFits(l, t) {
+				return false
+			}
+			continue
+		}
 		if p.K != types.TypeParam || len(cl.recv) == 0 {
 			continue
 		}
