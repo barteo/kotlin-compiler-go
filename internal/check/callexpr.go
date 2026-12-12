@@ -788,6 +788,12 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 			c.errorRecvCall(x, fn)
 		}
 		c.args(x, nil)
+		if len(c.errs) == nerr+1 && c.errs[nerr].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" && c.errs[nerr].Pos == fn.P && rt.NonNull().K == types.TypeParam {
+			// Of the one candidate a value of a type parameter's
+			// type would have been passed to: r[1] of a T? is
+			// MatchGroupCollection.get's MatchGroup?.
+			return c.wrongRecvRet
+		}
 		return c.unsafeCallResult(x, rt, fn.Name)
 	}
 	n := c.safeReceivers(x)

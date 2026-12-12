@@ -909,12 +909,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Checking**
 
-- A value whose type comes from a call `kc` reports as unresolved or
-  inapplicable is of no type that further errors are reported against,
-  where K2 types it by the candidate it reports, a wrong receiver's:
-  `val index = references[1]` of an unresolved `references` is a
-  `MatchGroup?` in K2, by `MatchGroupCollection.get`, whose `return
-  index` from a function returning `Int` is a second error there
+- A call on a value of a type parameter's type that its bounds have no
+  member or extension of is the wrong receiver of the extensions of the
+  name, the default imports' among them, and of the one candidate's
+  type, as in K2: `r[1]` of a `T` is `MatchGroupCollection.get`'s,
+  a `MatchGroup?`. In a builder's lambda whose system a call failed,
+  `Unresolved().apply { }` also reports `apply`'s `T` uninferred, and
+  `references[1] = v` of its value is a wrong receiver of
+  `StringBuilder.set`, where K2 reports `NO_SET_METHOD`
   (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
 - `dynamic`, which only Kotlin/JS has, is `UNSUPPORTED` as in
   `kotlinc`'s JVM compiler. Of the calls on such a receiver, K2 checks
