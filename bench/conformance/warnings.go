@@ -37,38 +37,89 @@ func kcWarnings(out string, byPath map[string]string) []diag {
 	return ws
 }
 
-// uncheckedWarnings are the warnings kotlinc reports by default that the
-// diagnostics tests' markup leaves out unless a test asks for them: with
-// WITH_EXTRA_CHECKERS, a DIAGNOSTICS directive's +NAME, or a mark of the
-// warning. The markup of the tests that ask for none never expects them,
-// though kotlinc reports them there.
-var uncheckedWarnings = []string{"UNUSED_EXPRESSION", "UNUSED_LAMBDA_EXPRESSION"}
+// defaultUnused are the warnings that kotlinc's test infrastructure
+// switches off for every diagnostics test (DEFAULT_UNUSED_DIAGNOSTICS of
+// compiler/tests-common-new's BaseDiagnosticConfiguration.kt, a default
+// DIAGNOSTICS directive of -NAME each), unless the test's directory or its
+// own DIAGNOSTICS directive switches them on again: kotlinc reports them,
+// but the markup of the other tests leaves them out.
+var defaultUnused = []string{
+	"UNUSED_VARIABLE",
+	"UNUSED_PARAMETER",
+	"UNUSED_ANONYMOUS_PARAMETER",
+	"UNUSED_DESTRUCTURED_PARAMETER_ENTRY",
+	"UNUSED_TYPEALIAS_PARAMETER",
+	"UNUSED_VALUE",
+	"UNUSED_CHANGED_VALUE",
+	"UNUSED_EXPRESSION",
+	"UNUSED_LAMBDA_EXPRESSION",
+}
+
+// pathDiagnostics are the DIAGNOSTICS values that kotlinc's test
+// infrastructure gives the tests under a directory, after its default
+// one and before the test's own: those of the forTestsMatching blocks of
+// BaseDiagnosticConfiguration.kt (configureCommonDiagnosticTestPaths) at
+// the tag, "+unused" standing for defaultUnused. The directories are
+// relative to compiler/testData, and the deepest that matches comes last.
+var pathDiagnostics = []struct {
+	dir    string
+	values []string
+}{
+	{"diagnostics/tests/controlFlowAnalysis/", []string{"+unused"}},
+	{"diagnostics/tests/extraCheckers/", []string{"+unused"}},
+	{"diagnostics/tests/crv/", []string{"+unused", "-UNUSED_VARIABLE"}},
+	{"diagnostics/tests/crvFull/", []string{"+unused", "-UNUSED_VARIABLE"}},
+}
 
 // switchedOff returns the names of the diagnostics that test t, with
-// marks ms, switches off: those its DIAGNOSTICS directive does, -NAME,
-// ERROR_SUPPRESSION with DONT_WARN_ON_ERROR_SUPPRESSION, and the
-// uncheckedWarnings it doesn't ask for.
+// marks ms, switches off: defaultUnused but for those its directory or
+// its DIAGNOSTICS directive switches on, those its DIAGNOSTICS directive
+// switches off, -NAME, ERROR_SUPPRESSION with
+// DONT_WARN_ON_ERROR_SUPPRESSION, and NEWER_VERSION_IN_SINCE_KOTLIN with
+// API_VERSION, which kotlinc's FirDiagnosticsHandler drops then. A mark
+// of a warning switches it on, as the markup can't expect a warning the
+// test switches off.
 func switchedOff(t *test, ms []mark) map[string]bool {
 	off := map[string]bool{}
-	on := map[string]bool{}
+	for _, n := range defaultUnused {
+		off[n] = true
+	}
+	apply := func(f string) {
+		if n, ok := strings.CutPrefix(f, "-"); ok {
+			off[n] = true
+		} else if n, ok := strings.CutPrefix(f, "+"); ok {
+			if n == "unused" {
+				for _, u := range defaultUnused {
+					delete(off, u)
+				}
+			} else {
+				delete(off, n)
+			}
+		}
+	}
+	p := t.testDataPath()
+	for _, d := range pathDiagnostics {
+		if strings.HasPrefix(p, d.dir) {
+			for _, f := range d.values {
+				apply(f)
+			}
+		}
+	}
 	for _, v := range t.values("DIAGNOSTICS") {
 		for _, f := range strings.Fields(v) {
-			if n, ok := strings.CutPrefix(f, "-"); ok {
-				off[n] = true
-			} else if n, ok := strings.CutPrefix(f, "+"); ok {
-				on[n] = true
-			}
+			apply(f)
+		}
+	}
+	for _, n := range defaultUnused {
+		if slices.ContainsFunc(ms, func(m mark) bool { return m.name == n }) {
+			delete(off, n)
 		}
 	}
 	if _, ok := t.directives["DONT_WARN_ON_ERROR_SUPPRESSION"]; ok {
 		off["ERROR_SUPPRESSION"] = true
 	}
-	if _, ok := t.directives["WITH_EXTRA_CHECKERS"]; !ok {
-		for _, n := range uncheckedWarnings {
-			if !on[n] && !slices.ContainsFunc(ms, func(m mark) bool { return m.name == n }) {
-				off[n] = true
-			}
-		}
+	if _, ok := t.directives["API_VERSION"]; ok {
+		off["NEWER_VERSION_IN_SINCE_KOTLIN"] = true
 	}
 	return off
 }

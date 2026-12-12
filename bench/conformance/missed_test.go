@@ -143,3 +143,45 @@ func TestMisnameKind(t *testing.T) {
 		}
 	}
 }
+
+// The warnings a test switches off: the test infrastructure's unused
+// diagnostics, but where the directory, the DIAGNOSTICS directive or a
+// mark switches them on, and NEWER_VERSION_IN_SINCE_KOTLIN with
+// API_VERSION.
+func TestSwitchedOff(t *testing.T) {
+	tests := []struct {
+		path, src string
+		marks     []string
+		off, on   []string
+	}{
+		{"tests/a.kt", "", nil, []string{"UNUSED_VARIABLE", "UNUSED_EXPRESSION", "UNUSED_PARAMETER"}, []string{"NEWER_VERSION_IN_SINCE_KOTLIN"}},
+		{"tests/a.kt", "// WITH_EXTRA_CHECKERS\n", nil, []string{"UNUSED_VARIABLE", "UNUSED_EXPRESSION"}, nil},
+		{"tests/a.kt", "// DIAGNOSTICS: +UNUSED_VARIABLE -DEBUG_INFO_SMARTCAST\n", nil, []string{"UNUSED_EXPRESSION", "DEBUG_INFO_SMARTCAST"}, []string{"UNUSED_VARIABLE"}},
+		{"tests/a.kt", "", []string{"UNUSED_PARAMETER"}, []string{"UNUSED_VARIABLE"}, []string{"UNUSED_PARAMETER"}},
+		{"tests/controlFlowAnalysis/deadCode/a.kt", "", nil, nil, []string{"UNUSED_VARIABLE", "UNUSED_EXPRESSION"}},
+		{"tests/extraCheckers/a.kt", "// DIAGNOSTICS: -UNUSED_PARAMETER\n", nil, []string{"UNUSED_PARAMETER"}, []string{"UNUSED_VARIABLE"}},
+		{"tests/crv/a.kt", "", nil, []string{"UNUSED_VARIABLE"}, []string{"UNUSED_EXPRESSION"}},
+		{"tests/crvFull/a.kt", "// DIAGNOSTICS: +UNUSED_VARIABLE\n", nil, nil, []string{"UNUSED_VARIABLE"}},
+		{"tests/a.kt", "// API_VERSION: 2.3\n", nil, []string{"NEWER_VERSION_IN_SINCE_KOTLIN"}, nil},
+		{"tests/a.kt", "// DONT_WARN_ON_ERROR_SUPPRESSION\n", nil, []string{"ERROR_SUPPRESSION"}, nil},
+	}
+	for i, tt := range tests {
+		test := readTestString(t, tt.src+"fun f() {}\n")
+		test.root, test.path = "diagnostics/", tt.path
+		var ms []mark
+		for _, n := range tt.marks {
+			ms = append(ms, mark{name: n})
+		}
+		off := switchedOff(test, ms)
+		for _, n := range tt.off {
+			if !off[n] {
+				t.Errorf("%d: %s: %s is on, want off", i, tt.path, n)
+			}
+		}
+		for _, n := range tt.on {
+			if off[n] {
+				t.Errorf("%d: %s: %s is off, want on", i, tt.path, n)
+			}
+		}
+	}
+}
