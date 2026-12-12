@@ -776,7 +776,7 @@ func (s Subst) applyArgA(a Arg, pos, v Variance, mode substMode) (Arg, bool) {
 				// the parameter's bound, as kotlinc approximates it:
 				// through a Base<*> of Base<T : Base<T>>, a List<T> is a
 				// List<out Base<*>>.
-				if b, ok := starBound(a.T.Param()); ok {
+				if b, ok := s.starBound(a.T.Param()); ok {
 					return Arg{V: Out, T: withFlags(b, a.T)}, r.V == Out || r.V == In
 				}
 				if p := a.T.Param(); a.T.D && len(p.Bounds) <= 1 {
@@ -921,19 +921,34 @@ func hasParam(t Type, p *TypeParamSym) bool {
 }
 
 // starBound returns the bound of type parameter p that a star projection
-// for it stands for, with stars for its class's type parameters, if it is
-// a class type.
-func starBound(p *TypeParamSym) (Type, bool) {
+// for it stands for, if it is a class type: with stars for its class's
+// type parameters, but for those s gives a type argument without a
+// projection, which the bound takes, as K2's capture of the star is
+// bounded: F of Impl<String, *>, for Impl<I, F : Foo<Out<I>>>, is a
+// Foo<Out<String>>.
+func (s Subst) starBound(p *TypeParamSym) (Type, bool) {
 	if len(p.Bounds) != 1 || p.Bounds[0].K != Class {
 		return Type{}, false
 	}
 	ps := map[*TypeParamSym]bool{p: true}
+	var given Subst
 	if c, ok := p.Owner.(*ClassSym); ok {
 		for _, q := range c.TypeParams {
+			if r, ok := s[q]; ok && q != p && r.V == Inv && !r.Raw && r.T.K != Invalid {
+				if given == nil {
+					given = Subst{}
+				}
+				given[q] = r
+				continue
+			}
 			ps[q] = true
 		}
 	}
-	return starred(p.Bounds[0], ps), true
+	b := starred(p.Bounds[0], ps)
+	if given != nil {
+		b = given.Apply(b)
+	}
+	return b, true
 }
 
 // starred replaces the arguments of t that are the type parameters ps by

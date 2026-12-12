@@ -1277,6 +1277,22 @@ class Two<A, B> {
     typealias T2 = I
 }
 `, []string{"6:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "7:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "8:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "9:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "10:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "12:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "17:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS"}},
+		// A star whose parameter's bound names another parameter reads
+		// as the bound of that parameter's argument, as K2 bounds the
+		// star's capture: F of Impl<String, *> is a Foo<Out<String>>.
+		{"star bounded by another type argument", `
+interface Out<out T> { val arg: T }
+abstract class Foo<out R> { fun bar(arg: @UnsafeVariance R) {} }
+sealed interface Mapper<out E> {
+    sealed interface Impl<out I, F : Foo<Out<I>>> : Mapper<F>
+    fun get(): E
+}
+fun test(m: Mapper.Impl<String, *>, out: Out<*>, s: Out<String>) {
+    val f: Foo<Out<String>> = m.get()
+    m.get().bar(s)
+    m.get().bar(out)
+}
+`, []string{"11:ARGUMENT_TYPE_MISMATCH"}},
 		// An inner typealias is an error, but K2 takes it as inner: its
 		// constructor is called on an instance of its class, of the
 		// instance's type arguments, though not where it expands to an
