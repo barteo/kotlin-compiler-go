@@ -662,7 +662,7 @@ func deprecation(as []syntax.Annotation, targets ...string) depr {
 // program, as its @DeprecatedSinceKotlin among as raises it at the
 // default API version, as the class path's (classfile.KotlinSince): to
 // HIDDEN or ERROR from the versions it reaches, or to none before
-// warningSince. Only the kotlin package and its subpackages may declare
+// warningSince or without versions. Only the kotlin package and its subpackages may declare
 // it (DEPRECATED_SINCE_KOTLIN_OUTSIDE_KOTLIN_SUBPACKAGE).
 func sinceKotlinLevel(d depr, as []syntax.Annotation) depr {
 	for i := range as {
@@ -681,12 +681,16 @@ func sinceKotlinLevel(d depr, as []syntax.Annotation) depr {
 			}
 			return true, !classfile.LaterThan(v, classfile.DefaultAPIVersion)
 		}
-		if set, ok := reached(0, "warningSince"); set && !ok {
+		warnSet, warn := reached(0, "warningSince")
+		errSet, err := reached(1, "errorSince")
+		hiddenSet, hidden := reached(2, "hiddenSince")
+		if warnSet && !warn || !warnSet && !errSet && !hiddenSet {
+			// Without versions, an error, it deprecates nothing.
 			return depr{}
 		}
-		if _, ok := reached(2, "hiddenSince"); ok {
+		if hidden {
 			d.level = "HIDDEN"
-		} else if _, ok := reached(1, "errorSince"); ok && d.level == "WARNING" {
+		} else if err && d.level == "WARNING" {
 			d.level = "ERROR"
 		}
 		break

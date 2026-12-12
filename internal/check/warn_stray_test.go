@@ -15,6 +15,12 @@ func TestWarningsKotlincDoesntReport(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		{"@DeprecatedSinceKotlin without versions", `package kotlin
+@Deprecated("")
+@DeprecatedSinceKotlin
+fun foo() {}
+fun test() { foo() }
+`, []string{"3:error"}},
 		{"projections of a typealias's arguments on a class literal's left side", `
 class UpperBoundOutIn<out A, in T : A>
 typealias UB<A, T> = UpperBoundOutIn<A, T>
