@@ -56,6 +56,7 @@ type builder struct {
 	src    string
 	types  []Kind  // token kinds; remapCurrentToken writes here
 	starts []int32 // len(types)+1 token start offsets
+	soft   []Kind  // the soft keyword each IDENTIFIER spells, or 0 (tokenize)
 	n      int
 	base0  int // index of types[0] in the whole file's token array
 
@@ -82,9 +83,9 @@ type builder struct {
 	lazy bool
 }
 
-func newBuilder(src string, types []Kind, starts []int32, lazy bool) *builder {
+func newBuilder(src string, types []Kind, starts []int32, soft []Kind, lazy bool) *builder {
 	return &builder{
-		src: src, types: types, starts: starts, n: len(types),
+		src: src, types: types, starts: starts, soft: soft, n: len(types),
 		newlines: []bool{true}, join: []bool{true}, lazy: lazy, lastPrecede: -1,
 	}
 }
@@ -128,6 +129,16 @@ func (b *builder) rawTokenText() (string, bool) {
 		return "", false
 	}
 	return b.src[b.starts[b.cur]:b.starts[b.cur+1]], true
+}
+
+// softKeyword returns the soft keyword the current token spells, which
+// matters when it is an IDENTIFIER: its text is that keyword's. It is 0
+// at the end of input and for any other text.
+func (b *builder) softKeyword() Kind {
+	if b.rawEOF() {
+		return 0
+	}
+	return b.soft[b.cur]
 }
 
 func (b *builder) rawAdvance() {
@@ -431,6 +442,7 @@ type psiBuilder interface {
 	error(msg string)
 	tokenType() Kind
 	tokenText() (string, bool)
+	softKeyword() Kind
 	advanceLexer()
 	eof() bool
 	lookAhead(steps int) Kind
@@ -469,6 +481,13 @@ func (t *truncatedBuilder) tokenText() (string, bool) {
 		return "", false
 	}
 	return t.psiBuilder.tokenText()
+}
+
+func (t *truncatedBuilder) softKeyword() Kind {
+	if t.eof() {
+		return 0
+	}
+	return t.psiBuilder.softKeyword()
 }
 
 func (t *truncatedBuilder) tokenType() Kind {

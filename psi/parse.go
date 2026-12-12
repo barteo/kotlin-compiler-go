@@ -23,6 +23,7 @@ const maxNesting = 512
 type Parser struct {
 	kinds  []Kind
 	starts []int32
+	soft   []Kind
 	lexed  []Kind
 	nodes  []node
 }
@@ -42,7 +43,7 @@ func (p *Parser) Parse(path, text string) *Snapshot {
 
 // RetainedBytes returns the size of the buffers the Parser keeps.
 func (p *Parser) RetainedBytes() int {
-	return cap(p.kinds)*2 + cap(p.starts)*4 + cap(p.lexed)*2 + cap(p.nodes)*int(nodeSize)
+	return cap(p.kinds)*2 + cap(p.starts)*4 + cap(p.soft)*2 + cap(p.lexed)*2 + cap(p.nodes)*int(nodeSize)
 }
 
 const nodeSize = 36
@@ -59,7 +60,7 @@ func (p *Parser) ParseMeasured(path, text string) (*Snapshot, ParseStages) {
 func (p *Parser) parse(path, text string, eager bool) (*Snapshot, ParseStages) {
 	var st ParseStages
 	t0 := time.Now()
-	p.kinds, p.starts = tokenize(text, p.kinds[:0], p.starts[:0])
+	p.kinds, p.starts, p.soft = tokenize(text, p.kinds[:0], p.starts[:0], p.soft[:0])
 	p.lexed = append(p.lexed[:0], p.kinds...)
 	t1 := time.Now()
 	st.Lex = t1.Sub(t0)
@@ -67,13 +68,13 @@ func (p *Parser) parse(path, text string, eager bool) (*Snapshot, ParseStages) {
 	w := treeWriter{nodes: append(p.nodes[:0], node{}), lexed: p.lexed}
 	if nesting(p.kinds) > maxNesting {
 		w.open(KindFILE, 0)
-		b := newBuilder(text, p.kinds, p.starts, false)
+		b := newBuilder(text, p.kinds, p.starts, p.soft, false)
 		w.leaves(b, 0, b.n)
 		w.close(int32(len(text)))
 		w.syntaxError(0, int32(len(text)), "nesting too deep")
 		st.Events = time.Since(t1)
 	} else {
-		b := newBuilder(text, p.kinds, p.starts, !eager)
+		b := newBuilder(text, p.kinds, p.starts, p.soft, !eager)
 		kp := createForTopLevel(b)
 		if eager {
 			kp = createForTopLevelNonLazy(b)

@@ -142,7 +142,21 @@ The baseline, medians of 6 runs, Go 1.27.2, 4-core Intel Xeon
 
 Parsed eagerly, the grammar itself takes about 240 ms of testdata's
 time and building the tree about 45 ms; trivia is 19% of the nodes. Half
-of `psi`'s allocation is the marker list and the tree.
+of `psi`'s allocation is the marker list and the tree. `syntax`'s own
+lexer (`syntax.Tokenize`) takes about 77 ms of its time, so its parsing
+proper takes about 45 ms: that, not the lexer, is what `psi`'s grammar
+has to approach.
+
+Progress, on testdata:
+
+- **Lexer.** Words take an ASCII fast path, keywords are found by length
+  and first letter rather than hashed, and operators by their first
+  byte. The lexer also tags each identifier that spells a soft keyword,
+  so the parser matches soft keywords (`at`, `atSet`) by comparing kinds
+  rather than text. Lexing went from about 63 to about 32 ms, and
+  `psi.Parse` with a reused `Parser` got 14% faster, with the same trees
+  (`TestCorpusTrees`, and a differential fuzz against the previous
+  lexer).
 
 ## analysis
 

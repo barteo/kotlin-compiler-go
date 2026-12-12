@@ -107,11 +107,9 @@ func (p *abstractParsing) at(k Kind) bool {
 		return true
 	}
 	t := p.tt()
-	if t == KindIDENTIFIER && isSoftKeyword(k) {
-		if s, ok := p.b.tokenText(); ok && keywordValue[k] == s {
-			p.b.remapCurrentToken(k)
-			return true
-		}
+	if t == KindIDENTIFIER && isSoftKeyword(k) && p.b.softKeyword() == k {
+		p.b.remapCurrentToken(k)
+		return true
 	}
 	if k == KindIDENTIFIER && isSoftKeyword(t) {
 		p.b.remapCurrentToken(KindIDENTIFIER)
@@ -140,11 +138,9 @@ func (p *abstractParsing) atSet(s tokenSet) bool {
 	}
 	t := p.tt()
 	if t == KindIDENTIFIER {
-		if text, ok := p.b.tokenText(); ok {
-			if kw, ok := softKeywordTexts[text]; ok && s.has(kw) {
-				p.b.remapCurrentToken(kw)
-				return true
-			}
+		if kw := p.b.softKeyword(); kw != 0 && s.has(kw) {
+			p.b.remapCurrentToken(kw)
+			return true
 		}
 	} else if s.has(KindIDENTIFIER) && isSoftKeyword(t) {
 		p.b.remapCurrentToken(KindIDENTIFIER)

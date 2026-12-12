@@ -46,11 +46,21 @@ type lexer struct {
 	// tokStart is where the token returned by next starts; a comment
 	// starts before the text matched last.
 	tokStart int
+	// soft is the soft keyword the IDENTIFIER next returned spells, or 0.
+	soft Kind
 }
 
 // tokenize splits src into tokens covering it exactly. kinds[i] spans
 // [starts[i], starts[i+1]); starts has one extra entry equal to len(src).
-func tokenize(src string, kinds []Kind, starts []int32) ([]Kind, []int32) {
+// soft[i] is the soft keyword an IDENTIFIER token spells, or 0, so that
+// the parser matches soft keywords without comparing text.
+func tokenize(src string, kinds []Kind, starts []int32, soft []Kind) ([]Kind, []int32, []Kind) {
+	if n := len(src)/4 + 16; cap(kinds) < n {
+		// About one token per four bytes of Kotlin.
+		kinds = make([]Kind, 0, n)
+		starts = make([]int32, 0, n+1)
+		soft = make([]Kind, 0, n)
+	}
 	lx := lexer{src: src, interpReq: -1}
 	for {
 		k, ok := lx.next()
@@ -59,9 +69,10 @@ func tokenize(src string, kinds []Kind, starts []int32) ([]Kind, []int32) {
 		}
 		kinds = append(kinds, k)
 		starts = append(starts, int32(lx.tokStart))
+		soft = append(soft, lx.soft)
 	}
 	starts = append(starts, int32(len(src)))
-	return kinds, starts
+	return kinds, starts, soft
 }
 
 func (lx *lexer) push(st lexState) {
@@ -140,7 +151,14 @@ func (lx *lexer) matchIdent(i int) int {
 	if n == 0 || !isLetter(r) {
 		return -1
 	}
-	j := i + n
+	return lx.identEnd(i + n)
+}
+
+// identEnd returns the end of the identifier part starting at j.
+func (lx *lexer) identEnd(j int) int {
+	for j < len(lx.src) && asciiIdentPart[lx.src[j]] {
+		j++
+	}
 	for {
 		r, n := lx.runeAt(j)
 		if n == 0 || !isIdentPart(r) {
@@ -149,6 +167,16 @@ func (lx *lexer) matchIdent(i int) int {
 		j += n
 	}
 }
+
+// asciiIdentStart and asciiIdentPart are isLetter and isIdentPart for
+// ASCII bytes; they are false for every other byte.
+var asciiIdentStart, asciiIdentPart = func() (start, part [256]bool) {
+	for c := 0; c < utf8.RuneSelf; c++ {
+		start[c] = isLetter(rune(c))
+		part[c] = isIdentPart(rune(c))
+	}
+	return
+}()
 
 // matchEscape returns the end of {ESCAPE_SEQUENCE} at i, or -1.
 func (lx *lexer) matchEscape(i int) int {
@@ -172,6 +200,7 @@ func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 // end of input.
 func (lx *lexer) next() (Kind, bool) {
 	lx.tokStart = lx.pos
+	lx.soft = 0
 	for {
 		if lx.pos >= len(lx.src) {
 			switch lx.state {
@@ -313,6 +342,8 @@ func (lx *lexer) lexShortTemplate() (Kind, bool) {
 	k := KindIDENTIFIER
 	if lx.src[lx.pos:e] == "this" {
 		k = KindTHIS_KEYWORD
+	} else if kw, soft, ok := lookupKeyword(lx.src[lx.pos:e]); ok && soft {
+		lx.soft = kw
 	}
 	lx.pos = e
 	lx.pop()
@@ -365,9 +396,26 @@ var multiOps = []struct {
 	{"..", KindRANGE}, {"::", KindCOLONCOLON}, {";;", KindDOUBLE_SEMICOLON},
 }
 
+// multiOpsByFirst is multiOps by the operator's first byte, in order.
+var multiOpsByFirst = func() (t [256][]struct {
+	text string
+	kind Kind
+}) {
+	for _, op := range multiOps {
+		t[op.text[0]] = append(t[op.text[0]], op)
+	}
+	return t
+}()
+
 func (lx *lexer) lexMain() (Kind, bool) {
 	p := lx.pos
 	c := lx.src[p]
+
+	// A word: nothing that comes before {IDENTIFIER} in the rules below
+	// starts with a letter.
+	if asciiIdentStart[c] {
+		return lx.lexWord(p, lx.identEnd(p+1)), true
+	}
 
 	// String start: {INTERPOLATION}?\"
 	if c == '"' || c == '$' {
@@ -462,16 +510,7 @@ func (lx *lexer) lexMain() (Kind, bool) {
 		}
 	}
 	if e := lx.matchIdent(p); e > 0 {
-		// "as?" is longer than the keyword "as".
-		if e == p+2 && lx.src[p:e] == "as" && lx.at(e) == '?' {
-			lx.pos = e + 1
-			return KindAS_SAFE, true
-		}
-		lx.pos = e
-		if k, ok := hardKeywords[lx.src[p:e]]; ok {
-			return k, true
-		}
-		return KindIDENTIFIER, true
+		return lx.lexWord(p, e), true
 	}
 	if c == '!' && (lx.has(p, "!in") || lx.has(p, "!is")) {
 		if r, n := lx.runeAt(p + 3); n > 0 && isIdentPart(r) {
@@ -479,7 +518,7 @@ func (lx *lexer) lexMain() (Kind, bool) {
 			return KindEXCL, true
 		}
 	}
-	for _, op := range multiOps {
+	for _, op := range multiOpsByFirst[c] {
 		if lx.has(p, op.text) {
 			lx.pos = p + len(op.text)
 			return op.kind, true
@@ -497,6 +536,24 @@ func (lx *lexer) lexMain() (Kind, bool) {
 	_, n := lx.runeAt(p)
 	lx.pos = p + n
 	return KindBAD_CHARACTER, true
+}
+
+// lexWord returns the kind of the identifier or keyword [p, e), and
+// moves past it.
+func (lx *lexer) lexWord(p, e int) Kind {
+	// "as?" is longer than the keyword "as".
+	if e == p+2 && lx.src[p] == 'a' && lx.src[p+1] == 's' && lx.at(e) == '?' {
+		lx.pos = e + 1
+		return KindAS_SAFE
+	}
+	lx.pos = e
+	if k, soft, ok := lookupKeyword(lx.src[p:e]); ok {
+		if !soft {
+			return k
+		}
+		lx.soft = k
+	}
+	return KindIDENTIFIER
 }
 
 // matchChar returns the end of {CHARACTER_LITERAL} at p.

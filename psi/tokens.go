@@ -167,3 +167,44 @@ func isSoftKeyword(k Kind) bool { return softKeywords.has(k) }
 
 // kExclEqEqEq is KtTokens.EXCLEQEQEQ ("!=="), which psi names EXCLEQEQ.
 const kExclEqEqEq = KindEXCLEQEQ
+
+// maxKeywordLen is the length of the longest keyword, hard or soft.
+const maxKeywordLen = 11
+
+// keywordEntry is a keyword's text and kind.
+type keywordEntry struct {
+	text string
+	kind Kind
+	soft bool
+}
+
+// keywordBuckets holds the hard and soft keywords by length and first
+// letter, all of them being lower-case ASCII, so that the lexer finds a
+// word's keyword without hashing it.
+var keywordBuckets = func() (t [maxKeywordLen + 1][26][]keywordEntry) {
+	add := func(m map[string]Kind, soft bool) {
+		for s, k := range m {
+			if len(s) > maxKeywordLen || s[0] < 'a' || s[0] > 'z' {
+				panic("psi: keyword " + s + " doesn't fit keywordBuckets")
+			}
+			t[len(s)][s[0]-'a'] = append(t[len(s)][s[0]-'a'], keywordEntry{s, k, soft})
+		}
+	}
+	add(hardKeywords, false)
+	add(softKeywordTexts, true)
+	return t
+}()
+
+// lookupKeyword returns the keyword s spells, if any, and whether it is a
+// soft one.
+func lookupKeyword(s string) (k Kind, soft, ok bool) {
+	if len(s) < 2 || len(s) > maxKeywordLen || s[0] < 'a' || s[0] > 'z' {
+		return 0, false, false
+	}
+	for _, e := range keywordBuckets[len(s)][s[0]-'a'] {
+		if e.text == s {
+			return e.kind, e.soft, true
+		}
+	}
+	return 0, false, false
+}

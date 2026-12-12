@@ -266,7 +266,7 @@ func (w *treeWriter) emit(b *builder) {
 // a fresh builder parses just those tokens, as lexed.
 func (w *treeWriter) reparse(b *builder, lo, hi int, k Kind) {
 	copy(b.types[lo:hi], w.lexed[b.base0+lo:b.base0+hi])
-	sb := newBuilder(b.src, b.types[lo:hi], b.starts[lo:hi+1], true)
+	sb := newBuilder(b.src, b.types[lo:hi], b.starts[lo:hi+1], b.soft[lo:hi], true)
 	sb.base0 = b.base0 + lo
 	p := createForTopLevel(sb)
 	if k == KindBLOCK {
