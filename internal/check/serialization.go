@@ -1267,10 +1267,17 @@ func cloneValue(dst, src reflect.Value, seen map[uintptr]reflect.Value) {
 // replaceIdents replaces the names in a parsed tree that are keys of
 // repl, used as expressions, with repl's expressions.
 func replaceIdents(v reflect.Value, repl map[string]syntax.Expr) {
+	replaceIdentsIn(v, repl, map[uintptr]bool{})
+}
+
+// replaceIdentsIn is replaceIdents, with seen holding the nodes it has
+// been to, as a node can point back to one around it (Jump.Target).
+func replaceIdentsIn(v reflect.Value, repl map[string]syntax.Expr, seen map[uintptr]bool) {
 	switch v.Kind() {
 	case reflect.Pointer:
-		if !v.IsNil() {
-			replaceIdents(v.Elem(), repl)
+		if !v.IsNil() && !seen[v.Pointer()] {
+			seen[v.Pointer()] = true
+			replaceIdentsIn(v.Elem(), repl, seen)
 		}
 	case reflect.Interface:
 		if v.IsNil() {
@@ -1282,17 +1289,17 @@ func replaceIdents(v reflect.Value, repl map[string]syntax.Expr) {
 				return
 			}
 		}
-		replaceIdents(v.Elem(), repl)
+		replaceIdentsIn(v.Elem(), repl, seen)
 	case reflect.Slice:
 		for i := range v.Len() {
-			replaceIdents(v.Index(i), repl)
+			replaceIdentsIn(v.Index(i), repl, seen)
 		}
 	case reflect.Struct:
 		if v.Type().PkgPath() != posType.PkgPath() {
 			return
 		}
 		for i := range v.NumField() {
-			replaceIdents(v.Field(i), repl)
+			replaceIdentsIn(v.Field(i), repl, seen)
 		}
 	}
 }

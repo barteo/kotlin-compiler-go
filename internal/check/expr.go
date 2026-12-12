@@ -5034,6 +5034,17 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				// Whatever the receiver's own errors, as an ambiguity's
 				// (callReceiver leaves the call to errorRecvExt).
 				if t, ok := c.errorRecvExt(x, fn, rt, want, sink); ok {
+					if fn.Safe && t.K != types.Invalid {
+						// As K2, whose safe call is nullable whatever its
+						// receiver: a?.foo() ?: x of an unresolved a isn't
+						// a useless elvis.
+						fn.SafeT = t
+						if t.K != types.Unit {
+							fn.Nothing = t.K == types.Nothing && !t.N
+							fn.SelNonNull = !types.MayBeNull(t)
+							t = t.Nullable()
+						}
+					}
 					return t
 				}
 			}

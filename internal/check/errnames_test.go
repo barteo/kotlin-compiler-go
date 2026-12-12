@@ -128,6 +128,14 @@ fun t() {
     a.foo2(1).zzz
 }
 `, []string{"5:ARGUMENT_TYPE_MISMATCH", "5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE"}},
+		// Such a call made safe: as K2's, it is nullable whatever its
+		// receiver, Boolean? here.
+		{"safe extension calls on unresolved receivers", `
+fun Any.ab(): Boolean = true
+fun t() {
+    val z: Boolean = aaa?.ab()
+}
+`, []string{"4:UNRESOLVED_REFERENCE", "4:INITIALIZER_TYPE_MISMATCH"}},
 		// A lambda for a parameter of a class type with the call's
 		// variables, which no function type is a subtype of: as K2,
 		// the lambda's mismatch, and the variables it leaves uninferred.
