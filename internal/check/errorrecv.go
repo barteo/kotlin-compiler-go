@@ -38,18 +38,20 @@ func ownRecv(f *types.FunSym) bool {
 //
 // Of another error type, as K2's of a name it couldn't resolve, whose
 // calls' receiver mismatches it doesn't report (ErrorNodeDiagnostic-
-// CollectorComponent's cannotBeResolved), only a call that takes a
-// lambda, for which errorRecvCall reports what nothing infers, is
-// resolved so: its lambda is checked with the error type for those type
-// parameters too, as K2 checks it. zz() checkType { _<Int>() } reports
-// T at checkType and _'s receiver.
+// CollectorComponent's cannotBeResolved), a call on a receiver as
+// written, or infix, is resolved so too, without the mismatch: zz.to(1)
+// and zz to 1 report A and B at to. Of a call on an implicit receiver,
+// only one that takes a lambda, for which errorRecvCall reports what
+// nothing infers: its lambda is checked with the error type for those
+// type parameters too, as K2 checks it. zz() checkType { _<Int>() }
+// reports T at checkType and _'s receiver.
 func (c *Checker) errorRecvExt(x *syntax.Call, fn *syntax.Member, rt types.Type, want types.Type, sink *system) (types.Type, bool) {
 	if isDynamic(rt) || isPlaceholder(rt) || anyMember[fn.Name] { // K2 finds Any's members
 		return types.InvalidType, false
 	}
 	reported := reportedError(rt)
 	lambda := slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { l, ok := a.(*syntax.Lambda); return ok && l.Ref == nil })
-	if !reported && !lambda {
+	if !reported && !lambda && !fn.Written && !x.Infix {
 		return types.InvalidType, false
 	}
 	cands := c.errorRecvExts(fn.Name, x, rt)
@@ -60,7 +62,27 @@ func (c *Checker) errorRecvExt(x *syntax.Call, fn *syntax.Member, rt types.Type,
 		}
 	}
 	if len(plain) > 0 && !reported {
-		return types.InvalidType, false
+		if !fn.Written || c.componentCalls[x] {
+			return types.InvalidType, false
+		}
+		// As K2, the call resolves, to a value of its type, but the
+		// errors of its candidates, whose receiver is an error, aren't
+		// reported, but for those in its arguments: a.foo1()("1") of an
+		// unresolved a and Any.foo1(): (Int) -> Unit is the invoke's
+		// ARGUMENT_TYPE_MISMATCH, a.foo2("") nothing.
+		n := len(c.errs)
+		t := c.resolve(x, plain, want, sink)
+		at := map[syntax.Pos]bool{x.P: true, fn.P: true}
+		for _, a := range x.Args {
+			at[syntax.StartPos(a)] = true
+		}
+		c.errs = append(c.errs[:n], slices.DeleteFunc(slices.Clone(c.errs[n:]), func(e *syntax.Error) bool {
+			return at[e.Pos] && e.Name != "UNRESOLVED_REFERENCE"
+		})...)
+		if x.Sym == nil {
+			return types.InvalidType, true
+		}
+		return t, true
 	}
 	if len(plain) > 0 {
 		// As K2, which doesn't report the ambiguity of candidates that

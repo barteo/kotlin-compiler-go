@@ -32,6 +32,7 @@ func ResolveReturnLabels(f *File, dead map[any][]string) {
 type labelScope struct {
 	name string
 	fun  bool
+	decl *FunDecl // of a function's
 }
 
 type labelResolver struct {
@@ -75,7 +76,7 @@ func (r *labelResolver) fun(d *FunDecl) {
 	if d == nil {
 		return
 	}
-	r.stack = append(r.stack, labelScope{d.Name, true})
+	r.stack = append(r.stack, labelScope{d.Name, true, d})
 	r.node(d.Body)
 	if d.ExprBody != nil {
 		r.node(d.ExprBody)
@@ -94,22 +95,34 @@ func (r *labelResolver) node(n any) {
 	if b, ok := n.(*Block); ok && b == nil {
 		return
 	}
+	switch m := n.(type) {
+	case *LocalFun:
+		r.fun(m.Decl)
+		return
+	case *LocalClass:
+		r.class(m.Decl)
+		return
+	case *ObjectExpr:
+		// An expression body that is an object: fun g() = object { }.
+		r.class(m.Decl)
+		return
+	}
 	depth := len(r.stack)
 	for _, l := range r.dead[n] {
-		r.stack = append(r.stack, labelScope{l, false})
+		r.stack = append(r.stack, labelScope{l, false, nil})
 	}
 	switch n := n.(type) {
 	case *Lambda:
 		if n.Label != "" && n.Ref == nil {
-			r.stack = append(r.stack, labelScope{n.Label, true})
+			r.stack = append(r.stack, labelScope{n.Label, true, nil})
 		}
 	case *While:
 		if n.Label != "" {
-			r.stack = append(r.stack, labelScope{n.Label, false})
+			r.stack = append(r.stack, labelScope{n.Label, false, nil})
 		}
 	case *For:
 		if n.Label != "" {
-			r.stack = append(r.stack, labelScope{n.Label, false})
+			r.stack = append(r.stack, labelScope{n.Label, false, nil})
 		}
 	}
 	Inspect(n, func(m any) bool {
@@ -146,13 +159,23 @@ func (r *labelResolver) node(n any) {
 }
 
 func (r *labelResolver) jump(j *Jump) {
-	if j.Kind != RETURN || j.Label == "" {
+	if j.Kind != RETURN {
+		return
+	}
+	if j.Label == "" {
+		for i := len(r.stack) - 1; i >= 0; i-- {
+			if d := r.stack[i].decl; d != nil {
+				j.Target = d
+				return
+			}
+		}
 		return
 	}
 	for i := len(r.stack) - 1; i >= 0; i-- {
 		if s := r.stack[i]; s.name == j.Label {
 			if s.fun {
 				j.LabelKind = LabelFun
+				j.Target = s.decl
 			} else {
 				j.LabelKind = LabelNotFun
 			}

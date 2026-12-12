@@ -717,11 +717,17 @@ func missingType(e psi.NodeRef) bool {
 			switch q := p.Parent(); q.NumericKind() {
 			case psi.KindCONTEXT_RECEIVER:
 				return true
+			case psi.KindTYPE_PROJECTION:
+				// A<, A< at the end of the file: an error type argument.
+				return !prev(q).Valid() || prev(q).NumericKind() == psi.KindLT || prev(q).NumericKind() == psi.KindCOMMA
 			case psi.KindVALUE_PARAMETER:
 				return q.Parent().Parent().NumericKind() == psi.KindFUNCTION_TYPE
 			}
 		}
 		return prev(e).NumericKind() == psi.KindMODIFIER_LIST
+	case psi.KindTYPE_ARGUMENT_LIST:
+		// A<B with no '>': FIR keeps its arguments.
+		return prev(e).NumericKind() == psi.KindTYPE_PROJECTION && !has(p, psi.KindGT)
 	}
 	return false
 }

@@ -2510,6 +2510,12 @@ type Jump struct {
 	// to name around it: the checker reports a label it can't return to
 	// by it.
 	LabelKind LabelKind
+	// Target is the function, declared in the file, that the parser
+	// found the return to name: the innermost around a bare return, or
+	// the one return@label names. The checker checks the value of a
+	// return that can't leave it, from a local function or an object,
+	// against its return type, as K2 does.
+	Target *FunDecl
 	// Lambda is set by the checker on a return from a lambda,
 	// return@label: the lambda it leaves.
 	Lambda *Lambda

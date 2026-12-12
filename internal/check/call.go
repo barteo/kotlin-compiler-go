@@ -1765,6 +1765,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		single = len(cs) == 1
 	}
+	if !single && len(clArgs) == 0 && len(atoms) == 0 {
+		if cd := errorArgNonVararg(x, cs, ts); cd != nil {
+			cs, single = []*candidate{cd}, true
+		}
+	}
 	var best *candidate
 	if single {
 		best = cs[0]
@@ -1947,6 +1952,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			uninferred := c.clBranchFallback(x, clBranches)
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), name, strings.Join(names, ", "))
+			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
 			} else if uninferred {
 				// As kotlinc, which doesn't report the ambiguity of
 				// candidates that an if's literals, which nothing
@@ -3268,12 +3274,19 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 			c.arityError(x, name, []callee{*cl}, want)
 			return
 		}
+		if errorArg(x, c.args(x, nil)) {
+			// g(c) of g(Int, Int) and g(String, Int), c unresolved: as
+			// K2, whose candidates are all inapplicable to an argument of
+			// the error type, the call isn't reported, its argument is.
+			return
+		}
 		report(at, "NONE_APPLICABLE")
 		// As K2's NONE_APPLICABLE, the errors every candidate has are
 		// the call's too: bar() of bar(a: Any) and bar(a: Int).
 		for _, p := range sharedMissing(x, cands) {
 			c.errorf(at, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p)
 		}
+		return
 	case excess < 0:
 		report(at, "NO_VALUE_FOR_PARAMETER")
 		if cl := cands[0]; cl.given == nil {
@@ -3308,6 +3321,17 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 		return
 	}
 	c.args(x, nil)
+}
+
+// errorArg reports whether an argument of x other than a lambda, whose
+// types ts gives, is of the error type.
+func errorArg(x *syntax.Call, ts []types.Type) bool {
+	for i, t := range ts {
+		if _, lambda := x.Args[i].(*syntax.Lambda); t.K == types.Invalid && !lambda {
+			return true
+		}
+	}
+	return false
 }
 
 // missingArgsUninferred reports, as K2's CANNOT_INFER_PARAMETER_TYPE, the
@@ -3710,6 +3734,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 			}
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), cs[0].f.Name, strings.Join(names, ", "))
+			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
 			} else {
 				c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take (%s)", len(match), cs[0].f.Name, strings.Join(names, ", "))
 				c.ambiguities++
@@ -5571,6 +5596,74 @@ func (c *Checker) errorArgAmbiguous(x *syntax.Call, cands []callee) bool {
 		}
 	}
 	return n > 1
+}
+
+// modifierInapplicable reports, as NONE_APPLICABLE, operator or infix
+// call x whose n candidates that take its arguments, f(i), all lack the
+// modifier: K2 finds them inapplicable, not ambiguous, i(1, 1) of two
+// Int.invoke that aren't operators.
+func (c *Checker) modifierInapplicable(x *syntax.Call, n int, f func(i int) *types.FunSym) bool {
+	for i := range n {
+		if x.Operator && f(i).Operator || x.Infix && f(i).Infix || !x.Operator && !x.Infix {
+			return false
+		}
+	}
+	p := x.P
+	if x.Infix {
+		p = calleePos(x)
+	}
+	c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for '%s' is applicable", n, f(0).Name)
+	return true
+}
+
+// errorArgNonVararg returns, of candidates cs of call x, ts its
+// arguments' types, one of which is an error type, the one that takes
+// none of the arguments as a vararg's elements, where each of the others
+// takes some, for the same types: K2, for which the error type fits
+// them all, finds it the most specific, and infers its type parameters,
+// which the error type doesn't fix: listOf(T), not listOf(vararg T), of
+// listOf(unresolved), which is CANNOT_INFER_PARAMETER_TYPE for T.
+func errorArgNonVararg(x *syntax.Call, cs []*candidate, ts []types.Type) *candidate {
+	if !slices.ContainsFunc(ts, func(t types.Type) bool { return t.K == types.Invalid }) {
+		return nil
+	}
+	for _, a := range x.Args {
+		if _, lambda := a.(*syntax.Lambda); lambda || isSpread(a) {
+			return nil
+		}
+	}
+	varargs := func(cd *candidate) bool {
+		for j := range x.Args {
+			if cd.param(j).Vararg {
+				return true
+			}
+		}
+		return false
+	}
+	var best *candidate
+	for _, cd := range cs {
+		if !varargs(cd) {
+			if best != nil {
+				return nil
+			}
+			best = cd
+		}
+	}
+	if best == nil || len(best.tparams) == 0 {
+		return nil
+	}
+	for _, cd := range cs {
+		if cd == best {
+			continue
+		}
+		for j := range x.Args {
+			a, b := best.argType(j, x.Args), cd.argType(j, x.Args)
+			if !(a.IsParam() && b.IsParam() || a == b) {
+				return nil
+			}
+		}
+	}
+	return best
 }
 
 // hasErrorArg reports whether call x has an argument of an error type.

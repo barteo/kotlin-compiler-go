@@ -1148,9 +1148,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   inapplicable, is reported as K2 does at the call, but its explicit
   type arguments are not: `x checkType { _<Int>() }` reports `_`'s
   receiver, and K2 also reports `CANNOT_INFER_PARAMETER_TYPE` at
-  `<Int>`. Nor is a value whose type only has an error type for a type
-  argument such an error: `iv.gi()` for `iv: Inv<Unresolved>` and `fun
-  <T> Inv<T>.gi()` is no error.
+  `<Int>`.
 - An instance of a Java annotation of the program's Java sources,
   `J(x)`, must be given the arguments of the elements with default
   values: `kc` doesn't evaluate a Java source's default values. Nor can

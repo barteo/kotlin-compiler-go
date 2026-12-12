@@ -76,6 +76,46 @@ func (c *Checker) wrongRecvProps(name string) []*types.FunSym {
 	return out
 }
 
+// intersectionWrongRecv reports the call (or, with prop, the read) of
+// name on an explicit receiver of an intersection type rt, A & B, that
+// no function of the name takes, as K2 does: it counts as candidates
+// the extensions of the standard library's default imports too, which
+// it doesn't for other receivers (x.count() of an Any x is just
+// unresolved): NONE_APPLICABLE for z.count() of the
+// Comparable<*> & Serializable that if (b) "" else 1 is.
+func (c *Checker) intersectionWrongRecv(p syntax.Pos, name string, rt types.Type, prop bool) bool {
+	if rt.K == types.Invalid || !rt.NonNull().IsIntersection() {
+		return false
+	}
+	return c.wrongReceiver1(p, name, false, func(name string) []*types.FunSym {
+		var out []*types.FunSym
+		if prop {
+			out = c.wrongRecvProps(name)
+		} else {
+			out = c.wrongRecvFuns(name)
+		}
+		seen := map[*types.FunSym]bool{}
+		for _, f := range out {
+			seen[f] = true
+		}
+		for _, r := range c.u.ext.defaultRefs() {
+			var fs []*types.FunSym
+			if prop {
+				fs = c.u.ext.pkgExtPropsIn(r, name)
+			} else {
+				fs = c.u.ext.pkgFunsWhereIn(r, name, false, extFuns, nil)
+			}
+			for _, f := range fs {
+				if !seen[f] && (prop || f.Ext) && !c.hiddenFun(f) && !deprecatedHidden(f) {
+					seen[f] = true
+					out = append(out, f)
+				}
+			}
+		}
+		return out
+	})
+}
+
 // deprecatedHidden reports whether f is deprecated with level HIDDEN,
 // which no call chooses.
 func deprecatedHidden(f *types.FunSym) bool {

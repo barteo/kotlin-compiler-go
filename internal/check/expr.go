@@ -4209,7 +4209,7 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 			if k := c.classRef(x.X); k != nil && !k.Object && c.companionWrongRecv(x.P, x.Name, false) {
 				return types.InvalidType // D.p on D's companion, for a companion extension of C
 			}
-			if c.wrongReceiverProp(x.P, x.Name, false) {
+			if c.intersectionWrongRecv(x.P, x.Name, rt, true) || c.wrongReceiverProp(x.P, x.Name, false) {
 				return c.wrongRecvRet
 			}
 			if c.assignTarget != x && c.nameBasedRead != x && x.Written && len(c.wrongRecvFuns(x.Name)) > 0 {
@@ -5034,6 +5034,17 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 				// Whatever the receiver's own errors, as an ambiguity's
 				// (callReceiver leaves the call to errorRecvExt).
 				if t, ok := c.errorRecvExt(x, fn, rt, want, sink); ok {
+					if fn.Safe && t.K != types.Invalid {
+						// As K2, whose safe call is nullable whatever its
+						// receiver: a?.foo() ?: x of an unresolved a isn't
+						// a useless elvis.
+						fn.SafeT = t
+						if t.K != types.Unit {
+							fn.Nothing = t.K == types.Nothing && !t.N
+							fn.SelNonNull = !types.MayBeNull(t)
+							t = t.Nullable()
+						}
+					}
 					return t
 				}
 			}
@@ -5202,6 +5213,16 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 					return c.safeInvoke(x, fn, want, sink)
 				}
 				ensureVar(p)
+				if p.InProgress && !p.Resolved {
+					// Whose type is being inferred: as K2, for which it's
+					// an error type, no function, C().h() in h's
+					// initializer, instead of the recursion.
+					p.ReentryReported++
+					c.u.reentries.Add(1)
+					c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type <ERROR> cannot be invoked as a function", fn.Name)
+					c.args(x, nil)
+					return types.InvalidType
+				}
 				fn.Prop = p
 				if !c.propVisible(p) {
 					c.invisibleProp(fn.P, p)
@@ -6102,7 +6123,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 		if c.propertyCalled(x, fn, rt, false) {
 			return types.InvalidType
 		}
-		if c.wrongReceiver(fn.P, fn.Name, false) {
+		if c.intersectionWrongRecv(fn.P, fn.Name, rt, false) || c.wrongReceiver(fn.P, fn.Name, false) {
 			c.pclaWrongReceiver(x, fn.X, fn.P, fn.Name)
 			c.args(x, nil)
 			return c.wrongRecvRet
@@ -7530,6 +7551,7 @@ func (c *Checker) jump(x *syntax.Jump) {
 		switch {
 		case c.fn == nil:
 			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'return' is not allowed here")
+			c.notAllowedReturn(x)
 		case !c.leave(c.base, x):
 			c.leftReturnValue(x)
 		case !c.retAllowed && c.exprBodyReturn(x):
@@ -7581,6 +7603,9 @@ func (c *Checker) jump(x *syntax.Jump) {
 // kotlinc does: return 2 in a lambda of fun f(): String.
 func (c *Checker) leftReturnValue(x *syntax.Jump) {
 	switch {
+	case !c.fn.Resolved && x.Target != nil && x.Target.Sym == c.fn && c.notAllowedReturn(x):
+		// Its type is inferred from its body: the value is checked
+		// against it once it is.
 	case !c.fn.Resolved:
 		// Its type is inferred from its body: return needs it declared.
 		if x.X != nil {

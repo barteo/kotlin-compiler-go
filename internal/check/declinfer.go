@@ -188,6 +188,7 @@ func (c *Checker) inferFun(d *syntax.FunDecl) {
 	c.state = saved
 	sym.InProgress = false
 	sym.Resolved = true
+	c.checkNotAllowedRets(d)
 	if sym.Reentered > 0 && sym.ReentryReported == 0 {
 		c.errorf(d.P, "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "type checking has run into a recursive problem; specify the return type of '%s'", d.Name)
 	}

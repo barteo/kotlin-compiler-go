@@ -391,7 +391,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || namelessTypeParam(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -417,6 +417,31 @@ func nonLocalDestructuring(e psi.NodeRef) bool {
 func namelessTypeParam(e psi.NodeRef) bool {
 	p := e.Parent()
 	return e.NumericKind() == psi.KindERROR_ELEMENT && p.NumericKind() == psi.KindTYPE_PARAMETER && !child(p, psi.KindIDENTIFIER).Valid() && !next(e).Valid() && !prev(e).Valid()
+}
+
+// typeParamListTail reports whether the psi error element e ends a type
+// parameter list that has no '>', class C<'T> { open fun f(), whose
+// parameters FIR keeps as it ignores the tokens after them.
+func typeParamListTail(e psi.NodeRef) bool {
+	p := e.Parent()
+	return e.NumericKind() == psi.KindERROR_ELEMENT && p.NumericKind() == psi.KindTYPE_PARAMETER_LIST && !next(e).Valid() && !has(p, psi.KindGT)
+}
+
+// accessorExpected reports whether the psi error element e is the empty
+// one that ends a property with an initializer where psi expects an
+// accessor, val o = data object : I {}, which FIR keeps with its
+// initializer.
+func accessorExpected(e psi.NodeRef) bool {
+	p := e.Parent()
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && !next(e).Valid() &&
+		p.NumericKind() == psi.KindPROPERTY && has(p, psi.KindEQ) && prev(e).Valid() && prev(e).NumericKind() != psi.KindEQ
+}
+
+// argTypeSpec reports whether the psi error element e is a type after an
+// argument, f(c: A), which FIR leaves out of the call.
+func argTypeSpec(e psi.NodeRef) bool {
+	return e.NumericKind() == psi.KindERROR_ELEMENT && e.Parent().NumericKind() == psi.KindVALUE_ARGUMENT_LIST &&
+		prev(e).NumericKind() == psi.KindVALUE_ARGUMENT && first(e).NumericKind() == psi.KindCOLON
 }
 
 // destructuringClose reports whether the psi error element e is where a
@@ -608,9 +633,9 @@ func namelessFun(n psi.NodeRef) bool {
 
 // emptySelector reports whether the psi node e is the empty error element
 // of a qualified expression without its selector, f()., whose lowering
-// keeps the receiver as FIR does. A receiver of names only may be a
-// package or a class, which FIR resolves differently, and isn't kept,
-// but in a string template.
+// keeps the receiver as FIR does. FIR resolves a receiver of names only,
+// E. or kotlin., as a value: a class without a companion object or a
+// package is an error there too.
 func emptySelector(e psi.NodeRef) bool {
 	p := e.Parent()
 	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() || next(e).Valid() ||
@@ -620,20 +645,7 @@ func emptySelector(e psi.NodeRef) bool {
 	if k := prev(e).NumericKind(); k != psi.KindDOT && k != psi.KindSAFE_ACCESS {
 		return false
 	}
-	x := exprChild(p)
-	if p.Parent().NumericKind() == psi.KindLONG_STRING_TEMPLATE_ENTRY && x.NumericKind() == psi.KindREFERENCE_EXPRESSION {
-		// But a single name in a template, "${buf.}", which kotlinc
-		// resolves as a value.
-		return true
-	}
-	for x.NumericKind() == psi.KindDOT_QUALIFIED_EXPRESSION {
-		ops := operands(x)
-		if len(ops) != 2 || ops[1].NumericKind() != psi.KindREFERENCE_EXPRESSION {
-			return true
-		}
-		x = ops[0]
-	}
-	return x.Valid() && x.NumericKind() != psi.KindREFERENCE_EXPRESSION
+	return exprChild(p).Valid()
 }
 
 // missingCtorKeyword reports whether the psi error element e is where
