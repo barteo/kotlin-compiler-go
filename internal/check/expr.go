@@ -564,6 +564,18 @@ func (c *Checker) callExpr(x *syntax.Call, want types.Type, sink *system) types.
 		if primitive && !c.clOn() && !c.annotDefault && c.annotArgs == 0 {
 			t = c.primitiveLiteralMismatch(x, t, n)
 		}
+		if x.Literal && !c.clOn() && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return a.Type().K == types.Invalid }) {
+			// As kotlinc, [a] of an unresolved a is an Array of an
+			// error type, not one whose type it can't infer: an elvis
+			// on it is still useless.
+			c.errs = append(c.errs[:n:n], slices.DeleteFunc(slices.Clone(c.errs[n:]), func(e *syntax.Error) bool {
+				return e.Pos == x.P && e.Name == "CANNOT_INFER_PARAMETER_TYPE"
+			})...)
+			if t.K == types.Invalid {
+				t = types.GenericType(types.ArrayClass, []types.Arg{{T: types.InvalidType}})
+				x.T = t
+			}
+		}
 	} else {
 		t = c.call(x, want, sink)
 	}

@@ -233,21 +233,19 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5608 of the 5635 warnings the tests expect (99.5%) on their lines, and 2 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5610 of the 5635 warnings the tests expect (99.6%) on their lines, and 2 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 168 warnings kc reports, 149 are on every line the tests expect them and nowhere else; the table lists the other 19.
+Of the 168 warnings kc reports, 151 are on every line the tests expect them and nowhere else; the table lists the other 17.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
 | `DEPRECATION` | 218 | 217 | 0 |
 | `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 186 | 185 | 0 |
-| `UNNECESSARY_NOT_NULL_ASSERTION` | 182 | 181 | 0 |
 | `UNREACHABLE_CODE` | 162 | 161 | 0 |
 | `UNNECESSARY_SAFE_CALL` | 159 | 156 | 0 |
 | `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 114 | 110 | 0 |
 | `UNCHECKED_CAST` | 107 | 106 | 0 |
 | `USELESS_CAST` | 95 | 94 | 0 |
-| `USELESS_ELVIS` | 72 | 71 | 0 |
 | `NO_REFLECTION_IN_CLASS_PATH` | 37 | 36 | 0 |
 | `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` | 34 | 30 | 1 |
 | `OVERRIDE_DEPRECATION` | 30 | 30 | 1 |
