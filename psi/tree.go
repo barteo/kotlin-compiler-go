@@ -143,6 +143,8 @@ type treeWriter struct {
 	lexed []Kind // token kinds as lexed, before any remapping
 	// reparsers are the idle reparsers, which reparse reuses.
 	reparsers []*reparser
+	// noTrivia leaves out whitespace and comments (compile mode).
+	noTrivia bool
 }
 
 // reparser is a builder and a parser over it, reused for every lazily
@@ -195,7 +197,7 @@ func (w *treeWriter) leaf(k Kind, start, end int32) {
 // as PsiBuilderImpl.insertLeaves does.
 func (w *treeWriter) leaves(b *builder, from, to int) {
 	for i := from; i < to; i++ {
-		if s, e := b.starts[i], b.starts[i+1]; s < e {
+		if s, e := b.starts[i], b.starts[i+1]; s < e && !(w.noTrivia && isWhitespaceOrComment(b.types[i])) {
 			w.leaf(b.types[i], s, e)
 		}
 	}

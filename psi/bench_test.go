@@ -9,8 +9,8 @@ import (
 )
 
 // BenchmarkEngine parses the repository's testdata with a reused Parser,
-// eagerly (as a compiler parses) and lazily (as Parse does), and reports
-// the time of psi's stages per pass over the corpus.
+// eagerly, lazily (as Parse does) and in compile mode (as kc's compiler
+// parses), and reports the time of psi's stages per pass over the corpus.
 func BenchmarkEngine(b *testing.B) {
 	type file struct{ path, src string }
 	var files []file
@@ -30,11 +30,8 @@ func BenchmarkEngine(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	for _, eager := range []bool{true, false} {
-		name := "lazy"
-		if eager {
-			name = "eager"
-		}
+	for _, mode := range []parseMode{modeEager, modeLazy, modeCompile} {
+		name := [...]string{modeLazy: "lazy", modeEager: "eager", modeCompile: "compile"}[mode]
 		b.Run(name, func(b *testing.B) {
 			b.SetBytes(size)
 			b.ReportAllocs()
@@ -44,7 +41,7 @@ func BenchmarkEngine(b *testing.B) {
 			for b.Loop() {
 				n++
 				for _, f := range files {
-					_, fst := p.parse(f.path, f.src, eager)
+					_, fst := p.parseMode(f.path, f.src, mode)
 					st.Lex += fst.Lex
 					st.Events += fst.Events
 					st.Publish += fst.Publish
@@ -55,6 +52,7 @@ func BenchmarkEngine(b *testing.B) {
 			b.ReportMetric(ms(st.Lex), "lex-ms/op")
 			b.ReportMetric(ms(st.Events), "events-ms/op")
 			b.ReportMetric(ms(st.Publish), "publish-ms/op")
+			b.ReportMetric(ms(st.Positions), "positions-ms/op")
 		})
 	}
 }

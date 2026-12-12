@@ -4,6 +4,8 @@ import (
 	"strings"
 	"time"
 	"unsafe"
+
+	"github.com/barteo/kotlin-compiler-go/internal/psimode"
 )
 
 // ParseStages reports where ParseMeasured spent its time.
@@ -65,22 +67,56 @@ func (p *Parser) ParseMeasured(path, text string) (*Snapshot, ParseStages) {
 	return p.parse(path, text, false)
 }
 
+// ParseOptions is ParseMeasured in one of the internal modes that o
+// selects (see psimode.Options). A compile-mode snapshot has no trivia
+// leaves, and its UTF-16 offsets are those of an ASCII source.
+func (p *Parser) ParseOptions(path, text string, o psimode.Options) (*Snapshot, ParseStages) {
+	if o.Compile {
+		return p.parseMode(path, text, modeCompile)
+	}
+	return p.parse(path, text, false)
+}
+
+// parseMode is how parse builds the tree.
+type parseMode uint8
+
+const (
+	modeLazy    parseMode = iota // collapse blocks and lambdas, reparse them when the tree is built
+	modeEager                    // parse blocks and lambdas where they occur
+	modeCompile                  // eagerly, and without trivia leaves or UTF-16 tables
+)
+
 // parse parses text as the file at path. With eager set, blocks and
 // lambdas are parsed where they occur rather than collapsed and reparsed
 // when the tree is built, as Kotlin's non-lazy parser does; the tree is
 // the same (TestEagerLazySame).
 func (p *Parser) parse(path, text string, eager bool) (*Snapshot, ParseStages) {
+	if eager {
+		return p.parseMode(path, text, modeEager)
+	}
+	return p.parseMode(path, text, modeLazy)
+}
+
+func (p *Parser) parseMode(path, text string, mode parseMode) (*Snapshot, ParseStages) {
 	var st ParseStages
 	t0 := time.Now()
 	var depth int
 	p.kinds, p.starts, p.soft, depth = tokenize(text, p.kinds[:0], p.starts[:0], p.soft[:0])
-	p.lexed = append(p.lexed[:0], p.kinds...)
+	eager := mode != modeLazy
+	if !eager {
+		// Lazily collapsed nodes are reparsed from the tokens as lexed.
+		p.lexed = append(p.lexed[:0], p.kinds...)
+	}
 	t1 := time.Now()
 	st.Lex = t1.Sub(t0)
 
 	// The tree's arena goes to the snapshot. Kotlin has about 1.7 nodes
-	// per token.
-	w := treeWriter{nodes: make([]node, 1, len(p.kinds)+len(p.kinds)*3/4+16), lexed: p.lexed, reparsers: p.reparsers}
+	// per token, and about 1.4 but for trivia.
+	size := len(p.kinds) + len(p.kinds)*3/4 + 16
+	if mode == modeCompile {
+		size = len(p.kinds) + len(p.kinds)*2/5 + 16
+	}
+	w := treeWriter{nodes: make([]node, 1, size), lexed: p.lexed, reparsers: p.reparsers, noTrivia: mode == modeCompile}
 	if depth > maxNesting {
 		w.open(KindFILE, 0)
 		b := newBuilder(text, p.kinds, p.starts, p.soft, false)
@@ -112,7 +148,7 @@ func (p *Parser) parse(path, text string, eager bool) (*Snapshot, ParseStages) {
 		nodes = append([]node(nil), nodes...)
 	}
 	t3 := time.Now()
-	s := newSnapshot(path, text, nodes, w.diags)
+	s := newSnapshot(path, text, nodes, w.diags, mode != modeCompile)
 	st.Positions = time.Since(t3)
 	return s, st
 }

@@ -46,7 +46,9 @@ type Snapshot struct {
 
 const utf16Stride = 512
 
-func newSnapshot(path, src string, nodes []node, diags []Diagnostic) *Snapshot {
+// newSnapshot makes the snapshot of a tree, with UTF-16 tables unless
+// utf16 is false.
+func newSnapshot(path, src string, nodes []node, diags []Diagnostic, utf16 bool) *Snapshot {
 	s := &Snapshot{id: SnapshotID(snapshotIDs.Add(1)), path: path, src: src, nodes: nodes, diags: diags}
 	lines := 1
 	ascii := true
@@ -64,7 +66,7 @@ func newSnapshot(path, src string, nodes []node, diags []Diagnostic) *Snapshot {
 			s.lineStarts = append(s.lineStarts, int32(i+1))
 		}
 	}
-	if !ascii {
+	if !ascii && utf16 {
 		units := 0
 		next := 0
 		for i, r := range src {
@@ -98,6 +100,10 @@ func (s *Snapshot) Source() string { return s.src }
 // Diagnostics returns the syntax errors, one per ERROR_ELEMENT node, in
 // preorder.
 func (s *Snapshot) Diagnostics() []Diagnostic { return s.diags }
+
+// LineStarts returns the byte offsets at which the source's lines start,
+// the first being 0. The caller must not change it.
+func (s *Snapshot) LineStarts() []int32 { return s.lineStarts }
 
 // NodeCount returns the number of nodes; IDs run 1..NodeCount.
 func (s *Snapshot) NodeCount() int { return len(s.nodes) - 1 }
