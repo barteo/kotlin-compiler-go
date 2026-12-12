@@ -614,7 +614,6 @@ tests/testsWithJava17/newListMethods.kt	newListMethods.kt:6	UNRESOLVED_REFERENCE
 tests/testsWithJava21/hiddenInDeclaringMethods.kt	hiddenInDeclaringMethods.kt:20	ARGUMENT_TYPE_MISMATCH	NONE_APPLICABLE
 tests/testsWithJava21/hiddenInDeclaringMethods.kt	hiddenInDeclaringMethods.kt:21	ARGUMENT_TYPE_MISMATCH	NONE_APPLICABLE
 tests/thisAndSuper/Super.kt	Super.kt:24	UNRESOLVED_REFERENCE	SYNTAX
-tests/thisAndSuper/Super.kt	Super.kt:54	NOT_A_SUPERTYPE	UNRESOLVED_REFERENCE
 tests/throwableSubclass.kt	throwableSubclass.kt:3	INNER_CLASS_OF_GENERIC_THROWABLE_SUBCLASS	GENERIC_THROWABLE_SUBCLASS
 tests/topLevelDestructuring.kt	topLevelDestructuring.kt:2	UNRESOLVED_REFERENCE	SYNTAX
 tests/topLevelDestructuring2.kt	topLevelDestructuring2.kt:3	UNRESOLVED_REFERENCE	SYNTAX

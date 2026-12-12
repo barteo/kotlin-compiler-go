@@ -43,11 +43,16 @@ key and detail. Flags after the mode go to the harness:
   directive switches off, to a TSV file: the test, its category, the
   file and line, the warning and its message. Warnings in the shared
   helper files, which the markup doesn't cover, aren't counted, nor
-  `ERROR_SUPPRESSION` in a test with `DONT_WARN_ON_ERROR_SUPPRESSION`.
-  `UNUSED_EXPRESSION` and `UNUSED_LAMBDA_EXPRESSION` count as switched
-  off unless the test asks for them, with `WITH_EXTRA_CHECKERS`,
-  `DIAGNOSTICS: +NAME` or a mark of the warning: kotlinc reports them by
-  default, but the markup of the other tests never expects them.
+  `ERROR_SUPPRESSION` in a test with `DONT_WARN_ON_ERROR_SUPPRESSION`,
+  nor `NEWER_VERSION_IN_SINCE_KOTLIN` in one with `API_VERSION`, which
+  the test infrastructure drops. As in the test infrastructure
+  (`DEFAULT_UNUSED_DIAGNOSTICS`), the unused warnings, `UNUSED_VARIABLE`,
+  `UNUSED_PARAMETER`, `UNUSED_EXPRESSION` and the like, count as switched
+  off but in `tests/controlFlowAnalysis/` and `tests/extraCheckers/`, and
+  in `tests/crv/` and `tests/crvFull/` but for `UNUSED_VARIABLE`, unless
+  the test asks for them, with `DIAGNOSTICS: +NAME` or a mark of the
+  warning: kotlinc reports them, but the markup of the other tests never
+  expects them.
 - `-baseline bench/results/box.tsv -o "" -tsv ""` compares a run with the
   committed one, printing the tests that stopped passing and those that
   started, and fails if any stopped. The baseline is read before the run,
@@ -485,13 +490,17 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 `kc` agrees with `kotlinc` on every diagnostics test it runs.
 
-It reports 29,637 of the 29,660 expected errors (99.9%) on their
-lines, 28,856 of them (97.3%) under the names `kotlinc` gives them (the
+It reports 29,646 of the 29,660 expected errors (99.95%) on their
+lines, 28,947 of them (97.6%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,574 of the 5,634 expected warnings (98.9%), with 52 warnings on
-lines that expect none. It reports 206 errors on lines that expect
-none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
+and 5,585 of the 5,634 expected warnings (99.1%), with 5 warnings on
+lines that expect none: two of a JDK 17 test that `kc` runs on a later
+JDK, which deprecates more, one of the test infrastructure's mock JDK,
+whose `Object.finalize` isn't deprecated, and two where `kotlinc`
+resolves a call to another function (see
+[unsupported.md](unsupported.md)). It reports 112 errors on lines that
+expect none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 three of them where it rejects a union type in a signature, which
 `kotlinc`'s JVM backend fails on with no error on a line.
 
