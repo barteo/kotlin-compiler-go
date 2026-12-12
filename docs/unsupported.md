@@ -1164,11 +1164,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `String?` for Java's `String` (KT-50850), but only where neither
   class nor the member is generic: otherwise it has the Kotlin
   member's, which `kc` rejects the `String?` for.
-- A `return` that may not leave where it is, out of a local function or
-  an `init` block to the function around it, is reported
-  (`RETURN_NOT_ALLOWED`) without checking its value against that
-  function's return type, which `kotlinc` also reports
-  (`RETURN_TYPE_MISMATCH`).
 
 **Classes and members**
 
