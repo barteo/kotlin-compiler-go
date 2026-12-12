@@ -114,6 +114,14 @@ func (c *Checker) objectExpr(x *syntax.ObjectExpr) types.Type {
 			return types.InvalidType
 		}
 	}
+	if len(x.TypeParams) > 0 {
+		// object<T : String> { }: kotlinc checks the bounds of the
+		// parameters it doesn't allow, which the object's code doesn't see.
+		saved := c.tparams
+		c.tparams = slices.Concat(c.declareTypeParams(x.TypeParams, nil, false), saved)
+		c.resolveBounds(x.TypeParams)
+		c.tparams = saved
+	}
 	sym := c.anonClass(d, "object expression", "object expressions", func() string { return c.anonName() }, func(sym *types.ClassSym, _ *syntax.Lambda) {
 		sym.Anonymous, sym.Final = true, true
 		// It sees the type parameters around it, as an inner class sees
