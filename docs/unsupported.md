@@ -477,13 +477,7 @@ own tests.
   `-XXLanguage:+StrictEquals` on the command line, which `kc` accepts.
   StrictEqualsForStructuralClasses, which bounds data and value classes'
   `equals` without the annotation, isn't supported. The checks differ
-  from `kotlinc`'s in these shapes (all its conformance tests agree):
-  - An argument that names a class two star imports both declare,
-    `@EqualityBound(B::class)`, reports
-    `EQUALITY_BOUND_NOT_SUPERTYPE_OF_CONTAINING_CLASS` where `kotlinc`
-    reports `AMBIGUOUSLY_RESOLVED_EQUALITY_BOUND_ARGUMENT` (KT-88044);
-    where neither class has a companion object, `kotlinc`'s
-    `NONE_APPLICABLE` isn't reported.
+  from `kotlinc`'s in this shape (all its conformance tests agree):
   - A member a bound's smart cast hides where an extension of the
     original type exists reports `UNRESOLVED_REFERENCE` where `kotlinc`
     reports `UNRESOLVED_REFERENCE_WRONG_RECEIVER`.
@@ -514,12 +508,6 @@ own tests.
 
   Context-sensitive resolution differs from `kotlinc`'s in these
   shapes (the conformance tests' gaps are listed in `bench/results/`):
-  - A name that a public declaration needing a context argument and
-    another file's private declaration both declare reports
-    `NO_CONTEXT_ARGUMENT` in `kc`, where `kotlinc` resolves it by the
-    expected type.
-  - A name a lambda returns through a type variable that an earlier
-    `return@` leaves unconstrained stays unresolved.
   - In an `if` or a `when` without an expected type, a name resolves by
     the types of the branches before its own, `Right` of
     `if (b) MySealed.Left else Right`, but not by those after it.
@@ -1128,10 +1116,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   toward an inherited member that must be overridden because it has
   several implementations; a class-path Java class's do not.
 - Java sources compiled with the program see the member classes a
-  Kotlin class inherits only through supertypes written without type
-  arguments: a Java subclass of `class K : Base<String>()` that names
-  `Inner`, declared in `Base<T>`, leaves the name unresolved in the
-  signatures `kc` reads, as the inner class's `T` would be lost.
+  Kotlin class inherits through a supertype with type arguments, as
+  `Base<String>.Inner` in a Java subclass of `class K :
+  Base<String>()`, only where those arguments are classes, built-in
+  types named by their simple names, or the class's type parameters,
+  each with such arguments: not function types, nor a nested class's
+  type with its outer class's arguments. Through other supertypes the
+  name stays unresolved in the signatures `kc` reads.
 - Without an expected type, a reference to a generic function whose
   type parameters its receiver's type doesn't give (`Box<Int>::first`
   for `fun <T> Box<T>.first()` is fine) is an error.
@@ -1161,16 +1152,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`@A T` where `typealias T = @A Int`). The arguments of a
   library's `SOURCE` annotation aren't checked, so they need not be
   constants.
-- A class that inherits a member from a Java interface and from a
-  Kotlin class overriding it, `class X : Base, Derived()`, has the
-  Kotlin member's parameter types whichever supertype comes first:
-  `kotlinc` takes the first's, so its `x.delete(s)` takes a `String?`
-  for Java's `String` (KT-50850), which `kc` rejects.
-- A `return` that may not leave where it is, out of a local function or
-  an `init` block to the function around it, is reported
-  (`RETURN_NOT_ALLOWED`) without checking its value against that
-  function's return type, which `kotlinc` also reports
-  (`RETURN_TYPE_MISMATCH`).
+- A class that inherits a member from a Java interface written first
+  and from a Kotlin class, `class X : Base, Derived()`, has the Java
+  method's parameter types, as in `kotlinc`, so `x.delete(s)` takes a
+  `String?` for Java's `String` (KT-50850), but only where neither
+  class nor the member is generic: otherwise it has the Kotlin
+  member's, which `kc` rejects the `String?` for.
 
 **Classes and members**
 

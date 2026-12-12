@@ -1084,7 +1084,13 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 			} else if lit.X != nil {
 				p = syntax.StartPos(lit.X)
 			}
-			c.errorf(p, "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
+			// But not where its name is itself an error, of the classes
+			// star imports give (see starClassLit).
+			if !slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool {
+				return e.Pos == p && (e.Name == "NONE_APPLICABLE" || e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY")
+			}) {
+				c.errorf(p, "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
+			}
 		}
 	}
 	return syntax.AnnotationElem{X: x}, len(c.errs) == before

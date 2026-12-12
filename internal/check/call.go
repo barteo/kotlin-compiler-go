@@ -1348,6 +1348,11 @@ func (c *Checker) unresolvedRefArgs(x *syntax.Call, refs map[int]string, fit []c
 // property, which a lookup falls back to if nothing else has the name.
 func (c *Checker) checkTopVar(v *types.VarSym, p syntax.Pos) {
 	if (v.Kind == types.Global || v.Kind == types.Prop) && !c.propVisible(v) {
+		if v.Kind == types.Global && c.contextsMissing(v) {
+			// Inapplicable as well as invisible, it is the former, as in
+			// K2: its NO_CONTEXT_ARGUMENT alone (see contextRead).
+			return
+		}
 		c.invisibleProp(p, v)
 	} else {
 		c.companionProtectedProp(v, p)
@@ -1603,6 +1608,8 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			} else {
 				cd.params[j] = cd.sub.ApplyParam(cl.argType(j, x.Args))
 			}
+			// A T? or a Java T! that is Unit takes null: Unit?.
+			cd.params[j] = c.unitResult(cl.argType(j, x.Args), cd.params[j])
 			if targs != nil {
 				cd.params[j] = strictJavaTypeArg(cl.argType(j, x.Args), cd.params[j], cl.tparams, cd.sub, cd.explicit)
 				if x.Ctor == nil {

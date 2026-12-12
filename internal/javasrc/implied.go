@@ -17,7 +17,10 @@ func (r *resolver) impliedOuter(t *Type, n string) (string, bool) {
 		return "", false
 	}
 	inner := r.s.classes[n]
-	if inner == nil || static(inner) {
+	if inner == nil {
+		return r.impliedOutside(t, n)
+	}
+	if static(inner) {
 		return "", false
 	}
 	outer := internalName(inner.Outer)
@@ -69,7 +72,13 @@ func (r *resolver) outerVia(c *Class, sub map[string]string, outer string, depth
 			continue
 		}
 		sc := r.s.classes[name]
-		if sc == nil || len(sc.TypeParams) == 0 {
+		if sc == nil {
+			if s, ok := r.outerOutside(name, sig, outer, depth+1); ok {
+				return s, true
+			}
+			continue
+		}
+		if len(sc.TypeParams) == 0 {
 			if sc != nil {
 				if s, ok := r.outerVia(sc, nil, outer, depth+1); ok {
 					return s, true
@@ -208,6 +217,77 @@ func (r *resolver) qualifiedOuter(t *Type, n string) (string, bool) {
 			b.WriteString(strings.TrimSuffix(sr.sig(st), ";"))
 			b.WriteString("." + inner.Name + ";")
 			return b.String(), true
+		}
+	}
+	return "", false
+}
+
+// impliedOutside is impliedOuter for n, a class the sources don't have:
+// an inner class of one of the module's Kotlin classes, which a Java
+// class names as it extends a Kotlin class that extends the outer class
+// with type arguments, NestedInSuperClass in J1 extends KFirst, where
+// KFirst : SuperClass<String>(), is SuperClass<String>.NestedInSuperClass.
+func (r *resolver) impliedOutside(t *Type, n string) (string, bool) {
+	g, ok := r.s.Outside.(GenericClasses)
+	if !ok {
+		return "", false
+	}
+	outer := g.InnerOf(n)
+	if outer == "" {
+		return "", false
+	}
+	for e := r.c; e != nil; e = e.Outer {
+		if sig, ok := r.outerVia(e, nil, outer, 0); ok {
+			var b strings.Builder
+			b.WriteString(sig + "." + n[len(outer)+1:])
+			r.argsSig(&b, t.Segs[0].Args)
+			b.WriteByte(';')
+			return b.String(), true
+		}
+		if static(e) {
+			break
+		}
+	}
+	return "", false
+}
+
+// outerOutside is outerVia through name, a class the sources don't have,
+// which a Java class extends as sig: through the Kotlin classes whose
+// generic supertypes the Outside classes know.
+func (r *resolver) outerOutside(name, sig, outer string, depth int) (string, bool) {
+	g, ok := r.s.Outside.(GenericClasses)
+	if !ok || depth > 16 {
+		return "", false
+	}
+	tparams, sigs, ok := g.SuperSigs(name)
+	if !ok {
+		return "", false
+	}
+	var sub map[string]string
+	if len(tparams) > 0 {
+		args, ok := sigArgs(sig)
+		if !ok || len(args) != len(tparams) {
+			return "", false // raw
+		}
+		sub = map[string]string{}
+		for i, tp := range tparams {
+			sub[tp] = args[i]
+		}
+	}
+	for _, st := range sigs {
+		st = substSig(strings.TrimSuffix(st, ";"), sub)
+		sname := strings.TrimPrefix(st, "L")
+		if i := strings.IndexByte(sname, '<'); i >= 0 {
+			sname = sname[:i]
+		}
+		if sname == outer {
+			if strings.Contains(st, "<") {
+				return st, true
+			}
+			continue
+		}
+		if s, ok := r.outerOutside(sname, st, outer, depth+1); ok {
+			return s, true
 		}
 	}
 	return "", false

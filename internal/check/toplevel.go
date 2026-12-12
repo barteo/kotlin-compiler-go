@@ -107,6 +107,14 @@ func (c *Checker) topVar1(name string) *types.VarSym {
 		return v
 	}
 	if v, ok := c.pkg.Vars[name]; ok {
+		if w, ok := c.pkg.PrivateVars[name]; ok && len(w.Contexts) == 0 && c.contextsMissing(v) {
+			// As K2 has it, of a property whose context arguments aren't
+			// found and another file's private one that is only
+			// invisible, the invisible one is the more applicable: its
+			// INVISIBLE_REFERENCE, which context-sensitive resolution
+			// then looks past (see csrInstead), not NO_CONTEXT_ARGUMENT.
+			return w
+		}
 		return v
 	}
 	if v := c.topVarOutside(name); v != nil {
@@ -181,4 +189,19 @@ func (c *Checker) starVarAmbiguous(name string, v *types.VarSym) bool {
 func (c *Checker) libraryVar(v *types.VarSym) bool {
 	_, ok := v.Decl.(*syntax.PropDecl)
 	return !ok
+}
+
+// contextsMissing reports whether no implicit value fits one of property
+// v's context parameters whose types have no type parameters.
+func (c *Checker) contextsMissing(v *types.VarSym) bool {
+	for _, cp := range v.Contexts {
+		want := cp.Type
+		if want.HasParams() {
+			continue
+		}
+		if _, _, ok, _ := c.contextValue(syntax.Pos{}, func(t types.Type) bool { return c.subtype(t, want) }); !ok {
+			return true
+		}
+	}
+	return false
 }

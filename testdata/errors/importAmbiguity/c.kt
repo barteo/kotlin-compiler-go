@@ -7,6 +7,6 @@ import b.*
 
 fun types(x: X) {} // ERROR overload resolution ambiguity
 
-val literal = X::class.java
+val literal = X::class.java // ERROR none of the following candidates is applicable
 
 val qualified = Some.foo // ERROR overload resolution ambiguity

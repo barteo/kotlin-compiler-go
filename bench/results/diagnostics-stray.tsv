@@ -48,13 +48,7 @@ tests/contextParameters/diagnostics/coroutineContextIsReserved.kt	rejects invali
 tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	invokeOnTypeWithContext.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	invokeOnTypeWithContext.kt:18	FUNCTION_EXPECTED	expression of type Test1 cannot be invoked as a function
 tests/contextParameters/specificity/implicitInvokeCall.kt	rejects invalid	implicitInvokeCall.kt:56	NO_CONTEXT_ARGUMENT	no context argument for 'a: A' found
-tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/inapplicableCandidate.kt	rejects invalid	main.kt:7	NO_CONTEXT_ARGUMENT	no context argument for '_: Context<Int>' found
 tests/contextSensitiveResolutionUsingExpectedType/importedCompanionBlockExtension.kt	rejects invalid	importedCompanionBlockExtension.kt:7	UNRESOLVED_IMPORT	unresolved import: test.MyColor.EXT_COLOR_FROM_COMPANION
-tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/inapplicableCandidate.kt	rejects invalid	main.kt:5	NO_CONTEXT_ARGUMENT	no context argument for '_: Context<Int>' found
-tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatements.kt	rejects invalid	lambdasReturnStatements.kt:52	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatements.kt	rejects invalid	lambdasReturnStatements.kt:54	UNRESOLVED_REFERENCE	unresolved reference: Y
-tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatementsWithResolvedQualifiers.kt	rejects invalid	lambdasReturnStatementsWithResolvedQualifiers.kt:53	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/lambdasReturnStatementsWithResolvedQualifiers.kt	rejects invalid	lambdasReturnStatementsWithResolvedQualifiers.kt:55	UNRESOLVED_REFERENCE	unresolved reference: Y
 tests/contextSensitiveResolutionUsingExpectedType/typePosition/typeParametersComplex.kt	rejects invalid	typeParametersComplex.kt:15	CANNOT_CHECK_FOR_ERASED	cannot check for instance of erased type: SealedGeneric.SGOption2<CharSequence>
 tests/contextSensitiveResolutionUsingExpectedType/typePosition/typeParametersComplex.kt	rejects invalid	typeParametersComplex.kt:18	CANNOT_CHECK_FOR_ERASED	cannot check for instance of erased type: SealedGeneric.SGOption2<in CharSequence>
 tests/controlStructures/kt10717.kt	rejects invalid	kt10717.kt:24	IMPLICIT_NOTHING_RETURN_TYPE	return type 'Nothing' needs to be specified explicitly
@@ -88,10 +82,6 @@ tests/inference/substitutions/hideFlexibleLocalTypeInPublicPosition.kt	rejects i
 tests/intersectedVisibilitiesAccessorDifferences_Useful1.kt	rejects invalid	intersectedVisibilitiesAccessorDifferences_Useful1.kt:21	VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR	object overrides 'var' property 'x' of C with inherited 'val' property 'x' of I
 tests/invalidAnnotation.kt	rejects invalid	invalidAnnotation.kt:8	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'X' is not abstract and does not implement abstract member 'close'
 tests/invisibleClassInsteadOfFun.kt	rejects invalid	Main.kt:4	INVISIBLE_REFERENCE	cannot access 'QueryPagingSource': it is internal in module
-tests/j+k/orderOfSupertypesAndFakeOverrides_1.kt	rejects invalid	main.kt:8	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
-tests/j+k/orderOfSupertypesAndFakeOverrides_2.kt	rejects invalid	main.kt:9	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is String? but String was expected
-tests/j+k/properties/unitVsVoid.kt	rejects invalid	main.kt:7	NULL_FOR_NONNULL_TYPE	type mismatch: inferred type is Nothing? but Unit was expected
-tests/j+k/properties/unitVsVoid.kt	rejects invalid	main.kt:9	NULL_FOR_NONNULL_TYPE	type mismatch: inferred type is Nothing? but Unit was expected
 tests/javac/qualifiedExpression/PackageVsClass2.kt	rejects invalid	b.kt:3	MISSING_DEPENDENCY_CLASS	cannot access class 'test.a$b'. Check your module classpath for missing or conflicting dependencies
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:62	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	innerRHSInGeneric.kt:63	UNRESOLVED_REFERENCE	unresolved reference: InnerGenericTA2
@@ -134,7 +124,5 @@ testsWithStdLib/annotations/throws.kt	rejects invalid	main4.kt:15	OVERLOAD_RESOL
 testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	ASSIGN_OPERATOR_AMBIGUITY	assignment operators ambiguity: 'plusAssign' and 'plus' both apply
 testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	CANNOT_INFER_VALUE_PARAMETER_TYPE	the parameters of an anonymous function need types
-testsWithStdLib/j+k/KJKComplexHierarchyWithNested.kt	rejects invalid	K1.kt:4	UNRESOLVED_REFERENCE	unresolved reference: nestedI
-testsWithStdLib/j+k/KJKComplexHierarchyWithNested.kt	rejects invalid	K1.kt:8	UNRESOLVED_REFERENCE	unresolved reference: nested
 testsWithStdLib/resolve/hidesMembers2.kt	rejects invalid	hidesMembers2.kt:20	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<A> was expected
 testsWithStdLib/resolve/hidesMembers2.kt	rejects invalid	hidesMembers2.kt:23	UNRESOLVED_REFERENCE_WRONG_RECEIVER	type mismatch: inferred type is CheckTypeInv<B> but CheckTypeInv<A> was expected

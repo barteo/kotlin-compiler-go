@@ -304,7 +304,15 @@ func (c *Checker) ident(x *syntax.Ident, want types.Type) types.Type {
 		c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
 	}
 	if ok {
+		n := len(c.errs)
 		c.checkTopVar(sym, x.P)
+		if len(c.errs) > n && c.errs[len(c.errs)-1].Name == "INVISIBLE_REFERENCE" {
+			// Another file's private property gives way to a name
+			// resolved by the expected type (see csrInstead).
+			if t, ok := c.csrInstead(x, want, t); ok {
+				return t
+			}
+		}
 		if sym.Kind == types.Prop && sym.Owner != nil && c.cls != nil && isJavaClass(sym.Owner) && c.memberProp(c.cls, x.Name) == sym {
 			c.shadowedField(c.cls, sym, x.P) // a of this
 		}

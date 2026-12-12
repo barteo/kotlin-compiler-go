@@ -3227,8 +3227,77 @@ func (c *Checker) javaMethods(cls *types.ClassSym, name string) []*types.FunSym 
 	ms = c.intersectionDefaults(cls, ms)
 	ms = c.functionNOverrides(cls, ms)
 	ms = c.enhancedOverrides(cls, ms)
+	ms = c.firstSuperParams(cls, ms)
 	cache.methods.Store(k, ms)
 	return ms
+}
+
+// firstSuperParams gives a Kotlin member that the program's class cls
+// inherits the parameter types of a Java method of the same parameters
+// that a supertype written before the one it comes through has, as K2's
+// intersection override takes the first supertype's signature: of class
+// X : Base, Derived(), where Derived overrides Java's Base.delete(String)
+// or only declares a delete(s: String), x.delete(s) takes Base's String!
+// and a String? (KT-50850). Only of classes without type parameters, and
+// not of a Kotlin parameter of a function type with context parameters,
+// which K2's intersection keeps whichever supertype is first (see
+// contextTypedKotlin).
+func (c *Checker) firstSuperParams(cls *types.ClassSym, ms []*types.FunSym) []*types.FunSym {
+	if cls.External || len(cls.Supers) < 2 {
+		return ms
+	}
+	var out []*types.FunSym
+	for i, f := range ms {
+		o := f.Owner
+		if f.Static || o == nil || o == cls || isJavaClass(o) || len(o.TypeParams) > 0 || len(f.TypeParams) > 0 || len(f.Params) == 0 {
+			continue
+		}
+		key := paramKey(f)
+		var g *types.FunSym
+		for _, st := range cls.Supers {
+			if st.K != types.Class || st.C == o || st.C.IsSubclassOf(o) {
+				break // f's supertype comes first
+			}
+			j := slices.IndexFunc(c.javaMethods(st.C, f.Name), func(h *types.FunSym) bool {
+				return !h.Static && h.Owner != nil && isJavaClass(h.Owner) && len(h.Owner.TypeParams) == 0 && len(h.TypeParams) == 0 && paramKey(h) == key
+			})
+			if j >= 0 {
+				g = c.javaMethods(st.C, f.Name)[j]
+				break
+			}
+		}
+		if g == nil || len(g.Params) != len(f.Params) {
+			continue
+		}
+		differ := false
+		for j, p := range f.Params {
+			q := g.Params[j].Type
+			if p.Type != q && q.P && p.Type.NonNull().Contexts() == 0 && c.sameType(p.Type, q) {
+				differ = true
+			} else if p.Type != q {
+				differ = false
+				break
+			}
+		}
+		if !differ {
+			continue
+		}
+		if out == nil {
+			out = slices.Clone(ms)
+		}
+		fo := *f
+		fo.Params = make([]*types.VarSym, len(f.Params))
+		for j, p := range f.Params {
+			q := *p
+			q.Type = g.Params[j].Type
+			fo.Params[j] = &q
+		}
+		out[i] = &fo
+	}
+	if out == nil {
+		return ms
+	}
+	return out
 }
 
 // enhancedOverrides replaces each Java method of ms with a parameter of a
@@ -5329,7 +5398,8 @@ func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (type
 	if annotElem && x.Getter.Name == x.Name {
 		return c.kclassOfJava(sub.Apply(x.Getter.Ret)), true // a Class element is a KClass
 	}
-	return notRaw(sub).Apply(x.Getter.Ret), true
+	// A getter's T? or T! that is Unit is Unit?, which keeps its value.
+	return c.unitResult(x.Getter.Ret, notRaw(sub).Apply(x.Getter.Ret)), true
 }
 
 // notRaw returns sub, a raw type's members' substitution among them,

@@ -209,6 +209,11 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 			return t
 		}
 	}
+	if !callable && !written {
+		if t, ok := c.starClassLit(ref); ok {
+			return t
+		}
+	}
 	// A local class that captures type parameters is checked as written
 	// even without arguments (see applyTypeArgs).
 	_, hidden := localOwnParams(c.lookupClass(ref.Name))
@@ -246,6 +251,53 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 		return types.InvalidType
 	}
 	return t
+}
+
+// starClassLit resolves the simple name on a class literal's left side
+// that the file's star imports give several classes of, as K2 resolves it
+// as an expression first: to the one whose companion object is a value,
+// A::class for the only A with a companion, which is still A's class, or
+// OVERLOAD_RESOLUTION_AMBIGUITY if several have one, or NONE_APPLICABLE
+// if none has and no default import gives the name, which would then.
+// It reports false if the name isn't such, or names a typealias or a
+// generic class.
+func (c *Checker) starClassLit(ref *syntax.TypeRef) (types.Type, bool) {
+	_, vals, ok := c.starClasses(ref.Name)
+	if !ok {
+		return types.InvalidType, false
+	}
+	switch {
+	case len(vals) == 1:
+		return types.ClassType(vals[0]), true
+	case len(vals) > 1:
+		c.errorf(ref.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s is a classifier of more than one star import", ref.Name)
+		return types.InvalidType, true
+	case !c.defaultClassifier(ref.Name):
+		c.errorf(ref.P, "NONE_APPLICABLE", "none of the following candidates is applicable: none of the classifiers named %s that star imports give is a value", ref.Name)
+		return types.InvalidType, true
+	}
+	return types.InvalidType, false
+}
+
+// starClasses returns the classes, none generic, that the file's star
+// imports give simple name name, if they give several and no typealias,
+// and those of them whose companion objects, or which, are values.
+func (c *Checker) starClasses(name string) (cls, vals []*types.ClassSym, ok bool) {
+	for _, k := range c.starClassifiers(name) {
+		if k.alias != nil {
+			return nil, nil, false
+		}
+		if !hiddenClass(k.cls) {
+			if len(ensured(k.cls).TypeParams) > 0 {
+				return nil, nil, false
+			}
+			cls = append(cls, k.cls)
+			if objectOf(k.cls) != nil {
+				vals = append(vals, k.cls)
+			}
+		}
+	}
+	return cls, vals, len(cls) > 1
 }
 
 // genericAlias reports whether name is a typealias with type parameters.
