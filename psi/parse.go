@@ -3,6 +3,7 @@ package psi
 import (
 	"strings"
 	"time"
+	"unsafe"
 )
 
 // ParseStages reports where ParseMeasured spent its time.
@@ -25,7 +26,10 @@ type Parser struct {
 	starts []int32
 	soft   []Kind
 	lexed  []Kind
-	nodes  []node
+	// top is the builder of the file; reparsers are those of the lazily
+	// collapsed nodes, kept with their storage.
+	top       builder
+	reparsers []*reparser
 }
 
 // Parse parses text as the file at path. It never fails: syntax errors are
@@ -43,10 +47,18 @@ func (p *Parser) Parse(path, text string) *Snapshot {
 
 // RetainedBytes returns the size of the buffers the Parser keeps.
 func (p *Parser) RetainedBytes() int {
-	return cap(p.kinds)*2 + cap(p.starts)*4 + cap(p.soft)*2 + cap(p.lexed)*2 + cap(p.nodes)*int(nodeSize)
+	n := cap(p.kinds)*2 + cap(p.starts)*4 + cap(p.soft)*2 + cap(p.lexed)*2 + p.top.retainedBytes()
+	for _, r := range p.reparsers {
+		n += r.b.retainedBytes()
+	}
+	return n
 }
 
-const nodeSize = 36
+// retainedBytes returns the size of the slices b keeps for reuse.
+func (b *builder) retainedBytes() int {
+	return cap(b.markers)*int(unsafe.Sizeof(markerData{})) + cap(b.prods)*int(unsafe.Sizeof(prod{})) +
+		cap(b.msgs)*int(unsafe.Sizeof("")) + cap(b.remaps)*int(unsafe.Sizeof(remap{})) + cap(b.newlines) + cap(b.join)
+}
 
 // ParseMeasured is Parse that also reports stage timings.
 func (p *Parser) ParseMeasured(path, text string) (*Snapshot, ParseStages) {
@@ -65,7 +77,9 @@ func (p *Parser) parse(path, text string, eager bool) (*Snapshot, ParseStages) {
 	t1 := time.Now()
 	st.Lex = t1.Sub(t0)
 
-	w := treeWriter{nodes: append(p.nodes[:0], node{}), lexed: p.lexed}
+	// The tree's arena goes to the snapshot. Kotlin has about 1.7 nodes
+	// per token.
+	w := treeWriter{nodes: make([]node, 1, len(p.kinds)+len(p.kinds)*3/4+16), lexed: p.lexed, reparsers: p.reparsers}
 	if nesting(p.kinds) > maxNesting {
 		w.open(KindFILE, 0)
 		b := newBuilder(text, p.kinds, p.starts, p.soft, false)
@@ -74,7 +88,8 @@ func (p *Parser) parse(path, text string, eager bool) (*Snapshot, ParseStages) {
 		w.syntaxError(0, int32(len(text)), "nesting too deep")
 		st.Events = time.Since(t1)
 	} else {
-		b := newBuilder(text, p.kinds, p.starts, p.soft, !eager)
+		b := &p.top
+		b.reset(text, p.kinds, p.starts, p.soft, !eager)
 		kp := createForTopLevel(b)
 		if eager {
 			kp = createForTopLevelNonLazy(b)
@@ -89,9 +104,12 @@ func (p *Parser) parse(path, text string, eager bool) (*Snapshot, ParseStages) {
 		w.emit(b)
 		st.Publish = time.Since(t2)
 	}
-	p.nodes = w.nodes[:0]
-	nodes := make([]node, len(w.nodes))
-	copy(nodes, w.nodes)
+	p.reparsers = w.reparsers
+	nodes := w.nodes
+	if cap(nodes)-len(nodes) > len(nodes)/4 {
+		// The estimate was well off: don't keep the excess.
+		nodes = append([]node(nil), nodes...)
+	}
 	t3 := time.Now()
 	s := newSnapshot(path, text, nodes, w.diags)
 	st.Positions = time.Since(t3)

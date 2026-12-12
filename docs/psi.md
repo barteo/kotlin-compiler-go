@@ -157,6 +157,40 @@ Progress, on testdata:
   `psi.Parse` with a reused `Parser` got 14% faster, with the same trees
   (`TestCorpusTrees`, and a differential fuzz against the previous
   lexer).
+- **Engine.** Markers hold no pointers (error messages are in a side
+  table), so the collector doesn't scan them. A `Parser` keeps its
+  builders' slices, presized from the token count, and reuses one builder
+  and parser per nesting level for the blocks it reparses. The tree is
+  handed to the snapshot rather than copied. `Drop` leaves a tombstone
+  rather than moving every later production, and a marker finds its
+  start production from where it was added. Binary operators' precedence
+  is an array rather than a map, and the parser calls the builder
+  directly rather than through an interface where it can. Parsed
+  eagerly (`BenchmarkEngine`), the grammar went from about 220 to about
+  137 ms and the whole parse from 304 to 212 ms, allocating 72 MB rather
+  than 194 MB. Trees are unchanged (as above, with the differential fuzz
+  also run on a reused `Parser`).
+
+After the engine work, medians of 6 runs:
+
+| Path | testdata ms/op | testdata MB/op | testdata allocs/op | coroutines ms/op | coroutines MB/op | coroutines allocs/op |
+|---|---:|---:|---:|---:|---:|---:|
+| `syntax` | 123 | 85 | 483k | 29 | 15 | 99k |
+| `psi-compile` | 403 | 193 | 934k | 98 | 36 | 190k |
+
+| `psi-compile` stage | testdata ms/op | coroutines ms/op |
+|---|---:|---:|
+| lex | 28 | 11 |
+| events | 87 | 19 |
+| publish | 124 | 23 |
+| positions | 6 | 3 |
+| lowering | 197 | 38 |
+
+The grammar's profile is now flat: marking, token queries (`at`, `tt`),
+writing the tree and lexing each take 5 to 15% of it, with no single
+cost left to remove. At about 137 ms for testdata it is three times the
+45 ms of `syntax`'s parsing, which is more than the separate tree and
+lowering passes leave room for under the strict gate.
 
 ## analysis
 

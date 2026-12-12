@@ -279,7 +279,7 @@ func (p *kotlinParsing) parsePackageName() {
 	qualifiedExpression := p.mark()
 	simpleName := true
 	for {
-		if p.b.newlineBeforeCurrentToken() {
+		if p.newlineBefore() {
 			p.errorWithRecovery("Package name must be a '.'-separated identifier list placed on a single line", &kpPackageNameRecoverySet)
 			break
 		}
@@ -399,7 +399,7 @@ func (p *kotlinParsing) parseImportDirective() {
 }
 
 func (p *kotlinParsing) closeImportWithErrorIfNewline(importDirective Marker, importAlias *Marker, errorMessage string) bool {
-	if p.b.newlineBeforeCurrentToken() {
+	if p.newlineBefore() {
 		if importAlias != nil {
 			importAlias.Done(KindIMPORT_ALIAS)
 		}
@@ -1392,7 +1392,7 @@ func (p *kotlinParsing) parseProperty(mode declarationParsingMode) Kind {
 		// "val a = 1; b" must not be an infix call of b on "val ...;"
 
 		p.b.enableNewlines()
-		hasNewLineWithSemicolon := p.consumeIf(KindSEMICOLON) && p.b.newlineBeforeCurrentToken()
+		hasNewLineWithSemicolon := p.consumeIf(KindSEMICOLON) && p.newlineBefore()
 		p.b.restoreNewlinesState()
 
 		if !hasNewLineWithSemicolon {

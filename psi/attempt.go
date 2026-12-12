@@ -37,7 +37,7 @@ type failure struct {
 func (p *kotlinParsing) try(what attemptKind, parse func() bool) bool {
 	b := p.b.base()
 	by := p.expr.byClause
-	at := attempt{what, b.cur, b.newlines[len(b.newlines)-1], b.joining(), by != nil && by.stackSize <= 0}
+	at := attempt{what, b.cur, b.newlinesOn, b.joinOn, by != nil && by.stackSize <= 0}
 	if f, ok := p.failed[at]; ok && slices.Equal(b.types[f.lo:f.lo+len(f.kinds)], f.kinds) {
 		b.readLo = min(b.readLo, f.lo)
 		b.readHi = max(b.readHi, f.lo+len(f.kinds)-1)

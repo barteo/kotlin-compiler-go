@@ -141,6 +141,15 @@ type treeWriter struct {
 	last  []NodeID // last child of each open node
 	diags []Diagnostic
 	lexed []Kind // token kinds as lexed, before any remapping
+	// reparsers are the idle reparsers, which reparse reuses.
+	reparsers []*reparser
+}
+
+// reparser is a builder and a parser over it, reused for every lazily
+// collapsed node a Parser reparses: the builder keeps its slices' storage.
+type reparser struct {
+	b  builder
+	kp *kotlinParsing
 }
 
 func (w *treeWriter) add(k Kind, start, end int32) NodeID {
@@ -198,6 +207,7 @@ func (w *treeWriter) syntaxError(start, end int32, msg string) {
 
 // emit balances b's production list and appends its tree.
 func (w *treeWriter) emit(b *builder) {
+	b.compact()
 	b.balanceWhiteSpaces()
 	prods := b.prods
 	tok := 0
@@ -232,7 +242,7 @@ func (w *treeWriter) emit(b *builder) {
 			w.open(k, b.starts[at])
 			if k == KindERROR_ELEMENT {
 				pend = append(pend, len(w.diags))
-				w.syntaxError(b.starts[at], b.starts[at], md.msg)
+				w.syntaxError(b.starts[at], b.starts[at], b.msgOf(md))
 			}
 		case prodDone:
 			if i == len(prods)-1 {
@@ -256,7 +266,7 @@ func (w *treeWriter) emit(b *builder) {
 			s := b.starts[at]
 			w.open(KindERROR_ELEMENT, s)
 			w.close(s)
-			w.syntaxError(s, s, md.msg)
+			w.syntaxError(s, s, b.msgOf(md))
 		}
 	}
 }
@@ -266,13 +276,25 @@ func (w *treeWriter) emit(b *builder) {
 // a fresh builder parses just those tokens, as lexed.
 func (w *treeWriter) reparse(b *builder, lo, hi int, k Kind) {
 	copy(b.types[lo:hi], w.lexed[b.base0+lo:b.base0+hi])
-	sb := newBuilder(b.src, b.types[lo:hi], b.starts[lo:hi+1], b.soft[lo:hi], true)
-	sb.base0 = b.base0 + lo
-	p := createForTopLevel(sb)
-	if k == KindBLOCK {
-		p.parseBlockExpression()
+	var r *reparser
+	if n := len(w.reparsers); n > 0 {
+		r = w.reparsers[n-1]
+		w.reparsers = w.reparsers[:n-1]
+		// The parser's state is that of a new one: its patterns are reset
+		// before each use, and the failed attempts are another builder's.
+		clear(r.kp.failed)
 	} else {
-		p.parseLambdaExpression()
+		r = &reparser{}
+		r.kp = createForTopLevel(&r.b)
+	}
+	sb := &r.b
+	sb.reset(b.src, b.types[lo:hi], b.starts[lo:hi+1], b.soft[lo:hi], true)
+	sb.base0 = b.base0 + lo
+	if k == KindBLOCK {
+		r.kp.parseBlockExpression()
+	} else {
+		r.kp.parseLambdaExpression()
 	}
 	w.emit(sb)
+	w.reparsers = append(w.reparsers, r)
 }

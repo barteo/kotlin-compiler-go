@@ -26,6 +26,9 @@ const (
 	prodStart uint8 = iota
 	prodDone
 	prodError
+	// prodDropped is a dropped marker's start, which Drop leaves in place
+	// rather than moving every later production; emit removes it.
+	prodDropped
 )
 
 // prod is one production entry.
@@ -35,15 +38,19 @@ type prod struct {
 	kind uint8
 }
 
+// markerData holds no pointers, so that the garbage collector needn't
+// scan the marker list: error messages are in builder.msgs.
 type markerData struct {
 	typ       Kind
 	left      binderID
 	right     binderID
 	collapsed bool
-	lazy      bool // collapsed lazily; reparsed when the tree is built
-	done      bool
-	start     int32  // lexeme index of the start production
-	msg       string // error message for ERROR_ELEMENT markers and error items
+	lazy      bool  // collapsed lazily; reparsed when the tree is built
+	start     int32 // lexeme index of the start production
+	msg       int32 // 1 + the index in builder.msgs of an ERROR_ELEMENT's or error item's message, or 0
+	// prod is the index the start production had when it was added;
+	// Precede can since have moved it to a later index (startIndex).
+	prod int32
 }
 
 // Marker is PsiBuilder.Marker.
@@ -65,9 +72,14 @@ type builder struct {
 
 	markers []markerData
 	prods   []prod
+	msgs    []string // error messages (markerData.msg)
 
+	// newlines and join are the stacks of the newline and complex-token
+	// joining modes, whose tops are newlinesOn and joinOn.
 	newlines []bool
 	join     []bool
+
+	newlinesOn, joinOn bool
 
 	// lastPrecede is the highest marker index Precede made, or -1.
 	lastPrecede int32
@@ -84,9 +96,26 @@ type builder struct {
 }
 
 func newBuilder(src string, types []Kind, starts []int32, soft []Kind, lazy bool) *builder {
-	return &builder{
+	b := &builder{}
+	b.reset(src, types, starts, soft, lazy)
+	return b
+}
+
+// reset makes b a new builder over the tokens types, starts and soft of
+// src, keeping the storage of the slices it grows.
+func (b *builder) reset(src string, types []Kind, starts []int32, soft []Kind, lazy bool) {
+	markers, prods, msgs, remaps := b.markers[:0], b.prods[:0], b.msgs, b.remaps[:0]
+	newlines, join := append(b.newlines[:0], true), append(b.join[:0], true)
+	clear(msgs)
+	// About 1.5 markers and productions per token.
+	if n := len(types) + len(types)/2 + 16; cap(markers) < n {
+		markers = make([]markerData, 0, n)
+		prods = make([]prod, 0, n)
+	}
+	*b = builder{
 		src: src, types: types, starts: starts, soft: soft, n: len(types),
-		newlines: []bool{true}, join: []bool{true}, lazy: lazy, lastPrecede: -1,
+		markers: markers, prods: prods, msgs: msgs[:0], remaps: remaps,
+		newlines: newlines, join: join, newlinesOn: true, joinOn: true, lazy: lazy, lastPrecede: -1,
 	}
 }
 
@@ -117,10 +146,13 @@ func (b *builder) rawTokenType() Kind {
 	return b.kind(b.cur)
 }
 
-// kind is the kind of token i, which widens the range of tokens read.
+// kind is the kind of token i. In a speculative parse it widens the
+// range of tokens read, which only try reads.
 func (b *builder) kind(i int) Kind {
-	b.readLo = min(b.readLo, i)
-	b.readHi = max(b.readHi, i)
+	if b.attempts > 0 {
+		b.readLo = min(b.readLo, i)
+		b.readHi = max(b.readHi, i)
+	}
 	return b.types[i]
 }
 
@@ -213,23 +245,45 @@ type remap struct {
 func (b *builder) originalText() string { return b.src }
 
 func (b *builder) mark() Marker {
-	if len(b.prods) > 0 {
+	if b.lastLive() >= 0 {
 		b.skipWhitespace()
 	}
 	i := int32(len(b.markers))
-	b.markers = append(b.markers, markerData{left: defaultLeftBinder, right: defaultRightBinder, start: int32(b.cur)})
+	b.markers = append(b.markers, markerData{left: defaultLeftBinder, right: defaultRightBinder, start: int32(b.cur), prod: int32(len(b.prods))})
 	b.prods = append(b.prods, prod{m: i, lex: int32(b.cur), kind: prodStart})
 	return Marker{b, i}
 }
 
+// lastLive returns the index of the last production that isn't a
+// dropped marker's, or -1.
+func (b *builder) lastLive() int {
+	i := len(b.prods) - 1
+	for i >= 0 && b.prods[i].kind == prodDropped {
+		i--
+	}
+	return i
+}
+
+// compact removes the dropped markers' productions.
+func (b *builder) compact() {
+	j := 0
+	for _, p := range b.prods {
+		if p.kind != prodDropped {
+			b.prods[j] = p
+			j++
+		}
+	}
+	b.prods = b.prods[:j]
+}
+
 func (b *builder) error(msg string) {
-	if l := len(b.prods); l > 0 {
-		if last := b.prods[l-1]; last.kind == prodError && int(last.lex) == b.cur {
+	if l := b.lastLive(); l >= 0 {
+		if last := b.prods[l]; last.kind == prodError && int(last.lex) == b.cur {
 			return
 		}
 	}
 	i := int32(len(b.markers))
-	b.markers = append(b.markers, markerData{typ: KindERROR_ELEMENT, msg: msg, right: defaultRightBinder, done: true})
+	b.markers = append(b.markers, markerData{typ: KindERROR_ELEMENT, msg: b.addMsg(msg), right: defaultRightBinder})
 	b.prods = append(b.prods, prod{m: i, lex: int32(b.cur), kind: prodError})
 }
 
@@ -244,7 +298,11 @@ func (b *builder) isEmpty(from, to int) bool {
 }
 
 func (b *builder) startIndex(m int32) int {
-	for i := len(b.prods) - 1; i >= 0; i-- {
+	// The start production is where it was added, or later by as many
+	// productions as Precede has since inserted before it: nothing else
+	// moves a live marker's start (Drop leaves a tombstone, and RollbackTo
+	// removes only later productions).
+	for i := int(b.markers[m].prod); i < len(b.prods); i++ {
 		if p := b.prods[i]; p.m == m && p.kind == prodStart {
 			return i
 		}
@@ -256,7 +314,6 @@ func (b *builder) startIndex(m int32) int {
 func (m Marker) Done(k Kind) {
 	d := &m.b.markers[m.i]
 	d.typ = k
-	d.done = true
 	// PsiBuilderImpl.processDone: an empty left-bound element binds to the
 	// previous token. The left-bound types are the two Kotlin
 	// KtLeftBoundNodeTypes and, since the IntelliJ platform bundled with
@@ -279,13 +336,27 @@ func (m Marker) Collapse(k Kind) {
 // Error is Marker.error: done as an ERROR_ELEMENT with a message.
 func (m Marker) Error(msg string) {
 	m.Done(KindERROR_ELEMENT)
-	m.b.markers[m.i].msg = msg
+	m.b.markers[m.i].msg = m.b.addMsg(msg)
+}
+
+// addMsg stores an error message for markerData.msg.
+func (b *builder) addMsg(msg string) int32 {
+	b.msgs = append(b.msgs, msg)
+	return int32(len(b.msgs))
+}
+
+// msgOf returns the error message of marker data md.
+func (b *builder) msgOf(md *markerData) string {
+	if md.msg == 0 {
+		return ""
+	}
+	return b.msgs[md.msg-1]
 }
 
 // Drop is Marker.drop.
 func (m Marker) Drop() {
 	i := m.b.startIndex(m.i)
-	m.b.prods = append(m.b.prods[:i], m.b.prods[i+1:]...)
+	m.b.prods[i].kind = prodDropped
 }
 
 // RollbackTo is Marker.rollbackTo.
@@ -307,7 +378,7 @@ func (m Marker) Precede() Marker {
 	i := b.startIndex(m.i)
 	n := int32(len(b.markers))
 	b.lastPrecede = n
-	b.markers = append(b.markers, markerData{left: defaultLeftBinder, right: defaultRightBinder, start: b.prods[i].lex})
+	b.markers = append(b.markers, markerData{left: defaultLeftBinder, right: defaultRightBinder, start: b.prods[i].lex, prod: int32(i)})
 	b.prods = append(b.prods, prod{})
 	copy(b.prods[i+1:], b.prods[i:])
 	b.prods[i] = prod{m: n, lex: b.prods[i+1].lex, kind: prodStart}
@@ -323,7 +394,7 @@ func (m Marker) SetCustomEdgeTokenBinders(left, right binderID) {
 // ---- SemanticWhitespaceAwarePsiBuilderImpl ----
 
 func (b *builder) newlineBeforeCurrentToken() bool {
-	if !b.newlines[len(b.newlines)-1] {
+	if !b.newlinesOn {
 		return false
 	}
 	if b.rawEOF() {
@@ -346,17 +417,21 @@ func (b *builder) newlineBeforeCurrentToken() bool {
 	return false
 }
 
-func (b *builder) disableNewlines()      { b.newlines = append(b.newlines, false) }
-func (b *builder) enableNewlines()       { b.newlines = append(b.newlines, true) }
-func (b *builder) restoreNewlinesState() { b.newlines = b.newlines[:len(b.newlines)-1] }
-
-func (b *builder) disableJoiningComplexTokens() { b.join = append(b.join, false) }
-func (b *builder) enableJoiningComplexTokens()  { b.join = append(b.join, true) }
-func (b *builder) restoreJoiningComplexTokensState() {
-	b.join = b.join[:len(b.join)-1]
+func (b *builder) disableNewlines() { b.newlines = append(b.newlines, false); b.newlinesOn = false }
+func (b *builder) enableNewlines()  { b.newlines = append(b.newlines, true); b.newlinesOn = true }
+func (b *builder) restoreNewlinesState() {
+	b.newlines = b.newlines[:len(b.newlines)-1]
+	b.newlinesOn = b.newlines[len(b.newlines)-1]
 }
 
-func (b *builder) joining() bool { return b.join[len(b.join)-1] }
+func (b *builder) disableJoiningComplexTokens() { b.join = append(b.join, false); b.joinOn = false }
+func (b *builder) enableJoiningComplexTokens()  { b.join = append(b.join, true); b.joinOn = true }
+func (b *builder) restoreJoiningComplexTokensState() {
+	b.join = b.join[:len(b.join)-1]
+	b.joinOn = b.join[len(b.join)-1]
+}
+
+func (b *builder) joining() bool { return b.joinOn }
 
 func isComplexToken(k Kind) bool {
 	return k == KindSAFE_ACCESS || k == KindERROR_SAFE_ACCESS || k == KindELVIS || k == KindEXCLEXCL

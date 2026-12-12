@@ -5,7 +5,11 @@ package psi
 // separate methods: expect(k), expectMsg(k, msg), expectRS(k, msg, rs).
 
 type abstractParsing struct {
-	b      psiBuilder
+	b psiBuilder
+	// base is b when b is a plain builder, and nil when it is a truncated
+	// or by-clause view, so that the hot paths below call the builder's
+	// methods directly rather than through the interface.
+	base   *builder
 	isLazy bool
 }
 
@@ -18,12 +22,44 @@ func (p *abstractParsing) getLastToken() Kind {
 	return p.b.rawLookup(-i)
 }
 
-func (p *abstractParsing) mark() Marker         { return p.b.mark() }
 func (p *abstractParsing) error(msg string)     { p.b.error(msg) }
-func (p *abstractParsing) eof() bool            { return p.b.eof() }
-func (p *abstractParsing) advance()             { p.b.advanceLexer() }
-func (p *abstractParsing) tt() Kind             { return p.b.tokenType() }
 func (p *abstractParsing) lookahead(k int) Kind { return p.b.lookAhead(k) }
+
+func (p *abstractParsing) mark() Marker {
+	if p.base != nil {
+		return p.base.mark()
+	}
+	return p.b.mark()
+}
+
+func (p *abstractParsing) eof() bool {
+	if p.base != nil {
+		return p.base.eof()
+	}
+	return p.b.eof()
+}
+
+func (p *abstractParsing) advance() {
+	if p.base != nil {
+		p.base.advanceLexer()
+		return
+	}
+	p.b.advanceLexer()
+}
+
+func (p *abstractParsing) tt() Kind {
+	if p.base != nil {
+		return p.base.tokenType()
+	}
+	return p.b.tokenType()
+}
+
+func (p *abstractParsing) newlineBefore() bool {
+	if p.base != nil {
+		return p.base.newlineBeforeCurrentToken()
+	}
+	return p.b.newlineBeforeCurrentToken()
+}
 
 func (p *abstractParsing) advanceN(n int) {
 	for i := 0; i < n; i++ {
@@ -70,7 +106,7 @@ func (p *abstractParsing) expectNoAdvance(k Kind, msg string) {
 func (p *abstractParsing) errorWithRecovery(msg string, rs *tokenSet) {
 	t := p.tt()
 	if rs == nil || rs.has(t) || t == KindLBRACE || t == KindRBRACE ||
-		rs.has(kEOLOrSemicolon) && (p.eof() || t == KindSEMICOLON || p.b.newlineBeforeCurrentToken()) {
+		rs.has(kEOLOrSemicolon) && (p.eof() || t == KindSEMICOLON || p.newlineBefore()) {
 		p.error(msg)
 	} else {
 		p.errorAndAdvance(msg)
@@ -95,7 +131,7 @@ func (p *abstractParsing) tokenMatches(t, k Kind) bool {
 		return true
 	}
 	if k == kEOLOrSemicolon {
-		if p.eof() || t == KindSEMICOLON || p.b.newlineBeforeCurrentToken() {
+		if p.eof() || t == KindSEMICOLON || p.newlineBefore() {
 			return true
 		}
 	}
@@ -103,10 +139,10 @@ func (p *abstractParsing) tokenMatches(t, k Kind) bool {
 }
 
 func (p *abstractParsing) at(k Kind) bool {
-	if p._at(k) {
+	t := p.tt()
+	if p.tokenMatches(t, k) {
 		return true
 	}
-	t := p.tt()
 	if t == KindIDENTIFIER && isSoftKeyword(k) && p.b.softKeyword() == k {
 		p.b.remapCurrentToken(k)
 		return true
@@ -125,7 +161,7 @@ func (p *abstractParsing) _atSet(s tokenSet) bool {
 		return true
 	}
 	if s.has(kEOLOrSemicolon) {
-		if p.eof() || t == KindSEMICOLON || p.b.newlineBeforeCurrentToken() {
+		if p.eof() || t == KindSEMICOLON || p.newlineBefore() {
 			return true
 		}
 	}
@@ -218,7 +254,7 @@ func (o optionalMarker) drop() {
 	}
 }
 
-func (p *abstractParsing) eol() bool { return p.b.newlineBeforeCurrentToken() || p.eof() }
+func (p *abstractParsing) eol() bool { return p.newlineBefore() || p.eof() }
 
 func closeDeclarationWithCommentBinders(m Marker, k Kind, precedingNonDocComments bool) {
 	m.Done(k)

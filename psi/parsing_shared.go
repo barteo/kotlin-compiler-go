@@ -60,8 +60,9 @@ func createForByClause(b psiBuilder, isLazy bool) *kotlinParsing {
 }
 
 func newKotlinParsing(b psiBuilder, isTopLevel, isLazy bool) *kotlinParsing {
-	p := &kotlinParsing{abstractParsing: abstractParsing{b: b, isLazy: isLazy}}
-	p.expr = &exprParsing{abstractParsing: abstractParsing{b: b, isLazy: isLazy}, kp: p}
+	base, _ := b.(*builder)
+	p := &kotlinParsing{abstractParsing: abstractParsing{b: b, base: base, isLazy: isLazy}}
+	p.expr = &exprParsing{abstractParsing: abstractParsing{b: b, base: base, isLazy: isLazy}, kp: p}
 	if !isTopLevel {
 		p.expr.byClause = b.(*byClauseBuilder)
 	}

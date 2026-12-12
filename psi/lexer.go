@@ -55,8 +55,8 @@ type lexer struct {
 // soft[i] is the soft keyword an IDENTIFIER token spells, or 0, so that
 // the parser matches soft keywords without comparing text.
 func tokenize(src string, kinds []Kind, starts []int32, soft []Kind) ([]Kind, []int32, []Kind) {
-	if n := len(src)/4 + 16; cap(kinds) < n {
-		// About one token per four bytes of Kotlin.
+	if n := len(src)/3 + 16; cap(kinds) < n {
+		// About one token per three bytes of Kotlin.
 		kinds = make([]Kind, 0, n)
 		starts = make([]int32, 0, n+1)
 		soft = make([]Kind, 0, n)

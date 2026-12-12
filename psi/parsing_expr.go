@@ -151,12 +151,16 @@ func (p binaryOperationPrecedence) higherPriority() binaryOperationPrecedence { 
 // tokenToBinaryPrecedenceMapWithSoftIdentifiers is
 // TOKEN_TO_BINARY_PRECEDENCE_MAP_WITH_SOFT_IDENTIFIERS: every binary
 // operation token, plus the soft keywords at INFIX (they are remapped to
-// IDENTIFIER when used as infix function names).
-var tokenToBinaryPrecedenceMapWithSoftIdentifiers = func() map[Kind]binaryOperationPrecedence {
-	m := map[Kind]binaryOperationPrecedence{}
+// IDENTIFIER when used as infix function names). It is indexed by kind,
+// and precNone for any other token.
+var tokenToBinaryPrecedenceMapWithSoftIdentifiers = func() *[512]binaryOperationPrecedence {
+	var m [512]binaryOperationPrecedence
+	for i := range m {
+		m[i] = precNone
+	}
 	register := func(p binaryOperationPrecedence, ks ...Kind) {
 		for _, k := range ks {
-			if _, dup := m[k]; dup {
+			if m[k] != precNone {
 				panic("duplicate binary precedence token")
 			}
 			m[k] = p
@@ -177,7 +181,7 @@ var tokenToBinaryPrecedenceMapWithSoftIdentifiers = func() map[Kind]binaryOperat
 	register(precConjunction, KindANDAND)
 	register(precDisjunction, KindOROR)
 	register(precAssignment, KindEQ, KindPLUSEQ, KindMINUSEQ, KindMULTEQ, KindDIVEQ, KindPERCEQ)
-	return m
+	return &m
 }()
 
 // KtTokenSets.POSTFIX_OPERATIONS and PREFIX_OPERATIONS.
@@ -249,8 +253,11 @@ func (e *exprParsing) parseBinaryExpression(maxPrecedence binaryOperationPrecede
 		// (lower precedence) at once. All Kotlin binary operations are
 		// syntactically left-associative, so the recursive call always
 		// uses the higher priority.
-		nextPrecedence, ok := tokenToBinaryPrecedenceMapWithSoftIdentifiers[operation]
-		if !ok || nextPrecedence > maxPrecedence || nextPrecedence < minPrecedence {
+		nextPrecedence := precNone
+		if int(operation) < len(tokenToBinaryPrecedenceMapWithSoftIdentifiers) {
+			nextPrecedence = tokenToBinaryPrecedenceMapWithSoftIdentifiers[operation]
+		}
+		if nextPrecedence == precNone || nextPrecedence > maxPrecedence || nextPrecedence < minPrecedence {
 			break
 		}
 
@@ -361,7 +368,7 @@ func (e *exprParsing) parseDoubleColonSuffix(expression Marker) bool {
 		}
 	}
 
-	if e.at(KindLPAR) && !e.b.newlineBeforeCurrentToken() {
+	if e.at(KindLPAR) && !e.newlineBefore() {
 		lpar := e.mark()
 		e.parseCallSuffix()
 		lpar.Error("This syntax is reserved for future use; to call a reference, enclose it in parentheses: (foo::bar)(args)")
@@ -466,7 +473,7 @@ func (e *exprParsing) parseCallSuffix() bool {
 		typeArgumentList := e.mark()
 		if e.kp.tryParseTypeArgumentList(epTypeArgumentListStoppers) {
 			typeArgumentList.Done(KindTYPE_ARGUMENT_LIST)
-			if !e.b.newlineBeforeCurrentToken() && e.at(KindLPAR) {
+			if !e.newlineBefore() && e.at(KindLPAR) {
 				e.parseValueArgumentList()
 			}
 			e.parseCallWithClosure()
@@ -487,7 +494,7 @@ func (e *exprParsing) parseCallSuffix() bool {
 func (e *exprParsing) parseSelectorCallExpression() {
 	mark := e.mark()
 	e.parseAtomicExpression()
-	if !e.b.newlineBeforeCurrentToken() && e.parseCallSuffix() {
+	if !e.newlineBefore() && e.parseCallSuffix() {
 		mark.Done(KindCALL_EXPRESSION)
 	} else {
 		mark.Drop()
@@ -657,7 +664,7 @@ func (e *exprParsing) parseAtomicExpression() bool {
 	case KindNULL_KEYWORD:
 		e.parseOneTokenExpression(KindNULL)
 	case KindCLASS_KEYWORD, KindINTERFACE_KEYWORD, KindFUN_KEYWORD, KindVAL_KEYWORD, KindVAR_KEYWORD, KindTYPE_ALIAS_KEYWORD:
-		if !e.parseLocalDeclaration( /* rollbackIfDefinitelyNotExpression = */ e.b.newlineBeforeCurrentToken(), false) {
+		if !e.parseLocalDeclaration( /* rollbackIfDefinitelyNotExpression = */ e.newlineBefore(), false) {
 			ok = false
 		}
 		// declaration was parsed, do nothing
@@ -1247,7 +1254,7 @@ func (e *exprParsing) parseStatementsScript(isScriptTopLevel bool) {
 			}
 		} else if e.at(KindRBRACE) {
 			break
-		} else if !isScriptTopLevel && !e.b.newlineBeforeCurrentToken() {
+		} else if !isScriptTopLevel && !e.newlineBefore() {
 			severalStatementsError := "Unexpected tokens (use ';' to separate expressions on the same line)"
 
 			if e.atSet(epStatementNewLineQuickRecoverySet) {
@@ -1289,7 +1296,7 @@ func (e *exprParsing) parseBlockLevelExpression() {
 		expression := e.mark()
 		e.kp.parseAnnotations(annDefault)
 
-		if !e.b.newlineBeforeCurrentToken() {
+		if !e.newlineBefore() {
 			expression.RollbackTo()
 			e.parseExpression()
 			return
@@ -1615,7 +1622,7 @@ func (e *exprParsing) parseReturn() {
  * labelReference?
  */
 func (e *exprParsing) parseLabelReferenceWithNoWhitespace() {
-	if e.at(KindAT) && !e.b.newlineBeforeCurrentToken() {
+	if e.at(KindAT) && !e.newlineBefore() {
 		if whiteSpaceOrCommentSet.has(e.b.rawLookup(-1)) {
 			e.error("There should be no space or comments before '@' in label reference")
 		}
@@ -1826,7 +1833,7 @@ func (e *exprParsing) parseOneTokenExpression(typ Kind) {
 }
 
 func (e *exprParsing) interruptedWithNewLine() bool {
-	return !epAllowNewlineOperations.has(e.tt()) && e.b.newlineBeforeCurrentToken()
+	return !epAllowNewlineOperations.has(e.tt()) && e.newlineBefore()
 }
 
 // destructuringMode is `lookahead(1) == VAL_KEYWORD ? FULL_VAL_ONLY : SHORT`,
