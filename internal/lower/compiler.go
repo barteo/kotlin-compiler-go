@@ -25,6 +25,8 @@ type Compiler struct {
 	// Declined, if not nil, counts the files declined by the kind of
 	// node that declined them.
 	Declined map[psi.Kind]int
+	// declines, if not nil, receives each decline: for tests.
+	declines func(buDecline)
 }
 
 // File parses and lowers src as File lowers psi.Parse(path, src). ok is
@@ -67,6 +69,9 @@ func (c *Compiler) bottomUp(path, src string) (st psi.ParseStages, ok, declined 
 			}
 			if c.Declined != nil {
 				c.Declined[d.kind]++
+			}
+			if c.declines != nil {
+				c.declines(d)
 			}
 			ok, declined = true, true
 		}

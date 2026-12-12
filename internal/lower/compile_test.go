@@ -139,3 +139,35 @@ func FuzzCompileSame(f *testing.F) {
 		}
 	})
 }
+
+// TestDeclineReport lists where the bottom-up lowering declines the
+// valid files of the corpus in KC_DECLINES (a directory): for work on it.
+func TestDeclineReport(t *testing.T) {
+	root := os.Getenv("KC_DECLINES")
+	if root == "" {
+		t.Skip("KC_DECLINES not set")
+	}
+	debugDeclines = true
+	defer func() { debugDeclines = false }()
+	var c Compiler
+	var path, src string
+	c.declines = func(d buDecline) {
+		line := strings.Count(src[:d.at], "\n") + 1
+		text := src[d.at:]
+		if i := strings.IndexByte(text, '\n'); i >= 0 {
+			text = text[:i]
+		}
+		if len(text) > 60 {
+			text = text[:60]
+		}
+		t.Logf("%s:%d %s%s | %s", path, line, d.kind, d.why, text)
+	}
+	filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".kt") {
+			b, _ := os.ReadFile(p)
+			path, src = p, string(b)
+			c.File(path, src)
+		}
+		return err
+	})
+}

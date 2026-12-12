@@ -86,8 +86,12 @@ func BenchmarkFrontends(b *testing.B) {
 	// psi.Parser in compile mode and Compile, with the full parse and File
 	// for a file with syntax errors. It must be no slower than syntax and
 	// allocate no more (docs/psi.md).
-	var compile Compiler
+	compile := Compiler{Declined: map[psi.Kind]int{}}
 	run("psi-compile", func(f benchFile) { compileFile(&compile, f.path, f.src, nil) })
+	logDeclines(b, compile.Declined)
+	// psi-topdown is psi-compile with no bottom-up lowering.
+	topDown := Compiler{TopDown: true}
+	run("psi-topdown", func(f benchFile) { compileFile(&topDown, f.path, f.src, nil) })
 }
 
 // compileFile lowers src as the driver is to: Compiler.File, or, when

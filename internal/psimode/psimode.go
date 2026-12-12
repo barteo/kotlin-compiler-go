@@ -43,9 +43,9 @@ type Node struct {
 	// Kids and NKids are the node's children in Events.Kids; Slot is the
 	// node's own entry there.
 	Kids, NKids, Slot int32
-	Parent           int32 // index in Nodes; -1 for the root
-	Pre, Size        int32 // preorder number from 1, and the subtree's size
-	PsiID            int32 // the psi node, in trees built from a snapshot
+	Parent            int32 // index in Nodes; -1 for the root
+	Pre, Size         int32 // preorder number from 1, and the subtree's size
+	PsiID             int32 // the psi node, in trees built from a snapshot
 }
 
 // Sink receives a compile-mode tree in post-order (psi.Parser.ParseInto):

@@ -1,6 +1,9 @@
 package lower
 
 import (
+	"fmt"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -61,7 +64,21 @@ const (
 	// flTargs: it has a call with type arguments only, which a class
 	// literal or a callable reference reads as a type (colonColonLeft).
 	flTargs
+	// flLead: the node's leftmost operands have annotations that a
+	// statement takes (lowerer.hoist): pend[c-1] is the outermost. Not
+	// inherited: Node passes it on.
+	flLead
 )
+
+// buAnn is the annotations of an ANNOTATED_EXPRESSION whose statement,
+// if any, isn't known yet: they are its value x's, or, when it starts a
+// statement, the statement's (lowerer.hoist).
+type buAnn struct {
+	x    syntax.Expr // nil for a block, a loop, an assignment or a labeled expression
+	as   []syntax.Annotation
+	next int32 // the annotations it annotates, pend[next-1], or 0
+	done bool
+}
 
 // buPending is a call whose function the node around it gives.
 type buPending struct {
@@ -75,7 +92,15 @@ type buPending struct {
 }
 
 // buDecline is the panic that declines a file.
-type buDecline struct{ kind psi.Kind }
+type buDecline struct {
+	kind psi.Kind
+	at   int32 // the start of the node whose action declined
+	// why is the caller of decline, with debugDeclines set.
+	why string
+}
+
+// debugDeclines makes decline note its caller: for tests.
+var debugDeclines bool
 
 // bottomUp lowers a compile tree as psi gives it, in post-order
 // (psimode.Sink).
@@ -83,12 +108,18 @@ type bottomUp struct {
 	l     lowerer
 	stack []buEntry
 	calls []buPending
+	pend  []buAnn
+	anons []buAnon
 	// deferred are the children of deferred nodes, slices of chunks that
 	// are never reallocated.
 	deferred [][]buEntry
 	chunk    []buEntry
-	// cur is the kind of the node whose action runs.
-	cur  psi.Kind
+	// chunks are the chunks, kept between files; chunk is chunks[ci].
+	chunks [][]buEntry
+	ci     int
+	// cur is the kind of the node whose action runs, at curAt.
+	cur   psi.Kind
+	curAt int32
 	side int // the changes to the lowerer's state (flSide)
 	file *syntax.File
 	// noop keeps only the stack, and counts nodes: for timing only.
@@ -100,9 +131,15 @@ func (u *bottomUp) reset(path, src string, lines []int32) {
 	u.l = lowerer{src: src, path: path, lines: lines}
 	clear(u.stack)
 	clear(u.calls)
-	u.stack, u.calls, u.deferred = u.stack[:0], u.calls[:0], u.deferred[:0]
-	clear(u.chunk)
-	u.chunk = u.chunk[:0]
+	clear(u.pend)
+	clear(u.anons)
+	u.anons = u.anons[:0]
+	u.stack, u.calls, u.deferred, u.pend = u.stack[:0], u.calls[:0], u.deferred[:0], u.pend[:0]
+	u.ci = 0
+	u.chunk = nil
+	if len(u.chunks) > 0 {
+		u.chunk = u.chunks[0][:0]
+	}
 	u.file = nil
 }
 
@@ -111,6 +148,11 @@ func (u *bottomUp) finish() *syntax.File {
 	f, l := u.file, &u.l
 	if f == nil || len(u.stack) != 1 {
 		u.decline()
+	}
+	for i := range u.pend {
+		if !u.pend[i].done && u.pend[i].x != nil {
+			u.decline() // annotations neither hoisted nor given
+		}
 	}
 	f.Lines = len(l.lines)
 	f.SuppressInvisible = l.suppressInvisible
@@ -123,6 +165,7 @@ func (u *bottomUp) finish() *syntax.File {
 	f.PropTypeArgLists = l.propTypeArgLists
 	f.QualifierTypeArgs = l.qualTypeArgs
 	f.MissingOperands = l.missingOps
+	u.numberAnons()
 	syntax.ResolveReturnLabels(f, l.deadLabels)
 	syntax.FinishFile(f, l.path)
 	return f
@@ -130,7 +173,14 @@ func (u *bottomUp) finish() *syntax.File {
 
 // decline stops the lowering: the file is to be lowered top-down.
 func (u *bottomUp) decline() {
-	panic(buDecline{u.cur})
+	d := buDecline{kind: u.cur, at: u.curAt}
+	if debugDeclines {
+		for i := 1; i < 4; i++ {
+			_, file, line, _ := runtime.Caller(i)
+			d.why += fmt.Sprintf(" %s:%d", filepath.Base(file), line)
+		}
+	}
+	panic(d)
 }
 
 // Fail, Later and Unsupported decline: the shared checks found an error.
@@ -173,14 +223,115 @@ func (u *bottomUp) Node(k uint16, kids, s, e int32) bool {
 			r.fl |= kk[i].fl
 		}
 	}
-	u.cur = r.kind
+	lead := r.fl&flLead != 0
+	r.fl &^= flLead
+	u.cur, u.curAt = r.kind, s
 	side := u.side
 	u.act(&r, kk)
+	if lead {
+		u.passLead(&r, kk)
+	}
 	if u.side != side {
 		r.fl |= flSide
 	}
 	u.stack = append(u.stack[:n], r)
 	return true
+}
+
+// passLead passes on the annotations to hoist of r's leftmost operand,
+// if r is a node a statement's annotations reach through (hoist), and
+// gives the others to their expressions.
+func (u *bottomUp) passLead(r *buEntry, kk []buEntry) {
+	keep := -1
+	switch {
+	case r.kind == psi.KindANNOTATED_EXPRESSION:
+		keep = index(kk, exprKid(kk)) // annotated by r's own
+	case r.kind == psi.KindWHEN_ENTRY:
+		keep = index(kk, exprAfterKid(kk, psi.KindARROW)) // a statement (whenEntry)
+	case leftOperandKinds[r.kind] && len(kk) > 0 && exprKinds[kk[0].kind]:
+		if kk[0].fl&flLead != 0 {
+			r.fl |= flLead
+			r.c = kk[0].c
+		}
+		keep = 0
+	}
+	for i := range kk {
+		if kk[i].fl&flLead != 0 && i != keep {
+			u.unhoisted(kk[i].c)
+		}
+	}
+}
+
+// unhoisted gives annotations pend[c-1] and those they annotate to
+// their expressions, innermost first, as lowerer.expr does.
+func (u *bottomUp) unhoisted(c int32) {
+	if c == 0 {
+		return
+	}
+	a := &u.pend[c-1]
+	if a.done {
+		return
+	}
+	a.done = true
+	u.unhoisted(a.next)
+	if a.x != nil {
+		if lam, ok := a.x.(*syntax.Lambda); ok {
+			for _, an := range a.as {
+				syntax.AnnotateLambda(lam, an)
+			}
+		}
+		syntax.Annotate(&u.l.annotated, a.x, a.as)
+		u.changed()
+	}
+}
+
+// hoist returns the annotations that start statement n, and marks them
+// given (lowerer.hoist).
+func (u *bottomUp) hoist(n *buEntry) []syntax.Annotation {
+	if n.fl&flLead == 0 {
+		return nil
+	}
+	var as []syntax.Annotation
+	for c := n.c; c != 0; {
+		a := &u.pend[c-1]
+		if a.done {
+			u.decline()
+		}
+		a.done = true
+		as = append(as, a.as...)
+		c = a.next
+	}
+	return as
+}
+
+// annotated lowers an ANNOTATED_EXPRESSION: its annotations wait for
+// its statement, if any (buAnn).
+func (u *bottomUp) annotated(r *buEntry, kk []buEntry) {
+	inner := exprKid(kk)
+	if inner == nil {
+		u.decline()
+	}
+	a := buAnn{as: u.annotationsOf(kk)}
+	if inner.fl&flLead != 0 {
+		a.next = inner.c
+	}
+	switch {
+	case inner.kind == psi.KindBLOCK, inner.kind == psi.KindLABELED_EXPRESSION, inner.vk == buAssign,
+		inner.kind == psi.KindFOR, inner.kind == psi.KindWHILE, inner.kind == psi.KindDO_WHILE:
+		// Only a statement: see stmt and bodyOf.
+	case inner.kind == psi.KindANNOTATED_EXPRESSION:
+		a.x = inner.x
+		if a.x == nil {
+			break
+		}
+	default:
+		a.x = u.expr(inner)
+	}
+	u.deferKids(r, kk)
+	r.x = a.x
+	r.fl |= flAnnot | flLead
+	u.pend = append(u.pend, a)
+	r.c = int32(len(u.pend))
 }
 
 // changed notes a change to the lowerer's state (flSide).
@@ -189,7 +340,7 @@ func (u *bottomUp) changed() { u.side++ }
 // deferKids keeps kk as r's children.
 func (u *bottomUp) deferKids(r *buEntry, kk []buEntry) {
 	if cap(u.chunk)-len(u.chunk) < len(kk) {
-		u.chunk = make([]buEntry, 0, max(4096, len(kk)))
+		u.nextChunk(len(kk))
 	}
 	i := len(u.chunk)
 	u.chunk = append(u.chunk, kk...)
@@ -198,6 +349,21 @@ func (u *bottomUp) deferKids(r *buEntry, kk []buEntry) {
 	if r.vk == buNone {
 		r.vk = buDefer
 	}
+}
+
+// nextChunk makes chunk one with room for n entries: the next of
+// chunks, or a new one.
+func (u *bottomUp) nextChunk(n int) {
+	if u.chunk != nil {
+		u.ci++
+	}
+	for u.ci < len(u.chunks) && cap(u.chunks[u.ci]) < n {
+		u.ci++
+	}
+	if u.ci == len(u.chunks) {
+		u.chunks = append(u.chunks, make([]buEntry, 0, max(8192, n)))
+	}
+	u.chunk = u.chunks[u.ci][:0]
 }
 
 // kids returns the children of a deferred node e, nil for any other or
@@ -441,6 +607,8 @@ func (u *bottomUp) act(r *buEntry, kk []buEntry) {
 			}
 		}
 		r.vk, r.x = buExpr, c
+	case psi.KindANNOTATED_EXPRESSION:
+		u.annotated(r, kk)
 	case psi.KindANNOTATION_ENTRY, psi.KindANNOTATION:
 		r.fl |= flAnnot
 		u.deferKids(r, kk)

@@ -1,6 +1,9 @@
 package lower
 
 import (
+	"cmp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -23,8 +26,15 @@ func (u *bottomUp) expr(e *buEntry) syntax.Expr {
 	case buCall:
 		return u.finishCall(e, false)
 	case buDefer:
-		if e.kind == psi.KindLABELED_EXPRESSION {
+		switch e.kind {
+		case psi.KindLABELED_EXPRESSION:
 			return u.labeledExpr(e)
+		case psi.KindANNOTATED_EXPRESSION:
+			if e.x != nil {
+				return e.x
+			}
+		case psi.KindFUN:
+			return u.anonFun(e, "")
 		}
 	}
 	u.decline()
@@ -561,7 +571,7 @@ func (u *bottomUp) labeledExpr(n *buEntry) syntax.Expr {
 		lam.Label = name
 		return lam
 	case psi.KindFUN:
-		u.decline() // an anonymous function
+		return u.anonFun(x, name)
 	}
 	e := u.expr(x)
 	if lam, ok := e.(*syntax.Lambda); ok && lam.Label == "" {
@@ -586,18 +596,32 @@ func (u *bottomUp) colonColon(r *buEntry, kk []buEntry) {
 		u.decline()
 	}
 	var x syntax.Expr
+	var ref *syntax.TypeRef
 	if left := prevKid(kk, cc); left != nil {
-		if left.kind == psi.KindQUEST || left.fl&flTargs != 0 {
+		switch {
+		case left.kind == psi.KindQUEST:
 			u.decline()
+		case left.fl&flTargs != 0:
+			// A<T>::f: lowerer.genericName, of a name.
+			if left.kind != psi.KindCALL_EXPRESSION || left.vk != buCall {
+				u.decline()
+			}
+			p := &u.calls[left.a]
+			if !p.targsOnly || p.callee.vk != buRef || p.callee.sub != psi.KindIDENTIFIER {
+				u.decline()
+			}
+			at := u.pos(&p.callee)
+			ref = &syntax.TypeRef{P: at, Name: u.ident(&p.callee), Parts: []syntax.Pos{at}, ArgsP: p.taP, Args: p.targs}
+		default:
+			x = u.expr(left)
 		}
-		x = u.expr(left)
 	}
 	r.vk = buExpr
 	if r.kind == psi.KindCLASS_LITERAL_EXPRESSION {
-		if x == nil {
+		if x == nil && ref == nil {
 			u.decline()
 		}
-		cl := &syntax.ClassLit{X: x}
+		cl := &syntax.ClassLit{X: x, Ref: ref}
 		cl.P = u.pos(cc)
 		r.x = cl
 		return
@@ -607,7 +631,7 @@ func (u *bottomUp) colonColon(r *buEntry, kk []buEntry) {
 		u.decline()
 	}
 	u.underscoreRef(name)
-	r.x = syntax.CallableRefLambda(u.pos(cc), &syntax.CallableRef{X: x, Name: u.ident(name), NameP: u.pos(name)})
+	r.x = syntax.CallableRefLambda(u.pos(cc), &syntax.CallableRef{X: x, Type: ref, Name: u.ident(name), NameP: u.pos(name)})
 }
 
 // lambda lowers a LAMBDA_EXPRESSION (lowerer.lambda).
@@ -885,4 +909,129 @@ func (u *bottomUp) try(r *buEntry, kk []buEntry) {
 		u.decline()
 	}
 	r.vk, r.x = buExpr, t
+}
+
+// anonFun is lowerer.anonFun. An anonymous function without a label is
+// numbered when the file is finished (numberAnons), in source order as
+// the top-down lowering numbers them: until then its label is a
+// placeholder, which starts with fun$ as the label it is to be.
+func (u *bottomUp) anonFun(n *buEntry, label string) *syntax.Lambda {
+	nk := u.kids(n)
+	if hasKid(nk, psi.KindIDENTIFIER) || hasKid(nk, psi.KindTYPE_PARAMETER_LIST) {
+		u.decline()
+	}
+	lam := &syntax.Lambda{Arrow: true, Anon: true, Label: label}
+	lam.P = u.pos(kid(nk, psi.KindFUN_KEYWORD))
+	if label == "" {
+		lam.Label = "fun$\x00" + strconv.Itoa(len(u.anons))
+		u.anons = append(u.anons, buAnon{n.start, lam})
+		u.changed()
+	}
+	if m := kid(nk, psi.KindMODIFIER_LIST); m != nil {
+		mk := u.kids(m)
+		as := u.annotationsOf(mk)
+		for i := range mk {
+			c := &mk[i]
+			switch c.kind {
+			case psi.KindANNOTATION_ENTRY, psi.KindANNOTATION:
+			case psi.KindCONTEXT_PARAMETER_LIST:
+				if label != "" || lam.AnonCtx != nil {
+					u.decline()
+				}
+				lam.P, lam.AnonCtx = u.pos(c), u.contextParams(c)
+			default:
+				if !c.leaf {
+					u.decline()
+				}
+				if lam.AnonMods == nil && lam.AnonCtx == nil {
+					lam.P = u.pos(c)
+				}
+				lam.AnonMods = append(lam.AnonMods, syntax.Mod{Name: u.text(c), P: u.pos(c)})
+				lam.SuspendMod = lam.SuspendMod || u.text(c) == "suspend"
+			}
+		}
+		for _, a := range as {
+			syntax.AnnotateLambda(lam, a)
+		}
+		if len(as) > 0 {
+			syntax.Annotate(&u.l.annotated, lam, as)
+			u.changed()
+		}
+	}
+	ps := kid(nk, psi.KindVALUE_PARAMETER_LIST)
+	if ps == nil {
+		u.decline()
+	}
+	pi := index(nk, ps)
+	for i := pi - 1; i >= 0; i-- {
+		if nk[i].kind == psi.KindTYPE_REFERENCE {
+			lam.AnonRecv = u.typeRef(&nk[i])
+		}
+	}
+	pk := u.kids(ps)
+	for i := range pk {
+		p := &pk[i]
+		if p.kind != psi.KindVALUE_PARAMETER {
+			continue
+		}
+		vk := u.kids(p)
+		m := u.modifiers(kid(vk, psi.KindMODIFIER_LIST))
+		syntax.NoContexts(&m, "value parameters", u)
+		name := kid(vk, psi.KindIDENTIFIER)
+		u.reserved(name, true)
+		lp := &syntax.LambdaParam{P: u.pos(name), Name: u.ident(name), Mods: m.Written, Annotations: m.Annotations}
+		if t := kid(vk, psi.KindTYPE_REFERENCE); t != nil {
+			lp.Type = u.typeRef(t)
+		}
+		if hasKid(vk, psi.KindEQ) {
+			u.decline()
+		}
+		lam.Params = append(lam.Params, lp)
+	}
+	for i := pi + 1; i < len(nk); i++ {
+		if nk[i].kind == psi.KindTYPE_REFERENCE {
+			lam.AnonRet = u.typeRef(&nk[i])
+			break
+		}
+	}
+	switch {
+	case hasKid(nk, psi.KindBLOCK):
+		lam.Body = u.braced(kid(nk, psi.KindBLOCK))
+		lam.AnonUnit = lam.AnonRet == nil
+	case hasKid(nk, psi.KindEQ):
+		x := u.expr(exprAfterKid(nk, psi.KindEQ))
+		lam.Body = &syntax.Block{P: x.Pos(), Stmts: []syntax.Stmt{&syntax.ExprStmt{X: x}}}
+		lam.AnonExpr = true
+	default:
+		u.decline()
+	}
+	syntax.LabelReturns(lam.Body, lam.Label)
+	return lam
+}
+
+// buAnon is an anonymous function without a label, at start.
+type buAnon struct {
+	start int32
+	lam   *syntax.Lambda
+}
+
+// numberAnons labels the anonymous functions without one fun$1, fun$2,
+// ... in source order, which is the order the top-down lowering numbers
+// them in, but those a call has labeled (syntax.LabelLambdas).
+func (u *bottomUp) numberAnons() {
+	slices.SortStableFunc(u.anons, func(a, b buAnon) int { return cmp.Compare(a.start, b.start) })
+	for i, a := range u.anons {
+		old := a.lam.Label
+		if !strings.HasPrefix(old, "fun$\x00") {
+			continue
+		}
+		label := "fun$" + strconv.Itoa(i+1)
+		a.lam.Label = label
+		syntax.Inspect(a.lam.Body, func(n any) bool {
+			if j, ok := n.(*syntax.Jump); ok && j.Kind == syntax.RETURN && j.Label == old {
+				j.Label = label
+			}
+			return true
+		})
+	}
 }

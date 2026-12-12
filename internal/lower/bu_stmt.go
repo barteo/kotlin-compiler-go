@@ -56,6 +56,16 @@ func (u *bottomUp) bodyOf(n *buEntry) *syntax.Block {
 			u.label(kk, true)
 			return u.braced(x)
 		}
+	case psi.KindANNOTATED_EXPRESSION:
+		// -> @Suppress("x") { ... }: lowerer.bodyOf.
+		if x := exprKid(u.kids(n)); x.kind == psi.KindBLOCK {
+			a := &u.pend[n.c-1]
+			a.done = true
+			b := u.braced(x)
+			syntax.Annotate(&u.l.annotated, b, syntax.UseSiteAnnotations(a.as))
+			u.changed()
+			return b
+		}
 	}
 	return &syntax.Block{P: u.pos(n), Stmts: []syntax.Stmt{u.stmt(n)}}
 }
@@ -91,7 +101,39 @@ func (u *bottomUp) stmt(n *buEntry) syntax.Stmt {
 	case psi.KindTYPEALIAS:
 		u.decline()
 	}
-	return u.stmt1(n)
+	as := u.hoist(n)
+	s := u.stmt1(u.annotatedStmt(n))
+	if len(as) > 0 {
+		if es, ok := s.(*syntax.ExprStmt); ok {
+			if lam, ok := es.X.(*syntax.Lambda); ok {
+				for _, a := range as {
+					syntax.AnnotateLambda(lam, a)
+				}
+			}
+			syntax.Annotate(&u.l.annotated, es.X, as)
+		} else {
+			syntax.Annotate(&u.l.annotated, s, as)
+		}
+		u.changed()
+	}
+	return s
+}
+
+// annotatedStmt is lowerer.annotatedStmt: n's annotations are hoisted.
+func (u *bottomUp) annotatedStmt(n *buEntry) *buEntry {
+	x := n
+	for x.kind == psi.KindANNOTATED_EXPRESSION {
+		x = exprKid(u.kids(x))
+	}
+	switch x.kind {
+	case psi.KindFOR, psi.KindWHILE, psi.KindDO_WHILE, psi.KindLABELED_EXPRESSION:
+		return x
+	case psi.KindBINARY_EXPRESSION:
+		if x.vk == buAssign {
+			return x
+		}
+	}
+	return n
 }
 
 func (u *bottomUp) stmt1(n *buEntry) syntax.Stmt {
