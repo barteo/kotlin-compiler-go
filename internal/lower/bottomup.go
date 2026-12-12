@@ -7,36 +7,75 @@ import (
 	"github.com/barteo/kotlin-compiler-go/psi"
 )
 
+// The bottom-up lowering builds kc's AST as psi writes a compile tree,
+// node by node in post-order (psimode.Sink), with no tree in between:
+// each node's action combines its children's values. It lowers what the
+// top-down lowering (lowerFile) lowers without an error, and gives the
+// same AST; on anything else it declines, and the file is lowered
+// top-down (Compiler). Most actions build their node's AST at once; a
+// node whose lowering depends on where it is, a declaration, a type, a
+// parameter or a list of modifiers, keeps its children (buDefer) for
+// the node around it to lower, with the top-down lowering's code ported
+// to children's values.
+
 // buEntry is an item of bottomUp's stack: a token, or a node and its
 // value.
 type buEntry struct {
-	kind       psi.Kind
-	sub        psi.Kind // the kind of a node's first child; of its operator, for an OPERATION_REFERENCE
-	last       psi.Kind // the kind of a node's last token
-	leaf       bool
-	vk         uint8 // what the value is: one of the bu constants
-	start, end int32
-	x          syntax.Expr
-	a, b       int32 // per vk
+	kind psi.Kind
+	sub  psi.Kind // the kind of a node's first child
+	leaf bool
+	vk   uint8 // what the value is: one of the bu constants
+	fl   uint8 // flags of the subtree: bit set of the fl constants
+	// start and end are the node's range, that of its first and last
+	// tokens, or, if it has none, empty at the start of the token after
+	// it. lt is the start of its last token as lastTok sees it, or -1.
+	start, end, lt int32
+	c              int32 // per vk
+	x              syntax.Expr
+	v              any
+	a, b           int32 // per vk
 }
 
 // What a buEntry's value is.
 const (
 	buNone   = iota // a token, or a node of no value
-	buExpr          // x
-	buRef           // an unfinished REFERENCE_EXPRESSION: its name is the node's token
+	buExpr          // the expression x
+	buRef           // an unfinished REFERENCE_EXPRESSION: its name is its token
 	buCall          // an unfinished CALL_EXPRESSION: calls[a]
-	buArgs          // a VALUE_ARGUMENT_LIST: calls[a]
-	buArg           // a VALUE_ARGUMENT x, named [a, b) when a < b, spread at -b when a = -1
-	buLambda        // a LAMBDA_ARGUMENT x
+	buDefer         // a node whose children are deferred[a]
+	buAssign        // an assignment, a BINARY_EXPRESSION: its children are deferred[a]
+	buStmt          // a statement that isn't an expression, v
+	buBlock         // a block, v
+	buLabel         // a LABEL or LABEL_QUALIFIER: the name is [a, b)
+	buArg           // a VALUE_ARGUMENT x, named [a, b) when a < b, its value from c
+)
+
+// Flags of a subtree.
+const (
+	// flAnnot: it has annotations or an anonymous function, which a
+	// string template's expressions don't record (see stringLit).
+	flAnnot = 1 << iota
+	// flSide: lowering it changed the lowerer's state, which lowering
+	// an annotation's arguments, which are only tokenized, must not.
+	flSide
+	// flTargs: it has a call with type arguments only, which a class
+	// literal or a callable reference reads as a type (colonColonLeft).
+	flTargs
 )
 
 // buPending is a call whose function the node around it gives.
 type buPending struct {
 	c      *syntax.Call
 	callee buEntry
-	args   bool // it has a VALUE_ARGUMENT_LIST
+	// targsOnly is set for a call with type arguments only, x<Int>,
+	// whose arguments are targs, at taP.
+	targsOnly bool
+	targs     []*syntax.TypeArg
+	taP       syntax.Pos
 }
+
+// buDecline is the panic that declines a file.
+type buDecline struct{ kind psi.Kind }
 
 // bottomUp lowers a compile tree as psi gives it, in post-order
 // (psimode.Sink).
@@ -44,153 +83,209 @@ type bottomUp struct {
 	l     lowerer
 	stack []buEntry
 	calls []buPending
-	// lastKind is the kind of the last token given.
-	lastKind psi.Kind
-	// declined is set when the tree has something the bottom-up lowering
-	// doesn't lower as File would.
-	declined bool
-	// shadow keeps lowering after a decline, with stand-ins for what it
-	// declined: for timing only.
-	shadow bool
-	stub   syntax.Expr
-	// noop keeps only the stack, and counts covered the nodes an action
-	// lowers: for timing only.
-	noop           bool
-	nodes, covered int
+	// deferred are the children of deferred nodes, slices of chunks that
+	// are never reallocated.
+	deferred [][]buEntry
+	chunk    []buEntry
+	// cur is the kind of the node whose action runs.
+	cur  psi.Kind
+	side int // the changes to the lowerer's state (flSide)
+	file *syntax.File
+	// noop keeps only the stack, and counts nodes: for timing only.
+	noop  bool
+	nodes int
 }
 
 func (u *bottomUp) reset(path, src string, lines []int32) {
 	u.l = lowerer{src: src, path: path, lines: lines}
-	u.stack, u.calls = u.stack[:0], u.calls[:0]
-	u.declined = false
-	if u.stub == nil {
-		u.stub = &syntax.NullLit{}
-	}
+	clear(u.stack)
+	clear(u.calls)
+	u.stack, u.calls, u.deferred = u.stack[:0], u.calls[:0], u.deferred[:0]
+	clear(u.chunk)
+	u.chunk = u.chunk[:0]
+	u.file = nil
 }
 
-// decline notes that the tree is to be lowered top-down.
-func (u *bottomUp) decline() {
-	u.declined = true
+// finish returns the file lowered, as lowerFile finishes it.
+func (u *bottomUp) finish() *syntax.File {
+	f, l := u.file, &u.l
+	if f == nil || len(u.stack) != 1 {
+		u.decline()
+	}
+	f.Lines = len(l.lines)
+	f.SuppressInvisible = l.suppressInvisible
+	f.SuppressShadowed = l.suppressShadowed
+	f.SuppressDSL = l.suppressDSL
+	f.NoIntroducedAt = !l.introducedAt
+	f.NoLocals = !l.locals
+	f.Annotated = l.annotated
+	f.PropTypeArgs = l.propTypeArgs
+	f.PropTypeArgLists = l.propTypeArgLists
+	f.QualifierTypeArgs = l.qualTypeArgs
+	f.MissingOperands = l.missingOps
+	syntax.ResolveReturnLabels(f, l.deadLabels)
+	syntax.FinishFile(f, l.path)
+	return f
 }
+
+// decline stops the lowering: the file is to be lowered top-down.
+func (u *bottomUp) decline() {
+	panic(buDecline{u.cur})
+}
+
+// Fail, Later and Unsupported decline: the shared checks found an error.
+func (u *bottomUp) Fail(syntax.Pos, string, ...any)                { u.decline() }
+func (u *bottomUp) Later(syntax.Pos, string, ...any)               { u.decline() }
+func (u *bottomUp) Unsupported(syntax.Pos, string, string, ...any) { u.decline() }
 
 func (u *bottomUp) Leaf(k uint16, s, e int32) {
-	u.lastKind = psi.Kind(k)
-	u.stack = append(u.stack, buEntry{kind: psi.Kind(k), leaf: true, start: s, end: e})
+	lt := s
+	if psi.Kind(k) == psi.KindSEMICOLON {
+		lt = -1
+	}
+	u.stack = append(u.stack, buEntry{kind: psi.Kind(k), leaf: true, start: s, end: e, lt: lt})
 }
 
 func (u *bottomUp) Node(k uint16, kids, s, e int32) bool {
 	n := len(u.stack) - int(kids)
 	kk := u.stack[n:]
-	r := buEntry{kind: psi.Kind(k), start: s, end: e}
+	r := buEntry{kind: psi.Kind(k), start: s, end: e, lt: -1}
 	if u.noop {
 		u.nodes++
-		if u.covers(psi.Kind(k)) {
-			u.covered++
-		}
 		u.stack = append(u.stack[:n], r)
 		return true
 	}
 	if len(kk) > 0 {
 		r.sub = kk[0].kind
-		r.last = u.lastKind
+		for i := len(kk) - 1; i >= 0; i-- {
+			if kk[i].lt >= 0 {
+				r.lt = kk[i].lt
+				if kk[i].kind == psi.KindLABEL_QUALIFIER && labeledKeywords[k] {
+					r.lt = s // this@L: kc scans the keyword and its label as one token
+				}
+				break
+			}
+		}
+		if r.lt >= 0 && psi.Kind(k) == psi.KindSTRING_TEMPLATE {
+			r.lt = s
+		}
+		for i := range kk {
+			r.fl |= kk[i].fl
+		}
 	}
-	switch psi.Kind(k) {
-	case psi.KindREFERENCE_EXPRESSION:
-		if len(kk) != 1 || !kk[0].leaf || r.sub == psi.KindTHIS_KEYWORD || r.sub == psi.KindSUPER_KEYWORD {
-			u.decline()
-		}
-		r.vk = buRef
-	case psi.KindOPERATION_REFERENCE:
-		// sub is the operator.
-	case psi.KindINTEGER_CONSTANT:
-		u.intConst(&r)
-	case psi.KindBOOLEAN_CONSTANT:
-		u.glued(&r)
-		b := &syntax.BoolLit{Val: r.sub == psi.KindTRUE_KEYWORD}
-		b.P = u.l.posAt(int(s))
-		r.vk, r.x = buExpr, b
-	case psi.KindNULL:
-		x := &syntax.NullLit{}
-		x.P = u.l.posAt(int(s))
-		r.vk, r.x = buExpr, x
-	case psi.KindSTRING_TEMPLATE:
-		u.glued(&r)
-		u.stringLit(&r, kk)
-	case psi.KindLITERAL_STRING_TEMPLATE_ENTRY, psi.KindESCAPE_STRING_TEMPLATE_ENTRY:
-	case psi.KindSHORT_STRING_TEMPLATE_ENTRY, psi.KindLONG_STRING_TEMPLATE_ENTRY:
-		r.vk, r.x = buExpr, u.exprIn(kk, 0)
-	case psi.KindBINARY_EXPRESSION:
-		u.binary(&r, kk)
-	case psi.KindPREFIX_EXPRESSION:
-		u.prefix(&r, kk)
-	case psi.KindPOSTFIX_EXPRESSION:
-		u.postfix(&r, kk)
-	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION:
-		u.qualified(&r, kk)
-	case psi.KindCALL_EXPRESSION:
-		u.call(&r, kk)
-	case psi.KindVALUE_ARGUMENT_LIST:
-		u.valueArgs(&r, kk)
-	case psi.KindVALUE_ARGUMENT:
-		u.valueArg(&r, kk)
-	case psi.KindVALUE_ARGUMENT_NAME:
-	case psi.KindLAMBDA_ARGUMENT:
-		r.vk, r.x = buLambda, u.exprIn(kk, 0)
-	default:
-		u.decline()
-		if exprKinds[k] {
-			r.vk, r.x = buExpr, u.stub
-		}
+	u.cur = r.kind
+	side := u.side
+	u.act(&r, kk)
+	if u.side != side {
+		r.fl |= flSide
 	}
 	u.stack = append(u.stack[:n], r)
-	return !u.declined || u.shadow
+	return true
 }
 
-// expr finishes e as an expression whose parent is of kind parent.
-func (u *bottomUp) expr(e *buEntry, parent psi.Kind) syntax.Expr {
-	switch e.vk {
-	case buExpr:
-		return e.x
-	case buRef:
-		return u.ident(e, false)
-	case buCall:
-		p := &u.calls[e.a]
-		p.c.Fun = u.calleeExpr(&p.callee)
-		syntax.LabelLambdas(p.c)
-		return p.c
+// changed notes a change to the lowerer's state (flSide).
+func (u *bottomUp) changed() { u.side++ }
+
+// deferKids keeps kk as r's children.
+func (u *bottomUp) deferKids(r *buEntry, kk []buEntry) {
+	if cap(u.chunk)-len(u.chunk) < len(kk) {
+		u.chunk = make([]buEntry, 0, max(4096, len(kk)))
 	}
-	u.decline()
-	return u.stub
+	i := len(u.chunk)
+	u.chunk = append(u.chunk, kk...)
+	r.a = int32(len(u.deferred))
+	u.deferred = append(u.deferred, u.chunk[i:len(u.chunk):len(u.chunk)])
+	if r.vk == buNone {
+		r.vk = buDefer
+	}
 }
 
-// exprIn finishes the first expression of kk after index from.
-func (u *bottomUp) exprIn(kk []buEntry, from int) syntax.Expr {
-	for i := from; i < len(kk); i++ {
-		if exprKinds[kk[i].kind] {
-			return u.expr(&kk[i], 0)
+// kids returns the children of a deferred node e, nil for any other or
+// for nil.
+func (u *bottomUp) kids(e *buEntry) []buEntry {
+	if e == nil || e.vk != buDefer && e.vk != buAssign {
+		return nil
+	}
+	return u.deferred[e.a]
+}
+
+// ---- children ----
+
+// kid returns the first of kk of kind k, or nil.
+func kid(kk []buEntry, k psi.Kind) *buEntry {
+	for i := range kk {
+		if kk[i].kind == k {
+			return &kk[i]
 		}
 	}
-	u.decline()
-	return u.stub
+	return nil
 }
 
-// ident finishes a REFERENCE_EXPRESSION as a name.
-func (u *bottomUp) ident(e *buEntry, underscore bool) *syntax.Ident {
-	text := u.l.src[e.start:e.end]
-	if text != "" && strings.Trim(text, "_") == "" {
-		u.decline() // underscoreRef's error, or Ident.Underscore
+func hasKid(kk []buEntry, k psi.Kind) bool { return kid(kk, k) != nil }
+
+// exprKid returns the first of kk that is an expression, or nil.
+func exprKid(kk []buEntry) *buEntry {
+	for i := range kk {
+		if exprKinds[kk[i].kind] {
+			return &kk[i]
+		}
 	}
-	id := &syntax.Ident{Name: unquote(text)}
-	id.P = u.l.posAt(int(e.start))
-	return id
+	return nil
 }
 
-// calleeExpr finishes a call's callee.
-func (u *bottomUp) calleeExpr(e *buEntry) syntax.Expr {
-	if e.vk == buRef {
-		return u.ident(e, false)
+// exprAfterKid returns the first expression of kk after its first child
+// of kind k, or nil.
+func exprAfterKid(kk []buEntry, k psi.Kind) *buEntry {
+	for i := range kk {
+		if kk[i].kind == k {
+			return exprKid(kk[i+1:])
+		}
 	}
-	return u.expr(e, psi.KindCALL_EXPRESSION)
+	return nil
+}
+
+// index returns the index of e in kk.
+func index(kk []buEntry, e *buEntry) int {
+	for i := range kk {
+		if &kk[i] == e {
+			return i
+		}
+	}
+	return -1
+}
+
+// nextKid returns the child after e in kk, or nil.
+func nextKid(kk []buEntry, e *buEntry) *buEntry {
+	if i := index(kk, e); i >= 0 && i+1 < len(kk) {
+		return &kk[i+1]
+	}
+	return nil
+}
+
+// prevKid returns the child before e in kk, or nil.
+func prevKid(kk []buEntry, e *buEntry) *buEntry {
+	if i := index(kk, e); i > 0 {
+		return &kk[i-1]
+	}
+	return nil
+}
+
+// kindOf returns e's kind, 0 for nil.
+func kindOf(e *buEntry) psi.Kind {
+	if e == nil {
+		return 0
+	}
+	return e.kind
+}
+
+func (u *bottomUp) text(e *buEntry) string { return u.l.src[e.start:e.end] }
+
+// ident returns the text of e, an IDENTIFIER leaf, without backticks.
+func (u *bottomUp) ident(e *buEntry) string {
+	if e == nil {
+		u.decline()
+	}
+	return unquote(u.text(e))
 }
 
 func unquote(s string) string {
@@ -200,356 +295,196 @@ func unquote(s string) string {
 	return s
 }
 
-// glued declines a literal that may be written against a name, a number
-// or a keyword (checkGlued): the bytes around it must be ones no such
-// token starts or ends with.
-func (u *bottomUp) glued(r *buEntry) {
-	src := u.l.src
-	if r.start > 0 && !gapByte[src[r.start-1]] || int(r.end) < len(src) && !gapByte[src[r.end]] {
+func (u *bottomUp) pos(e *buEntry) syntax.Pos {
+	if e == nil {
+		u.decline()
+	}
+	return u.l.posAt(int(e.start))
+}
+
+func (u *bottomUp) end(e *buEntry) syntax.Pos { return u.l.posAt(int(e.end)) }
+
+// lastTok is lowerer.lastTok.
+func (u *bottomUp) lastTok(e *buEntry) syntax.Pos {
+	if e.lt < 0 {
+		return u.pos(e)
+	}
+	return u.l.posAt(int(e.lt))
+}
+
+// underscoreRef declines a name that is all underscores (see
+// lowerer.underscoreRef).
+func (u *bottomUp) underscoreRef(e *buEntry) {
+	if s := u.text(e); s != "" && strings.Trim(s, "_") == "" {
 		u.decline()
 	}
 }
 
-// gapByte are the bytes a name, a number or a keyword doesn't start or
-// end with.
-var gapByte = func() (m [256]bool) {
-	for _, c := range " \t\r\n\f()[]{},;.:+-*/%=<>?&|\"'" {
-		m[c] = true
+// reserved is lowerer.reserved.
+func (u *bottomUp) reserved(name *buEntry, unnamed bool) {
+	if name != nil {
+		syntax.ReservedName(u.ident(name), strings.HasPrefix(u.text(name), "`"), unnamed, u.pos(name), u)
+	}
+}
+
+// ---- the actions ----
+
+// act sets r to the value of the node of r's kind and children kk.
+func (u *bottomUp) act(r *buEntry, kk []buEntry) {
+	switch r.kind {
+	case psi.KindREFERENCE_EXPRESSION:
+		if len(kk) != 1 || !kk[0].leaf {
+			u.decline()
+		}
+		r.vk = buRef
+	case psi.KindOPERATION_REFERENCE:
+		// sub is the operator.
+	case psi.KindINTEGER_CONSTANT, psi.KindFLOAT_CONSTANT, psi.KindCHARACTER_CONSTANT,
+		psi.KindBOOLEAN_CONSTANT, psi.KindNULL:
+		u.constant(r, kk)
+	case psi.KindSTRING_TEMPLATE:
+		u.stringLit(r, kk)
+	case psi.KindLITERAL_STRING_TEMPLATE_ENTRY, psi.KindESCAPE_STRING_TEMPLATE_ENTRY:
+	case psi.KindSHORT_STRING_TEMPLATE_ENTRY, psi.KindLONG_STRING_TEMPLATE_ENTRY:
+		if r.fl&flAnnot != 0 {
+			u.decline() // see stringLit
+		}
+		r.vk, r.x = buExpr, u.expr(exprKid(kk))
+	case psi.KindBINARY_EXPRESSION:
+		u.binary(r, kk)
+	case psi.KindIS_EXPRESSION, psi.KindBINARY_WITH_TYPE:
+		u.isAs(r, kk)
+	case psi.KindPREFIX_EXPRESSION:
+		u.prefix(r, kk)
+	case psi.KindPOSTFIX_EXPRESSION:
+		u.postfix(r, kk)
+	case psi.KindPARENTHESIZED:
+		x := u.expr(exprKid(kk))
+		syntax.Parenthesized(x)
+		r.vk, r.x = buExpr, x
+	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION:
+		u.qualified(r, kk)
+	case psi.KindCALL_EXPRESSION:
+		u.call(r, kk)
+	case psi.KindVALUE_ARGUMENT:
+		u.valueArg(r, kk)
+	case psi.KindARRAY_ACCESS_EXPRESSION:
+		u.indexExpr(r, kk)
+	case psi.KindTHIS_EXPRESSION:
+		th := &syntax.This{Label: u.label(kk, false)}
+		th.P = u.pos(r)
+		r.vk, r.x = buExpr, th
+	case psi.KindSUPER_EXPRESSION:
+		s := &syntax.Super{Label: u.label(kk, false)}
+		s.P = u.pos(r)
+		if t := kid(kk, psi.KindTYPE_REFERENCE); t != nil {
+			s.Iface = u.typeRef(t)
+		}
+		r.vk, r.x = buExpr, s
+	case psi.KindLABEL:
+		id := kid(kk, psi.KindIDENTIFIER)
+		if id == nil {
+			u.decline()
+		}
+		r.vk, r.a, r.b = buLabel, id.start, id.end
+	case psi.KindLABEL_QUALIFIER:
+		lb := kid(kk, psi.KindLABEL)
+		if lb == nil || lb.vk != buLabel {
+			u.decline()
+		}
+		r.vk, r.a, r.b = buLabel, lb.a, lb.b
+	case psi.KindRETURN, psi.KindBREAK, psi.KindCONTINUE:
+		kind := syntax.RETURN
+		if r.kind == psi.KindBREAK {
+			kind = syntax.BREAK
+		} else if r.kind == psi.KindCONTINUE {
+			kind = syntax.CONTINUE
+		}
+		j := &syntax.Jump{Kind: kind, Label: u.label(kk, false)}
+		j.P = u.pos(r)
+		if x := exprKid(kk); x != nil {
+			j.X = u.expr(x)
+		}
+		r.vk, r.x = buExpr, j
+	case psi.KindTHROW:
+		j := &syntax.Jump{Kind: syntax.THROW, X: u.expr(exprKid(kk))}
+		j.P = u.pos(r)
+		r.vk, r.x = buExpr, j
+	case psi.KindCONDITION, psi.KindLOOP_RANGE:
+		r.vk, r.x = buExpr, u.expr(exprKid(kk))
+	case psi.KindTHEN, psi.KindELSE, psi.KindBODY:
+		r.vk, r.v = buBlock, u.body(r, kk)
+	case psi.KindBLOCK:
+		u.block(r, kk)
+	case psi.KindIF:
+		u.ifExpr(r, kk)
+	case psi.KindWHEN:
+		u.when(r, kk)
+	case psi.KindTRY:
+		u.try(r, kk)
+	case psi.KindFOR, psi.KindWHILE, psi.KindDO_WHILE:
+		u.loop(r, kk)
+	case psi.KindLAMBDA_EXPRESSION:
+		r.vk, r.x = buExpr, u.lambda(r, kk)
+	case psi.KindCLASS_LITERAL_EXPRESSION, psi.KindCALLABLE_REFERENCE_EXPRESSION:
+		u.colonColon(r, kk)
+	case psi.KindOBJECT_LITERAL:
+		u.objectExpr(r, kk)
+	case psi.KindCOLLECTION_LITERAL_EXPRESSION:
+		fn := &syntax.Ident{Name: "arrayOf"}
+		fn.P = u.pos(r)
+		c := &syntax.Call{Fun: fn, Literal: true}
+		c.P = fn.P
+		for i := range kk {
+			if exprKinds[kk[i].kind] {
+				c.Args = append(c.Args, u.expr(&kk[i]))
+			}
+		}
+		r.vk, r.x = buExpr, c
+	case psi.KindANNOTATION_ENTRY, psi.KindANNOTATION:
+		r.fl |= flAnnot
+		u.deferKids(r, kk)
+	case psi.KindFUN:
+		r.fl |= flAnnot // which an anonymous function may be
+		u.deferKids(r, kk)
+	case psi.KindTYPE_PROJECTION:
+		r.v = u.typeProjection(r, kk)
+	case psi.KindIMPORT_LIST:
+		r.v = u.imports(kk)
+	case psi.KindFILE:
+		u.file = u.fileOf(kk)
+	default:
+		if deferredKinds[r.kind] {
+			u.deferKids(r, kk)
+			return
+		}
+		u.decline()
+	}
+}
+
+// deferredKinds are the nodes whose children are kept for the node
+// around them to lower.
+var deferredKinds = func() *kindSet {
+	m := new(kindSet)
+	for _, k := range []psi.Kind{
+		psi.KindVALUE_ARGUMENT_LIST, psi.KindVALUE_ARGUMENT_NAME, psi.KindLAMBDA_ARGUMENT, psi.KindTYPE_ARGUMENT_LIST,
+		psi.KindINDICES, psi.KindLABELED_EXPRESSION, psi.KindWHEN_ENTRY, psi.KindWHEN_CONDITION_IN_RANGE,
+		psi.KindWHEN_CONDITION_IS_PATTERN, psi.KindWHEN_CONDITION_EXPRESSION, psi.KindWHEN_ENTRY_GUARD,
+		psi.KindCATCH, psi.KindFINALLY, psi.KindFUNCTION_LITERAL, psi.KindVALUE_PARAMETER_LIST,
+		psi.KindVALUE_PARAMETER, psi.KindDESTRUCTURING_DECLARATION, psi.KindDESTRUCTURING_DECLARATION_ENTRY,
+		psi.KindMODIFIER_LIST, psi.KindTYPE_REFERENCE, psi.KindUSER_TYPE, psi.KindNULLABLE_TYPE,
+		psi.KindFUNCTION_TYPE, psi.KindFUNCTION_TYPE_RECEIVER, psi.KindTYPE_PARAMETER_LIST, psi.KindTYPE_PARAMETER,
+		psi.KindTYPE_CONSTRAINT_LIST, psi.KindTYPE_CONSTRAINT, psi.KindCONSTRUCTOR_CALLEE, psi.KindANNOTATION_TARGET,
+		psi.KindPROPERTY, psi.KindPROPERTY_ACCESSOR, psi.KindPROPERTY_DELEGATE, psi.KindBACKING_FIELD,
+		psi.KindCLASS, psi.KindOBJECT_DECLARATION, psi.KindCLASS_BODY, psi.KindPRIMARY_CONSTRUCTOR,
+		psi.KindSUPER_TYPE_LIST, psi.KindSUPER_TYPE_ENTRY, psi.KindSUPER_TYPE_CALL_ENTRY,
+		psi.KindDELEGATED_SUPER_TYPE_ENTRY, psi.KindENUM_ENTRY, psi.KindINITIALIZER_LIST,
+		psi.KindSECONDARY_CONSTRUCTOR, psi.KindCONSTRUCTOR_DELEGATION_CALL, psi.KindCONSTRUCTOR_DELEGATION_REFERENCE,
+		psi.KindCLASS_INITIALIZER, psi.KindTYPEALIAS, psi.KindPACKAGE_DIRECTIVE,
+		psi.KindIMPORT_DIRECTIVE, psi.KindIMPORT_ALIAS, psi.KindFILE_ANNOTATION_LIST, psi.KindCONTEXT_PARAMETER_LIST,
+		psi.KindCONTEXT_RECEIVER, psi.KindCOMPANION_BLOCK, psi.KindDYNAMIC_TYPE, psi.KindINTERSECTION_TYPE,
+	} {
+		m[k] = true
 	}
 	return m
 }()
-
-func (u *bottomUp) intConst(r *buEntry) {
-	u.glued(r)
-	text := u.l.src[r.start:r.end]
-	if r.sub != psi.KindINTEGER_LITERAL || strings.IndexByte(text, '_') >= 0 || len(syntax.IntLiteralErrors(text)) > 0 {
-		u.decline()
-	}
-	lit, ok := syntax.IntLiteral(u.l.posAt(int(r.start)), text, strings.ContainsAny(text, "uU"))
-	if !ok {
-		u.decline()
-	}
-	r.vk, r.x = buExpr, lit
-}
-
-func (u *bottomUp) stringLit(r *buEntry, kk []buEntry) {
-	text := u.l.src[r.start:r.end]
-	s := &syntax.StringLit{Src: text}
-	s.P = u.l.posAt(int(r.start))
-	var sb strings.Builder
-	flush := func() {
-		if sb.Len() > 0 {
-			s.Parts = append(s.Parts, syntax.TmplPart{Lit: sb.String()})
-			sb.Reset()
-		}
-	}
-	for i := range kk {
-		e := &kk[i]
-		switch e.kind {
-		case psi.KindSTRING_INTERPOLATION_PREFIX:
-			u.decline()
-		case psi.KindLITERAL_STRING_TEMPLATE_ENTRY:
-			sb.WriteString(u.l.src[e.start:e.end])
-		case psi.KindESCAPE_STRING_TEMPLATE_ENTRY:
-			seq := u.l.src[e.start:e.end]
-			c, ok := syntax.EscapeValue(seq)
-			if !ok {
-				u.decline()
-			}
-			if strings.HasPrefix(seq, `\u`) {
-				sb.WriteRune(c)
-			} else {
-				sb.WriteByte(byte(c))
-			}
-		case psi.KindSHORT_STRING_TEMPLATE_ENTRY, psi.KindLONG_STRING_TEMPLATE_ENTRY:
-			flush()
-			s.Parts = append(s.Parts, syntax.TmplPart{X: e.x})
-		}
-	}
-	flush()
-	r.vk, r.x = buExpr, s
-}
-
-// operands returns the indices in kk of the first two expressions, and
-// their number.
-func operands(kk []buEntry) (x, y, n int) {
-	for i := range kk {
-		if exprKinds[kk[i].kind] {
-			switch n {
-			case 0:
-				x = i
-			case 1:
-				y = i
-			}
-			n++
-		}
-	}
-	return x, y, n
-}
-
-// opIndex returns the index of kk's OPERATION_REFERENCE, or -1.
-func opIndex(kk []buEntry) int {
-	for i := range kk {
-		if kk[i].kind == psi.KindOPERATION_REFERENCE {
-			return i
-		}
-	}
-	return -1
-}
-
-func (u *bottomUp) binary(r *buEntry, kk []buEntry) {
-	x, y, n := operands(kk)
-	o := opIndex(kk)
-	if n != 2 || o < 0 {
-		u.decline()
-		r.vk, r.x = buExpr, u.stub
-		return
-	}
-	op := &kk[o]
-	opPos := u.l.posAt(int(op.start))
-	r.vk = buExpr
-	if op.sub == psi.KindIDENTIFIER {
-		var k syntax.Kind
-		switch name := u.l.src[op.start:op.end]; name {
-		case "until":
-			k = syntax.UNTIL
-		case "downTo":
-			k = syntax.DOWN_TO
-		case "step":
-			k = syntax.STEP
-		default:
-			m := &syntax.Member{X: u.expr(&kk[x], psi.KindBINARY_EXPRESSION), Name: unquote(name)}
-			m.P = opPos
-			c := &syntax.Call{Fun: m, Args: []syntax.Expr{u.expr(&kk[y], psi.KindBINARY_EXPRESSION)}, Infix: true}
-			if _, lambda := c.Args[0].(*syntax.Lambda); lambda {
-				u.decline() // lambdaLike
-			}
-			c.P = opPos
-			syntax.LabelLambdas(c)
-			r.x = c
-			return
-		}
-		b := &syntax.Binary{Op: k, X: u.expr(&kk[x], psi.KindBINARY_EXPRESSION), Y: u.expr(&kk[y], psi.KindBINARY_EXPRESSION)}
-		b.P = opPos
-		r.x = b
-		return
-	}
-	k := binaryOps[op.sub]
-	if k == 0 {
-		u.decline()
-	}
-	b := &syntax.Binary{Op: k, X: u.expr(&kk[x], psi.KindBINARY_EXPRESSION), Y: u.expr(&kk[y], psi.KindBINARY_EXPRESSION)}
-	b.P = opPos
-	r.x = b
-}
-
-func (u *bottomUp) prefix(r *buEntry, kk []buEntry) {
-	o := opIndex(kk)
-	x, _, n := operands(kk)
-	if o < 0 || n == 0 || prefixOps[kk[o].sub] == 0 {
-		u.decline()
-		r.vk, r.x = buExpr, u.stub
-		return
-	}
-	op := &kk[o]
-	k := prefixOps[op.sub]
-	operand := &kk[x]
-	v := u.expr(operand, psi.KindPREFIX_EXPRESSION)
-	r.vk = buExpr
-	if lit, ok := v.(*syntax.IntLit); ok && k == syntax.MINUS {
-		if operand.kind != psi.KindINTEGER_CONSTANT {
-			u.decline() // a label or annotations before a literal
-		} else if text := u.l.src[operand.start:operand.end]; !strings.ContainsAny(text, "uU") &&
-			syntax.NegateLiteral(lit, text, u.l.posAt(int(op.start))) {
-			r.x = lit
-			return
-		}
-	}
-	un := &syntax.Unary{Op: k, X: v, Prefix: k == syntax.INC || k == syntax.DEC}
-	un.P = u.l.posAt(int(op.start))
-	r.x = un
-}
-
-func (u *bottomUp) postfix(r *buEntry, kk []buEntry) {
-	o := opIndex(kk)
-	x, _, n := operands(kk)
-	r.vk = buExpr
-	if o < 0 || n == 0 {
-		u.decline()
-		r.x = u.stub
-		return
-	}
-	op := &kk[o]
-	v := u.expr(&kk[x], psi.KindPOSTFIX_EXPRESSION)
-	switch op.sub {
-	case psi.KindEXCLEXCL:
-		nn := &syntax.NotNull{X: v}
-		nn.P = u.l.posAt(int(op.start))
-		r.x = nn
-	case psi.KindPLUSPLUS, psi.KindMINUSMINUS:
-		un := &syntax.Unary{Op: prefixOps[op.sub], X: v}
-		un.P = u.l.posAt(int(op.start))
-		r.x = un
-	default:
-		u.decline()
-		r.x = u.stub
-	}
-}
-
-func (u *bottomUp) qualified(r *buEntry, kk []buEntry) {
-	x, y, n := operands(kk)
-	r.vk = buExpr
-	if n != 2 {
-		u.decline()
-		r.x = u.stub
-		return
-	}
-	safe := r.kind == psi.KindSAFE_ACCESS_EXPRESSION
-	recv := u.expr(&kk[x], r.kind)
-	var dot syntax.Pos
-	for i := x + 1; i < y; i++ {
-		if k := kk[i].kind; k == psi.KindDOT || k == psi.KindSAFE_ACCESS {
-			dot = u.l.posAt(int(kk[i].start))
-		}
-	}
-	sel := &kk[y]
-	switch sel.vk {
-	case buRef:
-		r.x = u.member(recv, sel, safe, dot)
-		return
-	case buCall:
-		p := &u.calls[sel.a]
-		if p.callee.vk == buRef {
-			p.c.Fun = u.member(recv, &p.callee, safe, dot)
-			syntax.LabelLambdas(p.c)
-			r.x = p.c
-			return
-		}
-	}
-	u.decline()
-	r.x = u.stub
-}
-
-// member finishes a REFERENCE_EXPRESSION as the member x.name.
-func (u *bottomUp) member(x syntax.Expr, name *buEntry, safe bool, dot syntax.Pos) *syntax.Member {
-	text := u.l.src[name.start:name.end]
-	if name.sub != psi.KindIDENTIFIER || text != "" && strings.Trim(text, "_") == "" {
-		u.decline()
-	}
-	m := &syntax.Member{X: x, Name: unquote(text), Safe: safe, Written: true, Dot: dot}
-	m.P = u.l.posAt(int(name.start))
-	return m
-}
-
-func (u *bottomUp) valueArgs(r *buEntry, kk []buEntry) {
-	c := &syntax.Call{}
-	c.P = u.l.posAt(int(r.start))
-	args := 0
-	for i := range kk {
-		if kk[i].kind == psi.KindVALUE_ARGUMENT {
-			args++
-		}
-	}
-	c.Args = make([]syntax.Expr, 0, args)
-	for i := range kk {
-		a := &kk[i]
-		if a.kind != psi.KindVALUE_ARGUMENT {
-			continue
-		}
-		switch {
-		case a.a < a.b:
-			for len(c.Names) < len(c.Args) {
-				c.Names = append(c.Names, "")
-			}
-			c.Names = append(c.Names, unquote(u.l.src[a.a:a.b]))
-			c.Args = append(c.Args, a.x)
-		case a.a == -1:
-			s := &syntax.Spread{X: a.x}
-			s.P = u.l.posAt(int(-a.b))
-			c.Args = append(c.Args, s)
-		default:
-			c.Args = append(c.Args, a.x)
-		}
-	}
-	r.vk, r.a = buArgs, int32(len(u.calls))
-	u.calls = append(u.calls, buPending{c: c, args: true})
-}
-
-func (u *bottomUp) valueArg(r *buEntry, kk []buEntry) {
-	r.vk = buArg
-	i := 0
-	switch kk[0].kind {
-	case psi.KindVALUE_ARGUMENT_NAME:
-		r.a, r.b = kk[0].start, kk[0].end
-		i = 1
-	case psi.KindMUL:
-		r.a, r.b = -1, -kk[0].start
-		i = 1
-	}
-	r.x = u.exprIn(kk, i)
-}
-
-func (u *bottomUp) call(r *buEntry, kk []buEntry) {
-	if len(kk) == 0 || !exprKinds[kk[0].kind] {
-		u.decline()
-		r.vk, r.x = buExpr, u.stub
-		return
-	}
-	var p *buPending
-	pi := int32(-1)
-	lambdas := 0
-	for i := 1; i < len(kk); i++ {
-		a := &kk[i]
-		switch a.kind {
-		case psi.KindVALUE_ARGUMENT_LIST:
-			pi = a.a
-			p = &u.calls[pi]
-		case psi.KindLAMBDA_ARGUMENT:
-			if lambdas++; lambdas > 1 {
-				u.decline()
-				continue
-			}
-			if p == nil {
-				c := &syntax.Call{}
-				c.P = u.l.posAt(int(a.start))
-				pi = int32(len(u.calls))
-				u.calls = append(u.calls, buPending{c: c})
-				p = &u.calls[pi]
-			}
-			p.c.Args = append(p.c.Args, a.x)
-			if p.args {
-				p.c.TrailingNL = newlineInTrivia(u.l.src[kk[i-1].end:a.start])
-			}
-		default:
-			u.decline() // type arguments
-		}
-	}
-	if p == nil {
-		u.decline()
-		r.vk, r.x = buExpr, u.stub
-		return
-	}
-	if lambdas > 0 {
-		p.c.PassLast()
-	}
-	if kk[0].vk == buRef && u.l.src[kk[0].start:kk[0].end] == "suspend" && !p.args {
-		u.decline()
-	}
-	p.c.ModifierForm = lambdas > 0 && !p.args
-	p.callee = kk[0]
-	r.vk, r.a = buCall, pi
-}
-
-// covers reports whether k has an action.
-func (u *bottomUp) covers(k psi.Kind) bool {
-	switch k {
-	case psi.KindREFERENCE_EXPRESSION, psi.KindOPERATION_REFERENCE, psi.KindINTEGER_CONSTANT, psi.KindBOOLEAN_CONSTANT,
-		psi.KindNULL, psi.KindSTRING_TEMPLATE, psi.KindLITERAL_STRING_TEMPLATE_ENTRY, psi.KindESCAPE_STRING_TEMPLATE_ENTRY,
-		psi.KindSHORT_STRING_TEMPLATE_ENTRY, psi.KindLONG_STRING_TEMPLATE_ENTRY, psi.KindBINARY_EXPRESSION,
-		psi.KindPREFIX_EXPRESSION, psi.KindPOSTFIX_EXPRESSION, psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION,
-		psi.KindCALL_EXPRESSION, psi.KindVALUE_ARGUMENT_LIST, psi.KindVALUE_ARGUMENT, psi.KindVALUE_ARGUMENT_NAME,
-		psi.KindLAMBDA_ARGUMENT:
-		return true
-	}
-	return false
-}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -32,7 +33,7 @@ func TestCompileSame(t *testing.T) {
 		t.Fatal("no test files")
 	}
 	var p psi.Parser
-	var c Compiler
+	c := Compiler{Declined: map[psi.Kind]int{}}
 	checked := 0
 	for _, path := range files {
 		b, err := os.ReadFile(path)
@@ -45,6 +46,27 @@ func TestCompileSame(t *testing.T) {
 		checked++
 	}
 	t.Logf("%d files", checked)
+	logDeclines(t, c.Declined)
+}
+
+// logDeclines logs the files the bottom-up lowering declined, by kind.
+func logDeclines(t testing.TB, d map[psi.Kind]int) {
+	type kc struct {
+		k psi.Kind
+		n int
+	}
+	var ks []kc
+	total := 0
+	for k, n := range d {
+		ks = append(ks, kc{k, n})
+		total += n
+	}
+	sort.Slice(ks, func(i, j int) bool { return ks[i].n > ks[j].n || ks[i].n == ks[j].n && ks[i].k < ks[j].k })
+	var b strings.Builder
+	for _, x := range ks {
+		fmt.Fprintf(&b, " %s:%d", x.k, x.n)
+	}
+	t.Logf("%d declined:%s", total, b.String())
 }
 
 // compileDiff describes how Compile of the compile tree of src, and

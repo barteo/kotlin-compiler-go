@@ -199,7 +199,7 @@ func BenchmarkRecovery(b *testing.B) {
 // BenchmarkBottomUpFloor times psi's compile parse given to a bottomUp
 // that only keeps its stack (floor): what the bottom-up lowering can't go
 // below; with the actions written so far, lowering on after a decline
-// (shadow); and written as events (events).
+// (bottomup); and written as events (events).
 func BenchmarkBottomUpFloor(b *testing.B) {
 	files, size := benchCorpus(b)
 	b.SetBytes(size)
@@ -210,25 +210,27 @@ func BenchmarkBottomUpFloor(b *testing.B) {
 	run := func(name string, noop bool) {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
-			u.noop, u.shadow = noop, true
+			u.noop = noop
 			n := 0
 			for b.Loop() {
 				n++
-				u.nodes, u.covered = 0, 0
+				u.nodes = 0
 				for _, f := range files {
 					lines = lineStarts(f.src, lines)
 					u.reset(f.path, f.src, lines)
-					p.ParseInto(f.path, f.src, &u)
+					func() {
+						defer func() { recover() }()
+						p.ParseInto(f.path, f.src, &u)
+					}()
 				}
 			}
 			if noop {
 				b.ReportMetric(float64(u.nodes), "nodes")
-				b.ReportMetric(float64(u.covered), "covered")
 			}
 		})
 	}
 	run("floor", true)
-	run("shadow", false)
+	run("bottomup", false)
 	b.Run("events", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
