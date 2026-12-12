@@ -183,6 +183,9 @@ func (c *Checker) unusedNode(u *unusedWarnings, n any) {
 					} else if cl.Ref != nil && cl.Ref.P.Line > 0 {
 						p = cl.Ref.P
 					}
+					if c.hasErrorAt(p, "") {
+						continue // Unresolved::class
+					}
 				}
 				c.warnf(p, "UNUSED_EXPRESSION", "expression is unused")
 			}

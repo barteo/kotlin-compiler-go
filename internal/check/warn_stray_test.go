@@ -21,6 +21,12 @@ func TestWarningsKotlincDoesntReport(t *testing.T) {
 fun foo() {}
 fun test() { foo() }
 `, []string{"3:error"}},
+		{"an unresolved class literal", `
+fun f() {
+    Kek::class
+    String::class
+}
+`, []string{"3:error", "4:UNUSED_EXPRESSION"}},
 		{"projections of a typealias's arguments on a class literal's left side", `
 class UpperBoundOutIn<out A, in T : A>
 typealias UB<A, T> = UpperBoundOutIn<A, T>
