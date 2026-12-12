@@ -77,12 +77,24 @@ func ctSymRelease(r *zip.Reader) int {
 		}
 		seen[dir] = true
 		for _, c := range strings.TrimSuffix(dir, "-modules") {
-			if n, err := strconv.ParseInt(string(c), 36, 64); err == nil && int(n) > latest {
-				latest = int(n)
+			if n := releaseDigit(c); n > latest {
+				latest = n
 			}
 		}
 	}
 	return latest
+}
+
+// releaseDigit returns the release c names in ct.sym, a base-36 digit
+// (0-9, A-Z), or -1 if c isn't one.
+func releaseDigit(c rune) int {
+	switch {
+	case '0' <= c && c <= '9':
+		return int(c - '0')
+	case 'A' <= c && c <= 'Z':
+		return int(c-'A') + 10
+	}
+	return -1
 }
 
 // openCtSym opens the JDK's ct.sym at path and indexes release's API.
