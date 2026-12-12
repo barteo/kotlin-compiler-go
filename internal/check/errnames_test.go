@@ -1354,6 +1354,21 @@ fun test(box: Inv<String>, any: Inv<() -> String>) {
     Holder().mixed(box, "hello")
 }
 `, nil},
+		// @HidesMembers on a member extension hides nothing, as in K2.
+		{"HidesMembers on a member extension", `
+class A {
+    fun forEach() = this
+}
+class B {
+    @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+    @kotlin.internal.HidesMembers
+    fun A.forEach() = this@B
+    fun test(a: A) {
+        val x: A = a.forEach()
+        with(a) { val y: A = forEach() }
+    }
+}
+`, nil},
 		// An inner typealias is an error, but K2 takes it as inner: its
 		// constructor is called on an instance of its class, of the
 		// instance's type arguments, though not where it expands to an

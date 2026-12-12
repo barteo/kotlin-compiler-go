@@ -297,11 +297,12 @@ func (c *Checker) hidingExts(name string, rt types.Type, x *syntax.Call) []calle
 	return out
 }
 
-// hidesMembers reports whether function f of the program is annotated
-// @kotlin.internal.HidesMembers.
+// hidesMembers reports whether top-level function f of the program is
+// annotated @kotlin.internal.HidesMembers. As in K2, the annotation on a
+// member extension or a local function hides nothing.
 func hidesMembers(f *types.FunSym) bool {
 	d, ok := f.Decl.(*syntax.FunDecl)
-	return ok && (d.Find("", "internal.HidesMembers") != nil || d.Find("", "HidesMembers") != nil)
+	return ok && f.Owner == nil && (d.Find("", "internal.HidesMembers") != nil || d.Find("", "HidesMembers") != nil)
 }
 
 // notLowPriority leaves out the candidates marked
