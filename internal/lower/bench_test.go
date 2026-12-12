@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/barteo/kotlin-compiler-go/internal/psimode"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/psi"
 )
@@ -81,11 +82,54 @@ func BenchmarkFrontends(b *testing.B) {
 	var parser psi.Parser
 	run("psi-reused", func(f benchFile) { parser.Parse(f.path, f.src) })
 	run("psi+lower", func(f benchFile) { File(psi.Parse(f.path, f.src)) })
-	// psi-compile is the path that is to replace syntax: today a reused
-	// psi.Parser and File; later psi's compile mode and its lowering. It
-	// must be no slower than syntax and allocate no more (docs/psi.md).
+	// psi-compile is the path that is to replace syntax: a reused
+	// psi.Parser in compile mode and Compile, with the full parse and File
+	// for a file with syntax errors. It must be no slower than syntax and
+	// allocate no more (docs/psi.md).
 	var compile psi.Parser
-	run("psi-compile", func(f benchFile) { File(compile.Parse(f.path, f.src)) })
+	run("psi-compile", func(f benchFile) { compileFile(&compile, f.path, f.src, nil) })
+}
+
+// compileFile lowers src as the driver is to: a compile-mode parse and
+// Compile, or, when it has syntax errors, the full parse and File. It adds
+// the parse's stages to st and the lowering's time to lower when st isn't
+// nil.
+func compileFile(p *psi.Parser, path, src string, st *stageTimes) *syntax.File {
+	s, fst := p.ParseOptions(path, src, psimode.Options{Compile: true})
+	if len(s.Diagnostics()) > 0 {
+		s, fst = p.ParseMeasured(path, src)
+		if st == nil {
+			f, _, _ := File(s)
+			return f
+		}
+		st.add(fst)
+		t := time.Now()
+		f, _, _ := File(s)
+		st.lower += time.Since(t)
+		return f
+	}
+	if st == nil {
+		f, _ := Compile(s)
+		return f
+	}
+	st.add(fst)
+	t := time.Now()
+	f, _ := Compile(s)
+	st.lower += time.Since(t)
+	return f
+}
+
+// stageTimes sums the stages of psi-compile over a benchmark.
+type stageTimes struct {
+	psi.ParseStages
+	lower time.Duration
+}
+
+func (st *stageTimes) add(f psi.ParseStages) {
+	st.Lex += f.Lex
+	st.Events += f.Events
+	st.Publish += f.Publish
+	st.Positions += f.Positions
 }
 
 // BenchmarkFrontendStages reports where the psi-compile path of
@@ -96,20 +140,12 @@ func BenchmarkFrontendStages(b *testing.B) {
 	b.SetBytes(size)
 	b.ReportAllocs()
 	var parser psi.Parser
-	var st psi.ParseStages
-	var lower time.Duration
+	var st stageTimes
 	n := 0
 	for b.Loop() {
 		n++
 		for _, f := range files {
-			s, fst := parser.ParseMeasured(f.path, f.src)
-			st.Lex += fst.Lex
-			st.Events += fst.Events
-			st.Publish += fst.Publish
-			st.Positions += fst.Positions
-			t := time.Now()
-			File(s)
-			lower += time.Since(t)
+			compileFile(&parser, f.path, f.src, &st)
 		}
 	}
 	ms := func(d time.Duration) float64 { return float64(d) / float64(n) / float64(time.Millisecond) }
@@ -117,7 +153,7 @@ func BenchmarkFrontendStages(b *testing.B) {
 	b.ReportMetric(ms(st.Events), "events-ms/op")
 	b.ReportMetric(ms(st.Publish), "publish-ms/op")
 	b.ReportMetric(ms(st.Positions), "positions-ms/op")
-	b.ReportMetric(ms(lower), "lower-ms/op")
+	b.ReportMetric(ms(st.lower), "lower-ms/op")
 }
 
 // BenchmarkRecovery compares the driver's recovery of a file kc's parser

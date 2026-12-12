@@ -87,6 +87,7 @@ type WhenSubject struct{ When *syntax.When }
 type bailout struct{}
 
 type lowerer struct {
+	kidArena []psi.NodeRef // see kids
 	// destructPos are the positions of the names of the destructuring
 	// declaration destructuringEntries lowered last.
 	destructPos []syntax.Pos
@@ -94,8 +95,10 @@ type lowerer struct {
 	s           *psi.Snapshot
 	src         string
 	path        string
-	lines       []int // the offsets at which lines start
-	prov        map[any]psi.NodeID
+	lines       []int32 // the offsets at which lines start (Snapshot.LineStarts)
+	// line is the index in lines of the line posAt found last.
+	line int
+	prov map[any]psi.NodeID
 	// annots are the annotation entries, by position.
 	annots map[syntax.Pos]psi.NodeID
 	// importAliases are the paths of the file's imports by their aliases.
@@ -155,7 +158,7 @@ type lowerer struct {
 // same source: after an error in a declaration, it goes on with the next
 // one, so it returns the first error of each declaration that fails.
 func File(s *psi.Snapshot) (*syntax.File, *Provenance, []*syntax.Error) {
-	return lowerFile(s, false, false)
+	return lowerFile(s, false, false, false)
 }
 
 // FileRecovering lowers a file with syntax errors to check as much of it
@@ -165,7 +168,7 @@ func File(s *psi.Snapshot) (*syntax.File, *Provenance, []*syntax.Error) {
 // this way is kept with an invalid type, so its uses resolve without
 // errors of their own. The file is for checking only, never for code.
 func FileRecovering(s *psi.Snapshot) (*syntax.File, *Provenance, []*syntax.Error) {
-	return lowerFile(s, true, false)
+	return lowerFile(s, true, false, false)
 }
 
 // Signatures lowers a file as FileRecovering does, but for the block
@@ -173,7 +176,7 @@ func FileRecovering(s *psi.Snapshot) (*syntax.File, *Provenance, []*syntax.Error
 // other files that doesn't check this one (check.Options.Only) needs of
 // it. The errors in the bodies it leaves out aren't found.
 func Signatures(s *psi.Snapshot) (*syntax.File, *Provenance, []*syntax.Error) {
-	return lowerFile(s, true, true)
+	return lowerFile(s, true, true, false)
 }
 
 // SkippedBody reports whether n is a block body that Signatures lowers
@@ -221,17 +224,25 @@ func SkippedBody(n psi.NodeRef) bool {
 	return true
 }
 
-func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Provenance, []*syntax.Error) {
-	l := &lowerer{recovering: recovering, signatures: signatures, s: s, src: s.Source(), path: s.Path(), prov: map[any]psi.NodeID{}, annots: map[syntax.Pos]psi.NodeID{}, negated: map[psi.NodeID]*syntax.IntLit{}, hoisted: map[psi.NodeID]bool{}}
-	l.lines = append(l.lines, 0)
-	for i := 0; i < len(l.src); i++ {
-		if l.src[i] == '\n' {
-			l.lines = append(l.lines, i+1)
-		}
+// Compile lowers a compile-mode snapshot (psimode.Options.Compile) of a
+// file without syntax errors, as File does but without provenance.
+func Compile(s *psi.Snapshot) (*syntax.File, []*syntax.Error) {
+	f, _, errs := lowerFile(s, false, false, true)
+	return f, errs
+}
+
+// lowerFile lowers s; with compile set, it records no provenance.
+func lowerFile(s *psi.Snapshot, recovering, signatures, compile bool) (*syntax.File, *Provenance, []*syntax.Error) {
+	l := &lowerer{recovering: recovering, signatures: signatures, s: s, src: s.Source(), path: s.Path(), lines: s.LineStarts(), hoisted: map[psi.NodeID]bool{}}
+	if !compile {
+		l.prov, l.annots, l.negated = map[any]psi.NodeID{}, map[syntax.Pos]psi.NodeID{}, map[psi.NodeID]*syntax.IntLit{}
 	}
-	for id := psi.NodeID(1); int(id) <= s.NodeCount(); id++ {
-		if s.Node(id).NumericKind() == psi.KindERROR_ELEMENT {
-			l.errorIDs = append(l.errorIDs, id)
+	if len(s.Diagnostics()) > 0 {
+		// Every ERROR_ELEMENT has a diagnostic.
+		for id := psi.NodeID(1); int(id) <= s.NodeCount(); id++ {
+			if s.Node(id).NumericKind() == psi.KindERROR_ELEMENT {
+				l.errorIDs = append(l.errorIDs, id)
+			}
 		}
 	}
 	f := l.file(s.RootNode())
@@ -267,12 +278,17 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 	f.MissingOperands = l.missingOps
 	syntax.ResolveReturnLabels(f, l.deadLabels)
 	syntax.FinishFile(f, l.path)
+	if l.prov == nil {
+		return f, nil, l.errs
+	}
 	return f, &Provenance{l.prov, l.annots, l.negated}, l.errs
 }
 
 // record notes that AST node x comes from n, and returns x.
 func record[T any](l *lowerer, x T, n psi.NodeRef) T {
-	l.prov[x] = n.ID()
+	if l.prov != nil {
+		l.prov[x] = n.ID()
+	}
 	return x
 }
 
@@ -281,8 +297,18 @@ func record[T any](l *lowerer, x T, n psi.NodeRef) T {
 // posAt returns the position of byte offset off: lines count '\n's and
 // columns bytes.
 func (l *lowerer) posAt(off int) syntax.Pos {
-	i := sort.Search(len(l.lines), func(i int) bool { return l.lines[i] > off }) - 1
-	return syntax.Pos{Line: i + 1, Col: off - l.lines[i] + 1}
+	// Positions are mostly asked for in source order: try the line found
+	// last, and the next.
+	i := l.line
+	if !(i < len(l.lines) && int(l.lines[i]) <= off && (i+1 == len(l.lines) || int(l.lines[i+1]) > off)) {
+		if i+2 <= len(l.lines) && int(l.lines[i+1]) <= off && (i+2 == len(l.lines) || int(l.lines[i+2]) > off) {
+			i++
+		} else {
+			i = sort.Search(len(l.lines), func(i int) bool { return int(l.lines[i]) > off }) - 1
+		}
+	}
+	l.line = i
+	return syntax.Pos{Line: i + 1, Col: off - int(l.lines[i]) + 1}
 }
 
 // pos returns the position of n's first token: its first leaf that isn't
@@ -391,7 +417,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || namelessTypeParam(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || l.emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || namelessTypeParam(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -611,7 +637,7 @@ func namelessFun(n psi.NodeRef) bool {
 // keeps the receiver as FIR does. A receiver of names only may be a
 // package or a class, which FIR resolves differently, and isn't kept,
 // but in a string template.
-func emptySelector(e psi.NodeRef) bool {
+func (l *lowerer) emptySelector(e psi.NodeRef) bool {
 	p := e.Parent()
 	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() || next(e).Valid() ||
 		p.NumericKind() != psi.KindDOT_QUALIFIED_EXPRESSION && p.NumericKind() != psi.KindSAFE_ACCESS_EXPRESSION {
@@ -627,7 +653,7 @@ func emptySelector(e psi.NodeRef) bool {
 		return true
 	}
 	for x.NumericKind() == psi.KindDOT_QUALIFIED_EXPRESSION {
-		ops := operands(x)
+		ops := l.operands(x)
 		if len(ops) != 2 || ops[1].NumericKind() != psi.KindREFERENCE_EXPRESSION {
 			return true
 		}
@@ -656,7 +682,7 @@ func missingCtorKeyword(e psi.NodeRef) bool {
 // reports.
 func (l *lowerer) recoverable(e psi.NodeRef) bool {
 	p := e.Parent()
-	if unclosedPropType(e) {
+	if l.unclosedPropType(e) {
 		return true
 	}
 	if p.NumericKind() == psi.KindOBJECT_DECLARATION && !first(e).Valid() && !has(p, psi.KindIDENTIFIER) {
@@ -665,13 +691,13 @@ func (l *lowerer) recoverable(e psi.NodeRef) bool {
 	if enumWithoutKeyword(p) && !first(e).Valid() {
 		return true
 	}
-	if unnamedSubject(p) {
+	if l.unnamedSubject(p) {
 		return true
 	}
 	if namelessCtorParam(p) && prev(e).Valid() {
 		return true
 	}
-	if p.NumericKind() == psi.KindVALUE_PARAMETER && emptyParam(p) && p.Parent().NumericKind() == psi.KindVALUE_PARAMETER_LIST &&
+	if p.NumericKind() == psi.KindVALUE_PARAMETER && l.emptyParam(p) && p.Parent().NumericKind() == psi.KindVALUE_PARAMETER_LIST &&
 		(p.Parent().Parent().NumericKind() == psi.KindFUN || p.Parent().Parent().NumericKind() == psi.KindSECONDARY_CONSTRUCTOR) {
 		// fun f(a: Int, , c: Char): a parameter of no name and an
 		// error type to FIR.
@@ -687,12 +713,12 @@ func (l *lowerer) recoverable(e psi.NodeRef) bool {
 // unnamedSubject reports whether n is the PROPERTY of a when subject
 // written without its name, when (val = x), which psi reports missing.
 // when keeps x as its subject, as FIR does, and reports the error.
-func unnamedSubject(n psi.NodeRef) bool {
+func (l *lowerer) unnamedSubject(n psi.NodeRef) bool {
 	if n.NumericKind() != psi.KindPROPERTY || n.Parent().NumericKind() != psi.KindWHEN || has(n, psi.KindIDENTIFIER) || !has(n, psi.KindEQ) {
 		return false
 	}
 	errs := 0
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		if c.NumericKind() == psi.KindERROR_ELEMENT {
 			if first(c).Valid() {
 				return false
@@ -714,11 +740,11 @@ func enumWithoutKeyword(n psi.NodeRef) bool {
 // type's unclosed type argument list, Bar<out P in val x: Bar<out P!!>, or
 // the rest of the property after that type, which psi leaves in one error
 // element.
-func unclosedPropType(e psi.NodeRef) bool {
+func (l *lowerer) unclosedPropType(e psi.NodeRef) bool {
 	p := e.Parent()
 	if p.NumericKind() == psi.KindPROPERTY {
 		t := prev(e)
-		return t.NumericKind() == psi.KindTYPE_REFERENCE && unclosedTypeArgs(t).Valid()
+		return t.NumericKind() == psi.KindTYPE_REFERENCE && l.unclosedTypeArgs(t).Valid()
 	}
 	if p.NumericKind() != psi.KindTYPE_ARGUMENT_LIST || first(e).Valid() || next(e).Valid() {
 		return false
@@ -738,15 +764,15 @@ func unclosedPropType(e psi.NodeRef) bool {
 
 // unclosedTypeArgs returns the error element that ends an unclosed type
 // argument list in type reference t, or an invalid NodeRef.
-func unclosedTypeArgs(t psi.NodeRef) psi.NodeRef {
+func (l *lowerer) unclosedTypeArgs(t psi.NodeRef) psi.NodeRef {
 	var found psi.NodeRef
 	var walk func(n psi.NodeRef)
 	walk = func(n psi.NodeRef) {
-		for _, c := range kids(n) {
+		for _, c := range l.kids(n) {
 			if found.Valid() {
 				return
 			}
-			if c.NumericKind() == psi.KindERROR_ELEMENT && n.NumericKind() == psi.KindTYPE_ARGUMENT_LIST && unclosedPropType(c) {
+			if c.NumericKind() == psi.KindERROR_ELEMENT && n.NumericKind() == psi.KindTYPE_ARGUMENT_LIST && l.unclosedPropType(c) {
 				found = c
 				return
 			}
@@ -897,15 +923,29 @@ func (l *lowerer) attempt(lower func()) (ok bool) {
 // ---- tree helpers ----
 
 // kids returns n's children that aren't trivia.
-func kids(n psi.NodeRef) []psi.NodeRef {
-	var out []psi.NodeRef
+func (l *lowerer) kids(n psi.NodeRef) []psi.NodeRef {
+	a := l.kidArena
+	start := len(a)
 	for c := n.FirstChild(); c.Valid(); c = c.NextSibling() {
-		if !c.IsTrivia() {
-			out = append(out, c)
+		if c.IsTrivia() {
+			continue
 		}
+		if len(a) == cap(a) {
+			// Move the children found so far to a new chunk; the old one
+			// stays with the slices carved from it.
+			b := make([]psi.NodeRef, len(a)-start, max(min(2*cap(a), kidChunk), 64, 2*(len(a)-start)))
+			copy(b, a[start:])
+			a, start = b, 0
+		}
+		a = append(a, c)
 	}
-	return out
+	l.kidArena = a
+	return a[start:len(a):len(a)]
 }
+
+// kidChunk is the largest size of the chunks kids carves its slices
+// from; they start small, as most files are.
+const kidChunk = 4096
 
 // first returns n's first child that isn't trivia.
 func first(n psi.NodeRef) psi.NodeRef {

@@ -34,7 +34,7 @@ func (l *lowerer) typeWith(n psi.NodeRef, recv bool) (*syntax.TypeRef, []syntax.
 		leading   = true // still before the type's other annotations
 		suspendAt psi.NodeRef
 	)
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindMODIFIER_LIST:
 			mods = append(mods, c)
@@ -56,7 +56,7 @@ func (l *lowerer) typeWith(n psi.NodeRef, recv bool) (*syntax.TypeRef, []syntax.
 	var wild syntax.Wildcards
 	var as []syntax.Annotation
 	for _, m := range mods {
-		for _, c := range kids(m) {
+		for _, c := range l.kids(m) {
 			switch c.NumericKind() {
 			case psi.KindANNOTATION_ENTRY:
 				a := l.annotation(c)
@@ -86,7 +86,7 @@ func (l *lowerer) typeWith(n psi.NodeRef, recv bool) (*syntax.TypeRef, []syntax.
 			}
 		}
 	}
-	if !elem.Valid() && l.recovering && has(n, psi.KindERROR_ELEMENT) && len(kids(n)) == 1 &&
+	if !elem.Valid() && l.recovering && has(n, psi.KindERROR_ELEMENT) && len(l.kids(n)) == 1 &&
 		(n.Parent().NumericKind() == psi.KindCONTEXT_RECEIVER || n.Parent().NumericKind() == psi.KindVALUE_PARAMETER) {
 		// An empty type of a function type's parameter or a context
 		// receiver, (, ) -> Unit: an error type to FIR, which takes any
@@ -107,7 +107,7 @@ func (l *lowerer) typeWith(n psi.NodeRef, recv bool) (*syntax.TypeRef, []syntax.
 	if quest.Valid() {
 		// T?? is a nullable type of a nullable type, outside
 		// parentheses: kotlinc warns of the second ?.
-		switch first := kids(n)[0]; {
+		switch first := l.kids(n)[0]; {
 		case t.Quest == syntax.Pos{}:
 			t.Quest = l.pos(quest)
 		case first == elem && elem.NumericKind() == psi.KindNULLABLE_TYPE && t.Redundant == syntax.Pos{}:
@@ -149,7 +149,7 @@ func (l *lowerer) typeElem(n psi.NodeRef, recv bool) *syntax.TypeRef {
 	case psi.KindDYNAMIC_TYPE:
 		return record(l, &syntax.TypeRef{P: l.pos(n), Name: "dynamic"}, n)
 	case psi.KindINTERSECTION_TYPE:
-		ks := kids(n)
+		ks := l.kids(n)
 		var left, right psi.NodeRef
 		for _, c := range ks {
 			if c.NumericKind() == psi.KindTYPE_REFERENCE {
@@ -170,7 +170,7 @@ func (l *lowerer) typeElem(n psi.NodeRef, recv bool) *syntax.TypeRef {
 	case psi.KindUNION_TYPE:
 		// A | E1 | E2: the union of a value's type and errors.
 		u := &syntax.TypeRef{}
-		for _, c := range kids(n) {
+		for _, c := range l.kids(n) {
 			if c.NumericKind() == psi.KindTYPE_REFERENCE {
 				u.Union = append(u.Union, l.typeRef(c))
 			}
@@ -181,12 +181,12 @@ func (l *lowerer) typeElem(n psi.NodeRef, recv bool) *syntax.TypeRef {
 		ft := &syntax.TypeRef{P: l.pos(n)}
 		record(l, ft, n)
 		var recvNode psi.NodeRef
-		for _, c := range kids(n) {
+		for _, c := range l.kids(n) {
 			switch c.NumericKind() {
 			case psi.KindCONTEXT_PARAMETER_LIST:
 				// A context function type: context(A, B) R.(C) -> T.
 				ft.Contexts = []*syntax.TypeRef{}
-				for _, k := range kids(c) {
+				for _, k := range l.kids(c) {
 					switch k.NumericKind() {
 					case psi.KindCONTEXT_RECEIVER:
 						ft.Contexts = append(ft.Contexts, l.typeRef(child(k, psi.KindTYPE_REFERENCE)))
@@ -206,7 +206,7 @@ func (l *lowerer) typeElem(n psi.NodeRef, recv bool) *syntax.TypeRef {
 				recvNode = c
 			case psi.KindVALUE_PARAMETER_LIST:
 				ft.Params = []*syntax.TypeRef{}
-				for _, p := range kids(c) {
+				for _, p := range l.kids(c) {
 					if p.NumericKind() == psi.KindVALUE_PARAMETER {
 						l.functionTypeParamExtras(p)
 						name := ""
@@ -247,7 +247,7 @@ func (l *lowerer) functionTypeParamExtras(p psi.NodeRef) {
 	for c := p.FirstChild(); c.Valid(); c = c.NextSibling() {
 		switch c.NumericKind() {
 		case psi.KindMODIFIER_LIST:
-			for _, m := range kids(c) {
+			for _, m := range l.kids(c) {
 				l.errorLater(l.pos(m), "unsupported [modifier on parameter in function type]")
 			}
 		case psi.KindVAL_KEYWORD, psi.KindVAR_KEYWORD:
@@ -272,12 +272,12 @@ func (l *lowerer) userType(n psi.NodeRef) *syntax.TypeRef {
 	var flatten func(u psi.NodeRef)
 	flatten = func(u psi.NodeRef) {
 		var s seg
-		for _, c := range kids(u) {
+		for _, c := range l.kids(u) {
 			switch c.NumericKind() {
 			case psi.KindUSER_TYPE:
 				flatten(c)
 			case psi.KindREFERENCE_EXPRESSION:
-				if t := first(c); t.Text() != "_" || !placeholderType(n) {
+				if t := first(c); t.Text() != "_" || !l.placeholderType(n) {
 					l.underscoreRef(t)
 				}
 				s.name, s.pos = ident(first(c)), l.pos(first(c))
@@ -296,7 +296,7 @@ func (l *lowerer) userType(n psi.NodeRef) *syntax.TypeRef {
 		segs = append(segs, s)
 	}
 	flatten(n)
-	ref := &syntax.TypeRef{P: l.pos(n), Name: segs[0].name, Parts: []syntax.Pos{segs[0].pos}, Placeholder: placeholderType(n)}
+	ref := &syntax.TypeRef{P: l.pos(n), Name: segs[0].name, Parts: []syntax.Pos{segs[0].pos}, Placeholder: l.placeholderType(n)}
 	i := 0
 	for segs[i].args == (psi.NodeRef{}) && i+1 < len(segs) {
 		i++
@@ -326,8 +326,8 @@ func (l *lowerer) userType(n psi.NodeRef) *syntax.TypeRef {
 
 // placeholderType reports whether the USER_TYPE n is _ without
 // back-ticks or a qualifier, as _ or _<T> (see TypeRef.Placeholder).
-func placeholderType(n psi.NodeRef) bool {
-	ks := kids(n)
+func (l *lowerer) placeholderType(n psi.NodeRef) bool {
+	ks := l.kids(n)
 	return len(ks) >= 1 && ks[0].NumericKind() == psi.KindREFERENCE_EXPRESSION && first(ks[0]).Text() == "_" &&
 		(len(ks) == 1 || len(ks) == 2 && ks[1].NumericKind() == psi.KindTYPE_ARGUMENT_LIST)
 }
@@ -335,7 +335,7 @@ func placeholderType(n psi.NodeRef) bool {
 // typeArgs lowers a TYPE_ARGUMENT_LIST: <A, out B, in C, *>.
 func (l *lowerer) typeArgs(n psi.NodeRef) []*syntax.TypeArg {
 	args := []*syntax.TypeArg{}
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		if c.NumericKind() != psi.KindTYPE_PROJECTION {
 			continue
 		}
@@ -344,7 +344,7 @@ func (l *lowerer) typeArgs(n psi.NodeRef) []*syntax.TypeArg {
 			a.Variance = types.Star
 			// List<out *>: as kotlinc, the star, with its modifiers
 			// reported.
-			for _, k := range kids(child(c, psi.KindMODIFIER_LIST)) {
+			for _, k := range l.kids(child(c, psi.KindMODIFIER_LIST)) {
 				if k.IsLeaf() {
 					l.errorLater(l.pos(k), "modifier '%s' is not applicable to 'star projection'", k.Text())
 				}
@@ -352,7 +352,7 @@ func (l *lowerer) typeArgs(n psi.NodeRef) []*syntax.TypeArg {
 		} else {
 			if m := child(c, psi.KindMODIFIER_LIST); m.Valid() {
 				var vp syntax.Pos
-				for _, k := range kids(m) {
+				for _, k := range l.kids(m) {
 					switch k.NumericKind() {
 					case psi.KindIN_KEYWORD:
 						syntax.VarianceMod(&a.Variance, &vp, types.In, l.pos(k), l)
@@ -378,7 +378,7 @@ func (l *lowerer) typeArgs(n psi.NodeRef) []*syntax.TypeArg {
 // projectionAnnotations applies the annotations in a type projection's
 // modifiers to its type, as those before the type.
 func (l *lowerer) projectionAnnotations(m psi.NodeRef, t *syntax.TypeRef) {
-	for _, c := range kids(m) {
+	for _, c := range l.kids(m) {
 		if c.NumericKind() != psi.KindANNOTATION_ENTRY {
 			continue
 		}
@@ -399,7 +399,7 @@ func (l *lowerer) typeParams(n psi.NodeRef) []*syntax.TypeParam {
 		return nil
 	}
 	var ps []*syntax.TypeParam
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		if c.NumericKind() != psi.KindTYPE_PARAMETER {
 			continue
 		}
@@ -417,7 +417,7 @@ func (l *lowerer) typeParams(n psi.NodeRef) []*syntax.TypeParam {
 		}
 		if m := child(c, psi.KindMODIFIER_LIST); m.Valid() {
 			var vp syntax.Pos
-			for _, k := range kids(m) {
+			for _, k := range l.kids(m) {
 				switch k.NumericKind() {
 				case psi.KindREIFIED_KEYWORD:
 					tp.Reified = true
@@ -450,11 +450,11 @@ func (l *lowerer) whereClause(n psi.NodeRef, tps []*syntax.TypeParam) {
 	if !n.Valid() {
 		return
 	}
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		if c.NumericKind() != psi.KindTYPE_CONSTRAINT {
 			continue
 		}
-		for _, k := range kids(c) {
+		for _, k := range l.kids(c) {
 			if k.NumericKind() == psi.KindANNOTATION_ENTRY {
 				l.annotation(k)
 				l.errorLater(l.pos(k), "type parameter annotations are not allowed inside where clauses")
@@ -483,13 +483,15 @@ func (l *lowerer) whereClause(n psi.NodeRef, tps []*syntax.TypeParam) {
 // annotation lowers an ANNOTATION_ENTRY.
 func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 	a := syntax.Annotation{P: l.pos(n)}
-	l.annots[a.P] = n.ID()
+	if l.annots != nil {
+		l.annots[a.P] = n.ID()
+	}
 	if t := child(n, psi.KindANNOTATION_TARGET); t.Valid() {
 		a.Target = t.Text()
 	}
 	callee := child(n, psi.KindCONSTRUCTOR_CALLEE)
 	u := child(child(callee, psi.KindTYPE_REFERENCE), psi.KindUSER_TYPE)
-	a.Placeholder = placeholderType(u)
+	a.Placeholder = l.placeholderType(u)
 	segs := l.segments(u)
 	for i, s := range segs {
 		if a.Name != "" {
@@ -518,7 +520,7 @@ func (l *lowerer) annotation(n psi.NodeRef) syntax.Annotation {
 // order.
 func (l *lowerer) segments(u psi.NodeRef) []psi.NodeRef {
 	var out []psi.NodeRef
-	for _, c := range kids(u) {
+	for _, c := range l.kids(u) {
 		switch c.NumericKind() {
 		case psi.KindUSER_TYPE:
 			out = append(out, l.segments(c)...)
@@ -533,7 +535,7 @@ func (l *lowerer) segments(u psi.NodeRef) []psi.NodeRef {
 // arguments' tokens.
 func (l *lowerer) annotationArgs(n psi.NodeRef) []syntax.AnnotationArg {
 	var args []syntax.AnnotationArg
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		if c.NumericKind() != psi.KindVALUE_ARGUMENT {
 			continue
 		}
@@ -546,7 +548,9 @@ func (l *lowerer) annotationArgs(n psi.NodeRef) []syntax.AnnotationArg {
 		psi.WalkNodes(c, func(k psi.NodeRef) bool {
 			if k.NumericKind() == psi.KindCALL_EXPRESSION {
 				if list := child(k, psi.KindVALUE_ARGUMENT_LIST); list.Valid() {
-					l.annots[l.pos(list)] = k.ID()
+					if l.annots != nil {
+						l.annots[l.pos(list)] = k.ID()
+					}
 				}
 			}
 			return true
@@ -582,7 +586,7 @@ func (l *lowerer) modifiers(n psi.NodeRef) syntax.Modifiers {
 	if !n.Valid() {
 		return syntax.Modifiers{}
 	}
-	return l.modifiersOf(kids(n))
+	return l.modifiersOf(l.kids(n))
 }
 
 // modifiersOf lowers the children of a MODIFIER_LIST.
@@ -635,10 +639,10 @@ func (l *lowerer) modifiersOf(cs []psi.NodeRef) syntax.Modifiers {
 // parser reads context(a: A, _: B): every entry must be named.
 func (l *lowerer) contextParams(n psi.NodeRef) []*syntax.Param {
 	ps := []*syntax.Param{}
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindCONTEXT_RECEIVER:
-			if tr := child(c, psi.KindTYPE_REFERENCE); l.recovering && tr.Valid() && len(kids(tr)) == 1 && missingType(first(tr)) {
+			if tr := child(c, psi.KindTYPE_REFERENCE); l.recovering && tr.Valid() && len(l.kids(tr)) == 1 && missingType(first(tr)) {
 				// context(, s: String): as FIR, an anonymous context
 				// parameter of an error type, which psi reports.
 				ps = append(ps, record(l, &syntax.Param{P: l.pos(c), Name: "_", Type: &syntax.TypeRef{P: l.pos(c), Known: &types.InvalidType}}, c))
@@ -659,7 +663,7 @@ func (l *lowerer) contextParams(n psi.NodeRef) []*syntax.Param {
 		}
 		p := &syntax.Param{}
 		if mods := child(c, psi.KindMODIFIER_LIST); mods.Valid() {
-			for _, k := range kids(mods) {
+			for _, k := range l.kids(mods) {
 				switch k.NumericKind() {
 				case psi.KindANNOTATION_ENTRY:
 					p.Annotations = append(p.Annotations, l.annotation(k))

@@ -106,11 +106,11 @@ Medians of 6 runs, Go 1.27.2, 4-core Intel Xeon (linux/amd64), on
 
 `kc` is to keep only `psi`'s grammar and drop its token parser, on the
 condition that the compiler gets no slower. The `psi-compile` benchmark
-is the path that is to replace `syntax`: today a reused `psi.Parser`
-followed by lowering; later a compile mode of `psi`, which builds a
-compact tree without trivia, parses blocks where they occur rather than
-collapsing and reparsing them (`TestEagerLazySame` checks that this gives
-the same tree), and is lowered without provenance. The token parser is
+is the path that is to replace `syntax`: a reused `psi.Parser` in its
+compile mode, which builds a tree without trivia and parses blocks where
+they occur rather than collapsing and reparsing them (`TestEagerLazySame`
+checks that this gives the same tree), lowered without provenance by
+`lower.Compile`. The token parser is
 removed only when both gates hold:
 
 - `psi-compile` is no slower than `syntax` in `BenchmarkFrontends`, and
@@ -230,6 +230,46 @@ Eager parsing of testdata now takes about 25 ms to lex, 77 ms for the
 grammar and 45 ms for the full tree. What is left of the grammar's time
 is spread over the ported grammar's own functions and the builder calls
 they make, with no single site above 10%.
+
+- **Compile mode.** `Parser.ParseOptions` with `psimode.Options{Compile:
+  true}` (`internal/psimode`, so the mode stays out of `psi`'s API)
+  parses blocks eagerly and builds a tree with full mode's node ranges
+  but no whitespace or comment leaves and no UTF-16 checkpoints
+  (`TestCompileTree` checks it is the eager full tree without its
+  trivia). `lower.Compile` lowers it without provenance; lowering finds
+  line breaks and glued literals from the source between nodes rather
+  than from trivia leaves, reuses the snapshot's line table with a hint
+  for the line it found last, and carves child lists from a per-file
+  arena (`TestCompileSame` and `FuzzCompileSame` check that `Compile` of
+  the compile tree gives `File`'s AST of the full tree, positions and
+  errors included). Parsing testdata in compile mode takes about 142 ms
+  against 153 ms eager, and lowering it about 122 ms against 187 ms.
+
+After compile mode, medians of 6 runs (the testdata runs were noisy;
+interleaved runs on a quiet machine give 275 ms against 108 ms):
+
+| Path | testdata ms/op | testdata MB/op | testdata allocs/op | coroutines ms/op | coroutines MB/op | coroutines allocs/op |
+|---|---:|---:|---:|---:|---:|---:|
+| `syntax` | 130 | 85 | 483k | 26 | 15 | 99k |
+| `psi-compile` | 322 | 178 | 605k | 67 | 30 | 126k |
+
+| `psi-compile` stage (testdata from the interleaved runs) | testdata ms/op | coroutines ms/op |
+|---|---:|---:|
+| lex | 25 | 11 |
+| events | 74 | 16 |
+| publish | 44 | 9 |
+| positions | 6 | 3 |
+| lowering | 122 | 24 |
+
+Compiling kotlinx-coroutines-core with `kc` (medians of 10 runs, two
+rounds each), parsing with `psi-compile` (compile mode and `Compile`,
+the full parse for files with syntax errors) rather than `syntax`
+changes the `parse` phase from 55 to 95 ms at `-j 1` and from 34 to 62
+ms at `-j 4`, about 6% of the wall time at both; the class files are
+identical. The end-to-end gate allows 2%, so the separate tree and
+lowering passes still cost too much: what is left of lowering is
+building the AST and walking a tree twice the size of `syntax`'s
+allocations, with no single site above 10%.
 
 ## analysis
 

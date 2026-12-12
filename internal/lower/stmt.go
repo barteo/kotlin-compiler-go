@@ -61,7 +61,7 @@ func (l *lowerer) missingBrace(n psi.NodeRef) {
 // stmts lowers the statements of a BLOCK, and reports whether one left out,
 // recovering, has a jump (syntax.Block.LostJump).
 func (l *lowerer) stmts(n psi.NodeRef) (out []syntax.Stmt, lostJump bool) {
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindLBRACE, psi.KindRBRACE, psi.KindSEMICOLON:
 			continue
@@ -86,7 +86,7 @@ func (l *lowerer) stmts(n psi.NodeRef) (out []syntax.Stmt, lostJump bool) {
 			l.errs[len(l.errs)-1] = &e2
 		}
 		l.lose(c)
-		lostJump = lostJump || hasJump(c)
+		lostJump = lostJump || l.hasJump(c)
 		if v := l.placeholderVar(c); v != nil {
 			out = append(out, v)
 		}
@@ -96,15 +96,15 @@ func (l *lowerer) stmts(n psi.NodeRef) (out []syntax.Stmt, lostJump bool) {
 
 // hasJump reports whether n is or has a return or a throw, outside of
 // lambdas and local declarations, whose jumps are their own.
-func hasJump(n psi.NodeRef) bool {
+func (l *lowerer) hasJump(n psi.NodeRef) bool {
 	switch n.NumericKind() {
 	case psi.KindRETURN, psi.KindTHROW:
 		return true
 	case psi.KindLAMBDA_EXPRESSION, psi.KindFUNCTION_LITERAL, psi.KindFUN, psi.KindCLASS, psi.KindOBJECT_LITERAL, psi.KindOBJECT_DECLARATION:
 		return false
 	}
-	for _, c := range kids(n) {
-		if hasJump(c) {
+	for _, c := range l.kids(n) {
+		if l.hasJump(c) {
 			return true
 		}
 	}
@@ -186,7 +186,7 @@ func (l *lowerer) bodyOf(n psi.NodeRef) *syntax.Block {
 // reads as a statement's, and the modifiers from that keyword on. It
 // returns the keyword's position, if there is one.
 func (l *lowerer) stmtModifiers(n psi.NodeRef) (as []syntax.Annotation, m syntax.Modifiers, kw syntax.Pos, hasKw bool) {
-	cs := kids(child(n, psi.KindMODIFIER_LIST))
+	cs := l.kids(child(n, psi.KindMODIFIER_LIST))
 	i := 0
 	for ; i < len(cs); i++ {
 		switch cs[i].NumericKind() {
@@ -344,7 +344,7 @@ func (l *lowerer) annotatedStmt(n psi.NodeRef) psi.NodeRef {
 func (l *lowerer) typeParamOfOuter(n, t psi.NodeRef) bool {
 	name := strings.TrimSuffix(strings.TrimSpace(t.Text()), "?")
 	for p := n.Parent(); p.Valid(); p = p.Parent() {
-		for _, tp := range kids(child(p, psi.KindTYPE_PARAMETER_LIST)) {
+		for _, tp := range l.kids(child(p, psi.KindTYPE_PARAMETER_LIST)) {
 			if tp.NumericKind() == psi.KindTYPE_PARAMETER && ident(child(tp, psi.KindIDENTIFIER)) == name {
 				return true
 			}
@@ -380,7 +380,7 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 		if m := child(vp, psi.KindMODIFIER_LIST); m.Valid() {
 			// Only annotations: for (@A x in xs). As kotlinc, a loop
 			// variable's modifiers are reported, and the loop kept.
-			for _, c := range kids(m) {
+			for _, c := range l.kids(m) {
 				switch k := c.NumericKind(); {
 				case k == psi.KindANNOTATION_ENTRY || k == psi.KindANNOTATION:
 				case c.IsLeaf():
@@ -394,7 +394,7 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 			}
 			f.Annotations = l.annotationsOf(m)
 		}
-		for _, k := range kids(vp) {
+		for _, k := range l.kids(vp) {
 			if k.NumericKind() == psi.KindVAL_KEYWORD || k.NumericKind() == psi.KindVAR_KEYWORD {
 				syntax.ValOnParam(k.Text(), "loop", l.pos(k), l)
 			}
@@ -435,7 +435,7 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 	case psi.KindBINARY_EXPRESSION:
 		op := opOf(n)
 		if k, ok := assignOps[op.NumericKind()]; ok {
-			ops := operands(n)
+			ops := l.operands(n)
 			if len(ops) != 2 && l.recovering {
 				ops = withMissingOperands(n) // x += with nothing after
 			}

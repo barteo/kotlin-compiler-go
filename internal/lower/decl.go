@@ -11,10 +11,10 @@ import (
 // file lowers the FILE node, as parseFile parses a file.
 func (l *lowerer) file(root psi.NodeRef) *syntax.File {
 	f := &syntax.File{}
-	for _, c := range kids(root) {
+	for _, c := range l.kids(root) {
 		switch c.NumericKind() {
 		case psi.KindFILE_ANNOTATION_LIST:
-			for _, e := range kids(c) {
+			for _, e := range l.kids(c) {
 				l.decl(e, func() {
 					var as []syntax.Annotation
 					switch e.NumericKind() {
@@ -61,7 +61,7 @@ func (l *lowerer) file(root psi.NodeRef) *syntax.File {
 				})
 			}
 		case psi.KindIMPORT_LIST:
-			for _, d := range kids(c) {
+			for _, d := range l.kids(c) {
 				l.decl(d, func() {
 					imp := l.importDirective(d)
 					f.Imports = append(f.Imports, imp)
@@ -100,7 +100,7 @@ func (l *lowerer) dotted(n psi.NodeRef) string {
 
 func (l *lowerer) importDirective(n psi.NodeRef) *syntax.Import {
 	imp := record(l, &syntax.Import{P: l.pos(n)}, n)
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindREFERENCE_EXPRESSION:
 			imp.Path, imp.PathP = l.dotted(c), l.pos(c)
@@ -160,7 +160,7 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 	fd := record(l, &syntax.FunDecl{P: l.pos(child(n, psi.KindFUN_KEYWORD))}, n)
 	var tpl, where psi.NodeRef
 	seenName, seenColon := false, false
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindTYPE_PARAMETER_LIST:
 			if seenName && !tpl.Valid() {
@@ -226,19 +226,19 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 // constructor.
 func (l *lowerer) params(n psi.NodeRef, of string) []*syntax.Param {
 	var ps []*syntax.Param
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		if c.NumericKind() != psi.KindVALUE_PARAMETER {
 			continue
 		}
 		m := l.modifiers(child(c, psi.KindMODIFIER_LIST))
 		syntax.NoContexts(&m, "value parameters", l)
-		for _, k := range kids(c) {
+		for _, k := range l.kids(c) {
 			if k.NumericKind() == psi.KindVAL_KEYWORD || k.NumericKind() == psi.KindVAR_KEYWORD {
 				syntax.ValOnParam(k.Text(), of, l.pos(k), l)
 			}
 		}
 		name := child(c, psi.KindIDENTIFIER)
-		if !name.Valid() && l.recovering && emptyParam(c) {
+		if !name.Valid() && l.recovering && l.emptyParam(c) {
 			// fun f(a: Int, , c: Char): as FIR, a parameter of
 			// no name and an error type, which psi reports.
 			p := record(l, &syntax.Param{P: l.pos(c), Name: NoNameProvided, Type: &syntax.TypeRef{P: l.pos(c), Known: &types.InvalidType}}, c)
@@ -273,7 +273,7 @@ func (l *lowerer) prop(n psi.NodeRef, m syntax.Modifiers) *syntax.PropDecl {
 	seenName, seenColon := false, false
 	var delegate psi.NodeRef
 	var accessors []psi.NodeRef
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindTYPE_PARAMETER_LIST:
 			pd.TypeParams = l.typeParams(c)
@@ -283,7 +283,7 @@ func (l *lowerer) prop(n psi.NodeRef, m syntax.Modifiers) *syntax.PropDecl {
 				pd.Recv, pd.RecvAnnotations = l.recvType(c)
 			case seenColon:
 				pd.Type = l.typeRef(c)
-				if e := unclosedTypeArgs(c); e.Valid() {
+				if e := l.unclosedTypeArgs(c); e.Valid() {
 					pos, msg := l.syntaxMessage(e)
 					l.errorLater(pos, "%s", msg)
 				}
@@ -458,7 +458,7 @@ const NoNameProvided = "<no name provided>"
 // class lowers a CLASS or an OBJECT_DECLARATION with modifiers m.
 func (l *lowerer) class(n psi.NodeRef, m syntax.Modifiers) *syntax.ClassDecl {
 	var kw psi.NodeRef
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindCLASS_KEYWORD, psi.KindINTERFACE_KEYWORD, psi.KindOBJECT_KEYWORD:
 			kw = c
@@ -563,7 +563,7 @@ func (l *lowerer) detachName(n, name psi.NodeRef) {
 // ctorParams lowers a primary constructor's VALUE_PARAMETER_LIST.
 func (l *lowerer) ctorParams(n psi.NodeRef) []*syntax.CtorParam {
 	var ps []*syntax.CtorParam
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		if c.NumericKind() != psi.KindVALUE_PARAMETER {
 			continue
 		}
@@ -606,7 +606,7 @@ func (l *lowerer) ctorParams(n psi.NodeRef) []*syntax.CtorParam {
 // supertypes lowers a SUPER_TYPE_LIST.
 func (l *lowerer) supertypes(n psi.NodeRef) []*syntax.SuperType {
 	var out []*syntax.SuperType
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindSUPER_TYPE_ENTRY:
 			out = append(out, record(l, &syntax.SuperType{Type: l.typeRef(child(c, psi.KindTYPE_REFERENCE))}, c))
@@ -629,7 +629,7 @@ func (l *lowerer) supertypes(n psi.NodeRef) []*syntax.SuperType {
 // classBody lowers a CLASS_BODY: an enum class's entries, then members.
 func (l *lowerer) classBody(cd *syntax.ClassDecl, n psi.NodeRef) {
 	members := false
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindLBRACE, psi.KindRBRACE, psi.KindSEMICOLON, psi.KindCOMMA:
 		case psi.KindENUM_ENTRY:
@@ -661,7 +661,7 @@ func (l *lowerer) enumEntry(cd *syntax.ClassDecl, n psi.NodeRef) {
 	var anns []syntax.Annotation
 	var external syntax.Pos
 	if mods := child(n, psi.KindMODIFIER_LIST); mods.Valid() {
-		for _, c := range kids(mods) {
+		for _, c := range l.kids(mods) {
 			switch c.NumericKind() {
 			case psi.KindANNOTATION_ENTRY:
 				anns = append(anns, l.annotation(c))
@@ -695,7 +695,7 @@ func (l *lowerer) enumEntry(cd *syntax.ClassDecl, n psi.NodeRef) {
 	}
 	if body := child(n, psi.KindCLASS_BODY); body.Valid() {
 		e.Body = record(l, syntax.EnumEntryClass(cd.Name, e), body)
-		for _, c := range kids(body) {
+		for _, c := range l.kids(body) {
 			switch c.NumericKind() {
 			case psi.KindLBRACE, psi.KindRBRACE, psi.KindSEMICOLON:
 			default:
@@ -739,7 +739,7 @@ func (l *lowerer) bracketAnnotations(n psi.NodeRef) []syntax.Annotation {
 		target = t.Text()
 	}
 	var out []syntax.Annotation
-	for _, e := range kids(n) {
+	for _, e := range l.kids(n) {
 		if e.NumericKind() == psi.KindANNOTATION_ENTRY {
 			a := l.annotation(e)
 			if a.Target == "" {
@@ -756,7 +756,7 @@ func (l *lowerer) bracketAnnotations(n psi.NodeRef) []syntax.Annotation {
 
 // member lowers a member of class cd.
 func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
-	ms := kids(child(n, psi.KindMODIFIER_LIST))
+	ms := l.kids(child(n, psi.KindMODIFIER_LIST))
 	if c := l.carry; c.Valid() {
 		l.carry = psi.NodeRef{}
 		ms = append([]psi.NodeRef{c}, ms...)
@@ -791,7 +791,7 @@ func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
 			Annotations: m.Annotations}, n))
 	case psi.KindCOMPANION_BLOCK:
 		pos := l.pos(n)
-		for _, c := range kids(child(n, psi.KindMODIFIER_LIST)) {
+		for _, c := range l.kids(child(n, psi.KindMODIFIER_LIST)) {
 			if c.NumericKind() == psi.KindCOMPANION_KEYWORD {
 				pos = l.pos(c)
 			}
@@ -917,7 +917,7 @@ func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
 		cd.Supers = l.supertypes(st)
 	}
 	if body := child(od, psi.KindCLASS_BODY); body.Valid() {
-		for _, c := range kids(body) {
+		for _, c := range l.kids(body) {
 			switch c.NumericKind() {
 			case psi.KindLBRACE, psi.KindRBRACE, psi.KindSEMICOLON:
 			default:
@@ -934,8 +934,8 @@ func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
 
 // emptyParam reports whether the VALUE_PARAMETER c is only an empty
 // error element, as between the commas of f(a: Int, , c: Char).
-func emptyParam(c psi.NodeRef) bool {
-	ks := kids(c)
+func (l *lowerer) emptyParam(c psi.NodeRef) bool {
+	ks := l.kids(c)
 	return len(ks) == 1 && ks[0].NumericKind() == psi.KindERROR_ELEMENT && !first(ks[0]).Valid()
 }
 

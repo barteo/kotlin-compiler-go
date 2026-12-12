@@ -36,9 +36,9 @@ var prefixOps = map[psi.Kind]syntax.Kind{
 func opOf(n psi.NodeRef) psi.NodeRef { return first(child(n, psi.KindOPERATION_REFERENCE)) }
 
 // operands returns the expression children of n.
-func operands(n psi.NodeRef) []psi.NodeRef {
+func (l *lowerer) operands(n psi.NodeRef) []psi.NodeRef {
 	var out []psi.NodeRef
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		if isExpr(c) {
 			out = append(out, c)
 		}
@@ -58,6 +58,9 @@ func (l *lowerer) expr(n psi.NodeRef) syntax.Expr {
 		return l.missingOperandExpr(n)
 	}
 	x := l.expr1(n)
+	if l.prov == nil {
+		return x
+	}
 	if _, ok := l.prov[x]; !ok {
 		l.prov[x] = n.ID()
 	}
@@ -97,7 +100,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 	case psi.KindBINARY_EXPRESSION:
 		return l.binary(n)
 	case psi.KindIS_EXPRESSION:
-		ops := operands(n)
+		ops := l.operands(n)
 		op := opOf(n)
 		is := &syntax.Is{X: l.expr(ops[0]), Ref: l.typeRef(child(n, psi.KindTYPE_REFERENCE)),
 			Not: op.NumericKind() == psi.KindNOT_IS}
@@ -108,7 +111,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 		if k := op.NumericKind(); k != psi.KindAS_KEYWORD && k != psi.KindAS_SAFE {
 			l.fail(op, "unexpected '%s'", op.Text())
 		}
-		as := &syntax.As{X: l.expr(operands(n)[0]), Ref: l.typeRef(child(n, psi.KindTYPE_REFERENCE)),
+		as := &syntax.As{X: l.expr(l.operands(n)[0]), Ref: l.typeRef(child(n, psi.KindTYPE_REFERENCE)),
 			Safe: op.NumericKind() == psi.KindAS_SAFE}
 		as.P = l.pos(op)
 		return as
@@ -137,7 +140,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 		indices := child(n, psi.KindINDICES)
 		ix.P = l.pos(indices)
 		var last psi.NodeRef
-		for _, c := range kids(indices) {
+		for _, c := range l.kids(indices) {
 			if isExpr(c) {
 				ix.Args = append(ix.Args, l.expr(c))
 			}
@@ -247,12 +250,12 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 		case psi.KindLAMBDA_EXPRESSION:
 			lam := l.lambda(x)
 			lam.Label = name
-			l.prov[lam] = x.ID()
+			record(l, lam, x)
 			l.deadLabel(lam, outer...)
 			return lam
 		case psi.KindFUN:
 			f := l.anonFun(x, name)
-			l.prov[f] = x.ID()
+			record(l, f, x)
 			l.deadLabel(f, outer...)
 			return f
 		}
@@ -306,7 +309,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 		fn.P = l.pos(n)
 		c := &syntax.Call{Fun: fn, Literal: true}
 		c.P = fn.P
-		for _, a := range operands(n) {
+		for _, a := range l.operands(n) {
 			c.Args = append(c.Args, l.expr(a))
 		}
 		return c
@@ -386,11 +389,51 @@ func (l *lowerer) deadLabel(n any, labels ...string) {
 }
 
 // newLineBefore reports whether whitespace between n and the node before
-// it breaks the line (a comment that spans lines doesn't).
+// it breaks the line (a comment that spans lines doesn't). It reads the
+// source between them, as a compile-mode tree has no trivia leaves:
+// siblings tile their parent, so that text is the trivia between them.
 func newLineBefore(n psi.NodeRef) bool {
-	for c := n.PreviousSibling(); c.Valid() && c.IsTrivia(); c = c.PreviousSibling() {
-		if c.NumericKind() == psi.KindWHITE_SPACE && strings.Contains(c.Text(), "\n") {
+	start := n.Parent().Range().Start
+	c := n.PreviousSibling()
+	for c.Valid() && c.IsTrivia() {
+		c = c.PreviousSibling()
+	}
+	if c.Valid() {
+		start = c.Range().End
+	}
+	return newlineInTrivia(n.ContainingFile().Source()[start:n.Range().Start])
+}
+
+// newlineInTrivia reports whether whitespace in text, which is only
+// whitespace and comments, has a line break: a block comment's don't
+// count, and a line comment ends before its line break.
+func newlineInTrivia(text string) bool {
+	for i := 0; i < len(text); {
+		switch {
+		case text[i] == '\n':
 			return true
+		case strings.HasPrefix(text[i:], "//") || strings.HasPrefix(text[i:], "#!"):
+			for i < len(text) && text[i] != '\n' {
+				i++
+			}
+		case strings.HasPrefix(text[i:], "/*"):
+			// Block comments nest.
+			depth := 0
+			for i < len(text) {
+				if strings.HasPrefix(text[i:], "/*") {
+					depth++
+					i += 2
+				} else if strings.HasPrefix(text[i:], "*/") {
+					i += 2
+					if depth--; depth == 0 {
+						break
+					}
+				} else {
+					i++
+				}
+			}
+		default:
+			i++
 		}
 	}
 	return false
@@ -413,7 +456,7 @@ func (l *lowerer) label(n psi.NodeRef) string {
 // annotationsOf lowers the annotations of an ANNOTATED_EXPRESSION.
 func (l *lowerer) annotationsOf(n psi.NodeRef) []syntax.Annotation {
 	var as []syntax.Annotation
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindANNOTATION_ENTRY:
 			as = append(as, l.annotation(c))
@@ -425,7 +468,7 @@ func (l *lowerer) annotationsOf(n psi.NodeRef) []syntax.Annotation {
 }
 
 func (l *lowerer) binary(n psi.NodeRef) syntax.Expr {
-	ops := operands(n)
+	ops := l.operands(n)
 	op := opOf(n)
 	if len(ops) != 2 && l.recovering {
 		ops = withMissingOperands(n)
@@ -503,7 +546,9 @@ func (l *lowerer) prefix(n psi.NodeRef) syntax.Expr {
 		// -1 is a literal, but not -(1).
 		if last := l.lastLeaf(operand); last.NumericKind() == psi.KindINTEGER_LITERAL && !strings.ContainsAny(last.Text(), "uU") &&
 			syntax.NegateLiteral(lit, last.Text(), l.pos(op)) {
-			l.negated[n.ID()] = lit
+			if l.negated != nil {
+				l.negated[n.ID()] = lit
+			}
 			return lit
 		}
 	}
@@ -525,8 +570,8 @@ func (l *lowerer) lastLeaf(n psi.NodeRef) psi.NodeRef {
 
 // qualified lowers a DOT_QUALIFIED_EXPRESSION or SAFE_ACCESS_EXPRESSION.
 func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
-	ops := operands(n)
-	if len(ops) == 1 && l.recovering && emptySelector(child(n, psi.KindERROR_ELEMENT)) {
+	ops := l.operands(n)
+	if len(ops) == 1 && l.recovering && l.emptySelector(child(n, psi.KindERROR_ELEMENT)) {
 		// a.b(). with no selector: as FIR, the receiver is checked, and
 		// the expression has no type.
 		x := l.expr(ops[0])
@@ -677,7 +722,7 @@ func (l *lowerer) typeArgsOnly(n psi.NodeRef) bool {
 	}
 	p := n.Parent()
 	if p.NumericKind() == psi.KindDOT_QUALIFIED_EXPRESSION {
-		if ops := operands(p); len(ops) > 0 && ops[0] == n {
+		if ops := l.operands(p); len(ops) > 0 && ops[0] == n {
 			return false
 		}
 	}
@@ -697,7 +742,7 @@ func (l *lowerer) typedQualifier(n psi.NodeRef) bool {
 	p := n.Parent()
 	switch p.NumericKind() {
 	case psi.KindDOT_QUALIFIED_EXPRESSION:
-		ops := operands(p)
+		ops := l.operands(p)
 		return len(ops) == 2 && ops[0] == n
 	}
 	return false
@@ -724,7 +769,7 @@ func (l *lowerer) callOn(fn syntax.Expr, targs []*syntax.TypeArg, n psi.NodeRef)
 	args := child(n, psi.KindVALUE_ARGUMENT_LIST)
 	if args.Valid() {
 		c.P = l.pos(args)
-		for _, a := range kids(args) {
+		for _, a := range l.kids(args) {
 			if a.NumericKind() != psi.KindVALUE_ARGUMENT {
 				continue
 			}
@@ -751,7 +796,7 @@ func (l *lowerer) callOn(fn syntax.Expr, targs []*syntax.TypeArg, n psi.NodeRef)
 		}
 	}
 	trailing := false
-	for _, a := range kids(n) {
+	for _, a := range l.kids(n) {
 		if a.NumericKind() != psi.KindLAMBDA_ARGUMENT {
 			continue
 		}
@@ -790,17 +835,17 @@ func (l *lowerer) callOn(fn syntax.Expr, targs []*syntax.TypeArg, n psi.NodeRef)
 
 // dottedName returns the name a.b.C that n spells, and the node of its
 // last name.
-func dottedName(n psi.NodeRef) (string, psi.NodeRef, bool) {
+func (l *lowerer) dottedName(n psi.NodeRef) (string, psi.NodeRef, bool) {
 	switch n.NumericKind() {
 	case psi.KindREFERENCE_EXPRESSION:
 		if t := first(n); t.NumericKind() == psi.KindIDENTIFIER {
 			return ident(t), t, true
 		}
 	case psi.KindDOT_QUALIFIED_EXPRESSION:
-		ops := operands(n)
+		ops := l.operands(n)
 		if len(ops) == 2 {
-			x, _, ok := dottedName(ops[0])
-			y, last, ok2 := dottedName(ops[1])
+			x, _, ok := l.dottedName(ops[0])
+			y, last, ok2 := l.dottedName(ops[1])
 			if ok && ok2 {
 				return x + "." + y, last, true
 			}
@@ -815,11 +860,11 @@ func (l *lowerer) genericName(n psi.NodeRef) *syntax.TypeRef {
 	prefix := ""
 	var parts []syntax.Pos
 	if n.NumericKind() == psi.KindDOT_QUALIFIED_EXPRESSION {
-		ops := operands(n)
+		ops := l.operands(n)
 		if len(ops) != 2 {
 			return nil
 		}
-		x, _, ok := dottedName(ops[0])
+		x, _, ok := l.dottedName(ops[0])
 		if !ok {
 			return nil
 		}
@@ -830,7 +875,7 @@ func (l *lowerer) genericName(n psi.NodeRef) *syntax.TypeRef {
 		!has(n, psi.KindTYPE_ARGUMENT_LIST) {
 		return nil
 	}
-	name, last, ok := dottedName(exprChild(n))
+	name, last, ok := l.dottedName(exprChild(n))
 	if !ok || strings.Contains(name, ".") {
 		return nil
 	}
@@ -848,7 +893,7 @@ func (l *lowerer) dottedParts(n psi.NodeRef) []syntax.Pos {
 	case psi.KindREFERENCE_EXPRESSION:
 		return []syntax.Pos{l.pos(first(n))}
 	case psi.KindDOT_QUALIFIED_EXPRESSION:
-		if ops := operands(n); len(ops) == 2 {
+		if ops := l.operands(n); len(ops) == 2 {
 			return append(l.dottedParts(ops[0]), l.dottedParts(ops[1])...)
 		}
 	}
@@ -866,7 +911,7 @@ func (l *lowerer) colonColonLeft(n psi.NodeRef) (syntax.Expr, *syntax.TypeRef) {
 	}
 	if left.NumericKind() == psi.KindQUEST {
 		x := prev(left)
-		name, last, ok := dottedName(x)
+		name, last, ok := l.dottedName(x)
 		if !ok && x.Valid() {
 			if ref, ok := l.typeChain(x, true); ok && hasTypeArgs(ref) {
 				// Unit<Int>?::foo: a nullable type with type arguments.
@@ -919,7 +964,7 @@ func (l *lowerer) typeChain(n psi.NodeRef, lastPos bool) (*syntax.TypeRef, bool)
 		ref.Args = l.typeArgsOf(n)
 		return ref, true
 	case psi.KindDOT_QUALIFIED_EXPRESSION:
-		ops := operands(n)
+		ops := l.operands(n)
 		if len(ops) != 2 {
 			return nil, false
 		}
@@ -999,7 +1044,7 @@ func (l *lowerer) stringLit(n psi.NodeRef) syntax.Expr {
 			sb.Reset()
 		}
 	}
-	for _, e := range kids(n) {
+	for _, e := range l.kids(n) {
 		switch e.NumericKind() {
 		case psi.KindLITERAL_STRING_TEMPLATE_ENTRY:
 			sb.WriteString(e.Text())
@@ -1043,7 +1088,7 @@ func (l *lowerer) lambda(n psi.NodeRef) *syntax.Lambda {
 	lam := &syntax.Lambda{}
 	lam.P = l.pos(lbrace)
 	if ps := child(fl, psi.KindVALUE_PARAMETER_LIST); ps.Valid() {
-		for _, p := range kids(ps) {
+		for _, p := range l.kids(ps) {
 			if p.NumericKind() != psi.KindVALUE_PARAMETER {
 				continue
 			}
@@ -1119,7 +1164,7 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 	if lb := child(d, psi.KindLBRACKET); lb.Valid() {
 		form.Bracket = l.pos(lb)
 	}
-	for _, e := range kids(d) {
+	for _, e := range l.kids(d) {
 		if e.NumericKind() != psi.KindDESTRUCTURING_DECLARATION_ENTRY {
 			continue
 		}
@@ -1148,7 +1193,7 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 		if m := child(e, psi.KindMODIFIER_LIST); m.Valid() {
 			// Only annotations: kotlinc's (private a) is a local
 			// variable with a modifier that isn't applicable.
-			for _, c := range kids(m) {
+			for _, c := range l.kids(m) {
 				if k := c.NumericKind(); k != psi.KindANNOTATION_ENTRY && k != psi.KindANNOTATION {
 					if !l.recovering {
 						l.unexpected(m)
@@ -1198,7 +1243,7 @@ func (l *lowerer) anonFun(n psi.NodeRef, label string) *syntax.Lambda {
 		// parameters; @A fun () {}: an annotated one, which psi takes as
 		// a local function's modifiers.
 		as := l.annotationsOf(m)
-		for _, c := range kids(m) {
+		for _, c := range l.kids(m) {
 			switch c.NumericKind() {
 			case psi.KindANNOTATION_ENTRY, psi.KindANNOTATION:
 			case psi.KindCONTEXT_PARAMETER_LIST:
@@ -1229,12 +1274,12 @@ func (l *lowerer) anonFun(n psi.NodeRef, label string) *syntax.Lambda {
 		// As kotlinc, the function is kept, without them.
 		l.errorLater(l.pos(tps), "type parameters are not allowed for anonymous functions")
 		names := map[string]bool{}
-		for _, tp := range kids(tps) {
+		for _, tp := range l.kids(tps) {
 			if tp.NumericKind() == psi.KindTYPE_PARAMETER {
 				names[ident(child(tp, psi.KindIDENTIFIER))] = true
 			}
 		}
-		for _, c := range kids(child(n, psi.KindTYPE_CONSTRAINT_LIST)) {
+		for _, c := range l.kids(child(n, psi.KindTYPE_CONSTRAINT_LIST)) {
 			if ref := child(c, psi.KindREFERENCE_EXPRESSION); c.NumericKind() == psi.KindTYPE_CONSTRAINT && !names[ident(first(ref))] {
 				l.errorLater(l.pos(ref), "'%s' does not refer to a type parameter of this declaration", ident(first(ref)))
 			}
@@ -1249,7 +1294,7 @@ func (l *lowerer) anonFun(n psi.NodeRef, label string) *syntax.Lambda {
 			lam.AnonRecv = l.typeRef(c)
 		}
 	}
-	for _, p := range kids(ps) {
+	for _, p := range l.kids(ps) {
 		if p.NumericKind() != psi.KindVALUE_PARAMETER {
 			continue
 		}
@@ -1336,7 +1381,7 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 			// delegated one, when (val y by lazy { 1 }).
 			noInit := !has(pd, psi.KindEQ) && has(pd, psi.KindIDENTIFIER)
 			m := child(pd, psi.KindMODIFIER_LIST)
-			if m.Valid() && len(kids(m)) == 1 && first(m).NumericKind() == psi.KindCONTEXT_PARAMETER_LIST {
+			if m.Valid() && len(l.kids(m)) == 1 && first(m).NumericKind() == psi.KindCONTEXT_PARAMETER_LIST {
 				// when (context(a: A) val x = e): as kotlinc, only the
 				// context parameters are reported.
 				l.errorLater(l.pos(m), "context parameters are unsupported in this position")
@@ -1352,10 +1397,10 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 			id := child(pd, psi.KindIDENTIFIER)
 			if id.Valid() {
 				w.SubjVar, w.SubjVarP, w.SubjUnnamed = ident(id), l.pos(id), id.Text() == "_"
-			} else if e := child(pd, psi.KindERROR_ELEMENT); unnamedSubject(pd) {
+			} else if e := child(pd, psi.KindERROR_ELEMENT); l.unnamedSubject(pd) {
 				l.errorLater(l.pos(e), "expecting property name or receiver type")
 			}
-			l.prov[WhenSubject{w}] = pd.ID()
+			record(l, any(WhenSubject{w}), pd)
 			if t := child(pd, psi.KindTYPE_REFERENCE); t.Valid() {
 				w.SubjType = l.typeRef(t)
 			} else if noInit {
@@ -1372,7 +1417,7 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 			w.Subject = l.expr(exprChild(n))
 		}
 	}
-	for _, e := range kids(n) {
+	for _, e := range l.kids(n) {
 		if e.NumericKind() != psi.KindWHEN_ENTRY {
 			continue
 		}
@@ -1397,7 +1442,7 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 // whenEntry lowers WHEN_ENTRY e of when w.
 func (l *lowerer) whenEntry(w *syntax.When, e psi.NodeRef) *syntax.WhenBranch {
 	br := &syntax.WhenBranch{P: l.pos(e), Else: has(e, psi.KindELSE_KEYWORD)}
-	for _, c := range kids(e) {
+	for _, c := range l.kids(e) {
 		var wc syntax.WhenCond
 		switch c.NumericKind() {
 		case psi.KindWHEN_CONDITION_IN_RANGE:
@@ -1466,19 +1511,19 @@ func (l *lowerer) placeholderEntry(e psi.NodeRef) *syntax.WhenBranch {
 	if !br.Else {
 		br.Conds = []syntax.WhenCond{{X: invalid()}}
 	}
-	br.Body = &syntax.Block{P: p, Stmts: []syntax.Stmt{&syntax.ExprStmt{X: invalid()}}, LostJump: hasJump(e)}
+	br.Body = &syntax.Block{P: p, Stmts: []syntax.Stmt{&syntax.ExprStmt{X: invalid()}}, LostJump: l.hasJump(e)}
 	return br
 }
 
 func (l *lowerer) try(n psi.NodeRef) syntax.Expr {
 	t := &syntax.Try{Body: l.block(child(n, psi.KindBLOCK))}
 	t.P = l.pos(n)
-	for _, c := range kids(n) {
+	for _, c := range l.kids(n) {
 		switch c.NumericKind() {
 		case psi.KindCATCH:
 			ps := child(c, psi.KindVALUE_PARAMETER_LIST)
 			var p psi.NodeRef
-			for _, x := range kids(ps) {
+			for _, x := range l.kids(ps) {
 				if x.NumericKind() == psi.KindVALUE_PARAMETER {
 					p = x
 					break
@@ -1494,7 +1539,7 @@ func (l *lowerer) try(n psi.NodeRef) syntax.Expr {
 				l.errorLater(l.pos(k), "'var' on catch parameter is not allowed")
 			}
 			if m := child(p, psi.KindMODIFIER_LIST); m.Valid() {
-				for _, a := range kids(m) {
+				for _, a := range l.kids(m) {
 					switch a.NumericKind() {
 					case psi.KindANNOTATION_ENTRY:
 						ct.Annotations = append(ct.Annotations, l.annotation(a))

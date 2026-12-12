@@ -20,13 +20,7 @@ import (
 // kc's parser rejects the first two, and stops at them; the driver reports
 // these for a file kc's parser rejects, which psi parses with recovery.
 func TreeErrors(s *psi.Snapshot) []*syntax.Error {
-	l := &lowerer{s: s, src: s.Source(), path: s.Path()}
-	l.lines = append(l.lines, 0)
-	for i := 0; i < len(l.src); i++ {
-		if l.src[i] == '\n' {
-			l.lines = append(l.lines, i+1)
-		}
-	}
+	l := &lowerer{s: s, src: s.Source(), path: s.Path(), lines: s.LineStarts()}
 	var errs []*syntax.Error
 	report := func(n psi.NodeRef, msg string) {
 		errs = append(errs, &syntax.Error{File: l.path, Pos: l.pos(n), Msg: msg, Name: syntax.ErrorName(msg)})
@@ -57,11 +51,11 @@ func TreeErrors(s *psi.Snapshot) []*syntax.Error {
 			if !has(n, psi.KindLPAR) {
 				continue // no subject
 			}
-			for _, e := range kids(n) {
+			for _, e := range l.kids(n) {
 				if e.NumericKind() != psi.KindWHEN_ENTRY {
 					continue
 				}
-				for _, c := range kids(e) {
+				for _, c := range l.kids(e) {
 					switch c.NumericKind() {
 					case psi.KindWHEN_CONDITION_EXPRESSION, psi.KindWHEN_CONDITION_IN_RANGE:
 						if x := lastKid(c); x.Valid() && confusing(x) {
@@ -86,26 +80,34 @@ func gluedAffix(l psi.NodeRef) bool {
 	return k == psi.KindIDENTIFIER || k == psi.KindINTEGER_LITERAL || k == psi.KindFLOAT_LITERAL || psi.IsKeyword(k)
 }
 
-// prevLeaf returns the leaf just before n in the file, or an invalid
+// prevLeaf returns the leaf that ends where n starts, or an invalid
 // NodeRef. Nodes are in preorder, so the nodes before n are its
-// ancestors, which aren't leaves, and what ends before it.
+// ancestors, which aren't leaves, and what ends before it. Checking the
+// offset, not only the order, finds the same leaves in a compile tree,
+// which has no whitespace or comment leaves.
 func prevLeaf(n psi.NodeRef) psi.NodeRef {
 	s := n.ContainingFile()
 	for id := n.ID() - 1; id > 0; id-- {
 		if c := s.Node(id); c.IsLeaf() {
-			return c
+			if c.Range().End == n.Range().Start {
+				return c
+			}
+			break
 		}
 	}
 	return psi.NodeRef{}
 }
 
-// nextLeaf returns the leaf just after n in the file, or an invalid
+// nextLeaf returns the leaf that starts where n ends, or an invalid
 // NodeRef.
 func nextLeaf(n psi.NodeRef) psi.NodeRef {
 	s := n.ContainingFile()
 	for id := n.SubtreeEnd(); int(id) <= s.NodeCount(); id++ {
 		if c := s.Node(id); c.IsLeaf() {
-			return c
+			if c.Range().Start == n.Range().End {
+				return c
+			}
+			break
 		}
 	}
 	return psi.NodeRef{}
@@ -145,11 +147,14 @@ func operation(n psi.NodeRef) psi.Kind {
 
 // lastKid returns n's last child that isn't trivia.
 func lastKid(n psi.NodeRef) psi.NodeRef {
-	ks := kids(n)
-	if len(ks) == 0 {
-		return psi.NodeRef{}
+	c := n.FirstChild()
+	for x := c; x.Valid(); x = x.NextSibling() {
+		c = x
 	}
-	return ks[len(ks)-1]
+	for c.Valid() && c.IsTrivia() {
+		c = c.PreviousSibling()
+	}
+	return c
 }
 
 // expressionContexts are the parents whose children that are expressions
@@ -216,7 +221,7 @@ func (l *lowerer) redundantPrefixes() []syntax.Pos {
 		}
 		prefix := len(p.Text())
 		entries := false
-		for _, e := range kids(n) {
+		for _, e := range l.kids(n) {
 			switch e.NumericKind() {
 			case psi.KindSTRING_INTERPOLATION_PREFIX, psi.KindOPEN_QUOTE, psi.KindCLOSING_QUOTE,
 				psi.KindLITERAL_STRING_TEMPLATE_ENTRY, psi.KindESCAPE_STRING_TEMPLATE_ENTRY:
