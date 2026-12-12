@@ -66,7 +66,7 @@ func (u *bottomUp) fileOf(kk []buEntry) *syntax.File {
 				u.decline() // a name in backticks may have a character the JVM doesn't allow
 			}
 		case psi.KindIMPORT_LIST:
-			f.Imports = c.v.([]*syntax.Import)
+			f.Imports = u.vOf(c).([]*syntax.Import)
 			u.l.importAliases = aliases
 		case psi.KindSEMICOLON:
 		default:
@@ -101,7 +101,7 @@ func (u *bottomUp) dotted(e *buEntry) string {
 					u.decline()
 				}
 			}
-			walk(e.x)
+			walk(u.xOf(e))
 			return b.String()
 		}
 	}

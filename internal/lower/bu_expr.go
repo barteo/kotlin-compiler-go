@@ -20,7 +20,7 @@ func (u *bottomUp) expr(e *buEntry) syntax.Expr {
 	}
 	switch e.vk {
 	case buExpr:
-		return e.x
+		return u.xOf(e)
 	case buRef:
 		return u.identExpr(e)
 	case buCall:
@@ -30,8 +30,8 @@ func (u *bottomUp) expr(e *buEntry) syntax.Expr {
 		case psi.KindLABELED_EXPRESSION:
 			return u.labeledExpr(e)
 		case psi.KindANNOTATED_EXPRESSION:
-			if e.x != nil {
-				return e.x
+			if u.xOf(e) != nil {
+				return u.xOf(e)
 			}
 		case psi.KindFUN:
 			return u.anonFun(e, "")
@@ -129,7 +129,7 @@ func (u *bottomUp) constant(r *buEntry, kk []buEntry) {
 		if !ok {
 			u.decline()
 		}
-		r.x = lit
+		u.setX(r, lit)
 	case psi.KindFLOAT_CONSTANT:
 		u.glued(r)
 		t := &kk[0]
@@ -140,7 +140,7 @@ func (u *bottomUp) constant(r *buEntry, kk []buEntry) {
 		if msg != "" {
 			u.decline()
 		}
-		r.x = lit
+		u.setX(r, lit)
 	case psi.KindCHARACTER_CONSTANT:
 		u.glued(r)
 		text := u.text(r)
@@ -150,15 +150,15 @@ func (u *bottomUp) constant(r *buEntry, kk []buEntry) {
 		}
 		x := &syntax.CharLit{Val: c}
 		x.P = u.pos(r)
-		r.x = x
+		u.setX(r, x)
 	case psi.KindBOOLEAN_CONSTANT:
 		b := &syntax.BoolLit{Val: hasKid(kk, psi.KindTRUE_KEYWORD)}
 		b.P = u.pos(r)
-		r.x = b
+		u.setX(r, b)
 	case psi.KindNULL:
 		x := &syntax.NullLit{}
 		x.P = u.pos(r)
-		r.x = x
+		u.setX(r, x)
 	}
 }
 
@@ -196,11 +196,12 @@ func (u *bottomUp) stringLit(r *buEntry, kk []buEntry) {
 			}
 		case psi.KindSHORT_STRING_TEMPLATE_ENTRY, psi.KindLONG_STRING_TEMPLATE_ENTRY:
 			flush()
-			s.Parts = append(s.Parts, syntax.TmplPart{X: e.x})
+			s.Parts = append(s.Parts, syntax.TmplPart{X: u.xOf(e)})
 		}
 	}
 	flush()
-	r.vk, r.x = buExpr, s
+	r.vk = buExpr
+	u.setX(r, s)
 }
 
 // operands returns the indices in kk of its first two expressions, and
@@ -260,12 +261,12 @@ func (u *bottomUp) binary(r *buEntry, kk []buEntry) {
 			_, lambda := c.Args[0].(*syntax.Lambda)
 			c.P, c.ModifierForm = opPos, lambda && u.lambdaLike(&kk[y])
 			syntax.LabelLambdas(c)
-			r.x = c
+			u.setX(r, c)
 			return
 		}
 		b := &syntax.Binary{Op: k, X: u.expr(&kk[x]), Y: u.expr(&kk[y])}
 		b.P = opPos
-		r.x = b
+		u.setX(r, b)
 		return
 	}
 	k := binaryOps[op.sub]
@@ -274,7 +275,7 @@ func (u *bottomUp) binary(r *buEntry, kk []buEntry) {
 	}
 	b := &syntax.Binary{Op: k, X: u.expr(&kk[x]), Y: u.expr(&kk[y])}
 	b.P = opPos
-	r.x = b
+	u.setX(r, b)
 }
 
 // lambdaLike is lambdaLike.
@@ -301,7 +302,8 @@ func (u *bottomUp) isAs(r *buEntry, kk []buEntry) {
 	if r.kind == psi.KindIS_EXPRESSION {
 		is := &syntax.Is{X: u.expr(&kk[x]), Ref: u.typeRef(kid(kk, psi.KindTYPE_REFERENCE)), Not: op.sub == psi.KindNOT_IS}
 		is.P = u.pos(op)
-		r.vk, r.x = buExpr, is
+		r.vk = buExpr
+		u.setX(r, is)
 		return
 	}
 	if op.sub != psi.KindAS_KEYWORD && op.sub != psi.KindAS_SAFE {
@@ -309,7 +311,8 @@ func (u *bottomUp) isAs(r *buEntry, kk []buEntry) {
 	}
 	as := &syntax.As{X: u.expr(&kk[x]), Ref: u.typeRef(kid(kk, psi.KindTYPE_REFERENCE)), Safe: op.sub == psi.KindAS_SAFE}
 	as.P = u.pos(op)
-	r.vk, r.x = buExpr, as
+	r.vk = buExpr
+	u.setX(r, as)
 }
 
 func (u *bottomUp) prefix(r *buEntry, kk []buEntry) {
@@ -326,7 +329,7 @@ func (u *bottomUp) prefix(r *buEntry, kk []buEntry) {
 		switch operand.kind {
 		case psi.KindINTEGER_CONSTANT:
 			if text := u.text(operand); !strings.ContainsAny(text, "uU") && syntax.NegateLiteral(lit, text, u.pos(op)) {
-				r.x = lit
+				u.setX(r, lit)
 				return
 			}
 		case psi.KindPARENTHESIZED:
@@ -336,7 +339,7 @@ func (u *bottomUp) prefix(r *buEntry, kk []buEntry) {
 	}
 	un := &syntax.Unary{Op: k, X: x, Prefix: k == syntax.INC || k == syntax.DEC}
 	un.P = u.pos(op)
-	r.x = un
+	u.setX(r, un)
 }
 
 func (u *bottomUp) postfix(r *buEntry, kk []buEntry) {
@@ -347,11 +350,11 @@ func (u *bottomUp) postfix(r *buEntry, kk []buEntry) {
 	case psi.KindEXCLEXCL:
 		nn := &syntax.NotNull{X: x}
 		nn.P = u.pos(op)
-		r.x = nn
+		u.setX(r, nn)
 	case psi.KindPLUSPLUS, psi.KindMINUSMINUS:
 		un := &syntax.Unary{Op: prefixOps[op.sub], X: x}
 		un.P = u.pos(op)
-		r.x = un
+		u.setX(r, un)
 	default:
 		u.decline()
 	}
@@ -381,7 +384,7 @@ func (u *bottomUp) qualified(r *buEntry, kk []buEntry) {
 	sel := &kk[y]
 	switch sel.vk {
 	case buRef:
-		r.x = u.member(recv, sel, safe, dot)
+		u.setX(r, u.member(recv, sel, safe, dot))
 		return
 	case buCall:
 		p := &u.calls[sel.a]
@@ -391,12 +394,12 @@ func (u *bottomUp) qualified(r *buEntry, kk []buEntry) {
 		m := u.member(recv, &p.callee, safe, dot)
 		if p.targsOnly {
 			u.propTypeArg(m, p)
-			r.x = m
+			u.setX(r, m)
 			return
 		}
 		p.c.Fun = m
 		syntax.LabelLambdas(p.c)
-		r.x = p.c
+		u.setX(r, p.c)
 		return
 	}
 	u.decline()
@@ -494,7 +497,7 @@ func (u *bottomUp) valueArgs(c *syntax.Call, kk []buEntry) {
 			}
 			c.Names = append(c.Names, unquote(u.l.src[a.a:a.b]))
 		}
-		c.Args = append(c.Args, a.x)
+		c.Args = append(c.Args, u.xOf(a))
 	}
 }
 
@@ -516,10 +519,10 @@ func (u *bottomUp) valueArg(r *buEntry, kk []buEntry) {
 	if v.kind == psi.KindMUL {
 		s := &syntax.Spread{X: u.expr(nextKid(kk, v))}
 		s.P = u.pos(v)
-		r.x = s
+		u.setX(r, s)
 		return
 	}
-	r.x = u.expr(v)
+	u.setX(r, u.expr(v))
 }
 
 func (u *bottomUp) indexExpr(r *buEntry, kk []buEntry) {
@@ -532,7 +535,8 @@ func (u *bottomUp) indexExpr(r *buEntry, kk []buEntry) {
 			ix.Args = append(ix.Args, u.expr(&ik[i]))
 		}
 	}
-	r.vk, r.x = buExpr, ix
+	r.vk = buExpr
+	u.setX(r, ix)
 }
 
 // label returns the label of kk's LABEL_QUALIFIER, or "" (lowerer.label);
@@ -567,7 +571,7 @@ func (u *bottomUp) labeledExpr(n *buEntry) syntax.Expr {
 	x := exprKid(kk)
 	switch x.kind {
 	case psi.KindLAMBDA_EXPRESSION:
-		lam := x.x.(*syntax.Lambda)
+		lam := u.xOf(x).(*syntax.Lambda)
 		lam.Label = name
 		return lam
 	case psi.KindFUN:
@@ -623,7 +627,7 @@ func (u *bottomUp) colonColon(r *buEntry, kk []buEntry) {
 		}
 		cl := &syntax.ClassLit{X: x, Ref: ref}
 		cl.P = u.pos(cc)
-		r.x = cl
+		u.setX(r, cl)
 		return
 	}
 	name := nextKid(kk, cc)
@@ -631,7 +635,7 @@ func (u *bottomUp) colonColon(r *buEntry, kk []buEntry) {
 		u.decline()
 	}
 	u.underscoreRef(name)
-	r.x = syntax.CallableRefLambda(u.pos(cc), &syntax.CallableRef{X: x, Type: ref, Name: u.ident(name), NameP: u.pos(name)})
+	u.setX(r, syntax.CallableRefLambda(u.pos(cc), &syntax.CallableRef{X: x, Type: ref, Name: u.ident(name), NameP: u.pos(name)}))
 }
 
 // lambda lowers a LAMBDA_EXPRESSION (lowerer.lambda).
@@ -668,7 +672,7 @@ func (u *bottomUp) lambda(r *buEntry, kk []buEntry) *syntax.Lambda {
 	if rbrace == nil || block == nil || block.vk != buBlock || block.b != 0 {
 		u.decline()
 	}
-	body := block.v.(*syntax.Block)
+	body := u.vOf(block).(*syntax.Block)
 	if arrow := kid(fl, psi.KindARROW); arrow != nil {
 		lam.Arrow = true
 		// The body starts at the token after the arrow, or at the end of
@@ -760,19 +764,20 @@ func (u *bottomUp) ifExpr(r *buEntry, kk []buEntry) {
 	if cond == nil {
 		u.decline()
 	}
-	x := &syntax.If{Cond: cond.x}
+	x := &syntax.If{Cond: u.xOf(cond)}
 	x.P = u.pos(r)
 	then := kid(kk, psi.KindTHEN)
 	if then == nil {
 		u.decline()
 	}
-	x.Then = then.v.(*syntax.Block)
+	x.Then = u.vOf(then).(*syntax.Block)
 	if e := kid(kk, psi.KindELSE); e != nil {
-		x.Else = e.v.(*syntax.Block)
+		x.Else = u.vOf(e).(*syntax.Block)
 	} else if hasKid(kk, psi.KindELSE_KEYWORD) {
 		u.decline()
 	}
-	r.vk, r.x = buExpr, x
+	r.vk = buExpr
+	u.setX(r, x)
 }
 
 func (u *bottomUp) when(r *buEntry, kk []buEntry) {
@@ -808,7 +813,8 @@ func (u *bottomUp) when(r *buEntry, kk []buEntry) {
 	if !hasKid(kk, psi.KindRBRACE) {
 		u.decline()
 	}
-	r.vk, r.x = buExpr, w
+	r.vk = buExpr
+	u.setX(r, w)
 }
 
 // whenEntry is lowerer.whenEntry.
@@ -908,7 +914,8 @@ func (u *bottomUp) try(r *buEntry, kk []buEntry) {
 	if len(t.Catches) == 0 && t.Finally == nil {
 		u.decline()
 	}
-	r.vk, r.x = buExpr, t
+	r.vk = buExpr
+	u.setX(r, t)
 }
 
 // anonFun is lowerer.anonFun. An anonymous function without a label is

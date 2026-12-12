@@ -34,9 +34,17 @@ type buEntry struct {
 	// it. lt is the start of its last token as lastTok sees it, or -1.
 	start, end, lt int32
 	c              int32 // per vk
-	x              syntax.Expr
-	v              any
 	a, b           int32 // per vk
+	// val is the node's value, vals[val]: an entry holds no pointers, so
+	// that the stack and the chunks of deferred children need no write
+	// barriers and no scanning.
+	val int32
+}
+
+// buVal is a node's value: its expression x, or v, per vk.
+type buVal struct {
+	x syntax.Expr
+	v any
 }
 
 // What a buEntry's value is.
@@ -74,7 +82,7 @@ const (
 // if any, isn't known yet: they are its value x's, or, when it starts a
 // statement, the statement's (lowerer.hoist).
 type buAnn struct {
-	x    syntax.Expr // nil for a block, a loop, an assignment or a labeled expression
+	expr syntax.Expr // nil for a block, a loop, an assignment or a labeled expression
 	as   []syntax.Annotation
 	next int32 // the annotations it annotates, pend[next-1], or 0
 	done bool
@@ -108,6 +116,7 @@ type bottomUp struct {
 	l     lowerer
 	stack []buEntry
 	calls []buPending
+	vals  []buVal
 	pend  []buAnn
 	anons []buAnon
 	// deferred are the children of deferred nodes, slices of chunks that
@@ -120,8 +129,8 @@ type bottomUp struct {
 	// cur is the kind of the node whose action runs, at curAt.
 	cur   psi.Kind
 	curAt int32
-	side int // the changes to the lowerer's state (flSide)
-	file *syntax.File
+	side  int // the changes to the lowerer's state (flSide)
+	file  *syntax.File
 	// noop keeps only the stack, and counts nodes: for timing only.
 	noop  bool
 	nodes int
@@ -132,6 +141,8 @@ func (u *bottomUp) reset(path, src string, lines []int32) {
 	clear(u.stack)
 	clear(u.calls)
 	clear(u.pend)
+	clear(u.vals)
+	u.vals = append(u.vals[:0], buVal{})
 	clear(u.anons)
 	u.anons = u.anons[:0]
 	u.stack, u.calls, u.deferred, u.pend = u.stack[:0], u.calls[:0], u.deferred[:0], u.pend[:0]
@@ -150,7 +161,7 @@ func (u *bottomUp) finish() *syntax.File {
 		u.decline()
 	}
 	for i := range u.pend {
-		if !u.pend[i].done && u.pend[i].x != nil {
+		if !u.pend[i].done && u.pend[i].expr != nil {
 			u.decline() // annotations neither hoisted nor given
 		}
 	}
@@ -274,13 +285,13 @@ func (u *bottomUp) unhoisted(c int32) {
 	}
 	a.done = true
 	u.unhoisted(a.next)
-	if a.x != nil {
-		if lam, ok := a.x.(*syntax.Lambda); ok {
+	if a.expr != nil {
+		if lam, ok := a.expr.(*syntax.Lambda); ok {
 			for _, an := range a.as {
 				syntax.AnnotateLambda(lam, an)
 			}
 		}
-		syntax.Annotate(&u.l.annotated, a.x, a.as)
+		syntax.Annotate(&u.l.annotated, a.expr, a.as)
 		u.changed()
 	}
 }
@@ -320,18 +331,42 @@ func (u *bottomUp) annotated(r *buEntry, kk []buEntry) {
 		inner.kind == psi.KindFOR, inner.kind == psi.KindWHILE, inner.kind == psi.KindDO_WHILE:
 		// Only a statement: see stmt and bodyOf.
 	case inner.kind == psi.KindANNOTATED_EXPRESSION:
-		a.x = inner.x
-		if a.x == nil {
+		a.expr = u.xOf(inner)
+		if a.expr == nil {
 			break
 		}
 	default:
-		a.x = u.expr(inner)
+		a.expr = u.expr(inner)
 	}
 	u.deferKids(r, kk)
-	r.x = a.x
+	u.setX(r, a.expr)
 	r.fl |= flAnnot | flLead
 	u.pend = append(u.pend, a)
 	r.c = int32(len(u.pend))
+}
+
+// xOf returns e's expression, or nil.
+func (u *bottomUp) xOf(e *buEntry) syntax.Expr { return u.vals[e.val].x }
+
+// vOf returns e's value of its vk but buExpr, or nil.
+func (u *bottomUp) vOf(e *buEntry) any { return u.vals[e.val].v }
+
+func (u *bottomUp) setX(r *buEntry, x syntax.Expr) {
+	u.slot(r)
+	u.vals[r.val].x = x
+}
+
+func (u *bottomUp) setV(r *buEntry, v any) {
+	u.slot(r)
+	u.vals[r.val].v = v
+}
+
+// slot gives r a value, if it has none.
+func (u *bottomUp) slot(r *buEntry) {
+	if r.val == 0 {
+		u.vals = append(u.vals, buVal{})
+		r.val = int32(len(u.vals) - 1)
+	}
 }
 
 // changed notes a change to the lowerer's state (flSide).
@@ -515,7 +550,8 @@ func (u *bottomUp) act(r *buEntry, kk []buEntry) {
 		if r.fl&flAnnot != 0 {
 			u.decline() // see stringLit
 		}
-		r.vk, r.x = buExpr, u.expr(exprKid(kk))
+		r.vk = buExpr
+		u.setX(r, u.expr(exprKid(kk)))
 	case psi.KindBINARY_EXPRESSION:
 		u.binary(r, kk)
 	case psi.KindIS_EXPRESSION, psi.KindBINARY_WITH_TYPE:
@@ -527,7 +563,8 @@ func (u *bottomUp) act(r *buEntry, kk []buEntry) {
 	case psi.KindPARENTHESIZED:
 		x := u.expr(exprKid(kk))
 		syntax.Parenthesized(x)
-		r.vk, r.x = buExpr, x
+		r.vk = buExpr
+		u.setX(r, x)
 	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION:
 		u.qualified(r, kk)
 	case psi.KindCALL_EXPRESSION:
@@ -539,14 +576,16 @@ func (u *bottomUp) act(r *buEntry, kk []buEntry) {
 	case psi.KindTHIS_EXPRESSION:
 		th := &syntax.This{Label: u.label(kk, false)}
 		th.P = u.pos(r)
-		r.vk, r.x = buExpr, th
+		r.vk = buExpr
+		u.setX(r, th)
 	case psi.KindSUPER_EXPRESSION:
 		s := &syntax.Super{Label: u.label(kk, false)}
 		s.P = u.pos(r)
 		if t := kid(kk, psi.KindTYPE_REFERENCE); t != nil {
 			s.Iface = u.typeRef(t)
 		}
-		r.vk, r.x = buExpr, s
+		r.vk = buExpr
+		u.setX(r, s)
 	case psi.KindLABEL:
 		id := kid(kk, psi.KindIDENTIFIER)
 		if id == nil {
@@ -571,15 +610,19 @@ func (u *bottomUp) act(r *buEntry, kk []buEntry) {
 		if x := exprKid(kk); x != nil {
 			j.X = u.expr(x)
 		}
-		r.vk, r.x = buExpr, j
+		r.vk = buExpr
+		u.setX(r, j)
 	case psi.KindTHROW:
 		j := &syntax.Jump{Kind: syntax.THROW, X: u.expr(exprKid(kk))}
 		j.P = u.pos(r)
-		r.vk, r.x = buExpr, j
+		r.vk = buExpr
+		u.setX(r, j)
 	case psi.KindCONDITION, psi.KindLOOP_RANGE:
-		r.vk, r.x = buExpr, u.expr(exprKid(kk))
+		r.vk = buExpr
+		u.setX(r, u.expr(exprKid(kk)))
 	case psi.KindTHEN, psi.KindELSE, psi.KindBODY:
-		r.vk, r.v = buBlock, u.body(r, kk)
+		r.vk = buBlock
+		u.setV(r, u.body(r, kk))
 	case psi.KindBLOCK:
 		u.block(r, kk)
 	case psi.KindIF:
@@ -591,7 +634,8 @@ func (u *bottomUp) act(r *buEntry, kk []buEntry) {
 	case psi.KindFOR, psi.KindWHILE, psi.KindDO_WHILE:
 		u.loop(r, kk)
 	case psi.KindLAMBDA_EXPRESSION:
-		r.vk, r.x = buExpr, u.lambda(r, kk)
+		r.vk = buExpr
+		u.setX(r, u.lambda(r, kk))
 	case psi.KindCLASS_LITERAL_EXPRESSION, psi.KindCALLABLE_REFERENCE_EXPRESSION:
 		u.colonColon(r, kk)
 	case psi.KindOBJECT_LITERAL:
@@ -606,7 +650,8 @@ func (u *bottomUp) act(r *buEntry, kk []buEntry) {
 				c.Args = append(c.Args, u.expr(&kk[i]))
 			}
 		}
-		r.vk, r.x = buExpr, c
+		r.vk = buExpr
+		u.setX(r, c)
 	case psi.KindANNOTATED_EXPRESSION:
 		u.annotated(r, kk)
 	case psi.KindANNOTATION_ENTRY, psi.KindANNOTATION:
@@ -616,9 +661,9 @@ func (u *bottomUp) act(r *buEntry, kk []buEntry) {
 		r.fl |= flAnnot // which an anonymous function may be
 		u.deferKids(r, kk)
 	case psi.KindTYPE_PROJECTION:
-		r.v = u.typeProjection(r, kk)
+		u.setV(r, u.typeProjection(r, kk))
 	case psi.KindIMPORT_LIST:
-		r.v = u.imports(kk)
+		u.setV(r, u.imports(kk))
 	case psi.KindFILE:
 		u.file = u.fileOf(kk)
 	default:

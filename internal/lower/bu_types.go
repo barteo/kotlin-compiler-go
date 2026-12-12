@@ -308,7 +308,7 @@ func (u *bottomUp) typeArgs(n *buEntry) []*syntax.TypeArg {
 	args := make([]*syntax.TypeArg, 0, cnt)
 	for i := range nk {
 		if nk[i].kind == psi.KindTYPE_PROJECTION {
-			args = append(args, nk[i].v.(*syntax.TypeArg))
+			args = append(args, u.vOf(&nk[i]).(*syntax.TypeArg))
 		}
 	}
 	return args

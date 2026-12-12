@@ -26,7 +26,8 @@ func (u *bottomUp) block(r *buEntry, kk []buEntry) {
 		}
 		b.Stmts = append(b.Stmts, u.stmt(&kk[i]))
 	}
-	r.vk, r.v = buBlock, b
+	r.vk = buBlock
+	u.setV(r, b)
 }
 
 // braced returns the block in braces e (lowerer.block).
@@ -34,7 +35,7 @@ func (u *bottomUp) braced(e *buEntry) *syntax.Block {
 	if e == nil || e.vk != buBlock || e.b == 0 {
 		u.decline()
 	}
-	return e.v.(*syntax.Block)
+	return u.vOf(e).(*syntax.Block)
 }
 
 // body lowers a THEN, ELSE or BODY (lowerer.body).
@@ -143,7 +144,7 @@ func (u *bottomUp) stmt1(n *buEntry) syntax.Stmt {
 		x := exprKid(kk)
 		switch x.kind {
 		case psi.KindFOR, psi.KindWHILE, psi.KindDO_WHILE:
-			s := x.v.(syntax.Stmt)
+			s := u.vOf(x).(syntax.Stmt)
 			switch s := s.(type) {
 			case *syntax.For:
 				s.Label = u.label(kk, true)
@@ -153,7 +154,7 @@ func (u *bottomUp) stmt1(n *buEntry) syntax.Stmt {
 			return s
 		}
 	case psi.KindFOR, psi.KindWHILE, psi.KindDO_WHILE:
-		return n.v.(syntax.Stmt)
+		return u.vOf(n).(syntax.Stmt)
 	case psi.KindBINARY_EXPRESSION:
 		if n.vk == buAssign {
 			kk := u.kids(n)
@@ -207,21 +208,21 @@ func (u *bottomUp) loop(r *buEntry, kk []buEntry) {
 		if rg == nil {
 			u.decline()
 		}
-		f.Range = rg.x
+		f.Range = u.xOf(rg)
 		f.Body = u.loopBody(kk)
-		r.v = f
+		u.setV(r, f)
 	case psi.KindWHILE:
 		c := kid(kk, psi.KindCONDITION)
 		if c == nil {
 			u.decline()
 		}
-		w := &syntax.While{P: u.pos(r), Cond: c.x}
+		w := &syntax.While{P: u.pos(r), Cond: u.xOf(c)}
 		w.Body = u.loopBody(kk)
-		r.v = w
+		u.setV(r, w)
 	case psi.KindDO_WHILE:
 		w := &syntax.While{P: u.pos(r), Do: true}
 		if b := kid(kk, psi.KindBODY); b != nil {
-			w.Body = b.v.(*syntax.Block)
+			w.Body = u.vOf(b).(*syntax.Block)
 		} else {
 			w.Body = &syntax.Block{P: u.pos(kid(kk, psi.KindWHILE_KEYWORD))}
 		}
@@ -229,8 +230,8 @@ func (u *bottomUp) loop(r *buEntry, kk []buEntry) {
 		if c == nil {
 			u.decline()
 		}
-		w.Cond = c.x
-		r.v = w
+		w.Cond = u.xOf(c)
+		u.setV(r, w)
 	}
 }
 
@@ -239,7 +240,7 @@ func (u *bottomUp) loopBody(kk []buEntry) *syntax.Block {
 	if b == nil {
 		u.decline()
 	}
-	return b.v.(*syntax.Block)
+	return u.vOf(b).(*syntax.Block)
 }
 
 // stmtModifiers is lowerer.stmtModifiers, of a declaration's children.
@@ -383,5 +384,6 @@ func (u *bottomUp) objectExpr(r *buEntry, kk []buEntry) {
 	u.changed()
 	x := &syntax.ObjectExpr{Decl: cd}
 	x.P = cd.P
-	r.vk, r.x = buExpr, x
+	r.vk = buExpr
+	u.setX(r, x)
 }
