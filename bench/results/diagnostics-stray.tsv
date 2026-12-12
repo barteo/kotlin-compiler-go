@@ -48,9 +48,7 @@ tests/contextParameters/diagnostics/coroutineContextIsReserved.kt	rejects invali
 tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	invokeOnTypeWithContext.kt:17	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'R'. Specify it explicitly.
 tests/contextParameters/operators/invokeOnTypeWithContext.kt	rejects invalid	invokeOnTypeWithContext.kt:18	FUNCTION_EXPECTED	expression of type Test1 cannot be invoked as a function
 tests/contextParameters/specificity/implicitInvokeCall.kt	rejects invalid	implicitInvokeCall.kt:56	NO_CONTEXT_ARGUMENT	no context argument for 'a: A' found
-tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/inapplicableCandidate.kt	rejects invalid	main.kt:7	NO_CONTEXT_ARGUMENT	no context argument for '_: Context<Int>' found
 tests/contextSensitiveResolutionUsingExpectedType/importedCompanionBlockExtension.kt	rejects invalid	importedCompanionBlockExtension.kt:7	UNRESOLVED_IMPORT	unresolved import: test.MyColor.EXT_COLOR_FROM_COMPANION
-tests/contextSensitiveResolutionUsingExpectedType/otherExpectedTypePositions/inapplicableCandidate.kt	rejects invalid	main.kt:5	NO_CONTEXT_ARGUMENT	no context argument for '_: Context<Int>' found
 tests/contextSensitiveResolutionUsingExpectedType/typePosition/typeParametersComplex.kt	rejects invalid	typeParametersComplex.kt:15	CANNOT_CHECK_FOR_ERASED	cannot check for instance of erased type: SealedGeneric.SGOption2<CharSequence>
 tests/contextSensitiveResolutionUsingExpectedType/typePosition/typeParametersComplex.kt	rejects invalid	typeParametersComplex.kt:18	CANNOT_CHECK_FOR_ERASED	cannot check for instance of erased type: SealedGeneric.SGOption2<in CharSequence>
 tests/controlStructures/kt10717.kt	rejects invalid	kt10717.kt:24	IMPLICIT_NOTHING_RETURN_TYPE	return type 'Nothing' needs to be specified explicitly

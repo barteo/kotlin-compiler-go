@@ -1348,6 +1348,11 @@ func (c *Checker) unresolvedRefArgs(x *syntax.Call, refs map[int]string, fit []c
 // property, which a lookup falls back to if nothing else has the name.
 func (c *Checker) checkTopVar(v *types.VarSym, p syntax.Pos) {
 	if (v.Kind == types.Global || v.Kind == types.Prop) && !c.propVisible(v) {
+		if v.Kind == types.Global && c.contextsMissing(v) {
+			// Inapplicable as well as invisible, it is the former, as in
+			// K2: its NO_CONTEXT_ARGUMENT alone (see contextRead).
+			return
+		}
 		c.invisibleProp(p, v)
 	} else {
 		c.companionProtectedProp(v, p)

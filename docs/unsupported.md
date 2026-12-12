@@ -514,10 +514,6 @@ own tests.
 
   Context-sensitive resolution differs from `kotlinc`'s in these
   shapes (the conformance tests' gaps are listed in `bench/results/`):
-  - A name that a public declaration needing a context argument and
-    another file's private declaration both declare reports
-    `NO_CONTEXT_ARGUMENT` in `kc`, where `kotlinc` resolves it by the
-    expected type.
   - In an `if` or a `when` without an expected type, a name resolves by
     the types of the branches before its own, `Right` of
     `if (b) MySealed.Left else Right`, but not by those after it.
