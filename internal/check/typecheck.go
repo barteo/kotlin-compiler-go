@@ -630,7 +630,37 @@ func (c *Checker) argsKnown(t, subject types.Type, ref *syntax.TypeRef) bool {
 	// Not if the subject's arguments conflict, as Base<D, B> for a
 	// Derived<S> : Base<S, S>.
 	d, _, conflict := c.bareArgs(t.C, ref, subject)
-	return !conflict && !hasStar(d) && c.subtype(d, t)
+	if conflict || hasStar(d) {
+		return false
+	}
+	if t.C != s.C {
+		// Of a subclass, K2's statically known subtype has the subject's
+		// projected arguments as invariant ones: a Sub<T> : Base<T> of a
+		// Base<out CharSequence> is a Sub<CharSequence>, which is
+		// Sub<CharSequence> and Sub<in CharSequence>. Not of the class
+		// itself: a MutableList<out Any?> isn't a MutableList<Any?>.
+		d = unprojected(d)
+	}
+	return c.subtype(d, t)
+}
+
+// unprojected returns class type t with the types of its projected
+// arguments as invariant ones.
+func unprojected(t types.Type) types.Type {
+	if t.K != types.Class || t.A == nil || !slices.ContainsFunc(t.A.List, func(a types.Arg) bool { return a.V == types.Out || a.V == types.In }) {
+		return t
+	}
+	args := slices.Clone(t.A.List)
+	for i, a := range args {
+		if a.V == types.Out || a.V == types.In {
+			args[i].V = types.Inv
+		}
+	}
+	u := types.GenericType(t.C, args)
+	if t.N {
+		u = u.Nullable()
+	}
+	return u
 }
 
 func hasStar(t types.Type) bool {
