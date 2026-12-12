@@ -235,9 +235,8 @@ tests/diagnostics/localAnnotationClass.kt	localAnnotationClass.kt:7	LOCAL_ANNOTA
 tests/diagnostics/suspendAnonymousFunction.kt	suspendAnonymousFunction.kt:11	SYNTAX	ANONYMOUS_SUSPEND_FUNCTION
 tests/diagnostics/suspendAnonymousFunction.kt	suspendAnonymousFunction.kt:11	TOO_MANY_ARGUMENTS	ANONYMOUS_SUSPEND_FUNCTION
 tests/diagnostics/suspendAnonymousFunction.kt	suspendAnonymousFunction.kt:11	UNRESOLVED_REFERENCE	ANONYMOUS_SUSPEND_FUNCTION
-tests/dynamicTypes/withInvisibleSynthesized.kt	k.kt:14	INVISIBLE_REFERENCE	UNRESOLVED_REFERENCE
 tests/dynamicTypes/withInvisibleSynthesized.kt	k.kt:5	DYNAMIC_RECEIVER_NOT_ALLOWED	UNSUPPORTED
-tests/dynamicTypes/withInvisibleSynthesized.kt	k.kt:7	NONE_APPLICABLE	UNRESOLVED_REFERENCE
+tests/dynamicTypes/withInvisibleSynthesized.kt	k.kt:7	NONE_APPLICABLE	INVISIBLE_REFERENCE
 tests/dynamicTypes/withInvisibleSynthesized.kt	k.kt:9	ARGUMENT_PASSED_TWICE	missed
 tests/enum.kt	enum.kt:31	ABSTRACT_MEMBER_NOT_IMPLEMENTED_BY_ENUM_ENTRY	ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED
 tests/enum/enumEntryInAbstractEnum.kt	enumEntryInAbstractEnum.kt:8	ABSTRACT_MEMBER_NOT_IMPLEMENTED_BY_ENUM_ENTRY	ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED
