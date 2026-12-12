@@ -1308,6 +1308,23 @@ fun f(outer: Outer<out String>, other: Outer<out String>, x: Outer<String>.Inner
     outer.set(x)
 }
 `, []string{"9:ARGUMENT_TYPE_MISMATCH", "10:ARGUMENT_TYPE_MISMATCH"}},
+		// An if or a when that is a branch's value is K2's nested
+		// synthetic call, which a star of the expected type doesn't
+		// bound: its generic calls take the other branches' types.
+		{"generic call in a nested if with a star-projected expected type", `
+interface Promise<T>
+fun <T> mat(): Promise<T> = TODO()
+fun f1(x: Int, p1: Promise<String>, p2: Promise<Int>): Promise<*> =
+    if (x == 0) p1 else if (x == 3) mat() else p2
+fun f2(x: Int, p1: Promise<String>): Promise<*> =
+    if (x == 0) p1 else mat()
+fun f3(x: Int, p1: Promise<String>): Promise<*> =
+    if (x == 0) p1 else { if (x == 3) mat() else mat() }
+fun f4(x: Int, p1: Promise<String>): Promise<*> =
+    when { x == 0 -> p1; x == 3 -> mat(); else -> p1 }
+fun f5(x: Int, p1: Promise<String>): Promise<*> =
+    when { x == 0 -> p1; else -> when { x == 3 -> mat(); else -> p1 } }
+`, []string{"7:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "11:CANNOT_INFER_PARAMETER_TYPE"}},
 		// An inner typealias is an error, but K2 takes it as inner: its
 		// constructor is called on an instance of its class, of the
 		// instance's type arguments, though not where it expands to an
