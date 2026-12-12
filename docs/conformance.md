@@ -329,9 +329,9 @@ Four things differ from the test infrastructure:
   release's API with `-Xjdk-release`, as does a module with
   `JDK_RELEASE`. The JDK's `ct.sym` has only the API, so a test of an
   earlier JDK that uses its internals (it expects
-  `JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE`) is skipped, as is one whose
-  `JDK_RELEASE` is later than its JDK. A later JDK (`FULL_JDK_25`) and
-  `MODIFIED_MOCK_JDK` are skipped.
+  `JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE`) runs against JDK 21's. A test
+  whose `JDK_RELEASE` is later than its JDK, a later JDK
+  (`FULL_JDK_25`) and `MODIFIED_MOCK_JDK` are skipped.
 - **`ALLOW_KOTLIN_PACKAGE`.** A test with the directive runs with
   `-Xallow-kotlin-package`, as do those of `withAllowedKotlinPackage/`:
   they declare classes of the `kotlin` package themselves, as the
@@ -487,29 +487,28 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 10,496 | |
-| rejects invalid | 5,595 | 53.3% |
-| accepts valid | 4,901 | 46.7% |
+| run (of 11,608) | 10,508 | |
+| rejects invalid | 5,600 | 53.3% |
+| accepts valid | 4,908 | 46.7% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | accepts invalid | 0 | |
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on every diagnostics test it runs.
-Of the 14 expected errors it doesn't report on their lines
+Of the 15 expected errors it doesn't report on their lines
 ([diagnostics-missed.tsv](../bench/results/diagnostics-missed.tsv)),
 all in tests it rejects, 5 are of the test environment (a name or
 import only the minimal standard library or mock JDK `kotlinc` is given
-there lacks), 4 are in code `kc`'s parser recovery leaves out, and 5 are
+there lacks), 4 are in code `kc`'s parser recovery leaves out, and 6 are
 differences [unsupported.md](unsupported.md) describes.
 
-It reports 29,646 of the 29,660 expected errors (99.95%) on their
-lines, 28,953 of them (97.6%) under the names `kotlinc` gives them (the
+It reports 29,674 of the 29,689 expected errors (99.95%) on their
+lines, 28,983 of them (97.6%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,592 of the 5,634 expected warnings (99.3%), with 4 warnings on
-lines that expect none: two of a JDK 17 test that `kc` runs on a later
-JDK, which deprecates more, one of the test infrastructure's mock JDK,
+and 5,593 of the 5,635 expected warnings (99.3%), with 2 warnings on
+lines that expect none: one of the test infrastructure's mock JDK,
 whose `Object.finalize` isn't deprecated, and one where `kotlinc`
 resolves a call to another function (see
 [unsupported.md](unsupported.md)). It reports 91 errors on lines that

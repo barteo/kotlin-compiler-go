@@ -278,7 +278,7 @@ func TestJDKKind(t *testing.T) {
 		{"tests/a.kt", "// JDK_KIND: FULL_JDK_11\n// JDK_RELEASE: 9\n// JVM_TARGET: 10\n", true, "", "9"},
 		{"tests/a.kt", "// JDK_KIND: FULL_JDK_11\n// JDK_RELEASE: 12\n", true, "JDK_KIND", "12"},
 		{"tests/a.kt", "// JDK_KIND: FULL_JDK_21\n// JDK_RELEASE: 11\n", true, "", "11"},
-		{"tests/a.kt", "// JDK_KIND: FULL_JDK_11\nval z: <!JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE!>sun.jvmstat.monitor.Monitor?<!> = null\n", true, "JDK_KIND", "11"},
+		{"tests/a.kt", "// JDK_KIND: FULL_JDK_11\nval z: <!JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE!>sun.jvmstat.monitor.Monitor?<!> = null\n", true, "", ""},
 		{"tests/a.kt", "// JDK_KIND: FULL_JDK_25\n", false, "JDK_KIND", ""},
 		{"tests/a.kt", "// JDK_KIND: MODIFIED_MOCK_JDK\n", false, "JDK_KIND", ""},
 		{"tests/testsWithJava17/a.kt", "", true, "", "17"},

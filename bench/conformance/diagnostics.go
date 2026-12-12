@@ -245,7 +245,9 @@ func jdkRelease(t *test, m *module, jvmTarget string) string {
 	if r := moduleDirective(t, m, "JDK_RELEASE"); r != "" {
 		return r
 	}
-	if n := t.testJDK(); n != 0 && n < harnessJDK {
+	// A test of the JDK's internals runs against the harness's JDK's:
+	// see jdkSkip.
+	if n := t.testJDK(); n != 0 && n < harnessJDK && !t.usesJDKInternals() {
 		r := strconv.Itoa(n)
 		if jvmTarget == "" || jvmTarget == r {
 			return r
@@ -254,16 +256,20 @@ func jdkRelease(t *test, m *module, jvmTarget string) string {
 	return ""
 }
 
+// usesJDKInternals reports whether t uses a package the JDK's modules
+// don't export, which ct.sym, the API alone, lacks: a test of an earlier
+// JDK that does runs against the harness's own JDK, whose internals are
+// mostly the same.
+func (t *test) usesJDKInternals() bool {
+	return t.jdkInternals
+}
+
 // jdkSkip returns why the harness can't compile t against the JDK
 // kotlinc's test infrastructure does, or "": a JDK later than the
-// harness's; an earlier one, whose internals the test uses, which ct.sym,
-// the API alone, lacks; or a release the test's JDK doesn't have.
+// harness's, or a release the test's JDK doesn't have.
 func jdkSkip(t *test) string {
 	n := t.testJDK()
-	switch {
-	case t.has("JDK_KIND") && !t.fullJDK():
-		return "JDK_KIND"
-	case n != 0 && n < harnessJDK && t.marks("JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE"):
+	if t.has("JDK_KIND") && !t.fullJDK() {
 		return "JDK_KIND"
 	}
 	for _, m := range t.modules {
