@@ -507,7 +507,7 @@ It reports 29,674 of the 29,689 expected errors (99.95%) on their
 lines, 29,016 of them (97.7%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,595 of the 5,635 expected warnings (99.3%), with 2 warnings on
+and 5,608 of the 5,635 expected warnings (99.5%), with 2 warnings on
 lines that expect none: one of the test infrastructure's mock JDK,
 whose `Object.finalize` isn't deprecated, and one where `kotlinc`
 resolves a call to another function (see

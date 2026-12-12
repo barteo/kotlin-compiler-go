@@ -233,14 +233,14 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5595 of the 5635 warnings the tests expect (99.3%) on their lines, and 2 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5608 of the 5635 warnings the tests expect (99.5%) on their lines, and 2 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 168 warnings kc reports, 148 are on every line the tests expect them and nowhere else; the table lists the other 20.
+Of the 168 warnings kc reports, 149 are on every line the tests expect them and nowhere else; the table lists the other 19.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
 | `DEPRECATION` | 218 | 217 | 0 |
-| `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 186 | 176 | 0 |
+| `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 186 | 185 | 0 |
 | `UNNECESSARY_NOT_NULL_ASSERTION` | 182 | 181 | 0 |
 | `UNREACHABLE_CODE` | 162 | 161 | 0 |
 | `UNNECESSARY_SAFE_CALL` | 159 | 156 | 0 |
@@ -257,7 +257,6 @@ Of the 168 warnings kc reports, 148 are on every line the tests expect them and 
 | `CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING` | 10 | 9 | 0 |
 | `FORBIDDEN_IDENTITY_EQUALS_WARNING` | 8 | 7 | 0 |
 | `UNNECESSARY_LATEINIT` | 7 | 6 | 0 |
-| `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 6 | 2 | 0 |
 | `OVERLOADS_WITHOUT_DEFAULT_ARGUMENTS` | 3 | 2 | 0 |
 
 The warnings the tests expect that kc doesn't report, as a backlog.
