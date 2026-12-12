@@ -36,8 +36,8 @@ type kotlinParsing struct {
 	abstractParsing
 	expr *exprParsing
 
-	lastDotAfterReceiverLParPattern    *firstBefore
-	lastDotAfterReceiverNotLParPattern *lastBefore
+	lastDotAfterReceiverLParPattern    receiverLParPattern
+	lastDotAfterReceiverNotLParPattern receiverNotLParPattern
 
 	// failed holds the attempts that failed, with the token kinds they set.
 	failed map[attempt]failure
@@ -69,7 +69,8 @@ func newKotlinParsing(b psiBuilder, isTopLevel, isLazy bool) *kotlinParsing {
 	if !isTopLevel {
 		p.expr.byClause = b.(*byClauseBuilder)
 	}
-	p.initPatterns()
+	p.lastDotAfterReceiverLParPattern.p = p
+	p.lastDotAfterReceiverNotLParPattern.p = p
 	return p
 }
 
@@ -77,9 +78,54 @@ func newKotlinParsing(b psiBuilder, isTopLevel, isLazy bool) *kotlinParsing {
 func (p *kotlinParsing) create(b psiBuilder) *kotlinParsing { return createForTopLevel(b) }
 
 // createTruncatedBuilder is AbstractKotlinParsing.createTruncatedBuilder
-// for KotlinParsing.
+// for KotlinParsing. The parsing it returns is reused: the caller gives it
+// back with releaseTruncated once it has parsed.
 func (p *kotlinParsing) createTruncatedBuilder(eofPosition int) *kotlinParsing {
-	return p.create(&truncatedBuilder{psiBuilder: p.b, eofPos: eofPosition})
+	s := &p.marks.truncated
+	if s.depth < len(s.list) {
+		// As create made it: a top-level, lazy parsing over a view.
+		q := s.list[s.depth]
+		tb := q.b.(*truncatedBuilder)
+		tb.psiBuilder, tb.eofPos = p.b, eofPosition
+		clear(q.failed)
+		s.depth++
+		return q
+	}
+	q := p.create(&truncatedBuilder{psiBuilder: p.b, eofPos: eofPosition})
+	s.list = append(s.list, q)
+	s.depth++
+	return q
+}
+
+func (p *kotlinParsing) releaseTruncated() { p.marks.truncated.depth-- }
+
+// byClauseParsing is createForByClause(p.b, p.isLazy), reused as
+// createTruncatedBuilder's parsings are: the caller gives it back with
+// releaseByClause.
+func (p *kotlinParsing) byClauseParsing() *kotlinParsing {
+	s := &p.marks.byClauses
+	if s.depth < len(s.list) {
+		q := s.list[s.depth]
+		bc := q.expr.byClause
+		bc.psiBuilder, bc.stackSize = p.b, 0
+		q.isLazy, q.expr.isLazy = p.isLazy, p.isLazy
+		clear(q.failed)
+		s.depth++
+		return q
+	}
+	q := createForByClause(p.b, p.isLazy)
+	s.list = append(s.list, q)
+	s.depth++
+	return q
+}
+
+func (p *kotlinParsing) releaseByClause() { p.marks.byClauses.depth-- }
+
+// subParsings are the parsings over builder views of one kind that a
+// builder keeps for reuse; the first depth of them are in use.
+type subParsings struct {
+	list  []*kotlinParsing
+	depth int
 }
 
 // create is KotlinExpressionParsing.create, overridden for by-clauses.

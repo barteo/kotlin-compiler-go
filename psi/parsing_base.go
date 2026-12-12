@@ -15,6 +15,9 @@ type abstractParsing struct {
 	isLazy bool
 	marks  *builder // the builder under b's views
 
+	// opens is matchTokenStreamPredicate's stack of open brackets, kept
+	// for its storage.
+	opens []Kind
 }
 
 // probe readies a negative fast path, which returns early where the
@@ -397,13 +400,6 @@ func closeDeclarationWithCommentBinders(m Marker, k Kind, precedingNonDocComment
 
 // ---- token stream patterns ----
 
-// tokenStreamPredicate is TokenStreamPredicate.
-type tokenStreamPredicate func(topLevel bool) bool
-
-func (a tokenStreamPredicate) or(b tokenStreamPredicate) tokenStreamPredicate {
-	return func(topLevel bool) bool { return a(topLevel) || b(topLevel) }
-}
-
 // tokenStreamPattern is TokenStreamPattern.
 type tokenStreamPattern interface {
 	processToken(offset int, topLevel bool) bool
@@ -424,69 +420,9 @@ func (a *abstractTokenStreamPattern) isTopLevel(angle, brackets, braces, parens 
 }
 func (a *abstractTokenStreamPattern) handleUnmatchedClosing(Kind) bool { return false }
 
-// firstBefore is FirstBefore.
-type firstBefore struct {
-	abstractTokenStreamPattern
-	lookFor, stopAt tokenStreamPredicate
-}
-
-func newFirstBefore(lookFor, stopAt tokenStreamPredicate) *firstBefore {
-	return &firstBefore{abstractTokenStreamPattern{-1}, lookFor, stopAt}
-}
-
-func (f *firstBefore) processToken(offset int, topLevel bool) bool {
-	if f.lookFor(topLevel) {
-		f.lastOccurrence = offset
-		return true
-	}
-	return f.stopAt(topLevel)
-}
-
-// lastBefore is LastBefore.
-type lastBefore struct {
-	abstractTokenStreamPattern
-	lookFor, stopAt              tokenStreamPredicate
-	dontStopRightAfterOccurrence bool
-	previousLookForResult        bool
-}
-
-func newLastBefore(lookFor, stopAt tokenStreamPredicate, dontStopRightAfterOccurrence bool) *lastBefore {
-	return &lastBefore{abstractTokenStreamPattern: abstractTokenStreamPattern{-1}, lookFor: lookFor, stopAt: stopAt,
-		dontStopRightAfterOccurrence: dontStopRightAfterOccurrence}
-}
-
-func (l *lastBefore) processToken(offset int, topLevel bool) bool {
-	r := l.lookFor(topLevel)
-	if r {
-		l.lastOccurrence = offset
-	}
-	if l.stopAt(topLevel) {
-		if topLevel && (!l.dontStopRightAfterOccurrence || !l.previousLookForResult) {
-			return true
-		}
-	}
-	l.previousLookForResult = r
-	return false
-}
-
-func (l *lastBefore) reset() {
-	l.lastOccurrence = -1
-	l.previousLookForResult = false
-}
-
-// atPred is AbstractKotlinParsing.At.
-func (p *abstractParsing) atPred(lookFor Kind, topLevelOnly bool) tokenStreamPredicate {
-	return func(topLevel bool) bool { return (topLevel || !topLevelOnly) && p.at(lookFor) }
-}
-
-// atSetPred is AbstractKotlinParsing.AtSet.
-func (p *abstractParsing) atSetPred(lookFor, topLevelOnly tokenSet) tokenStreamPredicate {
-	return func(topLevel bool) bool { return (topLevel || !p.atSet(&topLevelOnly)) && p.atSet(&lookFor) }
-}
-
 func (p *abstractParsing) matchTokenStreamPredicate(pattern tokenStreamPattern) int {
 	pos := p.mark()
-	var opens []Kind
+	opens := p.opens[:0]
 	angle, braces, parens, brackets := 0, 0, 0, 0
 	for !p.eof() {
 		if pattern.processToken(p.b.currentOffset(), pattern.isTopLevel(angle, brackets, braces, parens)) {
@@ -526,5 +462,6 @@ func (p *abstractParsing) matchTokenStreamPredicate(pattern tokenStreamPattern) 
 		p.advance()
 	}
 	pos.RollbackTo()
+	p.opens = opens[:0]
 	return pattern.result()
 }

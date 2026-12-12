@@ -56,15 +56,16 @@ type lexer struct {
 // soft[i] is the soft keyword an IDENTIFIER token spells, or 0, so that
 // the parser matches soft keywords without comparing text.
 //
-// It also returns the maximum bracket nesting of the tokens.
-func tokenize(src string, kinds []Kind, starts []int32, soft []Kind) ([]Kind, []int32, []Kind, int) {
+// It also returns the maximum bracket nesting of the tokens, and stack,
+// the lexer's stack storage, for reuse.
+func tokenize(src string, kinds []Kind, starts []int32, soft []Kind, stack []lexFrame) ([]Kind, []int32, []Kind, []lexFrame, int) {
 	if n := len(src)/3 + 16; cap(kinds) < n {
 		// About one token per three bytes of Kotlin.
 		kinds = make([]Kind, 0, n)
 		starts = make([]int32, 0, n+1)
 		soft = make([]Kind, 0, n)
 	}
-	lx := lexer{src: src, interpReq: -1}
+	lx := lexer{src: src, interpReq: -1, stack: stack[:0]}
 	d, m := 0, 0
 	for {
 		// The commonest tokens outside strings and comments, as lexMain
@@ -107,7 +108,7 @@ func tokenize(src string, kinds []Kind, starts []int32, soft []Kind) ([]Kind, []
 		m = max(m, d)
 	}
 	starts = append(starts, int32(len(src)))
-	return kinds, starts, soft, m
+	return kinds, starts, soft, lx.stack[:0], m
 }
 
 // nestingDelta is the change of bracket nesting at each kind of token.

@@ -111,6 +111,9 @@ type builder struct {
 
 	// lazyKind selects the reparse entry point for lazily collapsed nodes.
 	lazy bool
+
+	// truncated and byClauses are the parsings over views of b, reused.
+	truncated, byClauses subParsings
 }
 
 func newBuilder(src string, types []Kind, starts []int32, soft []Kind, lazy bool) *builder {
@@ -123,6 +126,7 @@ func newBuilder(src string, types []Kind, starts []int32, soft []Kind, lazy bool
 // src, keeping the storage of the slices it grows.
 func (b *builder) reset(src string, types []Kind, starts []int32, soft []Kind, lazy bool) {
 	markers, prods, msgs, remaps := b.markers[:0], b.prods[:0], b.msgs, b.remaps[:0]
+	truncated, byClauses := subParsings{list: b.truncated.list}, subParsings{list: b.byClauses.list}
 	newlines, join := append(b.newlines[:0], true), append(b.join[:0], true)
 	clear(msgs)
 	// Up to about 1.5 markers and 2 productions per token.
@@ -136,6 +140,7 @@ func (b *builder) reset(src string, types []Kind, starts []int32, soft []Kind, l
 		src: src, types: types, starts: starts, soft: soft, n: len(types),
 		markers: markers, prods: prods, msgs: msgs, remaps: remaps,
 		newlines: newlines, join: join, newlinesOn: true, joinOn: true, lazy: lazy, lastPrecede: -1,
+		truncated: truncated, byClauses: byClauses,
 	}
 }
 

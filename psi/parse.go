@@ -35,6 +35,34 @@ type Parser struct {
 	ew        eventWriter // ParseEvents' writer, kept for its storage
 	sw        sinkWriter  // ParseInto's
 	deep      bool        // ParseInto's input nests too deep
+	// kp parses top, and lexStack is the lexer's stack: both are kept for
+	// reuse.
+	kp       *kotlinParsing
+	lexStack []lexFrame
+}
+
+// lex tokenizes text into p's token slices and returns its bracket
+// nesting.
+func (p *Parser) lex(text string) int {
+	var depth int
+	p.kinds, p.starts, p.soft, p.lexStack, depth = tokenize(text, p.kinds[:0], p.starts[:0], p.soft[:0], p.lexStack[:0])
+	return depth
+}
+
+// topParsing returns the parsing of p.top, as createForTopLevel (lazy)
+// or createForTopLevelNonLazy would make it.
+func (p *Parser) topParsing(lazy bool) *kotlinParsing {
+	kp := p.kp
+	if kp == nil {
+		kp = newKotlinParsing(&p.top, true, lazy)
+		p.kp = kp
+		return kp
+	}
+	// A new parsing's state: its patterns are reset before each use, and
+	// the failed attempts are another file's.
+	kp.isLazy, kp.expr.isLazy = lazy, lazy
+	clear(kp.failed)
+	return kp
 }
 
 // Parse parses text as the file at path. It never fails: syntax errors are
@@ -87,8 +115,7 @@ func (p *Parser) ParseOptions(path, text string, o psimode.Options) (*Snapshot, 
 func (p *Parser) ParseEvents(path, text string, ev *psimode.Events) ParseStages {
 	var st ParseStages
 	t0 := time.Now()
-	var depth int
-	p.kinds, p.starts, p.soft, depth = tokenize(text, p.kinds[:0], p.starts[:0], p.soft[:0])
+	depth := p.lex(text)
 	t1 := time.Now()
 	st.Lex = t1.Sub(t0)
 	ev.Nodes, ev.Kids, ev.Toks, ev.Bad = ev.Nodes[:0], ev.Kids[:0], ev.Toks[:0], false
@@ -99,7 +126,7 @@ func (p *Parser) ParseEvents(path, text string, ev *psimode.Events) ParseStages 
 	}
 	b := &p.top
 	b.reset(text, p.kinds, p.starts, p.soft, false)
-	kp := createForTopLevelNonLazy(b)
+	kp := p.topParsing(false)
 	if strings.HasSuffix(path, ".kts") {
 		kp.parseScript()
 	} else {
@@ -118,8 +145,7 @@ func (p *Parser) ParseEvents(path, text string, ev *psimode.Events) ParseStages 
 // events, until the Parser parses again. Stages but Positions are timed.
 func (p *Parser) ParseInto(path, text string, sink psimode.Sink) (st ParseStages, ok bool) {
 	t0 := time.Now()
-	var depth int
-	p.kinds, p.starts, p.soft, depth = tokenize(text, p.kinds[:0], p.starts[:0], p.soft[:0])
+	depth := p.lex(text)
 	t1 := time.Now()
 	st.Lex = t1.Sub(t0)
 	b := &p.top
@@ -130,7 +156,7 @@ func (p *Parser) ParseInto(path, text string, sink psimode.Sink) (st ParseStages
 	}
 	p.deep = false
 	b.reset(text, p.kinds, p.starts, p.soft, false)
-	kp := createForTopLevelNonLazy(b)
+	kp := p.topParsing(false)
 	if strings.HasSuffix(path, ".kts") {
 		kp.parseScript()
 	} else {
@@ -194,8 +220,7 @@ func (p *Parser) parse(path, text string, eager bool) (*Snapshot, ParseStages) {
 func (p *Parser) parseMode(path, text string, mode parseMode) (*Snapshot, ParseStages) {
 	var st ParseStages
 	t0 := time.Now()
-	var depth int
-	p.kinds, p.starts, p.soft, depth = tokenize(text, p.kinds[:0], p.starts[:0], p.soft[:0])
+	depth := p.lex(text)
 	eager := mode != modeLazy
 	if !eager {
 		// Lazily collapsed nodes are reparsed from the tokens as lexed.
@@ -221,10 +246,7 @@ func (p *Parser) parseMode(path, text string, mode parseMode) (*Snapshot, ParseS
 	} else {
 		b := &p.top
 		b.reset(text, p.kinds, p.starts, p.soft, !eager)
-		kp := createForTopLevel(b)
-		if eager {
-			kp = createForTopLevelNonLazy(b)
-		}
+		kp := p.topParsing(!eager)
 		if strings.HasSuffix(path, ".kts") {
 			kp.parseScript()
 		} else {

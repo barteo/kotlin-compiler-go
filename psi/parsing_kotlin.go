@@ -97,30 +97,51 @@ func kpSetRightBinder(m Marker, right binderID) {
 	m.SetCustomEdgeTokenBinders(m.b.markers[m.i].left(), right)
 }
 
-func (p *kotlinParsing) initPatterns() {
-	p.lastDotAfterReceiverLParPattern = newFirstBefore(
-		p.atSetPred(kpReceiverTypeTerminators, kpReceiverTypeTerminators),
-		func(topLevel bool) bool {
-			if topLevel && p.atSet(&kpDefinitelyOutOfReceiverSet) {
-				return true
-			}
-			return topLevel && !p.at(KindQUEST) && !p.at(KindLPAR) && !p.at(KindRPAR)
-		},
-	)
-	p.lastDotAfterReceiverNotLParPattern = newLastBefore(
-		p.atSetPred(kpReceiverTypeTerminators, kpReceiverTypeTerminators),
-		func(topLevel bool) bool {
-			if topLevel && (p.atSet(&kpDefinitelyOutOfReceiverSet) || p.at(KindLPAR)) {
-				return true
-			}
-			if topLevel && p.at(KindIDENTIFIER) {
-				la := p.lookahead(1)
-				return la != KindLT && la != KindDOT && la != KindSAFE_ACCESS && la != KindQUEST && la != KindERROR_SAFE_ACCESS && la != KindOR
-			}
-			return false
-		},
-		false,
-	)
+// receiverLParPattern is lastDotAfterReceiverLParPattern, a FirstBefore
+// of AtSet(RECEIVER_TYPE_TERMINATORS) before the receiver's end, written
+// out so that it needs no closures.
+type receiverLParPattern struct {
+	abstractTokenStreamPattern
+	p *kotlinParsing
+}
+
+func (r *receiverLParPattern) processToken(offset int, topLevel bool) bool {
+	p := r.p
+	if (topLevel || !p.atSet(&kpReceiverTypeTerminators)) && p.atSet(&kpReceiverTypeTerminators) {
+		r.lastOccurrence = offset
+		return true
+	}
+	if topLevel && p.atSet(&kpDefinitelyOutOfReceiverSet) {
+		return true
+	}
+	return topLevel && !p.at(KindQUEST) && !p.at(KindLPAR) && !p.at(KindRPAR)
+}
+
+// receiverNotLParPattern is lastDotAfterReceiverNotLParPattern, a
+// LastBefore (not stopping right after an occurrence) written out.
+type receiverNotLParPattern struct {
+	abstractTokenStreamPattern
+	p *kotlinParsing
+}
+
+func (r *receiverNotLParPattern) processToken(offset int, topLevel bool) bool {
+	p := r.p
+	if (topLevel || !p.atSet(&kpReceiverTypeTerminators)) && p.atSet(&kpReceiverTypeTerminators) {
+		r.lastOccurrence = offset
+	}
+	return r.stopAt(topLevel) && topLevel
+}
+
+func (r *receiverNotLParPattern) stopAt(topLevel bool) bool {
+	p := r.p
+	if topLevel && (p.atSet(&kpDefinitelyOutOfReceiverSet) || p.at(KindLPAR)) {
+		return true
+	}
+	if topLevel && p.at(KindIDENTIFIER) {
+		la := p.lookahead(1)
+		return la != KindLT && la != KindDOT && la != KindSAFE_ACCESS && la != KindQUEST && la != KindERROR_SAFE_ACCESS && la != KindOR
+	}
+	return false
 }
 
 /*
@@ -1766,6 +1787,7 @@ func (p *kotlinParsing) parseReceiverType(title string, nameFollow tokenSet) boo
 	}
 
 	p.createTruncatedBuilder(lastDot).parseTypeRefWithoutIntersectionsOrUnions()
+	p.releaseTruncated()
 
 	if p.atSet(&kpReceiverTypeTerminators) {
 		p.advance() // expectation
@@ -1778,9 +1800,9 @@ func (p *kotlinParsing) parseReceiverType(title string, nameFollow tokenSet) boo
 func (p *kotlinParsing) lastDotAfterReceiver() int {
 	var pattern tokenStreamPattern
 	if p.at(KindLPAR) {
-		pattern = p.lastDotAfterReceiverLParPattern
+		pattern = &p.lastDotAfterReceiverLParPattern
 	} else {
-		pattern = p.lastDotAfterReceiverNotLParPattern
+		pattern = &p.lastDotAfterReceiverNotLParPattern
 	}
 	pattern.reset()
 	return p.matchTokenStreamPredicate(pattern)
@@ -1914,7 +1936,8 @@ func (p *kotlinParsing) parseDelegationSpecifier() {
 	if p.at(KindBY_KEYWORD) {
 		reference.Drop()
 		p.advance() // BY_KEYWORD
-		createForByClause(p.b, p.isLazy).expr.parseExpression()
+		p.byClauseParsing().expr.parseExpression()
+		p.releaseByClause()
 		delegator.Done(KindDELEGATED_SUPER_TYPE_ENTRY)
 	} else if p.at(KindLPAR) {
 		reference.Done(KindCONSTRUCTOR_CALLEE)
