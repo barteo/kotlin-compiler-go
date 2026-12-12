@@ -26,6 +26,11 @@ type AliasSym struct {
 	// expansion of a nested typealias of the program uses without their
 	// being in scope, as kotlinc reports them: "'T' defined in 'C'".
 	Captures string
+	// ErrorArgs is set on a typealias of the program whose expansion
+	// names a class but has type arguments that don't resolve, Foo<X> of
+	// an unresolved X: its Type is InvalidType, but K2 takes the class
+	// with error arguments, so its uses report nothing more.
+	ErrorArgs bool
 }
 
 // Expand returns the type the alias stands for with these type

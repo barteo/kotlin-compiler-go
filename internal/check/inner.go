@@ -299,6 +299,73 @@ func innerAlias(a *types.AliasSym) bool {
 	return ok && d.Inner
 }
 
+// recvAliasCall is an inner typealias called on an instance of its class,
+// with the substitution of the instance's type arguments.
+type recvAliasCall struct {
+	a   *types.AliasSym
+	sub types.Subst
+}
+
+// recvInnerAlias returns the typealias name declared inner in class cls
+// or one of its superclasses, or nil: c.P(1, 1) of a C<T> with inner
+// typealias P = Pair<T, T>. The modifier is an error, but K2 still takes
+// the typealias as inner, its constructor called on an instance of the
+// class, of the instance's type arguments, but for one that expands to
+// an inner class (see aliasOfInner).
+func recvInnerAlias(cls *types.ClassSym, name string) *types.AliasSym {
+	var found *types.AliasSym
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		if a := s.Aliases[name]; a != nil && !s.External && innerAlias(a) {
+			found = a
+		}
+		return found == nil
+	})
+	return found
+}
+
+// aliasOfInner reports whether typealias a expands to an inner class.
+// Of an inner typealias, K2 then doesn't take it as one: Outer().TA() of
+// inner typealias TA = Inner is unresolved.
+func (c *Checker) aliasOfInner(a *types.AliasSym) bool {
+	k := c.aliasClass(a)
+	return k != nil && k.Inner
+}
+
+// recvAliasConstruct checks recv.P(x) of an inner typealias a of the
+// class of rt, recv's type, as K2 does: the typealias's expansion of
+// rt's type arguments. K2 counts the class's type parameters that the
+// expansion captures among the typealias's own, so explicit type
+// arguments are too few (KT-73273).
+func (c *Checker) recvAliasConstruct(x *syntax.Call, a *types.AliasSym, rt types.Type, p syntax.Pos, want types.Type, sink *system) types.Type {
+	cls := c.aliasClass(a)
+	if cls == nil || cls.Object {
+		c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", a.Name)
+		c.args(x, nil)
+		return types.InvalidType
+	}
+	if len(x.TypeArgs) > 0 {
+		captured := 0
+		seen := map[*types.TypeParamSym]bool{}
+		a.Type.Has(func(u types.Type) bool {
+			if u.IsParam() && !seen[u.Param()] && !slices.Contains(a.TypeParams, u.Param()) {
+				seen[u.Param()] = true
+				captured++
+			}
+			return false
+		})
+		if captured > 0 {
+			c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for the constructor of %s", countArgs(len(a.TypeParams)+captured), cls.DisplayName())
+			c.args(x, nil)
+			return types.InvalidType
+		}
+	}
+	saved := c.recvAlias
+	c.recvAlias = &recvAliasCall{a: a, sub: c.memberSubst(rt, a.Outer)}
+	defer func() { c.recvAlias = saved }()
+	c.recordAlias(x, a)
+	return c.aliasConstruct(x, a, cls, p, want, sink)
+}
+
 // innerType resolves a type of an inner class of a generic class: its own
 // type arguments, then the outer class's, of the type written before it,
 // Outer<A>.Inner<B>, or in the outer class's code, its own type

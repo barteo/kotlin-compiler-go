@@ -1277,6 +1277,44 @@ class Two<A, B> {
     typealias T2 = I
 }
 `, []string{"6:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "7:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "8:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "9:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "10:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "12:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "17:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS"}},
+		// An inner typealias is an error, but K2 takes it as inner: its
+		// constructor is called on an instance of its class, of the
+		// instance's type arguments, though not where it expands to an
+		// inner class (KT-73273).
+		{"inner typealias's constructor called on an instance", `
+class Pair<X, Y>(val x: X, val y: Y)
+class C<T> {
+    inner typealias P = Pair<T, T>
+    inner typealias P1<X> = Pair<X, T>
+}
+class Outer {
+    inner class Inner
+    inner typealias TestInner = Inner
+}
+val c = C<Int>()
+val test0: Pair<Int, Int> = c.P(1, 1)
+val test1 = c.P1<String>("", 1)
+val test2: Pair<String, Int> = c.P1("", 1)
+val test3: Pair<String, String> = C<Int>().P(1, 1)
+val test4 = Outer().TestInner()
+`, []string{"4:WRONG_MODIFIER_TARGET", "5:WRONG_MODIFIER_TARGET", "9:WRONG_MODIFIER_TARGET",
+			"13:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "15:INITIALIZER_TYPE_MISMATCH", "16:UNRESOLVED_REFERENCE"}},
+		// A typealias whose expansion names a class with type arguments
+		// that don't resolve: K2 reports them at the typealias, and calls
+		// the class's constructor of them without another error.
+		{"constructor of a typealias with unresolved type arguments", `
+class Foo<A>
+typealias Bad = Foo<Unknown>
+typealias Bad2 = Unknown2
+fun h() = Bad()
+fun h2() = Bad2()
+open class Owner<TO> {
+    inner class InnerGeneric<TI>
+    typealias TA2<T> = Owner<T>.InnerGeneric<TO>
+    fun <T> t1() = Owner<T>().TA2<T>()
+    fun t2() = TA2()
+}
+`, []string{"3:UNRESOLVED_REFERENCE", "4:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE"}},
 		{"misplaced type arguments on a callable reference's left side, left out", `
 class Z<T> { fun foo() {} }
 class Outer<T> {

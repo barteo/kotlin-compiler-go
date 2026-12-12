@@ -291,6 +291,12 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	if alias != nil && alias.ErrorArgs && len(fs) == 0 {
+		// Bad() of typealias Bad = Foo<Unresolved>: K2 calls Foo's
+		// constructor of the error type, reported at the typealias.
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if a := alias; a != nil && cls != nil && !cls.Object && len(fs) == 0 {
 		c.recordAlias(x, a)
 		return c.aliasConstruct(x, a, cls, fn.P, want, sink)
@@ -862,6 +868,15 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 				}
 			}
 			return c.innerConstruct(x, n, fn.X, rt, fn.P, want, sink) // outer.Inner()
+		} else if a := c.lookupAlias(fn.Name); a != nil && a.ErrorArgs && a.Outer != nil && cls.IsSubclassOf(a.Outer) && !fn.Safe && !c.hasFun(rt, fn.Name, x) {
+			// outer.TA() of typealias TA = Outer<T>.Inner<Unresolved>:
+			// as Bad() above.
+			fn.T = rt
+			c.args(x, nil)
+			return types.InvalidType
+		} else if a := recvInnerAlias(cls, fn.Name); a != nil && !c.aliasOfInner(a) && !fn.Safe && !c.hasFun(rt, fn.Name, x) {
+			fn.T = rt
+			return c.recvAliasConstruct(x, a, rt, fn.P, want, sink) // c.P() of an inner typealias P
 		}
 	}
 	if nullExts == nil && fn.Safe {
