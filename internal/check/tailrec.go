@@ -121,9 +121,9 @@ func (c *Checker) tailWarnings(d *syntax.FunDecl) bool {
 // otherReceiver reports whether call of member function f, a call of
 // itself, may be on another instance than this, which kotlinc doesn't
 // make a tail call: other than this of f's class, unless f is a member of
-// an object. An extension's receiver may be any.
+// an object or of a companion block. An extension's receiver may be any.
 func otherReceiver(call *syntax.Call, f *types.FunSym) bool {
-	if f.Owner == nil || f.Ext || f.Owner.Object {
+	if f.Owner == nil || f.Ext || f.Owner.Object || f.CompanionBlock {
 		return false
 	}
 	m, ok := call.Fun.(*syntax.Member)
@@ -236,7 +236,8 @@ func bareReturn(s syntax.Stmt) bool {
 }
 
 // selfCall reports whether call of f has f's own receivers: this, the
-// object f is a member of, named (O.f(), C.f() for a companion's), or for
+// object f is a member of, named (O.f(), C.f() for a companion's or a
+// companion block's), or for
 // a top-level extension function any receiver, which the jump passes as
 // the new one.
 func selfCall(call *syntax.Call, f *types.FunSym) bool {
@@ -249,6 +250,10 @@ func selfCall(call *syntax.Call, f *types.FunSym) bool {
 			return true
 		}
 		if f.Owner != nil && !fn.Safe && namedObject(fn.X) == f.Owner {
+			return true
+		}
+		// A companion block's function has no receiver: f() is C.f().
+		if f.CompanionBlock && !f.Ext && !fn.Safe {
 			return true
 		}
 		return f.Ext && f.Owner == nil && !fn.Safe && fn.Dispatch == nil

@@ -3,6 +3,8 @@ package check
 import (
 	"slices"
 	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 )
 
 // Warnings kotlinc doesn't report, beside an error on the same element or
@@ -85,5 +87,45 @@ fun bar() {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestCanBeValDestructuring checks that var (a, b) = e, whose variables
+// share the var, can be val only if none of them is assigned, as
+// kotlinc's CAN_BE_VAL judges it.
+func TestCanBeValDestructuring(t *testing.T) {
+	got := checkWarningsWith(t, `
+fun f() {
+    var (v1, v2) = Pair(1, "")
+    print(v1); print(v2)
+    var (v3, v4) = Pair(1, "")
+    print(v3); print(v4)
+    v4 = ""
+    print(v4)
+    var (v5, v6) = Pair(1, "")
+    v5 = 2
+    print(v5); print(v6)
+}
+`, Options{Warnings: true, ExtraWarnings: true})
+	if want := []string{"3:CAN_BE_VAL"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// TestTailrecInCompanionBlock checks that a companion block's tailrec
+// function, which has no receiver, calls itself in tail position as
+// kotlinc judges it.
+func TestTailrecInCompanionBlock(t *testing.T) {
+	got := checkWarningsWith(t, `
+class C {
+    companion {
+        tailrec fun f() { f() }
+        tailrec fun g(n: Int): Int = if (n == 0) 0 else C.g(n - 1)
+        tailrec fun h(n: Int): Int = 1 + h(n - 1)
+    }
+}
+`, Options{Warnings: true, Features: langfeat.Set(0).With(langfeat.CompanionBlocks, true)})
+	if want := []string{"6:NON_TAIL_RECURSIVE_CALL", "6:NO_TAIL_CALLS_FOUND"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }

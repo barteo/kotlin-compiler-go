@@ -63,6 +63,8 @@ type unusedVars struct {
 	lambdaLoc   map[*syntax.Lambda]stmtLoc      // the innermost statement of a lambda
 	tries       map[*syntax.Block][]*syntax.Try // the try constructs a block is in
 	postfix     []*syntax.Unary
+	// destr maps the variables of a destructuring declaration to it.
+	destr map[*syntax.VarStmt]*syntax.Destructure
 }
 
 // unusedVarWarnings reports the file's unused local variables and
@@ -71,7 +73,7 @@ func (c *Checker) unusedVarWarnings() {
 	u := &unusedVars{vars: map[*types.VarSym]*localVar{}, blockParent: map[*syntax.Block]any{},
 		stmtLoc: map[syntax.Stmt]stmtLoc{}, exprStmt: map[syntax.Expr]stmtLoc{}, writeLoc: map[syntax.Expr]stmtLoc{},
 		lambdaLoc: map[*syntax.Lambda]stmtLoc{},
-		tries:     map[*syntax.Block][]*syntax.Try{}}
+		tries:     map[*syntax.Block][]*syntax.Try{}, destr: map[*syntax.VarStmt]*syntax.Destructure{}}
 	declare := func(sym *types.VarSym, name string, decl any, b *syntax.Block) {
 		if sym == nil || name == "_" || strings.HasPrefix(name, "<") || strings.HasPrefix(name, "$") || u.vars[sym] != nil {
 			return
@@ -96,6 +98,7 @@ func (c *Checker) unusedVarWarnings() {
 				case *syntax.Destructure:
 					for _, vs := range st.Stmts {
 						declare(vs.Sym, vs.Name, vs, n)
+						u.destr[vs] = st
 					}
 				case *syntax.ExprStmt:
 					switch x := st.X.(type) {
@@ -230,16 +233,37 @@ func (c *Checker) unusedVarWarnings() {
 	}
 
 	for _, sym := range u.order {
-		v := u.vars[sym]
 		if annotNames[sym.Name] {
+			v := u.vars[sym]
 			v.read, v.captured, v.annot = true, true, true
 		}
+	}
+	// A var initialized and never assigned again: x += v that calls
+	// plusAssign doesn't assign it.
+	neverWritten := func(vs *syntax.VarStmt) bool {
+		v := u.vars[vs.Sym]
+		return v != nil && v.decl == vs && vs.Mutable && vs.Init != nil && !vs.Lateinit && vs.Delegate == nil && !v.annot && len(v.writes) == 0 && len(v.updates) == 0 && !v.incDec
+	}
+	canBeVal := map[syntax.Pos]bool{}
+	for _, sym := range u.order {
+		v := u.vars[sym]
 		vs, _ := v.decl.(*syntax.VarStmt)
 		delegated := vs != nil && vs.Delegate != nil
-		if vs != nil && vs.Mutable && vs.Init != nil && !vs.Lateinit && !delegated && !v.annot && len(v.writes) == 0 && len(v.updates) == 0 && !v.incDec {
-			// A var initialized and never assigned again: x += v that
-			// calls plusAssign doesn't assign it.
-			c.warnf(vs.P, "CAN_BE_VAL", "this 'var' property is never written to, it can be declared as 'val'")
+		if vs != nil && neverWritten(vs) {
+			// The variables of var [a, b] = e share the var: it can be
+			// val only if none of them is assigned, as kotlinc judges.
+			ok := true
+			if d := u.destr[vs]; d != nil {
+				for _, e := range d.Stmts {
+					if e.P == vs.P && u.vars[e.Sym] != nil && !neverWritten(e) {
+						ok = false
+					}
+				}
+			}
+			if ok && !canBeVal[vs.P] {
+				canBeVal[vs.P] = true
+				c.warnf(vs.P, "CAN_BE_VAL", "this 'var' property is never written to, it can be declared as 'val'")
+			}
 		}
 		if vs != nil && vs.Mutable && vs.Init == nil && !delegated && !v.annot && len(v.updates) == 0 && !v.incDec {
 			// One assigned later, at most once on every path.
