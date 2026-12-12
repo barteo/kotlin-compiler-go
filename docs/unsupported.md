@@ -715,11 +715,12 @@ Java classes directly for the rest. Also:
   JVM 9 and later with `StringConcatFactory` string templates, is an
   error, as with `kotlinc` (`INLINE_FROM_HIGHER_PLATFORM`).
 - The program's inline function inlines the lambdas of a parameter that
-  its body only invokes, or passes on to another inline function. A
-  lambda for a parameter that it uses otherwise, as `c.invoke()`, is a
-  function object. A call of a suspend function in such a lambda, which
-  `kotlinc` inlines into a suspend function or lambda, is reported as
-  not supported.
+  its body only invokes, as `c(x)` or `c.invoke(x)`, or passes on to
+  another inline function. A lambda for a crossinline parameter that it
+  uses in a lambda, an object expression or a local function is a
+  function object, where `kotlinc` copies the lambda into theirs. A call
+  of a suspend function in a lambda that `kotlinc` inlines into a suspend
+  function or lambda and `kc` doesn't is reported as not supported.
 
 ## Coroutines
 
