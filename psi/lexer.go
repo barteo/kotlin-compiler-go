@@ -67,6 +67,35 @@ func tokenize(src string, kinds []Kind, starts []int32, soft []Kind) ([]Kind, []
 	lx := lexer{src: src, interpReq: -1}
 	d, m := 0, 0
 	for {
+		// The commonest tokens outside strings and comments, as lexMain
+		// lexes them, without next's dispatch.
+		var k Kind
+		if p := lx.pos; lx.state == stInitial && p < len(src) {
+			c := src[p]
+			switch {
+			case asciiIdentStart[c]:
+				lx.soft = 0
+				k = lx.lexWord(p, lx.identEnd(p+1))
+			case asciiSpace[c]:
+				j := p + 1
+				for j < len(src) && asciiSpace[src[j]] {
+					j++
+				}
+				lx.pos, lx.soft, k = j, 0, KindWHITE_SPACE
+			case simpleOps[c] != 0:
+				lx.pos, lx.soft, k = p+1, 0, simpleOps[c]
+			}
+			if k != 0 {
+				kinds = append(kinds, k)
+				starts = append(starts, int32(p))
+				soft = append(soft, lx.soft)
+				if dk := nestingDelta[k]; dk != 0 {
+					d += int(dk)
+					m = max(m, d)
+				}
+				continue
+			}
+		}
 		k, ok := lx.next()
 		if !ok {
 			break
@@ -387,10 +416,16 @@ func (lx *lexer) lexComment() (Kind, bool) {
 		}
 		return KindBLOCK_COMMENT, true
 	default:
-		// Skip to the next '/' or '*' that may start "/*" or "*/".
-		j := p + 1
-		for j < len(lx.src) && lx.src[j] != '/' && lx.src[j] != '*' {
-			j++
+		// Skip to the next "/*" or "*/": both have a '*', which src[p]
+		// doesn't start.
+		j := strings.IndexByte(lx.src[p+1:], '*')
+		switch {
+		case j < 0:
+			j = len(lx.src)
+		case j > 0 && lx.src[p+j] == '/':
+			j += p // "/*"
+		default:
+			j += p + 1
 		}
 		lx.pos = j
 	}
