@@ -217,3 +217,28 @@ companion fun C.other(x: String) {}
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// TestWrongInvocationKindNeverReturns checks WRONG_INVOCATION_KIND of a
+// function whose body never returns normally, as kotlinc counts no
+// calls of the parameter then.
+func TestWrongInvocationKindNeverReturns(t *testing.T) {
+	got := checkWarnings(t, `@file:OptIn(kotlin.contracts.ExperimentalContracts::class)
+import kotlin.contracts.*
+inline fun <R> once(fn: () -> R): R {
+    contract { callsInPlace(fn, InvocationKind.EXACTLY_ONCE) }
+    TODO()
+}
+inline fun <R> atMost(fn: () -> R): R {
+    contract { callsInPlace(fn, InvocationKind.AT_MOST_ONCE) }
+    throw IllegalStateException()
+}
+inline fun <R> calledFirst(fn: () -> R): R {
+    contract { callsInPlace(fn, InvocationKind.EXACTLY_ONCE) }
+    val r = fn()
+    throw IllegalStateException(r.toString())
+}
+`)
+	if want := []string{"4:WRONG_INVOCATION_KIND"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

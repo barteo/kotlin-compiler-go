@@ -25,7 +25,8 @@ import (
 // call or a context argument, or called in a loop that also jumps, in a
 // lambda that jumps or in a when without else that isn't exhaustive, is
 // left alone, and so is a function that never returns normally, which
-// kotlinc reports as not calling f at all.
+// kotlinc reports as not calling f at all, but where its body doesn't
+// use f and ends in a throw or a call of TODO().
 func (c *Checker) inPlaceWarnings() {
 	var decls func(ds []syntax.Decl)
 	decls = func(ds []syntax.Decl) {
@@ -381,6 +382,25 @@ func countInvocations(body *syntax.Block, p *types.VarSym) (occurrences, bool) {
 		exits = append(exits, end.o)
 	}
 	if len(exits) == 0 {
+		// A function that never returns normally and never uses p
+		// calls it no times to kotlinc, whose count takes the paths
+		// that throw too. kc tells only where it is certain: its body
+		// ends in a throw or a call of a function of type Nothing,
+		// TODO().
+		used := false
+		syntax.Inspect(body, func(n any) bool {
+			if id, ok := n.(*syntax.Ident); ok && id.Sym == p {
+				used = true
+			}
+			return !used
+		})
+		if n := len(body.Stmts); n > 0 && !used {
+			if es, ok := body.Stmts[n-1].(*syntax.ExprStmt); ok && es.X != nil {
+				if t := es.X.Type(); t.K == types.Nothing && !t.N {
+					return occurrences{0, 0}, true
+				}
+			}
+		}
 		return occurrences{}, false
 	}
 	r := exits[0]
