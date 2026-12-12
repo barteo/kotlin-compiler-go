@@ -158,3 +158,39 @@ fun test(z: Any, t: Any, c: Char) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// TestSigStars checks which type arguments of a method's parameter its
+// generic signature writes ?, that warnElems keeps forced flexible.
+func TestSigStars(t *testing.T) {
+	render := func(s *sigStar) string {
+		var r func(s *sigStar) string
+		r = func(s *sigStar) string {
+			switch {
+			case s == nil:
+				return "."
+			case s.star:
+				return "*"
+			}
+			out := "C<"
+			for _, a := range s.args {
+				out += r(a)
+			}
+			return out + ">"
+		}
+		return r(s)
+	}
+	for _, tc := range []struct {
+		sig  string
+		j, n int
+		want string
+	}{
+		{"(LA<**+Ljava/lang/Object;>;)V", 0, 1, "C<**.>"},
+		{"<T:Ljava/lang/Object;>(ITT;LA<LB<*>;[I*>;)V", 2, 3, "C<C<*>.*>"},
+		{"(LA<*>;)V", 0, 2, "."},
+		{"(LOuter<*>.Inner<*>;)V", 0, 1, "."},
+	} {
+		if got := render(sigStars(tc.sig, tc.j, tc.n)); got != tc.want {
+			t.Errorf("sigStars(%q, %d, %d) = %s, want %s", tc.sig, tc.j, tc.n, got, tc.want)
+		}
+	}
+}
