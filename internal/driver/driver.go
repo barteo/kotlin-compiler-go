@@ -149,6 +149,12 @@ type Options struct {
 	// compiles of the same configuration, and gives this compile those
 	// of an earlier one: see Libraries.
 	Libraries *Libraries
+	// ICDir, if set, is the directory of the state of incremental
+	// compiles, which compile only the files a change affects into OutDir,
+	// which holds the last compile's classes: see compileIncremental.
+	ICDir string
+	// ICStats, if set, is told what an incremental compile did.
+	ICStats *ICStats
 	// Lost, if set, is told what recovery from syntax errors left out of
 	// each file that has them, and so wasn't checked (syntax.Lost): all
 	// of each file, if a file can't be recovered.
@@ -216,9 +222,7 @@ func newClassWriter(mkdir func(dir string) error, major uint16) *classWriter {
 				w.nanos.Add(int64(time.Since(start)))
 				w.count.Add(1)
 				if err != nil {
-					w.mu.Lock()
-					w.errs = append(w.errs, err)
-					w.mu.Unlock()
+					w.fail(err)
 				}
 			}
 		})
@@ -233,9 +237,7 @@ func newClassWriter(mkdir func(dir string) error, major uint16) *classWriter {
 func (w *classWriter) write(outDir, name string, data []byte) {
 	path, err := classFilePath(outDir, name)
 	if err != nil {
-		w.mu.Lock()
-		w.errs = append(w.errs, err)
-		w.mu.Unlock()
+		w.fail(err)
 		return
 	}
 	w.mu.Lock()
@@ -250,6 +252,13 @@ func (w *classWriter) write(outDir, name string, data []byte) {
 		w.jobs <- f
 		w.blocked.Add(int64(time.Since(start)))
 	}
+}
+
+// fail records err as an error of the writes, which wait returns.
+func (w *classWriter) fail(err error) {
+	w.mu.Lock()
+	w.errs = append(w.errs, err)
+	w.mu.Unlock()
 }
 
 // classFilePath returns the path of the class file of class name, in
@@ -342,11 +351,50 @@ func Compile(paths []string, opts Options) error {
 // CompileWarnings is Compile, which also returns the warnings, whether
 // or not the compile fails: those of the files checked, if they were.
 func CompileWarnings(paths []string, opts Options) (warnings []*syntax.Error, err error) {
-	err = compile(paths, opts, &warnings)
+	if opts.ICDir != "" {
+		err = compileIncremental(paths, opts, &warnings)
+		return warnings, err
+	}
+	err = compile(paths, opts, &warnings, nil)
 	return warnings, err
 }
 
-func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
+// hooks change what compile does, for an incremental compile: which files
+// it checks and generates, and where their classes go.
+type hooks struct {
+	// only, if set, returns the files to check and generate, of the
+	// parsed files: the others are declared, and what code generation
+	// needs of them worked out (check.Options.ForCodegen), but their
+	// bodies aren't checked and their classes aren't written. With it,
+	// the facades of the multi-file classes some of whose parts aren't
+	// generated aren't either, and neither is the .kotlin_module.
+	only func(files []*syntax.File, srcs []string) map[*syntax.File]bool
+	// generate, if set with only, returns the files to generate, of those
+	// only returned: the others are checked, for the bodies of their
+	// inline functions that the generated files' code copies, but not
+	// generated.
+	generate func(files []*syntax.File, only map[*syntax.File]bool) map[*syntax.File]bool
+	// inlined, if set, is told of each inline function of the program
+	// whose body a generated file's code copies.
+	inlined func(from *syntax.File, d *syntax.FunDecl)
+	// lookups hears of the names the checked files look up.
+	lookups check.LookupRecorder
+	// emit, if set, is given each class instead of writing it, with the
+	// index in files of the file it is of, or -1 for a multi-file class's
+	// facade, and its bytes as they are written (cf.SetMajor).
+	emit func(file int, name string, data []byte)
+	// generated, if set, is told of each file generated and whether it
+	// has a facade class, after code generation, before the facades.
+	generated func(f *syntax.File, hasFacade bool)
+	// checked, if set, is told of the parsed files and the set to check
+	// before checking.
+	checked func(files []*syntax.File, only map[*syntax.File]bool)
+	// stdlib, if set, is told whether the Kotlin standard library is on
+	// the class path, once it is open.
+	stdlib func(has bool)
+}
+
+func compile(paths []string, opts Options, warnings *[]*syntax.Error, h *hooks) error {
 	major, ok := cf.TargetMajor(opts.JVMTarget)
 	if !ok {
 		return fmt.Errorf("unsupported JVM target %q: 1.8, or 9 to 28", opts.JVMTarget)
@@ -530,6 +578,9 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	}
 	cp := r.cp
 	java.cp = cp
+	if h != nil && h.stdlib != nil {
+		h.stdlib(cp.HasKotlin())
+	}
 	if len(javaPaths) > 0 {
 		java.kotlin = kotlinClasses(files)
 	}
@@ -556,9 +607,21 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 		phase("metro")
 	}
-	checked, _ := check.CheckOptions(context.Background(), files, r.lib, opts.Jobs, nil, check.Options{Warnings: !opts.NoWarn,
+	checkOpts := check.Options{Warnings: !opts.NoWarn,
 		JVMTarget: major, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings,
-		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform, ReturnValues: opts.ReturnValues, JvmExposeBoxed: opts.JvmExposeBoxed, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features})
+		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform, ReturnValues: opts.ReturnValues, JvmExposeBoxed: opts.JvmExposeBoxed, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features}
+	var only map[*syntax.File]bool // the files to check and generate, if not all
+	if h != nil {
+		if h.only != nil {
+			only = h.only(files, srcs)
+			checkOpts.Only, checkOpts.ForCodegen = only, true
+		}
+		checkOpts.Lookups = h.lookups
+		if h.checked != nil {
+			h.checked(files, only)
+		}
+	}
+	checked, _ := check.CheckOptions(context.Background(), files, r.lib, opts.Jobs, nil, checkOpts)
 	for _, e := range checked {
 		if e.IsWarning() {
 			*warnings = append(*warnings, e)
@@ -590,8 +653,11 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	}
 
 	codegen.HostCompanionStatics(files)
-	if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {
-		return err
+	emitting := h != nil && h.emit != nil
+	if !emitting {
+		if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {
+			return err
+		}
 	}
 	// The interfaces of the function types the program uses.
 	var arities uint32
@@ -599,7 +665,8 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		arities |= f.Arities
 	}
 	// With the Kotlin standard library, function types are its interfaces.
-	if arities != 0 && !cp.HasKotlin() {
+	// An incremental compile doesn't compile without it.
+	if arities != 0 && !cp.HasKotlin() && only == nil {
 		if err := os.MkdirAll(filepath.Join(opts.OutDir, filepath.FromSlash(types.FunctionPackage)), 0o755); err != nil {
 			return err
 		}
@@ -637,8 +704,40 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	if opts.Compose {
 		genOpts.ShouldExecute = hasMethod(cp, "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z")
 	}
+	emit := func(i int, name string, data []byte) {
+		if !emitting {
+			w.write(opts.OutDir, name, data)
+		} else if _, err := classFilePath(opts.OutDir, name); err != nil {
+			w.fail(err)
+		} else {
+			h.emit(i, name, cf.SetMajor(data, major))
+		}
+	}
+	generate := only // the files to generate, if not all
+	if only != nil && h.generate != nil {
+		generate = h.generate(files, only)
+	}
+	gen := make([]int, 0, len(files)) // the indices of the files to generate
+	for i, f := range files {
+		if generate == nil || generate[f] {
+			gen = append(gen, i)
+		}
+	}
+	if only != nil || h != nil && h.inlined != nil {
+		var inlines map[*syntax.FunDecl]bool
+		if only != nil {
+			inlines = checkedInlines(files, only)
+		}
+		genOpts.Inlined = func(from *syntax.File, d *syntax.FunDecl) bool {
+			if h.inlined != nil {
+				h.inlined(from, d)
+			}
+			return only == nil || inlines[d]
+		}
+	}
 	parts := make([]*cf.Class, len(files)) // the files' parts of multi-file classes
-	parallel(len(files), opts.Jobs, func(i int) {
+	parallel(len(gen), opts.Jobs, func(k int) {
+		i := gen[k]
 		classes, err := codegen.GenerateFile(files[i], genOpts)
 		if err != nil {
 			genErrs[i] = err
@@ -649,29 +748,44 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 				parts[i] = c.Part
 			}
 			hasFacade[i] = hasFacade[i] || c.Name == files[i].Class()
-			w.write(opts.OutDir, c.Name, c.Bytes)
+			emit(i, c.Name, c.Bytes)
 		}
 	})
 	if err := errors.Join(genErrs...); err != nil {
 		w.wait()
 		return err
 	}
+	if h != nil && h.generated != nil {
+		for _, i := range gen {
+			h.generated(files[i], hasFacade[i])
+		}
+	}
 	// The facades of multi-file classes, from all their parts.
 	byFacade := map[string][]*cf.Class{}
+	partial := map[string]bool{} // the facades some of whose parts aren't generated
 	for i, f := range files {
 		if parts[i] != nil {
 			byFacade[f.Facade] = append(byFacade[f.Facade], parts[i])
+		} else if f.Part != "" && generate != nil && !generate[f] {
+			partial[f.Facade] = true
 		}
 	}
 	for name, ps := range byFacade {
+		if partial[name] {
+			continue
+		}
 		c, err := codegen.MultifileFacade(name, ps)
 		if err != nil {
 			w.wait()
 			return err
 		}
-		w.write(opts.OutDir, c.Name, c.Bytes)
+		emit(-1, c.Name, c.Bytes)
 	}
-	if err := errors.Join(w.wait(), writeModule(opts, files, hasFacade)); err != nil {
+	var moduleErr error
+	if only == nil && !emitting {
+		moduleErr = writeModule(opts, files, hasFacade)
+	}
+	if err := errors.Join(w.wait(), moduleErr); err != nil {
 		return err
 	}
 	opts.Libraries.setOutputs(opts.OutDir, w.names)
@@ -692,32 +806,47 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 // file facades of each package, as kotlinc does: Kotlin compilers and
 // reflection read it to find top-level declarations.
 func writeModule(opts Options, files []*syntax.File, hasFacade []bool) error {
-	facades := map[string][]kmeta.ModulePart{}
+	classes, facades, parts := make([]string, len(files)), make([]string, len(files)), make([]string, len(files))
 	for i, f := range files {
+		classes[i], facades[i], parts[i] = f.Class(), f.Facade, f.Part
+	}
+	return writeModuleOf(opts, classes, facades, parts, hasFacade)
+}
+
+// writeModuleOf is writeModule for files of the given facade classes,
+// multi-file classes' facades and parts (f.Class(), f.Facade, f.Part).
+func writeModuleOf(opts Options, classes, multifile, parts []string, hasFacade []bool) error {
+	facades := map[string][]kmeta.ModulePart{}
+	for i := range classes {
 		if !hasFacade[i] {
 			continue
 		}
-		pkg, name := "", f.Class()
+		pkg, name := "", classes[i]
 		if j := strings.LastIndexByte(name, '/'); j >= 0 {
 			pkg, name = strings.ReplaceAll(name[:j], "/", "."), name[j+1:]
 		}
 		part := kmeta.ModulePart{Name: name}
-		if f.Part != "" {
-			part.Facade = f.Facade[strings.LastIndexByte(f.Facade, '/')+1:]
+		if parts[i] != "" {
+			part.Facade = multifile[i][strings.LastIndexByte(multifile[i], '/')+1:]
 		}
 		facades[pkg] = append(facades[pkg], part)
 	}
+	p := filepath.Join(opts.OutDir, filepath.FromSlash(moduleFile(opts)))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(p, kmeta.WriteModule(facades), 0o644)
+}
+
+// moduleFile returns the slash path of the module's .kotlin_module file
+// under the output directory.
+func moduleFile(opts Options) string {
 	module := opts.ModuleName
 	if module == "" {
 		module = "main"
 	}
-	dir := filepath.Join(opts.OutDir, "META-INF")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
 	// As kotlinc names it: a Gradle module name, root:project, has a ':'.
-	file := strings.ReplaceAll(module, ":", "_") + ".kotlin_module"
-	return os.WriteFile(filepath.Join(dir, file), kmeta.WriteModule(facades), 0o644)
+	return "META-INF/" + strings.ReplaceAll(module, ":", "_") + ".kotlin_module"
 }
 
 // hasMethod reports whether class name on class path cp has method

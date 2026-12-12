@@ -31,6 +31,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
 		u.lookups = nil
 	}
+	if opts.Lookups != nil {
+		u.lookups = opts.Lookups
+	}
 	if len(opts.Ambiguous) > 0 {
 		u.ambiguous = make(map[any]bool, len(opts.Ambiguous))
 		for d := range opts.Ambiguous {
@@ -46,6 +49,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 				frameAssigns: map[varFrame][]types.Type{}, assignsMemo: map[any][]string{}},
 			lookupCaches: lookupCaches{classCache: map[string]classifier{}, starCache: map[string][]classifier{}, funCache: map[funKey][]*types.FunSym{},
 				levelCache: map[levelKey][][]*types.FunSym{}}}
+		// ForCodegen of a file it doesn't check: what the file looks up is
+		// what its last check recorded.
+		checkers[i].noLookups = opts.ForCodegen && opts.Only != nil && !opts.Only[f]
 	}
 	unaliasAnnotations(files)
 	inheritDefaults(files)
@@ -137,6 +143,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		c.markInheritedProtected()
 	}
 	checked := onlyCheckers(checkers, opts)
+	if opts.ForCodegen {
+		checked = checkers
+	}
 	for _, c := range checked {
 		c.defaultImpls()
 	}
@@ -145,7 +154,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	for _, c := range checked {
 		c.inferAll()
 	}
-	if opts.Only != nil && (len(opts.Infer) > 0 || !opts.LazyOperators) {
+	if opts.Only != nil && !opts.ForCodegen && (len(opts.Infer) > 0 || !opts.LazyOperators) {
 		named := func(name string) bool { return opts.Infer[name] || !opts.LazyOperators && isOperatorName(name) }
 		for _, c := range checkers {
 			if !opts.Only[c.file] {

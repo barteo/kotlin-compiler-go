@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 )
 
 // TestServe compiles through serve: a program, one with an error, bad
@@ -75,6 +77,53 @@ func TestServe(t *testing.T) {
 		}
 	}
 	if _, err := os.Stat(filepath.Join(out, "GoodKt.class")); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestServeIncremental compiles incrementally through serve, which passes
+// -ic-cache on as kc does: the second compile of the same sources finds
+// nothing changed.
+func TestServeIncremental(t *testing.T) {
+	lib, _ := classpath.FindStdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "a.kt")
+	if err := os.WriteFile(src, []byte("fun f(): Int = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"-cp", lib, "-time", "-d", filepath.Join(dir, "out"), "-ic-cache", filepath.Join(dir, "ic"), src}
+	b, _ := json.Marshal(args)
+	in := string(b) + "\n" + string(b) + "\n"
+	var answers strings.Builder
+	if err := serve(strings.NewReader(in), &answers, 0); err != nil {
+		t.Fatal(err)
+	}
+	var got []struct {
+		Code int
+		Out  string
+	}
+	for _, line := range strings.Split(strings.TrimSpace(answers.String()), "\n") {
+		var a struct {
+			Code int
+			Out  string
+		}
+		if err := json.Unmarshal([]byte(line), &a); err != nil {
+			t.Fatalf("answer %s: %v", line, err)
+		}
+		got = append(got, a)
+	}
+	if len(got) != 2 {
+		t.Fatalf("%d answers, want 2:\n%s", len(got), answers.String())
+	}
+	for i, want := range []string{"ic       compiled all 1 files: no state", "ic       nothing changed"} {
+		if got[i].Code != 0 || !strings.Contains(got[i].Out, want) {
+			t.Errorf("answer %d: code %d, output:\n%s\nwant %q", i, got[i].Code, got[i].Out, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "out", "AKt.class")); err != nil {
 		t.Error(err)
 	}
 }

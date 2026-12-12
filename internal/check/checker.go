@@ -226,6 +226,7 @@ type lookupCaches struct {
 	funCache   map[funKey][]*types.FunSym
 	levelCache map[levelKey][][]*types.FunSym // see extLevels
 	looked     lookups                        // the lookups recorded (see lookups.go)
+	noLookups  bool                           // set if the file's lookups aren't recorded
 }
 
 // diagnostics are a file's errors and warnings (see errorf and warnf).

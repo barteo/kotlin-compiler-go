@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-ic-cache dir] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -171,6 +171,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	explicitReturnTypes := flags.String("XXexplicit-return-types", "disable", "as kotlinc's -XXexplicit-return-types: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its inferred type, or disable")
 	returnValues := flags.String("Xreturn-value-checker", "default", "kotlinc's return value checker: check (warn of the unused values of calls of must-use declarations, the default), full (also make the program's declarations must-use) or disable")
 	multiPlatform := flags.Bool("Xmulti-platform", false, "compile multiplatform sources' expect and actual declarations, as kotlinc's -Xmulti-platform, without which they are errors")
+	icCache := flags.String("ic-cache", "", "compile incrementally: only the files a change affects, into the output directory, which must hold only what kc wrote there; the directory keeps what the next compile needs")
 	apiVersion := flags.String("api-version", "", "the version of the Kotlin standard library's API the program may use, as kotlinc's -api-version: 2.2 to 2.5 (default 2.5, or the standard library's if older). Declarations of a later @SinceKotlin version are unavailable, and @DeprecatedSinceKotlin's versions are judged against it")
 	var jsr305 []string
 	flags.Func("Xjsr305", "the report level of JSR-305's nicknames and defaults, as kotlinc's -Xjsr305: ignore, warn (the default) or strict; under-migration:level for those annotated @UnderMigration; @fq.Name:level for one annotation class; may be repeated, or a list separated by commas", func(v string) error {
@@ -360,6 +361,28 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	}
 	if *timing {
 		opts.Timing = stderr
+	}
+	var icStats driver.ICStats
+	if *icCache != "" {
+		opts.ICDir, opts.ICStats = *icCache, &icStats
+		if *timing {
+			defer func() {
+				switch {
+				case icStats.Unchanged:
+					fmt.Fprintln(stderr, "ic       nothing changed")
+				case icStats.Whole != "":
+					fmt.Fprintf(stderr, "ic       compiled all %d files: %s\n", len(paths), icStats.Whole)
+				default:
+					n := map[string]bool{}
+					for _, r := range icStats.Rounds {
+						for _, p := range r {
+							n[p] = true
+						}
+					}
+					fmt.Fprintf(stderr, "ic       compiled %d of %d files in %d rounds\n", len(n), len(paths), len(icStats.Rounds))
+				}
+			}()
+		}
 	}
 	if *cpuProfile != "" {
 		f, err := os.Create(*cpuProfile)

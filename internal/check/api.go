@@ -279,6 +279,18 @@ type Options struct {
 	// checked file needs them or not. An analysis that infers nothing it
 	// doesn't need (analysis) sets it.
 	LazyOperators bool
+	// ForCodegen is set, with Only, for a compile that generates code for
+	// the checked files only, as an incremental one: what the checker
+	// works out about the other files' declarations that code generation
+	// reads is worked out as for a check of all files, in the same order,
+	// so the checked files' classes are those of a whole compile. Their
+	// omitted types are inferred up front, as Infer and LazyOperators
+	// would have them, and their DefaultImpls, boxed returns and
+	// serializers are worked out; their bodies aren't checked.
+	ForCodegen bool
+	// Lookups, if it isn't nil, hears of the names each checked file looks
+	// up, as a Recorder that is a LookupRecorder does, without being one.
+	Lookups LookupRecorder
 	// Warnings is set to return the warnings, after the errors, among
 	// the diagnostics: Severity tells them apart. Without it, only the
 	// errors are returned.
@@ -375,13 +387,18 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 	}
 	// checked are the checkers of the files to check (opts.Only).
 	checked := onlyCheckers(checkers, opts)
+	// What code generation reads of the files not checked (ForCodegen).
+	declared := checked
+	if opts.ForCodegen {
+		declared = checkers
+	}
 	for _, c := range checked {
 		c.checkExposure()
 	}
-	for _, c := range checked {
+	for _, c := range declared {
 		c.serialBodies()
 	}
-	for _, c := range checked {
+	for _, c := range declared {
 		c.boxedReturns()
 	}
 	conflicts(checkers, opts.Only)
@@ -418,16 +435,22 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 			}()
 			for c := range work {
 				if ctx.Err() == nil && crash.Load() == nil {
-					if opts.Signatures {
+					switch {
+					case opts.Signatures:
 						c.checkSignatures()
-					} else {
+					case opts.Only != nil && !opts.Only[c.file]:
+						// ForCodegen: what code generation reads of the
+						// declarations, as their annotations.
+						c.allAnnotations()
+						c.constInits()
+					default:
 						c.checkBodies()
 					}
 				}
 			}
 		})
 	}
-	for _, c := range checked {
+	for _, c := range declared {
 		work <- c
 	}
 	close(work)
