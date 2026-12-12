@@ -486,6 +486,9 @@ func (k constRules) nonConstCall(x *syntax.Call, depth int) syntax.Expr {
 	case syntax.IsArrayOf(x):
 		return args() // each element: arrayOf(a, *b, elements = c)
 	case x.Ctor != nil:
+		if isUnsigned(types.ClassType(x.Ctor)) && len(x.Args) == 1 {
+			return args() // UInt(1), as kotlinc evaluates it
+		}
 		if x.Ctor.Retention == types.NoRetention {
 			return x
 		}

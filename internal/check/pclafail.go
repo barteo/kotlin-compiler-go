@@ -246,27 +246,10 @@ func (c *Checker) errorRecvCall(x *syntax.Call, fn *syntax.Member) {
 	if f == nil || len(f.TypeParams) == 0 {
 		return
 	}
-	// A lambda's parameter of a type parameter's type that it declares
-	// gives that type parameter: E of x.each { e: String -> }.
-	given := map[*types.TypeParamSym]bool{}
+	given := lambdaGiven(x, f)
 	lambdas := func(visit func(l *syntax.Lambda, ps []types.Type)) {
-		for i, a := range x.Args {
-			l, ok := a.(*syntax.Lambda)
-			if !ok || l.Ref != nil || l.Recv != nil || f.Params[i].Type.IsExtFunc() {
-				continue
-			}
-			if ps, _, ok := funcParts(f.Params[i].Type.Flex().NonNull()); ok {
-				visit(l, ps)
-			}
-		}
+		forLambdas(x, f, visit)
 	}
-	lambdas(func(l *syntax.Lambda, ps []types.Type) {
-		for j, p := range l.Params {
-			if j < len(ps) && p.Type != nil && ps[j].K == types.TypeParam {
-				given[ps[j].Param()] = true
-			}
-		}
-	})
 	cannot := func(p syntax.Pos, v *types.TypeParamSym) {
 		msg := "cannot infer type for type parameter '" + v.Name + "'. Specify it explicitly."
 		if !given[v] && !c.hasErrorAt(p, msg) {
@@ -326,13 +309,16 @@ func (c *Checker) pclaWrongReceiver(x *syntax.Call, recv syntax.Expr, p syntax.P
 		}
 		rt = c.recvs[len(c.recvs)-1].sym.Type
 	} else {
+		// An explicit receiver of a builder's variable that kc fixed on
+		// demand (see fixedRecvs) contradicts the variable's constraints
+		// in K2, as this does.
 		th, ok := recv.(*syntax.This)
-		if !ok || th.Label != "" {
+		if !c.fixedRecvs[recv] && (!ok || th.Label != "") {
 			return
 		}
 		rt, at = recv.Type(), syntax.StartPos(recv)
 	}
-	if !c.hasStub(rt) {
+	if !c.hasStub(rt) && !c.fixedRecvs[recv] {
 		return
 	}
 	fs := c.wrongRecvFuns(name)
@@ -433,4 +419,34 @@ func (c *Checker) pclaLambdaTail(x syntax.Expr) bool {
 	}
 	s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
 	return ok && s.X == x
+}
+
+// forLambdas calls visit with each lambda argument of call x of f that
+// declares no receiver, for a parameter of a function type that isn't
+// an extension's, and that type's parameter types.
+func forLambdas(x *syntax.Call, f *types.FunSym, visit func(l *syntax.Lambda, ps []types.Type)) {
+	for i, a := range x.Args {
+		l, ok := a.(*syntax.Lambda)
+		if !ok || l.Ref != nil || l.Recv != nil || i >= len(f.Params) || f.Params[i].Type.IsExtFunc() {
+			continue
+		}
+		if ps, _, ok := funcParts(f.Params[i].Type.Flex().NonNull()); ok {
+			visit(l, ps)
+		}
+	}
+}
+
+// lambdaGiven returns the type parameters of f that a lambda argument of
+// call x gives with a parameter of the type parameter's type that it
+// declares a type for: E of x.each { e: String -> }.
+func lambdaGiven(x *syntax.Call, f *types.FunSym) map[*types.TypeParamSym]bool {
+	given := map[*types.TypeParamSym]bool{}
+	forLambdas(x, f, func(l *syntax.Lambda, ps []types.Type) {
+		for j, p := range l.Params {
+			if j < len(ps) && p.Type != nil && ps[j].K == types.TypeParam {
+				given[ps[j].Param()] = true
+			}
+		}
+	})
+	return given
 }

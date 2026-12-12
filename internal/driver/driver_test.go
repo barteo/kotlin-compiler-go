@@ -132,6 +132,17 @@ func runProgram(t *testing.T, java, f, lib string, withLib bool) {
 		srcs, main = sources(t, f), filepath.Join(f, "main.kt")
 	}
 	flagOptions(&opts, kotlincFlags(main))
+	if target := os.Getenv("KC_TEST_JVM_TARGET"); target != "" && opts.JVMTarget == "" {
+		// Another target than kotlinc made the output for: Java 17's
+		// string concatenation, say.
+		opts.JVMTarget = target
+		// Where the output differs at that target (a template that
+		// reads a collection it also changes: indy reads it last),
+		// kotlinc's output at it is in <name>.jvm<target>.out.
+		if w, err := os.ReadFile(strings.TrimSuffix(f, ".kt") + ".jvm" + target + ".out"); err == nil {
+			want = w
+		}
+	}
 	skipPSIGrammar(t, srcs...)
 	if err := Compile(srcs, opts); err != nil {
 		t.Fatalf("compile: %v", err)
@@ -307,7 +318,7 @@ func moduleDeps(path string, outs map[string]string, def []string) []string {
 
 // flagOptions sets the options for kotlinc's flags -jvm-default (enable
 // without it, kotlinc's default),
-// -Xdebug, -Xmulti-platform, -Xjvm-expose-boxed, -jvm-target <version>,
+// -Xdebug, -Xmulti-platform, -Xjvm-expose-boxed, -jvm-target <version>, -Xstring-concat=<mode>,
 // -api-version <version>, -Xjsr305=<level>, -Xjspecify-annotations=<level>,
 // -Xnullability-annotations=<@fq:level>, -opt-in=<marker>,
 // -Xname-based-destructuring=<mode>, -Xexplicit-context-arguments,
@@ -323,6 +334,11 @@ func flagOptions(opts *Options, flags []string) {
 	opts.AllowKotlinPackage = slices.Contains(flags, "-Xallow-kotlin-package")
 	if i := slices.Index(flags, "-jvm-target"); i >= 0 && i+1 < len(flags) {
 		opts.JVMTarget = flags[i+1]
+	}
+	for _, f := range flags {
+		if v, ok := strings.CutPrefix(f, "-Xstring-concat="); ok {
+			opts.StringConcat = v
+		}
 	}
 	if i := slices.Index(flags, "-api-version"); i >= 0 && i+1 < len(flags) {
 		opts.APIVersion = flags[i+1]
@@ -589,6 +605,12 @@ func TestParallelInlineObjects(t *testing.T) {
 // compiling again and again in one process, as these tests do, mustn't
 // make the heap grow. Each compilation used to stay reachable from the
 // process-wide intern table of type arguments, with every class it read.
+//
+// The heap is read after one collection, so that what a goroutine the
+// compilation left running holds counts as kept: the indexes of the class
+// path, built in the background (classpath.Path.Warm), were now and then
+// still being built after Compile returned, on a busy machine, and kept
+// the class path, of 8 MB with the JDK, until they were.
 func TestRetained(t *testing.T) {
 	var cp []string
 	if lib := stdlib(); lib != "" {

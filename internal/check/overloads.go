@@ -32,7 +32,10 @@ type overload struct {
 	vararg  int // the index of the vararg parameter, or -1
 	suspend bool
 	ctor    bool
-	prop    bool // a property, which contextualShadowing compares too
+	// privateCtor is set on a private constructor, an enum class's among
+	// them: a function it conflicts with is reported only at the class.
+	privateCtor bool
+	prop        bool // a property, which contextualShadowing compares too
 	// private is set on a private one, which doesn't conflict with those
 	// of other files.
 	private bool
@@ -176,6 +179,7 @@ func (c *Checker) declOverloads(out []overload, d syntax.Decl, owner *syntax.Cla
 			o.low = lowPriorityMods(mods)
 			o.name, o.tparams, o.ctor = d.Name, d.Sym.TypeParams, true
 			o.private = ctorVisibility(f) == syntax.Private
+			o.privateCtor = o.private || d.Enum
 			o.hidden = f.Hidden
 			out = append(out, o)
 		}
@@ -433,6 +437,16 @@ func overloadConflicts(ovs []overload, reported map[any]bool) {
 				continue
 			}
 			for _, o := range []*overload{a, b} {
+				other := b
+				if o == b {
+					other = a
+				}
+				if !o.ctor && other.ctor && other.privateCtor {
+					// A function named after a class whose constructor it
+					// can't see, an enum class's: kotlinc reports only the
+					// class.
+					continue
+				}
 				if a.c != b.c && a.private != b.private && !o.private {
 					// A private one of one file, and another file's: kotlinc
 					// reports the private one.
@@ -734,8 +748,8 @@ func hiddenFinalProp(prev *types.VarSym, d *syntax.PropDecl) bool {
 // those it inherits but doesn't override: as kotlinc has it, one that
 // takes the same parameters as an inherited one with other type
 // parameters, as fun some(s: String) and an inherited fun <T> some(s:
-// String): T. Only the program's classes are looked at, and functions
-// whose types don't mention type parameters.
+// String): T. Only the program's classes and Java classes are looked
+// at, and functions whose types don't mention type parameters.
 func (c *Checker) inheritedConflicts(d *syntax.ClassDecl, reported map[any]bool) {
 	if d.Sym.Super == nil && len(d.Sym.Interfaces) == 0 {
 		return
@@ -751,7 +765,7 @@ func (c *Checker) inheritedConflicts(d *syntax.ClassDecl, reported map[any]bool)
 			continue
 		}
 		d.Sym.Supertypes(func(s *types.ClassSym) bool {
-			if s == d.Sym || s.External || len(s.TypeParams) > 0 {
+			if s == d.Sym || s.External && !isJavaClass(s) || len(s.TypeParams) > 0 {
 				return true
 			}
 			for _, g := range s.Methods[fd.Name] {

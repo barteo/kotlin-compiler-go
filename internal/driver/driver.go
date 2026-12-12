@@ -72,6 +72,10 @@ type Options struct {
 	// sets their version, and inline functions of class files built for a
 	// higher one are errors, as with kotlinc.
 	JVMTarget string
+	// StringConcat is kotlinc's -Xstring-concat, how string templates
+	// are concatenated from JVM target 9: "indy-with-constants" (the
+	// default if empty), "indy" or "inline".
+	StringConcat string
 	// NoJVMDefault compiles interfaces without JVM default methods, their
 	// bodies in DefaultImpls classes, as kotlinc's -jvm-default=disable.
 	NoJVMDefault bool
@@ -190,6 +194,13 @@ type classWriter struct {
 	errs  []error
 	nanos atomic.Int64 // spent writing, summed over the writers
 	count atomic.Int64
+	// ahead, if set, created some of the files before they were written,
+	// and is told at the end which were (see ahead).
+	ahead   *ahead
+	names   []string      // the classes queued, by internal name, guarded by mu
+	paths   []string      // their files
+	blocked atomic.Int64  // how long write waited at a full queue, summed over its callers
+	waited  time.Duration // how long wait waited for the writers
 }
 
 type classFile struct {
@@ -229,7 +240,18 @@ func (w *classWriter) write(outDir, name string, data []byte) {
 		w.fail(err)
 		return
 	}
-	w.jobs <- classFile{path, cf.SetMajor(data, w.major)}
+	w.mu.Lock()
+	w.names = append(w.names, name)
+	w.paths = append(w.paths, path)
+	w.mu.Unlock()
+	f := classFile{path, cf.SetMajor(data, w.major)}
+	select {
+	case w.jobs <- f:
+	default:
+		start := time.Now()
+		w.jobs <- f
+		w.blocked.Add(int64(time.Since(start)))
+	}
 }
 
 // fail records err as an error of the writes, which wait returns.
@@ -257,10 +279,16 @@ func classFilePath(outDir, name string) (string, error) {
 }
 
 // wait waits for the queued files to be written and returns the errors
-// writing them. No more files may be queued after it.
+// writing them. No more files may be queued after it. The files created
+// ahead that weren't written are removed.
 func (w *classWriter) wait() error {
+	start := time.Now()
 	close(w.jobs)
 	w.wg.Wait()
+	w.waited = time.Since(start)
+	if w.ahead != nil {
+		w.ahead.finish(w.paths)
+	}
 	return errors.Join(w.errs...)
 }
 
@@ -371,6 +399,14 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error, h *hooks) 
 	if !ok {
 		return fmt.Errorf("unsupported JVM target %q: 1.8, or 9 to 28", opts.JVMTarget)
 	}
+	// The class files are created while the sources are parsed and
+	// checked (see ahead): first those of the last compile to the
+	// directory, if they are known. A compile that fails removes them.
+	created := startAhead(opts.OutDir)
+	defer created.finish(nil)
+	if last := opts.Libraries.lastOutputs(opts.OutDir); last != "" {
+		created.add(strings.SplitSeq(last, "\n"))
+	}
 	var javaPaths []string
 	paths = slices.DeleteFunc(slices.Clone(paths), func(p string) bool {
 		if strings.HasSuffix(p, ".java") {
@@ -412,6 +448,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error, h *hooks) 
 	type cpResult struct {
 		cp     *classpath.Path
 		lib    *check.Library
+		warmed func() // waits for cp's indexes: see classpath.Path.Warm
 		done   func() // called once the compile is done with cp
 		shared bool   // cp and lib's classes are opts.Libraries': see Libraries
 		err    error
@@ -440,7 +477,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error, h *hooks) 
 			}
 		}
 		if r.err == nil {
-			r.cp.Warm()
+			r.warmed = r.cp.Warm()
 		}
 		lib := r.lib
 		cpDone <- r
@@ -452,9 +489,12 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error, h *hooks) 
 		close(prefetched)
 	}()
 	openCP := sync.OnceValue(func() cpResult { return <-cpDone })
+	// The compile leaves nothing running: what it started in the
+	// background ends before it returns, also when it didn't need it.
 	defer func() {
 		if r := openCP(); r.err == nil {
 			<-prefetched
+			r.warmed()
 			r.done()
 		}
 	}()
@@ -556,6 +596,9 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error, h *hooks) 
 	if broken {
 		return checkRecovered(files, errLists, softLists, r.lib, opts, major, diags, warnings)
 	}
+	// Listed here, not as they are created: the checker changes the
+	// declarations.
+	created.add(slices.Values(slices.Collect(declaredClasses(files))))
 	if opts.Metro && opts.MetroOptions["enabled"] != "false" && slices.ContainsFunc(files, check.MetroFiles(opts.MetroOptions)) {
 		r.lib.MetroOptions = opts.MetroOptions
 		var err error
@@ -651,12 +694,13 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error, h *hooks) 
 		return err
 	}
 	w := newClassWriter(mkdir, major)
+	w.ahead = created
 	genOpts := codegen.Options{Stdlib: cp.HasKotlin(), Module: opts.ModuleName,
 		Spilling: cp.Has("kotlin/coroutines/jvm/internal/SpillingKt") && !opts.Debug, Compose: opts.Compose,
-		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, Cache: &codegen.Cache{},
+		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, StringConcat: opts.StringConcat, Cache: &codegen.Cache{},
 		APIVersion: opts.APIVersion, Program: codegen.ProgramClasses(files), ClassFile: cp.Load,
 		Inlines: codegen.InlineFiles(files), Lambdas: codegen.LambdaNames(files),
-		PreRelease: opts.Features.On(langfeat.CompanionBlocks) || opts.Features.On(langfeat.RichErrors)}
+		PreRelease: opts.Features.PreRelease()}
 	if opts.Compose {
 		genOpts.ShouldExecute = hasMethod(cp, "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z")
 	}
@@ -744,10 +788,14 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error, h *hooks) 
 	if err := errors.Join(w.wait(), moduleErr); err != nil {
 		return err
 	}
+	opts.Libraries.setOutputs(opts.OutDir, w.names)
 	phase("codegen")
 	if opts.Timing != nil {
-		fmt.Fprintf(opts.Timing, "%-8s %v (%d class files, part of codegen, summed over writers)\n", "write",
-			time.Duration(w.nanos.Load()).Round(time.Microsecond), w.count.Load())
+		fmt.Fprintf(opts.Timing, "%-8s %v (%d class files created ahead, concurrent with parse and check; %d more that weren't written, removed)\n", "create",
+			created.took.Round(time.Microsecond), len(created.files)-created.removed, created.removed)
+		fmt.Fprintf(opts.Timing, "%-8s %v (%d class files, part of codegen, summed over writers; codegen waited for them %v at a full queue, summed over workers, and %v at its end)\n", "write",
+			time.Duration(w.nanos.Load()).Round(time.Microsecond), w.count.Load(),
+			time.Duration(w.blocked.Load()).Round(time.Microsecond), w.waited.Round(time.Microsecond))
 		fmt.Fprintf(opts.Timing, "%-8s %v (Kotlin metadata, part of codegen, summed over workers)\n", "meta",
 			time.Duration(codegen.MetaTime.Swap(0)).Round(time.Microsecond))
 	}

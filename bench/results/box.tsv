@@ -40,7 +40,7 @@ annotations/instances/typeAliasesAndGenericsInterop.kt	pass
 annotations/instances/unsignedAndBooleanArrays.kt	pass		
 annotations/instances/varargInAnnotationParameterInstantiation.kt	pass		
 annotations/instances/withDefaults.kt	pass		
-annotations/intrinsicConstEvaluationInSources.kt	skip	ALLOW_KOTLIN_PACKAGE	
+annotations/intrinsicConstEvaluationInSources.kt	pass		
 annotations/nativeThrows.kt	skip	TARGET_BACKEND: NATIVE	
 annotations/nestedAnnotation.kt	pass		
 annotations/nestedClassesInAnnotations.kt	pass		
@@ -5524,7 +5524,7 @@ package/jsExportNameClash.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR
 package/jsExportNameClashIntermodule.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
 package/kt57353.kt	pass		
 package/nullablePrimitiveNoFieldInitializer.kt	pass		
-package/packageLocalClassNotImportedWithDefaultImport.kt	skip	ALLOW_KOTLIN_PACKAGE	
+package/packageLocalClassNotImportedWithDefaultImport.kt	pass		
 package/packageQualifiedMethod.kt	pass		
 package/privateMembersInImportList.kt	pass		
 package/privateTopLevelPropAndVarInInner.kt	pass		

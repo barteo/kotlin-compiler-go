@@ -16,8 +16,18 @@ func Inspect(node any, f func(any) bool) {
 			Inspect(s, f)
 		}
 		return
-	case Expr:
-		if isNil(n) {
+	// A typed nil expression, as isNil has it, named by its types: a case
+	// of the interface would look the node's type up each time.
+	case *Ident:
+		if n == nil {
+			return
+		}
+	case *Lambda:
+		if n == nil {
+			return
+		}
+	case *Call:
+		if n == nil {
 			return
 		}
 	}

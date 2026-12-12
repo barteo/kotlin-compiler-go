@@ -125,7 +125,8 @@ func (c *Checker) backingFieldType(d *syntax.PropDecl, owner *types.ClassSym) {
 // disallowedFieldType reports an explicit backing field reported for
 // what else property d has, as accessors, whose type isn't a subtype of
 // the property's written type, as kotlinc does too. Its initializer is
-// checked here unless it is checked as the property's.
+// checked here unless it is checked as the property's. The field keeps
+// its type.
 func (c *Checker) disallowedFieldType(d *syntax.PropDecl, owner *types.ClassSym) {
 	bf, sym := d.BackingField, d.Sym
 	if d.Type == nil || d.Field != nil || d.Recv != nil || sym.Type.K == types.Invalid {
@@ -143,6 +144,11 @@ func (c *Checker) disallowedFieldType(d *syntax.PropDecl, owner *types.ClassSym)
 		return
 	}
 	c.fieldNarrows(ft, sym.Type, d.P)
+	if ft.K != types.Invalid && ft != sym.Type {
+		// The accessors' field is of the type written, as kotlinc's:
+		// get() = field.length for lateinit field: String.
+		sym.FieldT = &ft
+	}
 }
 
 // fieldNarrows reports whether a backing field of type ft narrows a

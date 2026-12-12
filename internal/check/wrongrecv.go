@@ -76,6 +76,46 @@ func (c *Checker) wrongRecvProps(name string) []*types.FunSym {
 	return out
 }
 
+// intersectionWrongRecv reports the call (or, with prop, the read) of
+// name on an explicit receiver of an intersection type rt, A & B, that
+// no function of the name takes, as K2 does: it counts as candidates
+// the extensions of the standard library's default imports too, which
+// it doesn't for other receivers (x.count() of an Any x is just
+// unresolved): NONE_APPLICABLE for z.count() of the
+// Comparable<*> & Serializable that if (b) "" else 1 is.
+func (c *Checker) intersectionWrongRecv(p syntax.Pos, name string, rt types.Type, prop bool) bool {
+	if rt.K == types.Invalid || !rt.NonNull().IsIntersection() {
+		return false
+	}
+	return c.wrongReceiver1(p, name, false, func(name string) []*types.FunSym {
+		var out []*types.FunSym
+		if prop {
+			out = c.wrongRecvProps(name)
+		} else {
+			out = c.wrongRecvFuns(name)
+		}
+		seen := map[*types.FunSym]bool{}
+		for _, f := range out {
+			seen[f] = true
+		}
+		for _, r := range c.u.ext.defaultRefs() {
+			var fs []*types.FunSym
+			if prop {
+				fs = c.u.ext.pkgExtPropsIn(r, name)
+			} else {
+				fs = c.u.ext.pkgFunsWhereIn(r, name, false, extFuns, nil)
+			}
+			for _, f := range fs {
+				if !seen[f] && (prop || f.Ext) && !c.hiddenFun(f) && !deprecatedHidden(f) {
+					seen[f] = true
+					out = append(out, f)
+				}
+			}
+		}
+		return out
+	})
+}
+
 // deprecatedHidden reports whether f is deprecated with level HIDDEN,
 // which no call chooses.
 func deprecatedHidden(f *types.FunSym) bool {
@@ -230,11 +270,15 @@ func (c *Checker) recvOutOfBounds(s *system, want types.Type) {
 // of generic extension f a type out of its proper bounds (see
 // recvOutOfBounds): Closeable?'s T of use for a List<Int>.
 func (c *Checker) recvOutOf(f *types.FunSym, rt types.Type, p syntax.Pos) bool {
-	if f.Recv.K == types.Invalid || len(f.TypeParams) == 0 || rt.K == types.Invalid || rt.HasVars() {
+	if f.Recv.K == types.Invalid || len(f.TypeParams) == 0 || rt.K == types.Invalid {
 		return false
 	}
 	s := newSystem(c)
 	want := s.fresh(f.TypeParams, nil, p).Apply(f.Recv)
+	rt, ok := c.stubsFree(s, rt, p)
+	if !ok {
+		return false
+	}
 	s.sub(rt, want)
 	c.recvOutOfBounds(s, want)
 	return slices.ContainsFunc(s.vars, func(tv *tvar) bool { return tv.recvOut })
@@ -307,11 +351,15 @@ func (c *Checker) recvOutReported(x *syntax.Call, best *candidate, s *system) bo
 // INAPPLICABLE_WRONG_RECEIVER). It also reports whether the receiver
 // leaves some type parameter without a proper constraint.
 func (c *Checker) recvContradicts(f *types.FunSym, rt types.Type, p syntax.Pos) (bad, unconstrained bool) {
-	if f.Recv.K == types.Invalid || len(f.TypeParams) == 0 || rt.K == types.Invalid || rt.HasVars() {
+	if f.Recv.K == types.Invalid || len(f.TypeParams) == 0 || rt.K == types.Invalid {
 		return false, false
 	}
 	s := newSystem(c)
 	sub := s.fresh(f.TypeParams, nil, p)
+	rt, ok := c.stubsFree(s, rt, p)
+	if !ok {
+		return false, false
+	}
 	s.sub(rt, sub.Apply(f.Recv))
 	if s.ok {
 		s.complete()
@@ -320,12 +368,35 @@ func (c *Checker) recvContradicts(f *types.FunSym, rt types.Type, p syntax.Pos) 
 		// Variables the receiver doesn't constrain aren't its fault.
 		return false, false
 	}
-	for _, tv := range s.vars {
+	for _, tv := range s.vars[:len(f.TypeParams)] {
 		if len(tv.lower) == 0 && len(tv.upper) == 0 {
 			unconstrained = true
 		}
 	}
 	return true, unconstrained
+}
+
+// stubsFree returns receiver type rt with the builders' variables it
+// mentions (see hasStub) as fresh variables of s, which nothing else
+// constrains, and whether it mentions no other variable: a List<R> of
+// a builder's R is never a Closeable?, whatever R is.
+func (c *Checker) stubsFree(s *system, rt types.Type, p syntax.Pos) (types.Type, bool) {
+	var ps []*types.TypeParamSym
+	other := false
+	rt.Has(func(u types.Type) bool {
+		if u.K == types.TypeVar {
+			if c.stubs[u.Param()] == nil {
+				other = true
+			} else if !slices.Contains(ps, u.Param()) {
+				ps = append(ps, u.Param())
+			}
+		}
+		return false
+	})
+	if other || len(ps) == 0 {
+		return rt, !other
+	}
+	return s.fresh(ps, nil, p).Apply(rt), true
 }
 
 // contradictoryRecv reports, for call x of generic extension f with an

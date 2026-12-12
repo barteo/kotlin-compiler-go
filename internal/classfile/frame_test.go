@@ -24,6 +24,16 @@ func frames(t *testing.T, c *Code) string {
 	return sb.String()
 }
 
+// frameList returns the code's frames, each with locals of its own.
+func (c *Code) frameList() []frame {
+	var out []frame
+	for f := range c.eachFrame {
+		f.locals = slices.Clone(f.locals)
+		out = append(out, f)
+	}
+	return out
+}
+
 func check(t *testing.T, got, want string) {
 	t.Helper()
 	if got != want {

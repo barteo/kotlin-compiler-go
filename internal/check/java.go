@@ -12,6 +12,7 @@ import (
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
+	"github.com/barteo/kotlin-compiler-go/internal/cmap"
 	"github.com/barteo/kotlin-compiler-go/internal/kmeta"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -182,10 +183,11 @@ func (t *classTable) sourceClass(name string) *types.ClassSym {
 // caches hold results that checking asks for again and again: supertypes
 // with their type arguments, and the methods of a class by name.
 type caches struct {
-	supers     sync.Map // superKey -> superResult
-	subclasses sync.Map // classPair -> bool, see isSubclass
-	inters     sync.Map // interKey -> types.Type, see intersect
-	methods    sync.Map // methodsKey -> []*types.FunSym
+	supers     cmap.Map[superKey, superResult]
+	subclasses cmap.Map[classPair, bool]      // see isSubclass
+	inters     cmap.Map[interKey, types.Type] // see intersect
+	unions     cmap.Map[unionKey, types.Type] // see internUnion
+	methods    cmap.Map[methodsKey, []*types.FunSym]
 }
 
 type classPair struct{ cls, target *types.ClassSym }
@@ -461,6 +463,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		if err == nil {
 			cls.FromKotlin = true
+			cls.PreRelease = info.Kotlin.XI&kmeta.XIPreRelease != 0
 			t.loadKotlin(cls, info, kc)
 			return
 		}
@@ -1394,7 +1397,9 @@ func (c *Checker) resolveImports() {
 				memberStars = append(memberStars, imp)
 			} else if a := c.importedAlias(imp.Path); user == nil && a != nil {
 				c.aliasStars = append(c.aliasStars, aliasStar{alias: a, imp: imp})
-			} else if user == nil && !optionalExpectationPackages[imp.Path] {
+			} else if user == nil && !optionalExpectationPackages[imp.Path] && !c.u.isPackage(imp.Path) && !ext.hasPackageTree(name) {
+				// A package with only packages in it, as java, is one all
+				// the same: import java.* imports nothing, as in K2.
 				c.errorf(imp.P, "UNRESOLVED_IMPORT", "unresolved import: %s.*", imp.Path)
 			}
 			continue
@@ -1808,7 +1813,11 @@ type classifier struct {
 // file's package, star imports, then the default imports.
 func (c *Checker) findClassifier(name string) classifier {
 	if c.scope != nil {
-		if k := c.scope.findClass(name); k != nil {
+		var skip func(*types.ClassSym) bool
+		if c.skipClassifier != nil {
+			skip = func(k *types.ClassSym) bool { return c.skipClassifier(classifier{cls: k}) }
+		}
+		if k := c.scope.findClassPast(name, skip); k != nil {
 			return classifier{cls: k} // a local class
 		}
 	}
@@ -2233,9 +2242,14 @@ func (c *Checker) extCalleesFor(name string, rt types.Type, x *syntax.Call) []ca
 		return fits(c.u.ext.pkgFuns(pkg, simple))
 	}
 	// Local extension functions in scope come first.
+	// Each scope's are a level: one whose can't take the call gives way
+	// to the scope around it, Int.foo for 2.foo() past an inner
+	// Long.foo.
 	if c.scope != nil {
-		if out := fits(c.localExts(name)); len(out) > 0 {
-			return out
+		for _, fs := range c.localExtLevels(name) {
+			if out := fits(fs); len(out) > 0 {
+				return out
+			}
 		}
 	}
 	// Those declared in the classes of lambdas' implicit receivers, the
@@ -3162,7 +3176,7 @@ func (c *Checker) javaMethods(cls *types.ClassSym, name string) []*types.FunSym 
 		cache = &c.u.local
 	}
 	if ms, ok := cache.methods.Load(k); ok {
-		return ms.([]*types.FunSym)
+		return ms
 	}
 	ms := javaMethods(cls, name)
 	if len(ms) == 0 && (cls.Interface || cls.Array) && anyMember[name] {
@@ -3666,7 +3680,7 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 	var out []*types.FunSym
 	seen := map[string]bool{}
 	cls.Supertypes(func(s *types.ClassSym) bool {
-		if s != cls && s.Name == "java/lang/Object" && !anyMember[name] && !(name == "clone" && cloneable(cls)) {
+		if s != cls && s.Name == "java/lang/Object" && !anyMember[name] && !(name == "clone" && cloneable(cls)) && !seesObject(cls) {
 			// Kotlin types have Any's members, not Object's wait() or
 			// clone(): a Kotlin Cloneable's.
 			return true
@@ -3749,6 +3763,22 @@ func javaAnnotationHidden(cls *types.ClassSym) bool {
 		return !declared
 	})
 	return !declared
+}
+
+// seesObject reports whether Kotlin sees java.lang.Object's own members,
+// wait() or finalize(), on cls: a program's class or interface that names
+// java.lang.Object as a supertype, with PLATFORM_CLASS_MAPPED_TO_KOTLIN,
+// has them, and so do its subtypes. Other types have only Any's.
+func seesObject(cls *types.ClassSym) bool {
+	if cls.External {
+		return false
+	}
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		found = !s.External && slices.ContainsFunc(s.Supers, func(t types.Type) bool { return t.K == types.Class && t.C.Name == "java/lang/Object" })
+		return !found
+	})
+	return found
 }
 
 // cloneable reports whether cls implements java.lang.Cloneable.
@@ -4118,6 +4148,17 @@ func (c *Checker) staticInvoke1(x *syntax.Call, cls *types.ClassSym, name string
 	return c.staticCall(x, m, cls, want, sink)
 }
 
+// companionInvoke checks call x of a class's name at p, whose Fun is its
+// companion's invoke, as an operator call: an operator imported under
+// the name invoke isn't one, as f1.B(b) for import f1.times as invoke.
+func (c *Checker) companionInvoke(x *syntax.Call, p syntax.Pos, want types.Type, sink *system) types.Type {
+	t := c.call(x, want, sink)
+	if x.Sym != nil && renamedOperator(x.Sym, "invoke") {
+		c.errorf(p, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on 'invoke': operator '%s' is imported as 'invoke'", x.Sym.Name)
+	}
+	return t
+}
+
 // companionInvokes reports whether an invoke operator of object comp, a
 // companion or another, a member or an extension, may take x's arguments.
 func (c *Checker) companionInvokes(comp *types.ClassSym, x *syntax.Call) bool {
@@ -4438,7 +4479,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			m := &syntax.Member{X: objectIdent(comp, p), Name: "invoke"}
 			m.P = p
 			x.Fun = m
-			return c.call(x, want, sink)
+			return c.companionInvoke(x, p, want, sink)
 		}
 		if cls.Sealed && !cls.Interface && !c.inside(cls) && (c.cls == nil || !c.cls.IsSubclassOf(cls)) {
 			// As K2, whose sealed classes' constructors are protected
@@ -4554,7 +4595,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		m := &syntax.Member{X: objectIdent(comp, p), Name: "invoke"}
 		m.P = p
 		x.Fun = m
-		return c.call(x, want, sink)
+		return c.companionInvoke(x, p, want, sink)
 	}
 	if len(cands) == 0 && c.javaSealedCtorCall(cls, p) {
 		c.args(x, nil)
@@ -4864,7 +4905,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				c.args(x, nil)
 				return types.InvalidType
 			}
-			if c.wrongReceiver(fn.P, fn.Name, false) {
+			if c.intersectionWrongRecv(fn.P, fn.Name, rt, false) || c.wrongReceiver(fn.P, fn.Name, false) {
 				c.pclaWrongReceiver(x, fn.X, fn.P, fn.Name)
 				c.args(x, nil)
 				return c.wrongRecvRet
@@ -4925,6 +4966,12 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			fit = false
 		}
 		if !fit || c.refsMissAll(cands, x) && !c.refsMissAll(exts, x) {
+			return c.resolve(x, exts, want, sink)
+		}
+		if c.refResultMisses(ms, rt, x) && !c.refResultMisses(calleeFuns(exts), rt, x) {
+			// Members whose results don't fit the expected type of a
+			// callable reference that makes the call: B::foo for a
+			// (B) -> String is fun B.foo(): String, not a member fun foo().
 			return c.resolve(x, exts, want, sink)
 		}
 		if !x.Operator && hasLambda(x.Args) || len(c.stubs) > 0 {
@@ -5282,7 +5329,28 @@ func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (type
 	if annotElem && x.Getter.Name == x.Name {
 		return c.kclassOfJava(sub.Apply(x.Getter.Ret)), true // a Class element is a KClass
 	}
-	return sub.Apply(x.Getter.Ret), true
+	return notRaw(sub).Apply(x.Getter.Ret), true
+}
+
+// notRaw returns sub, a raw type's members' substitution among them,
+// with its parameters still their erasures but the members' other
+// generic types as declared, as K2 types a raw type's synthetic
+// properties: generic.foo is the List<String> of getFoo(), whose call
+// is a raw List.
+func notRaw(sub types.Subst) types.Subst {
+	raw := false
+	for _, a := range sub {
+		raw = raw || a.Raw
+	}
+	if !raw {
+		return sub
+	}
+	out := make(types.Subst, len(sub))
+	for p, a := range sub {
+		a.Raw = false
+		out[p] = a
+	}
+	return out
 }
 
 // javaDeclTargets are the targets kotlinc gives a Java annotation class

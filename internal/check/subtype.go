@@ -250,6 +250,8 @@ func (c *Checker) argFits(ta, ua types.Arg, declared types.Variance, bound types
 	if ua.V == types.Star {
 		return true
 	}
+	c.argNest++
+	defer func() { c.argNest-- }()
 	v := ua.V
 	if v == types.Inv {
 		v = declared
@@ -289,7 +291,6 @@ func (c *Checker) asSuper(t types.Type, target *types.ClassSym) (types.Type, boo
 	k := superKey{t, target}
 	cache := c.u.cache(t, types.ClassType(target))
 	if r, ok := cache.supers.Load(k); ok {
-		r := r.(superResult)
 		return r.t, r.ok
 	}
 	st, ok := c.asSuper1(t, target, 0)
@@ -316,21 +317,47 @@ func (c *Checker) asSuper1(t types.Type, target *types.ClassSym, depth int) (typ
 			// callsInPlace(block) takes a Function<R>.
 			return types.GenericType(target, []types.Arg{{T: t.A.List[t.A.Len()-1].T}}), true
 		}
-		// A Java supertype's arguments are of platform types, which the
-		// program's own, through another supertype, are more precise
-		// than: class E : B(), A<String?>, for a Java B implementing
-		// A<String>, is an A<String?>.
+		// The supertypes breadth first, as K2 finds the closest
+		// corresponding supertype: interface B : A, X<Int> is an X<Int>
+		// for an A : X<String>. A Java supertype's arguments are of
+		// platform types, which the program's own, through another
+		// supertype, are more precise than: class E : B(), A<String?>,
+		// for a Java B implementing A<String>, is an A<String?>.
 		var first types.Type
 		found := false
-		for _, s := range c.directSupers(t) {
-			if r, ok := c.asSuper1(s, target, depth+1); ok {
-				if !platformArgs(r) {
-					return r, true
-				}
-				if !found {
-					first, found = r, true
+		match := func(r types.Type) bool {
+			if !platformArgs(r) {
+				return true
+			}
+			if !found {
+				first, found = r, true
+			}
+			return false
+		}
+		level := []types.Type{t}
+		seen := map[types.Type]bool{t: true}
+		for d := depth + 1; len(level) > 0 && d <= 50; d++ {
+			var next []types.Type
+			for _, q := range level {
+				for _, s := range c.directSupers(q) {
+					switch {
+					case s.K == types.Class && s.C == target:
+						if match(s) {
+							return s, true
+						}
+					case s.K == types.Class && !(s.C.Func && target.Name == "kotlin/Function"):
+						if !seen[s] {
+							seen[s] = true
+							next = append(next, s)
+						}
+					default:
+						if r, ok := c.asSuper1(s, target, d); ok && match(r) {
+							return r, true
+						}
+					}
 				}
 			}
+			level = next
 		}
 		if found {
 			return first, true
@@ -402,7 +429,7 @@ func (c *Checker) classIsSubclass(cls, target *types.ClassSym, depth int) bool {
 	k := classPair{cls, target}
 	cache := c.u.cache(types.ClassType(cls), types.ClassType(target))
 	if r, ok := cache.subclasses.Load(k); ok {
-		return r.(bool)
+		return r
 	}
 	cls.Ensure()
 	ok := false
@@ -445,7 +472,7 @@ func (c *Checker) directSupers(t types.Type) []types.Type {
 			supers = append(supers, rawType(i))
 		}
 	}
-	s := classSubst(t)
+	s := c.classSubst(t)
 	if s == nil {
 		return supers
 	}
@@ -524,7 +551,51 @@ func (c *Checker) memberSubst(rt types.Type, owner *types.ClassSym) types.Subst 
 	if !ok {
 		return nil
 	}
-	return classSubst(sup)
+	return c.classSubst(sup)
+}
+
+// substKey is what classSubst reads of a class type: its class and its
+// arguments.
+type substKey struct {
+	c *types.ClassSym
+	a *types.Args
+}
+
+// maxSubsts is the number of substitutions a checker keeps.
+const maxSubsts = 512
+
+// classSubst is the function classSubst, whose results the checker keeps
+// by type while it checks its file's bodies: a member access needs its
+// receiver's, and a file's code has the same receivers' types again and
+// again. It keeps only those that are the type's arguments and nothing
+// else: the substitution of a raw type, or of one with a star for an out
+// parameter, has the parameter's bound, which is resolved on demand. No
+// caller changes a substitution it is given.
+func (c *Checker) classSubst(t types.Type) types.Subst {
+	if !c.keepSubsts || len(t.C.TypeParams) == 0 {
+		return classSubst(t)
+	}
+	k := substKey{t.C, t.A}
+	s, ok := c.substs[k]
+	if ok {
+		return s
+	}
+	s = classSubst(t)
+	if t.A == nil || t.A.Len() < len(t.C.TypeParams) {
+		return s
+	}
+	for i, p := range t.C.TypeParams {
+		if t.A.Get(i).V == types.Star && p.Var == types.Out {
+			return s
+		}
+	}
+	if c.substs == nil {
+		c.substs = map[substKey]types.Subst{}
+	} else if len(c.substs) >= maxSubsts {
+		clear(c.substs)
+	}
+	c.substs[k] = s
+	return s
 }
 
 // stubJoin returns the join of a and b, if one has a variable that

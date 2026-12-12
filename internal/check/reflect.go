@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -432,6 +433,9 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		// A static-like member of a class, G<*>::Nested, E?::values (see
 		// staticLHS).
 		if !c.checkStaticLHS(st) {
+			if st.kind == staticNested && c.javaSAMIface(st.nested) {
+				c.errorf(r.NameP, "JAVA_SAM_INTERFACE_CONSTRUCTOR_REFERENCE", "Java SAM interface constructor references are prohibited: %s", refString(r))
+			}
 			return nil, types.InvalidType, false
 		}
 		switch st.kind {
@@ -451,6 +455,15 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			c.bindRef(r, c.value(obj, noWant))
 			r.BoundExpr = obj
 			recv = func() syntax.Expr { return ident(r.Bound.Name) }
+		case staticBlock:
+			// C::f of a companion block's member or a companion
+			// extension, which takes no receiver: the class needs no
+			// type arguments.
+			args := make([]types.Arg, len(st.cls.TypeParams))
+			for i := range args {
+				args[i] = types.Arg{V: types.Star}
+			}
+			recvType, static = types.GenericType(st.cls, args), st.cls
 		default:
 			// E::valueOf, J::staticMethod.
 			recvType = c.classLitType(&syntax.TypeRef{P: st.namePos(), Name: st.name}, true).NonNull()
@@ -471,7 +484,11 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		c.errorf(r.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
 		return nil, types.InvalidType, false
 	case r.Type != nil:
+		n := len(c.errs)
 		recvType = c.classLitType(r.Type, true)
+		if recvType.K == types.Invalid {
+			c.refWrongArity(r, n)
+		}
 		if recvType.K == types.Class && isJavaClass(recvType.C) {
 			static = recvType.C // JavaClass<*>::method, which may be static
 		}
@@ -524,11 +541,16 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 		// A builder's variable is fixed on demand, as for a member
 		// access: otvOwner.provide()::member in a pcla lambda.
+		// One that can't be fixed yet is reported as for a member
+		// access: this.get(0)::extension of a List<R> receiver.
 		t := c.fixedStub(c.value(r.X, noWant))
 		if t.K == types.Invalid {
 			if reportedError(t) {
 				c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
 			}
+			return nil, types.InvalidType, false
+		}
+		if c.unfixedReceiver(r.X, t, r.Name, p) {
 			return nil, types.InvalidType, false
 		}
 		c.bindRef(r, t)
@@ -543,7 +565,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			return nil, types.InvalidType, false
 		}
 		// Only a Kotlin fun interface has a constructor to refer to.
-		if cls := c.lookupClass(r.Name); cls != nil && !cls.Fun && !isAnnotationClass(cls) && cls.KotlinName == "" && c.sam(cls) != nil {
+		if cls := c.lookupClass(r.Name); c.javaSAMIface(cls) {
 			c.errorf(p, "JAVA_SAM_INTERFACE_CONSTRUCTOR_REFERENCE", "Java SAM interface constructor references are prohibited: %s", refString(r))
 			return nil, types.InvalidType, false
 		}
@@ -607,6 +629,10 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	// Some::entries. An enum's entry isn't: My::V is unsupported, as in
 	// K2.
 	staticProp := static != nil && (r.X != nil || r.Type != nil) && (static.Entries == nil && (c.staticFieldOf(static, r.Name) != nil || len(c.companionVarsOf(static, r.Name)) > 0) || r.Name == "entries" && static.Entries != nil && c.u.ext.kotlin)
+	// blockOnly is set where the name is only a companion block's member
+	// or a companion extension, C::f of a class with no member nor
+	// extension f.
+	blockOnly := static != nil && unbound && c.companionStaticNamed(static, r.Name) && !c.hasCallable(static, r.Name) && len(c.extCallees(r.Name, recvType)) == 0 && !c.hasExtProp(r.Name, recvType)
 	staticPropForm := refForm{body: func() syntax.Expr {
 		if r.X == nil { // JavaClass?::staticField, TA?::staticField
 			return member(javaQualifier(static, r.Type.P), r.Name)
@@ -617,11 +643,19 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	case nested != nil:
 		// Outer.Nested(...), with the expected parameters or else those of
 		// its only constructor.
+		if c.javaSAMIface(nested) {
+			c.errorf(r.NameP, "JAVA_SAM_INTERFACE_CONSTRUCTOR_REFERENCE", "Java SAM interface constructor references are prohibited: %s", refString(r))
+			return nil, types.InvalidType, false
+		}
 		ps := slices.Clone(w.params)
 		if !w.known {
 			ctors := nested.Ctors
 			if nested.Ctor != nil {
 				ctors = append([]*types.FunSym{nested.Ctor}, ctors...)
+			}
+			if f := c.samCtorRef(ensured(nested)); f != nil {
+				// Outer::FunI, a nested fun interface's SAM constructor.
+				ctors = []*types.FunSym{f}
 			}
 			if len(ctors) != 1 || len(nested.TypeParams) > 0 {
 				c.errorf(p, "OVERLOAD_RESOLUTION_AMBIGUITY", "not enough information to infer the constructor of %s: specify the expected function type", refString(r))
@@ -634,10 +668,16 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 		f := staticForm(ps)
 		name, _ := c.typeName(r.X)
-		if nested.Outer != nil && (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) {
+		own := internalToDotted.Replace(nested.Name)
+		if (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) && !strings.HasSuffix(own, "."+r.Name) && own != r.Name {
+			// The expansion of a nested typealias through another,
+			// GtoNG<Nothing>::Nested for typealias GtoNG<C> = NG and NG's
+			// typealias Nested = TopLevel: the class's own name.
+			f.body = func() syntax.Expr { return call(qualifiedExpr(own, p), ps, 0) }
+		} else if nested.Outer != nil && (r.X == nil || c.lookupClass(name+"."+r.Name) == nil) {
 			// Through a typealias, Alias::Nested, or G<*>::Nested: the
 			// class's own name, which a.b.Alias.Nested(...) isn't.
-			outer := strings.NewReplacer("/", ".", "$", ".").Replace(nested.Outer.Name)
+			outer := internalToDotted.Replace(nested.Outer.Name)
 			f.body = func() syntax.Expr {
 				var x syntax.Expr
 				for i, n := range strings.Split(outer, ".") {
@@ -651,6 +691,11 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			}
 		}
 		forms = append(forms, f)
+	case w.prop && blockOnly && w.prop1:
+		// C::f of a companion block's property, which has no receiver,
+		// for a KProperty1<C, T>.
+		c.errorf(r.NameP, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s takes no receiver", refString(r))
+		return nil, types.InvalidType, false
 	case w.prop:
 		if staticProp && !w.prop1 {
 			return c.kpropLambda(x, staticPropForm, false)
@@ -672,6 +717,12 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			}
 		}
 		switch {
+		case blockOnly:
+			// Only a companion block's member or a companion extension,
+			// which takes no receiver: the expected type's parameters.
+			if len(ps) == 0 && staticProp {
+				forms = append(forms, staticPropForm)
+			}
 		case !unbound:
 			if len(ps) == 0 && !c.namesClass(r, recv != nil) {
 				forms = append(forms, propForm(ps))
@@ -746,6 +797,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 					rt = r.Bound.Type
 				}
 				sub = c.memberSubst(rt, f.Owner.Outer)
+				if vs, ok := c.pclaRefSubs[r]; ok {
+					sub = maps.Clone(sub)
+					if sub == nil {
+						sub = types.Subst{}
+					}
+					maps.Copy(sub, vs) // see pclaRefVars
+				}
 			}
 			if len(f.TypeParams) > 0 {
 				rt := recvType
@@ -755,6 +813,9 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				var ok bool
 				if sub, ok = c.recvTypeArgs(f, rt); !ok && rt.K == types.Invalid && r.X == nil && r.Type == nil {
 					sub, _ = c.implicitRecvTypeArgs(f)
+				}
+				if vs, ok := c.pclaRefSubs[r]; ok {
+					sub = vs // see pclaRefVars
 				}
 			}
 			// A vararg's parameter takes its array, which the call spreads,
@@ -792,6 +853,8 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				// A builtin type's member: Boolean::not, String::plus.
 				forms = append(forms, funForm(append(ps, bps...)))
 			}
+		} else if c.stringCtorRef(r) {
+			forms = append(forms, funForm(nil)) // ::String, String()
 		} else if r.X == nil && r.Type == nil {
 			// An implicit receiver's builtin member, the innermost first:
 			// ::toString in with(1) { }.
@@ -864,7 +927,34 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			tail = newSystem(c)
 			c.tailBlock, c.tailSink = x.Body, tail
 		}
+		savedBody, savedRet, savedSys, savedWritten := c.refBody, c.refRet, c.refSys, c.refWritten
+		c.refBody, c.refRet, c.refSys, c.refWritten = nil, types.InvalidType, nil, types.InvalidType
+		if call, isCall := x.Body.Stmts[0].(*syntax.ExprStmt).X.(*syntax.Call); isCall && expected {
+			switch {
+			case w.ret.K != types.Invalid && !w.ret.HasVars():
+				c.refBody, c.refRet = call, w.ret
+			case w.ret.K == types.Invalid && w.retSys != nil:
+				c.refBody, c.refRet, c.refSys = call, w.retHint, w.retSys
+			}
+			if c.refBody != nil && unbound {
+				c.refWritten = recvType
+			}
+		}
+		savedNone := c.refNoneFit
+		c.refNoneFit = false
 		ps, rt, ok := c.checkLambda1(x, w)
+		if c.refNoneFit {
+			// None of the functions the reference names gives the result
+			// its expected type wants: K2's NONE_APPLICABLE, not the
+			// ambiguity of the call it makes.
+			for _, e := range c.errs[n:] {
+				if e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY" && e.Pos == c.refBody.P {
+					e.Name = "NONE_APPLICABLE"
+					e.Msg = fmt.Sprintf("none of the candidates for %s fits the type expected of it", refString(r))
+				}
+			}
+		}
+		c.refBody, c.refRet, c.refSys, c.refNoneFit, c.refWritten = savedBody, savedRet, savedSys, savedNone, savedWritten
 		if ok && len(c.errs) == n && samConvertedArg(x) {
 			c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s takes a fun interface, which a callable reference's parameter isn't converted to", refString(r))
 		}
@@ -880,6 +970,12 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				if ok && w.ret.K == types.Unit {
 					c.unitRefVar(x, p)
 				}
+			} else if blockOnly && expected {
+				// None of the forms of a member without a receiver takes
+				// the expected type's parameters: K2's one candidate.
+				c.errs = c.errs[:n]
+				c.errorf(r.NameP, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s doesn't take the expected type's parameters", refString(r))
+				return nil, types.InvalidType, false
 			} else {
 				c.inapplicableRef(n, p, r.Bound)
 				if k := len(c.refFuns(r, recvType, static, recv != nil)); k > 1 {
@@ -1072,7 +1168,7 @@ func typesString(ts []types.Type) string {
 // class, ::C, which is its constructor even if the class has a companion
 // object that the name could also denote.
 func (c *Checker) namesClass(r *syntax.CallableRef, bound bool) bool {
-	return r.X == nil && r.Type == nil && !bound && c.lookupClass(r.Name) != nil
+	return r.X == nil && r.Type == nil && !bound && (c.lookupClass(r.Name) != nil || c.stringCtorRef(r))
 }
 
 // refParam names the i'th parameter of a reference's lambda.
@@ -1164,16 +1260,87 @@ func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.
 	case len(fs) == 0 && recvType.K != types.Invalid && c.wrongOuterAlias(r.NameP, r.Name, recvType):
 		// Outer::TA of a typealias TA = Inner.InnerInner.
 		return nil, false
+	case len(fs) == 0 && recvType.K != types.Invalid && !bound && c.refWrongReceiver(r, recvType):
+		return nil, false
 	case len(fs) == 0:
 		return nil, true
 	case len(fs) > 1:
 		c.errorf(p, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity for %s: specify the expected function type", refString(r))
 		return nil, false
+	case (len(fs[0].TypeParams) > 0 && !c.recvTypeArgsOK(fs[0], recvType, r, bound) && !c.implicitRecvTypeArgsOK(fs[0], r, recvType, bound) || fs[0].Owner != nil && len(fs[0].Owner.TypeParams) > outerParams(fs[0].Owner) && fs[0].Name == "<init>") && c.pclaRefVars(p, r, fs[0], recvType, bound):
+		return fs[0], true
 	case len(fs[0].TypeParams) > 0 && !c.recvTypeArgsOK(fs[0], recvType, r, bound) && !c.implicitRecvTypeArgsOK(fs[0], r, recvType, bound) || fs[0].Owner != nil && len(fs[0].Owner.TypeParams) > outerParams(fs[0].Owner) && fs[0].Name == "<init>":
 		c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "not enough information to infer type arguments of %s: specify the expected function type", refString(r))
 		return nil, false
 	}
 	return fs[0], true
+}
+
+// refWrongReceiver reports unbound reference r, of which receiver type rt
+// has no member nor extension, as K2 does where extensions of its name
+// take other receivers only: UNRESOLVED_REFERENCE_WRONG_RECEIVER for
+// one, NONE_APPLICABLE for several, C<*>?::extFoo of fun
+// C.Companion.extFoo(). It reports whether there are such extensions.
+func (c *Checker) refWrongReceiver(r *syntax.CallableRef, rt types.Type) bool {
+	if cls := c.classOf(rt.NonNull()); cls == nil || c.hasCallable(cls, r.Name) || c.hasInner(cls, r.Name) {
+		return false
+	}
+	if _, ok := builtinRefParams(rt, r.Name); ok || c.hasExtProp(r.Name, rt) {
+		return false
+	}
+	var fs []*types.FunSym
+	for _, f := range append(c.wrongRecvFuns(r.Name), c.wrongRecvProps(r.Name)...) {
+		if f.Recv.K != types.Invalid && c.recvFits(rt.NonNull(), f.Recv) {
+			return false // C?::f of fun C.f(), reported as such
+		}
+		fs = append(fs, f)
+	}
+	switch len(fs) {
+	case 0:
+		return false
+	case 1:
+		c.errorf(r.NameP, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", r.Name, fs[0].Recv)
+	default:
+		c.errorf(r.NameP, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes the receiver", len(fs), r.Name)
+	}
+	return true
+}
+
+// refWrongArity reports the right side of reference r whose left side,
+// a class or a typealias without outer classes written, has the wrong
+// number of type arguments, of which the errors since the n-th are the
+// only ones: as K2, which resolves the right side on the class with error
+// arguments, NG<*>::foo is unresolved where NG has no member foo, and
+// extensions of other receivers make it a wrong receiver.
+func (c *Checker) refWrongArity(r *syntax.CallableRef, n int) {
+	ref := r.Type
+	if ref.Outer != nil || len(c.errs) == n {
+		return
+	}
+	for _, e := range c.errs[n:] {
+		if e.Name != "WRONG_NUMBER_OF_TYPE_ARGUMENTS" {
+			return
+		}
+	}
+	cls := c.lookupClass(ref.Name)
+	if cls == nil || ensured(cls).Inner {
+		return
+	}
+	args := make([]types.Arg, len(cls.TypeParams))
+	for i := range args {
+		args[i] = types.Arg{T: types.InvalidType}
+	}
+	t := types.GenericType(cls, args)
+	if ref.Nullable {
+		t = t.Nullable()
+	}
+	if len(c.refFuns(r, t, nil, false)) > 0 || c.hasCallable(cls, r.Name) || c.hasInner(cls, r.Name) || c.hasExtProp(r.Name, t) {
+		return
+	}
+	if _, ok := builtinRefParams(t, r.Name); ok || c.refWrongReceiver(r, t) {
+		return
+	}
+	c.errorf(r.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
 }
 
 // refVarargOf is refVararg for any reference: the place of the vararg's
@@ -1190,7 +1357,7 @@ func (c *Checker) refVarargOf(r *syntax.CallableRef, recvType types.Type, static
 		fs = []*types.FunSym{f} // ::arrayOf, built in
 	}
 	for _, f := range fs {
-		ensureFun(f)
+		peekFun(f)
 		i := slices.IndexFunc(f.Params, func(q *types.VarSym) bool { return q.Vararg })
 		if i < 0 {
 			continue
@@ -1262,6 +1429,9 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 		if c.u.ext.kotlin && len(fs) == 0 {
 			fs = append(fs, c.kotlinFuns(r.Name, false)...)
 		}
+		if c.stringCtorRef(r) {
+			return nil // String(), see stringCtorRef
+		}
 		if cls := c.lookupClass(r.Name); cls != nil {
 			cls.Ensure()
 			if f := c.samCtorRef(cls); f != nil {
@@ -1278,6 +1448,13 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 		for i := len(c.recvs) - 1; i >= 0 && len(fs) == 0; i-- {
 			if cls := c.classOf(c.scope.narrowed(c.recvs[i].sym).NonNull()); cls != nil {
 				fs = c.accessible(cls, c.javaMethods(cls, r.Name))
+				if n, _ := c.innerNamed(cls, r.Name); len(fs) == 0 && n != nil && !c.recvs[i].outer {
+					// An inner class's constructor, which takes the
+					// receiver as its outer instance: ::Inner in a fun
+					// Outer.f().
+					n.Ensure()
+					fs = userCtors(n)
+				}
 			}
 		}
 		if len(fs) == 0 && c.ownCls() != nil {
@@ -1317,6 +1494,20 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 		}
 	}
 	return fs
+}
+
+// stringCtorRef reports whether reference r is ::String of kotlin.*'s
+// constructor String(), which comes before kotlin.text.*'s functions
+// String(bytes) and others, as the default imports' levels are in K2,
+// where no function of the name is declared or imported otherwise.
+func (c *Checker) stringCtorRef(r *syntax.CallableRef) bool {
+	if r.Name != "String" || r.X != nil || r.Type != nil || r.Bound != nil || c.lookupClass(r.Name) != nil {
+		return false
+	}
+	if ls, _ := c.scope.findFuns(r.Name); len(ls) > 0 {
+		return false
+	}
+	return len(c.topFuns(r.Name)) == 0 && len(c.funImports[r.Name]) == 0
 }
 
 // mostSpecificFun returns the most specific of functions fs, which a
@@ -1929,6 +2120,12 @@ func (c *Checker) refNested(outer, name string) *types.ClassSym {
 	if cls == nil {
 		if o := c.lookupClass(outer); o != nil && c.lookupAlias(outer) != nil {
 			cls = c.nestedOf(o, name)
+			if o.Ensure(); cls == nil && o.Aliases[name] != nil {
+				// A nested typealias through one of the outer class:
+				// GtoG::Nested, for typealias GtoG<B> = G<B> and G's
+				// typealias Nested = Other.
+				cls = c.aliasClass(o.Aliases[name])
+			}
 		}
 	}
 	if cls == nil || ensured(cls).Object || cls.Inner {
@@ -1938,6 +2135,12 @@ func (c *Checker) refNested(outer, name string) *types.ClassSym {
 		return nil
 	}
 	return cls
+}
+
+// javaSAMIface reports whether cls is a Java SAM interface, which, unlike
+// a Kotlin fun interface, has no constructor a reference can name.
+func (c *Checker) javaSAMIface(cls *types.ClassSym) bool {
+	return cls != nil && !cls.Fun && !isAnnotationClass(cls) && cls.KotlinName == "" && c.sam(cls) != nil
 }
 
 func (c *Checker) hasCallable(cls *types.ClassSym, name string) bool {

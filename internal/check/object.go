@@ -70,6 +70,8 @@ func (c *Checker) nestedClassifier(name string) classifier {
 		if found == (classifier{}) && k.Companion != nil && !k.Companion.External && k.Companion != c.supersOf {
 			if n := k.Companion.Nested[name]; n != nil {
 				found = classifier{cls: n}
+			} else if a := k.Companion.Aliases[name]; a != nil {
+				found = classifier{alias: a}
 			}
 		}
 		if found != (classifier{}) && (c.skipClassifier == nil || !c.skipClassifier(found)) {
@@ -252,7 +254,7 @@ func (c *Checker) ctorClassPast(name string, x *syntax.Call) classifier {
 // take x, without an invoke operator that may, of its companion block,
 // or of a companion object that isn't hidden.
 func (c *Checker) ctorUnusable(cls *types.ClassSym, x *syntax.Call) bool {
-	if cls == nil || cls.External || cls.Local {
+	if cls == nil || cls.External {
 		return false
 	}
 	cls.Ensure()
@@ -452,6 +454,22 @@ func (c *Checker) objectMethods(name string, x *syntax.Call) *types.ClassSym {
 	return first
 }
 
+// objectInner returns the innermost object in scope with an inner class
+// named name, its own or a superclass's, and no class of the name in
+// scope otherwise, or nil: Inner<Char>() in a class whose companion is
+// an Outer<String> is Companion.Inner<Char>().
+func (c *Checker) objectInner(name string) *types.ClassSym {
+	if c.findClass(name) != nil {
+		return nil
+	}
+	for _, obj := range c.scopeObjects() {
+		if n, _ := c.innerNamed(obj, name); n != nil {
+			return obj
+		}
+	}
+	return nil
+}
+
 // objectExtension returns the innermost object in scope with an
 // extension function named name that may take x's arguments, or nil.
 // An object whose own methods may take them comes first.
@@ -589,7 +607,11 @@ func (c *Checker) staticFieldOf(cls *types.ClassSym, name string) *types.VarSym 
 	}
 	if outer := c.u.ext.class(cls.Name[:i]); outer != nil {
 		if outer.Ensure(); outer.Companion == cls {
-			return c.visibleJavaField(outer, name)
+			// Not a companion block's property, a static of the outer
+			// class too, but not the companion object's.
+			if f := c.visibleJavaField(outer, name); f != nil && !f.CompanionBlock {
+				return f
+			}
 		}
 	}
 	return nil
@@ -736,6 +758,12 @@ func (c *Checker) staticInScope(name string) *types.ClassSym {
 			}
 			if java == nil && hasBlockStatic(s.Statics[name]) && c.blockStaticSeen(s, name) {
 				return s // a Kotlin superclass's companion block member
+			}
+			if !s.External && s.Entries != nil && len(s.Statics[name]) > 0 {
+				// An enum entry's body: its enum's values(), valueOf(...)
+				// and entries, before java.lang.Enum's valueOf(Class,
+				// String).
+				return s
 			}
 			if s.External && s.KotlinName == "" && len(s.Statics[name]) > 0 {
 				if java != nil {

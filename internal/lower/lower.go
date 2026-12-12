@@ -131,6 +131,10 @@ type lowerer struct {
 
 	suppressInvisible, suppressShadowed, suppressDSL bool
 
+	// introducedAt and locals mirror the parser's flags of the same
+	// names (see syntax.File.NoIntroducedAt and NoLocals).
+	introducedAt, locals bool
+
 	// noTrailing is set while lowering where a brace after an expression
 	// isn't a trailing lambda for kc: a delegate in a class header.
 	noTrailing bool
@@ -254,6 +258,8 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 	f.SuppressInvisible = l.suppressInvisible
 	f.SuppressShadowed = l.suppressShadowed
 	f.SuppressDSL = l.suppressDSL
+	f.NoIntroducedAt = !l.introducedAt
+	f.NoLocals = !l.locals
 	f.Annotated = l.annotated
 	f.PropTypeArgs = l.propTypeArgs
 	f.PropTypeArgLists = l.propTypeArgLists
@@ -385,7 +391,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || missingType(e) || annotatedNothing(e) || namelessRef(e) || namelessFun(e.Parent()) && !prev(e).Valid() && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -403,6 +409,51 @@ func nonLocalDestructuring(e psi.NodeRef) bool {
 	}
 	k := d.Parent().NumericKind()
 	return k == psi.KindFILE || k == psi.KindCLASS_BODY
+}
+
+// namelessTypeParam reports whether the psi error element e is a type
+// parameter's keyword for a name, fun <break> f(), which the lowering
+// keeps with no usable name, as FIR does.
+func namelessTypeParam(e psi.NodeRef) bool {
+	p := e.Parent()
+	return e.NumericKind() == psi.KindERROR_ELEMENT && p.NumericKind() == psi.KindTYPE_PARAMETER && !child(p, psi.KindIDENTIFIER).Valid() && !next(e).Valid() && !prev(e).Valid()
+}
+
+// typeParamListTail reports whether the psi error element e ends a type
+// parameter list that has no '>', class C<'T> { open fun f(), whose
+// parameters FIR keeps as it ignores the tokens after them.
+func typeParamListTail(e psi.NodeRef) bool {
+	p := e.Parent()
+	return e.NumericKind() == psi.KindERROR_ELEMENT && p.NumericKind() == psi.KindTYPE_PARAMETER_LIST && !next(e).Valid() && !has(p, psi.KindGT)
+}
+
+// accessorExpected reports whether the psi error element e is the empty
+// one that ends a property with an initializer where psi expects an
+// accessor, val o = data object : I {}, which FIR keeps with its
+// initializer.
+func accessorExpected(e psi.NodeRef) bool {
+	p := e.Parent()
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && !next(e).Valid() &&
+		p.NumericKind() == psi.KindPROPERTY && has(p, psi.KindEQ) && prev(e).Valid() && prev(e).NumericKind() != psi.KindEQ
+}
+
+// argTypeSpec reports whether the psi error element e is a type after an
+// argument, f(c: A), which FIR leaves out of the call.
+func argTypeSpec(e psi.NodeRef) bool {
+	return e.NumericKind() == psi.KindERROR_ELEMENT && e.Parent().NumericKind() == psi.KindVALUE_ARGUMENT_LIST &&
+		prev(e).NumericKind() == psi.KindVALUE_ARGUMENT && first(e).NumericKind() == psi.KindCOLON
+}
+
+// destructuringClose reports whether the psi error element e is where a
+// destructuring's closing bracket is missing or mistyped, [a, b) -> or
+// [a, b -> in a lambda's parameters, whose entries FIR keeps.
+func destructuringClose(e psi.NodeRef) bool {
+	d := e.Parent()
+	if e.NumericKind() != psi.KindERROR_ELEMENT || d.NumericKind() != psi.KindDESTRUCTURING_DECLARATION || next(e).Valid() || d.Parent().NumericKind() != psi.KindVALUE_PARAMETER {
+		return false
+	}
+	c := first(e)
+	return !c.Valid() || !next(c).Valid() && (c.NumericKind() == psi.KindRPAR || c.NumericKind() == psi.KindRBRACKET)
 }
 
 // annotatedNothing reports whether the psi node e is the empty error
@@ -537,20 +588,54 @@ func errorCallee(e psi.NodeRef) bool {
 		(has(c, psi.KindVALUE_ARGUMENT_LIST) || has(c, psi.KindLAMBDA_ARGUMENT))
 }
 
+// missingInit reports whether the psi node n, a PROPERTY or a FUN, has
+// an = with nothing after it but psi's empty error element, val x: Int =
+// or fun f(): Int =, which FIR builds without an initializer or a body.
+func missingInit(n psi.NodeRef) bool {
+	if k := n.NumericKind(); k != psi.KindPROPERTY && k != psi.KindFUN {
+		return false
+	}
+	eq := n.ChildKind(psi.KindEQ)
+	if !eq.Valid() || exprAfter(n, psi.KindEQ).Valid() {
+		return false
+	}
+	e := next(eq)
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid()
+}
+
+// missingInitError reports whether the psi node e is an error element of
+// a PROPERTY or a FUN that missingInit lowers without an initializer:
+// the empty one after =, or, in a property, one of stray tokens after it,
+// val x: Int = ? (Property getter or setter expected).
+func missingInitError(e psi.NodeRef) bool {
+	p := e.Parent()
+	if e.NumericKind() != psi.KindERROR_ELEMENT || !missingInit(p) {
+		return false
+	}
+	if prev(e).NumericKind() == psi.KindEQ {
+		return true
+	}
+	return p.NumericKind() == psi.KindPROPERTY && inertError(e) && prev(e).NumericKind() == psi.KindERROR_ELEMENT && prev(prev(e)).NumericKind() == psi.KindEQ
+}
+
 // namelessFun reports whether the psi node n is the function psi makes
 // of a block where a declaration is expected, { ... } at the top level:
-// an empty error element, then the block.
+// an empty error element, then the block, maybe after modifiers,
+// @A companion { ... } in a class without companion blocks.
 func namelessFun(n psi.NodeRef) bool {
 	e := first(n)
+	if e.NumericKind() == psi.KindMODIFIER_LIST {
+		e = next(e)
+	}
 	return n.NumericKind() == psi.KindFUN && e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() &&
 		next(e).NumericKind() == psi.KindBLOCK && !next(next(e)).Valid()
 }
 
 // emptySelector reports whether the psi node e is the empty error element
 // of a qualified expression without its selector, f()., whose lowering
-// keeps the receiver as FIR does. A receiver of names only may be a
-// package or a class, which FIR resolves differently, and isn't kept,
-// but in a string template.
+// keeps the receiver as FIR does. FIR resolves a receiver of names only,
+// E. or kotlin., as a value: a class without a companion object or a
+// package is an error there too.
 func emptySelector(e psi.NodeRef) bool {
 	p := e.Parent()
 	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() || next(e).Valid() ||
@@ -560,20 +645,7 @@ func emptySelector(e psi.NodeRef) bool {
 	if k := prev(e).NumericKind(); k != psi.KindDOT && k != psi.KindSAFE_ACCESS {
 		return false
 	}
-	x := exprChild(p)
-	if p.Parent().NumericKind() == psi.KindLONG_STRING_TEMPLATE_ENTRY && x.NumericKind() == psi.KindREFERENCE_EXPRESSION {
-		// But a single name in a template, "${buf.}", which kotlinc
-		// resolves as a value.
-		return true
-	}
-	for x.NumericKind() == psi.KindDOT_QUALIFIED_EXPRESSION {
-		ops := operands(x)
-		if len(ops) != 2 || ops[1].NumericKind() != psi.KindREFERENCE_EXPRESSION {
-			return true
-		}
-		x = ops[0]
-	}
-	return x.Valid() && x.NumericKind() != psi.KindREFERENCE_EXPRESSION
+	return exprChild(p).Valid()
 }
 
 // missingCtorKeyword reports whether the psi error element e is where
@@ -606,6 +678,9 @@ func (l *lowerer) recoverable(e psi.NodeRef) bool {
 		return true
 	}
 	if unnamedSubject(p) {
+		return true
+	}
+	if namelessCtorParam(p) && prev(e).Valid() {
 		return true
 	}
 	if p.NumericKind() == psi.KindVALUE_PARAMETER && emptyParam(p) && p.Parent().NumericKind() == psi.KindVALUE_PARAMETER_LIST &&

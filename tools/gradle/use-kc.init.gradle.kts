@@ -359,6 +359,8 @@ if (gradle.parent == null) {
       // The report level of jSpecify's annotations, as kotlinc's -Xjspecify-annotations: warn
       // or ignore for a module that isn't ready for their errors yet; the last one counts.
       freeArgs.filter { it.startsWith("-Xjspecify-annotations=") }.forEach { args += it }
+      // How string templates are concatenated, as kotlinc's -Xstring-concat: the last one counts.
+      freeArgs.filter { it.startsWith("-Xstring-concat=") }.forEach { args += it }
       // Language features, as kotlinc's -XXLanguage:+Name and the experimental features' own
       // flags, in order. kc fails a compile that turns on a feature it can't, and kotlinc then
       // compiles the module (see KC_STRICT).

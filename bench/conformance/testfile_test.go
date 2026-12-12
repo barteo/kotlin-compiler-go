@@ -38,7 +38,8 @@ func TestLanguageSkip(t *testing.T) {
 		{"// LANGUAGE: +NullableNothingInReifiedPosition\n", ""},
 		{"// LANGUAGE: +PrioritizedEnumEntries\n", ""},
 		{"// LANGUAGE: -ForbidParenthesizedLhsInAssignments\n", ""},
-		{"// LANGUAGE: +ForbidParenthesizedLhsInAssignments\n", "LANGUAGE"},
+		{"// LANGUAGE: +ForbidParenthesizedLhsInAssignments\n", ""},
+		{"// LANGUAGE: +ReportEscapingCapturedVariable\n", "LANGUAGE"},
 		{"// LANGUAGE: +ProhibitExtendingAnnotationClasses\n", ""},
 		{"// LANGUAGE: -ProhibitExtendingAnnotationClasses\n", "LANGUAGE"},
 		{"// LANGUAGE: +ContextParameters +ForbidExposingLessVisibleTypesInInline\n", ""},
@@ -212,8 +213,50 @@ func TestLanguageFlags(t *testing.T) {
 			t.Fatal(err)
 		}
 		test.root = root + "/"
-		if got := languageFlags(test); !slices.Equal(got, tt.want) {
+		if got := languageFlags(test, test.modules[0]); !slices.Equal(got, tt.want) {
 			t.Errorf("%d: %s %q: flags %q, want %q", i, tt.path, tt.directive, got, tt.want)
+		}
+	}
+}
+
+// Each module gets the LANGUAGE directives before the first module and
+// its own, not another module's.
+func TestLanguageFlagsPerModule(t *testing.T) {
+	tests := []struct {
+		path, src string
+		want      [][]string
+	}{
+		{"diagnostics/tests/a.kt",
+			"// LANGUAGE: +ExplicitContextArguments\n// MODULE: m1\n// LANGUAGE: +CompanionBlocks\n// FILE: m1.kt\nclass C\n// MODULE: m2(m1)\n// LANGUAGE: -CompanionBlocks\n// FILE: m2.kt\nfun f() {}\n",
+			[][]string{
+				{"-XXLanguage:+ExplicitContextArguments", "-XXLanguage:+CompanionBlocks"},
+				{"-XXLanguage:+ExplicitContextArguments"},
+			}},
+		// A module's LANGUAGE turns its directory's feature off for it alone.
+		{"diagnostics/tests/collectionLiterals/a.kt",
+			"// MODULE: lib\n// LANGUAGE: -CollectionLiterals\n// FILE: a.kt\nclass A\n// MODULE: on(lib)\n// FILE: b.kt\nclass B\n",
+			[][]string{nil, {"-XXLanguage:+CollectionLiterals"}},
+		},
+	}
+	dir := t.TempDir()
+	for i, tt := range tests {
+		path := filepath.Join(dir, "t.kt")
+		if err := os.WriteFile(path, []byte(tt.src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		root, rel, _ := strings.Cut(tt.path, "/")
+		test, err := readTest(path, rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		test.root = root + "/"
+		if len(test.modules) != len(tt.want) {
+			t.Fatalf("%d: %d modules, want %d", i, len(test.modules), len(tt.want))
+		}
+		for mi, m := range test.modules {
+			if got := languageFlags(test, m); !slices.Equal(got, tt.want[mi]) {
+				t.Errorf("%d: module %s: flags %q, want %q", i, m.name, got, tt.want[mi])
+			}
 		}
 	}
 }

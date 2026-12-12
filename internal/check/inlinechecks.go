@@ -40,10 +40,13 @@ func protectedAPI(d *syntax.FunDecl, cls *types.ClassSym) bool {
 
 // publicAPIInline reports whether inline function d, a member of cls or
 // not, is public API, which other modules inline: not private, internal
-// unless @PublishedApi, or in a private, internal, local or anonymous
-// class.
+// unless @PublishedApi, an override of an internal function, which is
+// internal too, or in a private, internal, local or anonymous class.
 func publicAPIInline(d *syntax.FunDecl, cls *types.ClassSym) bool {
 	if d.Visibility == syntax.Private || d.Visibility == syntax.Internal && d.PublishedAPI() == nil {
+		return false
+	}
+	if d.Sym != nil && d.Sym.Inherited == types.InheritInternal && d.PublishedAPI() == nil {
 		return false
 	}
 	return publicAPIClass(cls)
@@ -60,7 +63,8 @@ func publicAPIClass(cls *types.ClassSym) bool {
 		if !ok {
 			return false
 		}
-		if cd.Visibility == syntax.Private || cd.Visibility == syntax.Internal && cd.PublishedAPI() == nil || cd.Local || cd.Anonymous {
+		// An enum entry's class is an anonymous object's.
+		if cd.Visibility == syntax.Private || cd.Visibility == syntax.Internal && cd.PublishedAPI() == nil || cd.Local || cd.Anonymous || cd.EnumEntry {
 			return false
 		}
 	}
@@ -290,12 +294,54 @@ func (c *Checker) inlineUsage(d *syntax.FunDecl) {
 	allowed := map[*syntax.Ident]bool{}
 	ctx := nlLocal                        // where the code is
 	lambdas := map[*syntax.Lambda]nlCtx{} // the lambdas passed as arguments
+	nonLocalSeen := map[*syntax.Ident]bool{}
 	nonLocal := func(id *syntax.Ident, at nlCtx) {
-		if at == nlForbidden && !cross[id.Sym] {
+		if at == nlForbidden && !cross[id.Sym] && !nonLocalSeen[id] {
+			nonLocalSeen[id] = true
 			c.errorf(id.P, "NON_LOCAL_RETURN_NOT_ALLOWED", "can't inline '%s' here: it may contain non-local returns", id.Name)
 		}
 	}
+	// callArgs allows the parameters passed to n's inline parameters,
+	// and notes where the lambdas passed to it run.
+	callArgs := func(n *syntax.Call) {
+		for k, a := range n.Args {
+			kind := inlineArg(n, k)
+			at := nlUnknown
+			switch {
+			case kind == argNotInline:
+				at = nlForbidden
+			case kind == argInline && argParam(n, k).Crossinline:
+				at = nlForbidden
+			case kind == argInline:
+				at = nlLocal
+			}
+			if id := param(unconverted(a)); id != nil && kind != argNotInline {
+				allowed[id] = true
+				nonLocal(id, max(ctx, at))
+			}
+			if l, ok := a.(*syntax.Lambda); ok && l.Ref == nil {
+				lambdas[l] = at
+			}
+		}
+	}
+	// operatorCalls runs callArgs on the operator calls that the
+	// checker rewrote a compound assignment, ++ or -- to, before their
+	// operands are visited, which they share.
+	operatorCalls := func(stmts []syntax.Stmt) {
+		for _, st := range stmts {
+			syntax.Inspect(st, func(n any) bool {
+				switch n := n.(type) {
+				case *syntax.Call:
+					callArgs(n)
+				case *syntax.Lambda, *syntax.LocalFun, *syntax.ObjectExpr, *syntax.LocalClass:
+					return false
+				}
+				return true
+			})
+		}
+	}
 	var visit func(n any) bool
+	inlineDefault := false // in an inline parameter's default value
 	in := func(at nlCtx, walk func()) {
 		saved := ctx
 		if at > ctx {
@@ -320,25 +366,15 @@ func (c *Checker) inlineUsage(d *syntax.FunDecl) {
 					nonLocal(id, ctx)
 				}
 			}
-			for k, a := range n.Args {
-				kind := inlineArg(n, k)
-				at := nlUnknown
-				switch {
-				case kind == argNotInline:
-					at = nlForbidden
-				case kind == argInline && argParam(n, k).Crossinline:
-					at = nlForbidden
-				case kind == argInline:
-					at = nlLocal
-				}
-				if id := param(unconverted(a)); id != nil && kind != argNotInline {
-					allowed[id] = true
-					nonLocal(id, max(ctx, at))
-				}
-				if l, ok := a.(*syntax.Lambda); ok && l.Ref == nil {
-					lambdas[l] = at
-				}
+			callArgs(n)
+		case *syntax.Binary:
+			if n.Call != nil {
+				callArgs(n.Call) // this..p is this.rangeTo(p)
 			}
+		case *syntax.Assign:
+			operatorCalls(n.Stmts) // this += p is this.plusAssign(p)
+		case *syntax.Unary:
+			operatorCalls(n.Stmts)
 		case *syntax.Lambda:
 			if n.Ref != nil {
 				break
@@ -366,6 +402,9 @@ func (c *Checker) inlineUsage(d *syntax.FunDecl) {
 			in(nlForbidden, func() { inspectClass(n.Decl, visit) })
 			return false
 		case *syntax.Ident:
+			if param(n) != nil && inlineDefault {
+				c.errorf(n.P, "NOT_SUPPORTED_INLINE_PARAMETER_IN_INLINE_PARAMETER_DEFAULT_VALUE", "usage of inline-parameter '%s' in the default value for another inline-parameter is not supported", n.Name)
+			}
 			if param(n) != nil && !allowed[n] {
 				c.errorf(n.P, "USAGE_IS_NOT_INLINABLE", "illegal usage of inline-parameter '%s' in '%s': add 'noinline' modifier to the parameter declaration", n.Name, d.Name)
 			}
@@ -374,7 +413,11 @@ func (c *Checker) inlineUsage(d *syntax.FunDecl) {
 	}
 	for _, p := range d.Params {
 		if p.Default != nil {
+			// An inline parameter's default value is inlined too, but
+			// can't use the other inline parameters.
+			inlineDefault = p.Sym != nil && ps[p.Sym]
 			syntax.Inspect(p.Default, visit)
+			inlineDefault = false
 		}
 	}
 	if d.Body != nil {

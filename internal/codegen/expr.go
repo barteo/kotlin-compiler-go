@@ -915,64 +915,7 @@ func (g *gen) newStringBuilder() {
 	g.code.Invoke(cf.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V")
 }
 
-func (g *gen) appendExpr(x syntax.Expr) {
-	g.expr(x)
-	t := x.Type()
-	if t.K == types.Unit {
-		g.coerce(t, types.AnyType) // kotlin.Unit, its toString
-		t = types.AnyType
-	}
-	if types.Unboxed(t) {
-		g.boxValue(t) // its toString
-		t = types.AnyType.Nullable()
-	}
-	g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(t))
-}
-
-func (g *gen) stringLit(x *syntax.StringLit) {
-	if len(x.Parts) == 0 {
-		g.code.Sconst("")
-		return
-	}
-	if len(x.Parts) == 1 && x.Parts[0].X == nil {
-		g.code.Sconst(x.Parts[0].Lit)
-		return
-	}
-	if s, ok := constStringValue(x); ok {
-		g.code.Sconst(s) // "1234$a" of a const a, folded as kotlinc does
-		return
-	}
-	g.newStringBuilder()
-	for _, p := range x.Parts {
-		if p.X == nil {
-			g.code.Sconst(p.Lit)
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;")
-			continue
-		}
-		g.appendExpr(p.X)
-	}
-	g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;")
-}
-
-// stringValueOf converts x to a String as string templates do.
-func (g *gen) stringValueOf(x syntax.Expr) {
-	g.expr(x)
-	t := x.Type()
-	if t.K == types.Unit {
-		g.coerce(t, types.AnyType)
-		t = types.AnyType
-	}
-	if types.Unboxed(t) {
-		g.boxValue(t)
-		t = types.AnyType.Nullable()
-	}
-	switch {
-	case t.IsPrimitive():
-		g.code.Invoke(cf.INVOKESTATIC, "java/lang/String", "valueOf", "("+printDesc(t)+")Ljava/lang/String;")
-	default:
-		g.code.Invoke(cf.INVOKESTATIC, "java/lang/String", "valueOf", "(Ljava/lang/Object;)Ljava/lang/String;")
-	}
-}
+func (g *gen) stringLit(x *syntax.StringLit) { g.stringConcat(x) }
 
 // join returns the label where branches meet that each leave a value of
 // type t on the stack. For a reference type, the frame there needs t: the
@@ -1013,14 +956,7 @@ func (g *gen) binary(x *syntax.Binary) {
 			return
 		}
 		if x.OpType == types.StringType {
-			if s, ok := constStringValue(x); ok {
-				g.code.Sconst(s)
-				return
-			}
-			g.newStringBuilder()
-			g.appendExpr(x.X)
-			g.appendExpr(x.Y)
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;")
+			g.stringConcat(x)
 			return
 		}
 		if v, ok := literalArithLong(x); ok {
@@ -2010,6 +1946,9 @@ func (g *gen) call(x *syntax.Call) {
 		g.coerce(x.Value.Type(), x.T)
 		return
 	}
+	if g.valueEqualsCall(x) {
+		return
+	}
 	if len(g.shared.serializers) > 0 && isSerializerCall(x) {
 		if v := g.paramSerializer(x.Reified[0]); v != nil {
 			g.expr(v)
@@ -2303,6 +2242,10 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			return
 		}
 		m := x.Fun.(*syntax.Member)
+		if concatRecv(x) != nil && x.Builtin == types.StrPlus {
+			g.stringConcat(x) // with the receiver's and argument's arguments
+			return
+		}
 		rt := m.T // receiver type, non-null
 		ret := builtinRet(x)
 		g.safeCall(m, ret, x.T, func() {
@@ -2681,11 +2624,8 @@ func (g *gen) builtinMember(x *syntax.Call, rt types.Type) {
 	case types.StrToCharArray:
 		g.code.Invoke(cf.INVOKEVIRTUAL, str, "toCharArray", "()[C")
 	case types.StrPlus:
-		g.newStringBuilder()
-		g.code.Op(cf.SWAP)
-		g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.StringType))
-		g.appendExpr(x.Args[0])
-		g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;")
+		// s?.plus(x): the receiver, on the stack, and x's arguments.
+		g.concat(append([]concatItem{{t: rt}}, concatItems(x.Args[0])...), true)
 	case types.CharMethod:
 		m := types.CharMethods[x.Fun.(*syntax.Member).Name]
 		g.code.Invoke(cf.INVOKESTATIC, "java/lang/Character", m, "(C)"+desc(builtinRet(x)))
@@ -2863,15 +2803,36 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 	}
 	// Each branch runs in a replace group if the checker says so, and no
 	// branch matching in an empty one.
+	// An enum subject's ordinal, mapped by $WhenMappings, as kotlinc
+	// compares it: ord is its local.
+	ord := -1
+	var enum *types.ClassSym
+	if subj != nil && !subj.UnitLocal() && g.mappingsOwner() != "" {
+		if enum = mappedEnum(x); enum != nil {
+			ord = g.enumOrdinal(x, enum)
+		}
+	}
 	body := func(i int, b *syntax.Block) {
-		g.grouped(x.Groups, g.siteKey(x.P, "when", i), func() { g.whenBody(subj, b, t, value) })
+		g.grouped(x.Groups, g.siteKey(x.P, "when", i), func() {
+			// The ordinal, too, is dead in the bodies: kotlinc's is on
+			// the stack, so state machines don't save it.
+			if ord >= 0 && g.sm != nil && !g.code.Retired(ord) {
+				g.code.Retire(ord)
+				defer g.code.Unretire(ord)
+			}
+			g.whenBody(subj, b, t, value)
+		})
 	}
 	matched := false
+	switched := g.whenSwitch(x, ord, body, end)
 	for i, br := range x.Branches {
 		if br.Else && br.Guard == nil {
 			body(i, br.Body)
 			matched = true
 			break
+		}
+		if switched {
+			continue
 		}
 		next, bodyStart := cf.NewLabel(), cf.NewLabel()
 		for j := range br.Conds {
@@ -2903,6 +2864,15 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 			case c.In || c.NotIn:
 				r := c.X.(*syntax.Binary)
 				g.inRange(nil, func() { g.code.Local(loadOp(subj.Type), g.slot(subj)) }, subj.Type, r, c.In, target, jumpIf)
+			case ord >= 0 && isEnumKey(c.X, enum):
+				k, _ := enumKey(c.X, enum, g.enumIndex)
+				g.code.Local(cf.ILOAD, ord)
+				g.code.Iconst(k)
+				if jumpIf {
+					g.code.Jump(cf.IF_ICMPEQ, target)
+				} else {
+					g.code.Jump(cf.IF_ICMPNE, target)
+				}
 			case subj != nil:
 				load := func() { g.code.Local(loadOp(subj.Type), g.slot(subj)) }
 				lt := subj.Type
@@ -2913,7 +2883,7 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 						g.castErased(subj.Type, lt)
 					}
 				}
-				g.equals(load, lt, c.X, c.OpType, syntax.EQ, target, jumpIf)
+				g.equals(load, true, lt, c.X, c.OpType, syntax.EQ, target, jumpIf)
 			default:
 				g.cond(c.X, target, jumpIf)
 			}
@@ -2944,6 +2914,9 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 		g.code.Op(cf.ATHROW)
 	}
 	g.code.Place(end)
+	// The ordinal is dead after the when, as kotlinc's, which is on the
+	// stack only while the conditions are tested.
+	g.code.Retire(ord)
 }
 
 func (g *gen) jump(x *syntax.Jump) {

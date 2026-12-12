@@ -390,21 +390,61 @@ func (c *Checker) findCycles() {
 			c.cyclicKeep = map[*syntax.ClassDecl][]types.Type{}
 		}
 		c.cyclicKeep[cd] = keep
-		if !c.u.shadowing {
-			continue
-		}
-		// A cycle through the class path is reported on the supertypes
-		// that lead back, as kotlinc does, before checkSupers breaks it.
-		if c.cyclicAt == nil {
-			c.cyclicAt = map[*syntax.ClassDecl][]syntax.Pos{}
-		}
+		// The supertypes that lead back, or whose outer classes do:
+		// interface T : J.Nested, for J that inherits T.
+		var at []syntax.Pos
 		for _, st := range cd.Supers {
-			if st.Type != nil && st.T.K == types.Class && st.T.C != nil &&
-				(st.T.C == cd.Sym || inherits(st.T.C, cd.Sym, walk, map[*types.ClassSym]bool{})) {
-				c.cyclicAt[cd] = append(c.cyclicAt[cd], st.Type.P)
+			if st.Type == nil || st.T.K != types.Class {
+				continue
+			}
+			for k := st.T.C; k != nil; k = outerClass(k) {
+				if k == cd.Sym || inherits(k, cd.Sym, walk, map[*types.ClassSym]bool{}) {
+					at = append(at, st.Type.P)
+					break
+				}
 			}
 		}
+		if c.u.shadowing {
+			// A cycle through the class path is reported on the supertypes
+			// that lead back, as kotlinc does, before checkSupers breaks it.
+			c.setCyclicAt(cd, at)
+			continue
+		}
+		// kotlinc resolves the supertypes of each file in turn, in the
+		// order of their paths, and reports a cycle only on the classes of
+		// the file that closes it, the last of its classes' files:
+		//
+		//	open class A : B()   // a.kt: no error
+		//	open class B : A()   // b.kt: CYCLIC_INHERITANCE_HIERARCHY
+		path := c.file.Path
+		for k, p := range c.u.classFile {
+			if p > path && k != cd.Sym && inherits(cd.Sym, k, walk, map[*types.ClassSym]bool{}) &&
+				inherits(k, cd.Sym, walk, map[*types.ClassSym]bool{}) {
+				c.setCyclicAt(cd, nil)
+				break
+			}
+		}
+		if _, ok := c.cyclicAt[cd]; ok {
+			continue
+		}
+		// One through Java sources is reported on the supertypes that lead
+		// back, as kotlinc does.
+		kotlinOnly := func(*types.ClassSym) bool { return false }
+		if !inherits(cd.Sym, cd.Sym, kotlinOnly, map[*types.ClassSym]bool{}) {
+			c.setCyclicAt(cd, at)
+		}
 	}
+}
+
+// setCyclicAt sets the positions where class cd's cycle is reported.
+func (c *Checker) setCyclicAt(cd *syntax.ClassDecl, at []syntax.Pos) {
+	if c.cyclicAt == nil {
+		c.cyclicAt = map[*syntax.ClassDecl][]syntax.Pos{}
+	}
+	if at == nil {
+		at = []syntax.Pos{}
+	}
+	c.cyclicAt[cd] = at
 }
 
 // cyclicSuper drops the errors of supertype st of class cd that a cycle
@@ -466,8 +506,8 @@ func (c *Checker) cyclicAlias(cd *syntax.ClassDecl, walk func(*types.ClassSym) b
 // arguments.
 func (c *Checker) checkSupers() {
 	for _, cd := range c.cyclic {
-		at := c.cyclicAt[cd]
-		if len(at) == 0 {
+		at, ok := c.cyclicAt[cd]
+		if !ok {
 			at = []syntax.Pos{cd.P}
 		}
 		for _, p := range at {
@@ -490,6 +530,10 @@ func (c *Checker) checkSupers() {
 		if cls.Super != super {
 			cd.SuperCall = nil
 		}
+	}
+	// With the cycles broken, the classes' supertypes are final.
+	for _, cd := range c.classes {
+		cd.Sym.SupersFinal()
 	}
 	for _, cd := range c.classes {
 		c.tparams, c.lookupCls = cd.Sym.TypeParams, cd.Sym
@@ -1071,7 +1115,7 @@ func (c *Checker) sameParams(rt types.Type, f, g *types.FunSym) bool {
 			// arguments' erasures to star projections. A raw A's
 			// foo(Map<String, List<T>>) takes a Map<Any?, Any?>, not a
 			// Map<Any?, Any>.
-			if !c.subtype(rawLower(raw), other) || !c.subtype(other, rawUpper(raw)) {
+			if !c.rawMatches(raw, other) {
 				return false
 			}
 			continue
@@ -1088,6 +1132,37 @@ func (c *Checker) sameParams(rt types.Type, f, g *types.FunSym) bool {
 		return false
 	}
 	return c.sameBounds(fs, gs, f, g)
+}
+
+// rawMatches reports whether type other, of an overriding function's
+// parameter, matches raw, which has raw types, of the overridden one's:
+// each raw type takes the types between its bounds (see rawLower and
+// rawUpper), and the classes around them are compared by their type
+// arguments, a Java array's Array<(out) T>! as Array<T> or Array<out T>:
+// bar(d: Array<Array<List<*>>>) overrides bar(List<Double[]>[][] d) of a
+// raw type.
+func (c *Checker) rawMatches(raw, other types.Type) bool {
+	bounds := func() bool { return c.subtype(rawLower(raw), other) && c.subtype(other, rawUpper(raw)) }
+	if isRaw(raw) || !hasRaw(raw) || raw.K != types.Class || other.K != types.Class || raw.C != other.C ||
+		raw.A == nil || other.A == nil || raw.A.Len() != other.A.Len() {
+		return bounds()
+	}
+	if !raw.P && raw.N != other.N {
+		return false
+	}
+	for i, ra := range raw.A.List {
+		oa := other.A.Get(i)
+		switch {
+		case ra.V == oa.V:
+		case raw.P && raw.C == types.ArrayClass && ra.V == types.Out && oa.V == types.Inv:
+		default:
+			return false
+		}
+		if ra.V != types.Star && !c.rawMatches(ra.T, oa.T) {
+			return false
+		}
+	}
+	return true
 }
 
 // isRaw reports whether t is a raw type: a generic class without type
@@ -1233,13 +1308,37 @@ func methodsNamed(s *types.ClassSym, f *types.FunSym) []*types.FunSym {
 }
 
 // overridden returns the methods of cls's supertypes that f, a method of
-// cls, overrides.
+// cls, overrides. The caller must not change the list.
 func (c *Checker) overridden(cls *types.ClassSym, f *types.FunSym) []*types.FunSym {
+	// Asked again and again for the same members while bodies are
+	// checked, when neither a local class's members, which are still
+	// being declared, nor lookups to record are involved.
+	u := c.u
+	if !u.bodies || u.late != nil || u.lookups != nil || u.probe != nil || cls.Local || cls.Anonymous ||
+		f.Owner != nil && (f.Owner.Local || f.Owner.Anonymous) {
+		return c.overridden1(cls, f)
+	}
+	k := memberOf{cls, f}
+	if out, ok := u.overriddenMemo.Load(k); ok {
+		return out
+	}
+	out := slices.Clip(c.overridden1(cls, f))
+	u.overriddenMemo.Store(k, out)
+	return out
+}
+
+// memberOf is a member, as a member of a class: see overridden.
+type memberOf struct {
+	cls *types.ClassSym
+	f   *types.FunSym
+}
+
+func (c *Checker) overridden1(cls *types.ClassSym, f *types.FunSym) []*types.FunSym {
 	this := cls.This()
 	var out []*types.FunSym
 	// Kotlin sees only Any's members of Object: an interface's clone()
 	// overrides nothing, unless it is Cloneable's.
-	anyOnly := !anyMember[f.Name] && !c.isSubclassOfJava(cls, "java/lang/Cloneable")
+	anyOnly := !anyMember[f.Name] && !c.isSubclassOfJava(cls, "java/lang/Cloneable") && !seesObject(cls)
 	cls.Supertypes(func(s *types.ClassSym) bool {
 		if s == cls || anyOnly && s.Name == "java/lang/Object" {
 			return true
@@ -1500,6 +1599,12 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 		}
 		f := fd.Sym
 		over := c.overridden(cls, f)
+		if cls.Name == "kotlin/Any" {
+			// The program's own kotlin.Any (-Xallow-kotlin-package),
+			// the root of Kotlin's classes, overrides nothing, not
+			// java.lang.Object's methods.
+			over = nil
+		}
 		// The descriptors below need the return types, which an object
 		// expression's members can see before they are inferred.
 		ensureFun(f)
@@ -2046,7 +2151,7 @@ invisible:
 				if !g.Abstract || g.Static || s.Java != nil && g.Platform || numberJavaName(s, g) {
 					continue
 				}
-				if !c.implemented(cls, this, g) && !(s.Java != nil && concreteInSuper(cls, g.Owner, g.JVM()+types.FunDesc(g))) && !numberImplemented(cls, s, g) && !c.javaImplements(cls, g) &&
+				if !c.implemented(cls, this, g) && !(s.Java != nil && concreteInSuper(cls, g.Owner, g.JVM()+types.FunDesc(g))) && !numberImplemented(cls, s, g) && !c.javaImplements(cls, g) && !javaOverridden(cls, g) &&
 					!(s.External && s.KotlinName == "" && s.Java == nil && kotlinAccessorImplements(cls, s, g)) {
 					if s.Name == charSequence && name == "charAt" {
 						name = "get"
@@ -2292,6 +2397,42 @@ func (c *Checker) javaImplements(cls *types.ClassSym, g *types.FunSym) bool {
 		}
 	}
 	return false
+}
+
+// javaOverridden reports whether abstract method g of a Java class is
+// overridden in a Java subtype of it that cls inherits, by its JVM name
+// and parameters' erasures, whatever it returns: B's String foo(Object x,
+// List y) overrides A's <E extends CharSequence> E foo(T x, List<? extends
+// T> y) for interface B extends A, a raw A. That method is checked
+// instead, as its class's.
+func javaOverridden(cls *types.ClassSym, g *types.FunSym) bool {
+	if g.Owner == nil || !javaClass(g.Owner) {
+		return false
+	}
+	params := func(f *types.FunSym) string {
+		d := jvmDesc(f)
+		if i := strings.IndexByte(d, ')'); i >= 0 {
+			return f.JVM() + d[:i+1]
+		}
+		return ""
+	}
+	sig := params(g)
+	if sig == "" {
+		return false
+	}
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		if s == g.Owner || !javaClass(s) || !s.IsSubclassOf(g.Owner) {
+			return true
+		}
+		for _, f := range s.Methods[g.Name] {
+			if f.Owner == s && !f.Static && f != g && params(f) == sig {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // implemented reports whether cls has a method that implements g: one

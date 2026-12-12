@@ -3,6 +3,7 @@ package syntax
 import (
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -63,6 +64,13 @@ type File struct {
 	// top-level functions, as ktor's calls kotlinx.coroutines's
 	// recoverStackTrace.
 	SuppressInvisible bool
+	// NoIntroducedAt is set on a file that Parse found no @IntroducedAt
+	// annotation in, which the checks of version overloads then skip.
+	NoIntroducedAt bool
+	// NoLocals is set on a file that Parse found no local function, local
+	// class or object expression in, which the walks that look for them
+	// then skip. The checker clears it when it puts objects in the tree.
+	NoLocals bool
 	// SuppressShadowed is set on a file with an annotation that
 	// suppresses RECEIVER_SHADOWED_BY_CONTEXT_PARAMETER, an error kotlinc
 	// lets code suppress: the checker doesn't report it in the file.
@@ -624,7 +632,20 @@ type AnnotationArg struct {
 // qualified in kotlin or kotlin.jvm: Is("JvmName") matches @JvmName and
 // @kotlin.jvm.JvmName.
 func (a *Annotation) Is(name string) bool {
-	return a.Name == name || a.Name == "kotlin."+name || a.Name == "kotlin.jvm."+name
+	return a.Name == name || len(a.Name) > len(name) && qualifiedIs(a.Name, name)
+}
+
+// qualifiedIs reports whether n is kotlin.name or kotlin.jvm.name.
+func qualifiedIs(n, name string) bool {
+	n, ok := strings.CutPrefix(n, "kotlin.")
+	if !ok {
+		return false
+	}
+	if n == name {
+		return true
+	}
+	n, ok = strings.CutPrefix(n, "jvm.")
+	return ok && n == name
 }
 
 // Arg returns the argument named name, or else the i-th argument if it
@@ -679,15 +700,36 @@ func (m *Modifiers) PublishedAPI() *Annotation {
 	return m.Find("property", "PublishedApi")
 }
 
-// Hidden reports whether the declaration is @Deprecated(level = HIDDEN):
-// it is compiled, but invisible to callers.
+// Hidden reports whether the declaration is @Deprecated(level = HIDDEN),
+// or @Deprecated with a @DeprecatedSinceKotlin(hiddenSince = v) whose v
+// the default API version reaches: it is compiled, but invisible to
+// callers.
 func (m *Modifiers) Hidden() bool {
 	a := m.Find("", "Deprecated")
 	if a == nil {
 		return false
 	}
 	arg := a.Arg(2, "level")
-	return arg != nil && len(arg.Toks) > 0 && arg.Toks[len(arg.Toks)-1].Text == "HIDDEN"
+	if arg != nil && len(arg.Toks) > 0 && arg.Toks[len(arg.Toks)-1].Text == "HIDDEN" {
+		return true
+	}
+	since := m.Find("", "DeprecatedSinceKotlin")
+	if since == nil {
+		return false
+	}
+	reached := func(i int, name string) (set, ok bool) {
+		arg := since.Arg(i, name)
+		if arg == nil || len(arg.Toks) != 1 || arg.Toks[0].Kind != STRING {
+			return false, false
+		}
+		v := strings.Trim(arg.Toks[0].Text, `"`)
+		return true, !classfile.LaterThan(v, classfile.DefaultAPIVersion)
+	}
+	if set, ok := reached(0, "warningSince"); set && !ok {
+		return false
+	}
+	_, ok := reached(2, "hiddenSince")
+	return ok
 }
 
 type FunDecl struct {
@@ -781,7 +823,7 @@ func SourceInline(f *types.FunSym) *FunDecl {
 	if !ok || !d.Inline || d.Body == nil && d.ExprBody == nil || d.Inlinable == nil {
 		return nil
 	}
-	if f.Owner != nil && !f.Final && !(f.Owner.Interface && d.Visibility == Private) {
+	if f.Owner != nil && !f.Final && !(f.Owner.Interface && d.Visibility == Private) && !(f.Owner.Final && d.Override && !d.Open && !d.Abstract) {
 		return nil
 	}
 	return d
@@ -1357,6 +1399,9 @@ type Assign struct {
 	// checker rewrites it: x.plusAssign(v), or x = x.plus(v) with the
 	// receiver and indices of x in temporaries.
 	Stmts []Stmt
+	// Ambiguous marks x op= v where both x.plusAssign(v) and x = x.plus(v)
+	// apply, an error, which, as in K2, assigns nothing.
+	Ambiguous bool
 }
 
 // While is a while loop, or with Do, a do-while loop, whose condition is
@@ -1562,7 +1607,27 @@ type exprBase struct {
 	// l@ x = 1, which kotlinc reports on an assignment's target
 	// (WRAPPED_LHS_IN_ASSIGNMENT_WARNING); zero if there is none.
 	LabelP Pos
+	// InParens is set on any expression written in parentheses, (x),
+	// which kotlinc reports on an assignment's target too. See
+	// Parenthesized and InParens.
+	InParens bool
 }
+
+// InParens reports whether x is written in parentheses (see
+// exprBase.InParens).
+func InParens(x Expr) bool {
+	if p, ok := x.(interface{ inParens() bool }); ok {
+		return p.inParens()
+	}
+	return false
+}
+
+func (e *exprBase) inParens() bool  { return e.InParens }
+func (e *exprBase) base() *exprBase { return e }
+
+// ClearInParens marks the expression as not written in parentheses, as
+// the selector of a.(b) in a tree recovered from a syntax error.
+func (e *exprBase) ClearInParens() { e.InParens = false }
 
 // SetLabelPos records that x is written after a label at p that has no
 // effect, l@ x (see exprBase.LabelP).
@@ -1614,6 +1679,9 @@ type Ident struct {
 	// smart cast of this, or of an object in scope (a companion): the
 	// identifier is that member access.
 	Member *Member
+	// CSR is set when context-sensitive resolution resolved the identifier
+	// to Member, a member of the expected type's companion object.
+	CSR bool
 	// Object is set when the identifier names an object, or a class's
 	// companion object, used as a value.
 	Object *types.ClassSym
@@ -2442,6 +2510,12 @@ type Jump struct {
 	// to name around it: the checker reports a label it can't return to
 	// by it.
 	LabelKind LabelKind
+	// Target is the function, declared in the file, that the parser
+	// found the return to name: the innermost around a bare return, or
+	// the one return@label names. The checker checks the value of a
+	// return that can't leave it, from a local function or an object,
+	// against its return type, as K2 does.
+	Target *FunDecl
 	// Lambda is set by the checker on a return from a lambda,
 	// return@label: the lambda it leaves.
 	Lambda *Lambda

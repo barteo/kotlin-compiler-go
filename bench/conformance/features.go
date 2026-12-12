@@ -56,6 +56,7 @@ var kcFeatures = map[string]bool{
 	"CollectionLiteralsBasedAnnotationResolution":              true,
 	"StrictEquals":                                             true,
 	"RichErrors":                                               true,
+	"ForbidParenthesizedLhsInAssignments":                      true,
 }
 
 // kcToggles reports whether kc can set the LANGUAGE directive's value f,
@@ -69,18 +70,29 @@ func kcToggles(f string) bool {
 }
 
 // languageFlags returns the -XXLanguage arguments that set the language
-// features as the test infrastructure sets them for t: by its LANGUAGE
-// directive, its directory (pathLanguage), and its LANGUAGE_FEATURE_TOGGLED
-// where kc sets them all (toggledByKC), on for the main file and off for
-// the .disabled.kt variant. Those that change nothing are left out.
-func languageFlags(t *test) []string {
+// features as the test infrastructure sets them for module m of t: by its
+// directory (pathLanguage), the LANGUAGE directives before the first
+// module, which apply to all, then m's own, and its
+// LANGUAGE_FEATURE_TOGGLED where kc sets them all (toggledByKC), on for
+// the main file and off for the .disabled.kt variant. Those that change
+// nothing are left out. A module's LANGUAGE is its own: a library module
+// compiled with a feature on and a leaf module without it, as
+// callingDeserializedCompanionMemberWithoutLf.kt's, each get theirs.
+func languageFlags(t *test, m *module) []string {
 	var fs []string
 	for _, d := range pathLanguage {
 		if strings.HasPrefix(t.testDataPath(), d.dir) {
 			fs = append(fs, d.feature)
 		}
 	}
-	fs = append(fs, t.values("LANGUAGE")...)
+	for _, v := range t.global["LANGUAGE"] {
+		fs = append(fs, splitList(v)...)
+	}
+	if m != nil {
+		for _, v := range m.directives["LANGUAGE"] {
+			fs = append(fs, splitList(v)...)
+		}
+	}
 	for _, f := range t.values("LANGUAGE_FEATURE_TOGGLED") {
 		if !toggledByKC(t) {
 			break // the variant run is the one with the defaults
@@ -167,14 +179,13 @@ func pathSkip(t *test) string {
 	return ""
 }
 
-// allowsKotlinPackage reports whether t runs with -Xallow-kotlin-package:
-// its ALLOW_KOTLIN_PACKAGE directive lets its files declare the kotlin
-// package, as the rich errors tests' kotlin.RichError. The directive's
-// other tests are skipped (commonSkip): only those that also turn on a
-// feature kc sets (languageFlags) run. The test infrastructure gives the
-// directive to the tests of withAllowedKotlinPackage/ too
+// allowsKotlinPackage reports whether t runs with -Xallow-kotlin-package,
+// as kotlinc's test infrastructure runs it: its ALLOW_KOTLIN_PACKAGE
+// directive lets its files declare the kotlin package, as the rich errors
+// tests' kotlin.RichError, and the infrastructure gives the directive to
+// the tests of withAllowedKotlinPackage/ too
 // (BaseDiagnosticConfiguration.kt's forTestsMatching).
 func allowsKotlinPackage(t *test) bool {
-	return t.has("ALLOW_KOTLIN_PACKAGE") && len(languageFlags(t)) > 0 ||
+	return t.has("ALLOW_KOTLIN_PACKAGE") ||
 		strings.HasPrefix(t.testDataPath(), "diagnostics/tests/withAllowedKotlinPackage/")
 }

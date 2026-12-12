@@ -92,13 +92,42 @@ func (c *Checker) checkOperatorDecl(d *syntax.FunDecl, owner *types.ClassSym, st
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: should not have varargs or parameters with default values")
 	case d.Name == "equals" && d.Recv != nil:
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: must be a member function")
-	case d.Name == "equals" && d.Params[0].Sym != nil && d.Params[0].Sym.Type != types.AnyType.Nullable():
+	case d.Name == "equals" && d.Params[0].Sym != nil && d.Params[0].Sym.Type != types.AnyType.Nullable() && !programAny(d.Params[0].Sym.Type):
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: must override ''equals()'' in Any")
 	case (d.Name == "getValue" || d.Name == "setValue" || d.Name == "provideDelegate") && !c.takesKProperty(d.Params[1]):
 		c.errorf(d.P, "INAPPLICABLE_OPERATOR_MODIFIER", "'operator' modifier is inapplicable on this function: second parameter must be of type KProperty<*> or its supertype")
 	case d.Sym.Resolved:
 		c.operatorReturn(d, owner)
 	}
+}
+
+// suspendTest reports suspend function d annotated with kotlin.test's
+// @Test, as written: the class or kotlin.test.Test, a typealias on the
+// JVM, before it is expanded, as kotlinc's FirSuspendLimitationsChecker
+// does (UNSUPPORTED_SUSPEND_TEST).
+func (c *Checker) suspendTest(d *syntax.FunDecl) {
+	for i := range d.Annotations {
+		a := &d.Annotations[i]
+		if a.Target != "" {
+			continue
+		}
+		if al := c.lookupAlias(a.Name); al != nil {
+			if al.Outer != nil || al.Pkg != "kotlin.test" || al.Name != "Test" {
+				continue
+			}
+		} else if cls := c.lookupClass(a.Name); cls == nil || cls.Name != "kotlin/test/Test" {
+			continue
+		}
+		c.errorf(modPos(d.Written, "suspend", d.P), "UNSUPPORTED_SUSPEND_TEST", "'suspend' functions annotated with '@kotlin.test.Test' are unsupported.")
+		return
+	}
+}
+
+// programAny reports whether t is kotlin.Any?, where the program declares
+// kotlin.Any itself (-Xallow-kotlin-package), whose equals is the one
+// all others override.
+func programAny(t types.Type) bool {
+	return t.K == types.Class && t.N && t.C != nil && t.C.Name == "kotlin/Any"
 }
 
 // operatorReturn checks the return type of operator function d, a member
@@ -301,8 +330,21 @@ func (c *Checker) binaryOp(x *syntax.Binary, xt types.Type, want types.Type) typ
 		}
 		return types.BoolType
 	}
+	var sink *system
+	if c.opSink.x == x {
+		sink = c.opSink.s
+		c.sink, c.opSink.x = sink, nil
+	}
+	n := 0
+	if sink != nil {
+		n = len(sink.vars)
+	}
 	call, t := c.opCall(x.P, recv, opNames[x.Op], []syntax.Expr{x.Y}, want)
 	x.Call = call
+	if sink != nil && len(sink.vars) > n {
+		// Its type is the call's, once the outer call is inferred.
+		sink.fixups = append(sink.fixups, func(s *system) { x.SetType(s.final(t)) })
+	}
 	return t
 }
 
@@ -618,8 +660,9 @@ func (c *Checker) wantUnit(p syntax.Pos, name string, t types.Type) {
 // only, it is x = x.plus(v); with both and a var x, it is ambiguous.
 // recv is x read with its smart cast, of type rt, or nil if it has none.
 // It reports whether x op= v calls x.plusAssign(v), which leaves x as it
-// is.
-func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool, recv syntax.Expr, rt types.Type) bool {
+// is. dropped is the error of assigning to x, which isn't reported where
+// x op= v calls plusAssign.
+func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool, recv syntax.Expr, rt types.Type, dropped *syntax.Error) bool {
 	assignName, opName := opNames[s.Op], opNames[arithOf(s.Op)]
 	if recv == nil {
 		recv, rt = checked(s.Target, tt), tt
@@ -633,9 +676,16 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 		// take a Nothing: only a.plusAssign(todo()) applies.
 		fits = false
 	}
+	if lit := c.clArg(s.Value); fits && lit != nil && !c.clOpFits(rt.NonNull(), assignName, lit) && !c.clOpFits(rt.NonNull(), opName, lit) {
+		// x += ["string"] for a MutableList<Int>: the literal fits neither
+		// plusAssign nor plus, and K2 reports its elements, as the
+		// plusAssign call's.
+		fits = false
+	}
 	switch {
 	case fits:
 		c.errorf(s.P, "ASSIGN_OPERATOR_AMBIGUITY", "assignment operators ambiguity: '%s' and '%s' both apply", assignName, opName)
+		s.Ambiguous = true
 		c.unresolvedArg(s.Value)
 		return false
 	case hasAssign:
@@ -672,8 +722,13 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 				return false
 			}
 		}
-		c.errorf(s.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", s.Op, rt)
+		if !c.intersectionWrongRecv(s.P, opName, rt, false) {
+			c.errorf(s.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", s.Op, rt)
+		}
 		return false
+	case !mutable && dropped != nil && dropped.Name == "VAL_REASSIGNMENT":
+		// x = x.plus(v) on a val x: K2 reports the reassignment, as
+		// reassign does, and still resolves plus, with its errors.
 	case !mutable:
 		c.errorf(s.Target.Pos(), "VARIABLE_EXPECTED", "val cannot be reassigned")
 		return false
@@ -855,4 +910,42 @@ func (c *Checker) hasOperatorNamed(t types.Type, name string) bool {
 		}
 	}
 	return slices.ContainsFunc(c.extCallees(name, t), func(cl callee) bool { return cl.f.Operator })
+}
+
+// clOpFits reports whether collection literal lit fits the parameter of
+// a function name, a member or an operator extension, that takes one
+// argument on a receiver of type t, or whether that can't be told, as
+// for a parameter that mentions the function's own type parameters.
+func (c *Checker) clOpFits(t types.Type, name string, lit *syntax.Call) bool {
+	t = t.Flex()
+	fits := func(cl callee, s types.Subst) bool {
+		if len(cl.f.Params) != 1 {
+			return false
+		}
+		p := substRet(s, cl.f.Params[0].Type)
+		for _, tp := range append(slices.Clip(cl.tparams), cl.f.TypeParams...) {
+			if mentionsParam(p, tp) {
+				return true
+			}
+		}
+		return c.clFits(lit, p)
+	}
+	if cls := c.classOf(t); cls != nil {
+		cls.Ensure()
+		if cls.Missing {
+			return true
+		}
+		for _, cl := range c.memberCallees(c.accessible(cls, c.javaMethods(cls, name)), t) {
+			if fits(cl, cl.recv) {
+				return true
+			}
+		}
+	}
+	probe := &syntax.Call{Args: []syntax.Expr{lit}}
+	for _, cl := range c.extCalleesFor(name, t, probe) {
+		if cl.f.Operator && c.recvTakes(t, cl.f.Recv) && fits(cl, c.extRecvSubst(t, cl)) {
+			return true
+		}
+	}
+	return false
 }

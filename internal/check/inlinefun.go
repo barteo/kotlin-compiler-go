@@ -325,16 +325,40 @@ func (c *Checker) sourceInlineCall(x *syntax.Call, cl *callee, d *syntax.FunDecl
 	for k, a := range x.Args {
 		l, ok := a.(*syntax.Lambda)
 		i := cl.paramIndex(k)
-		if !ok || i >= len(d.Inlinable) || !d.Inlinable[i] {
+		if !ok || i < 0 || i >= len(d.Inlinable) {
 			continue
 		}
-		l.Inline = true
-		j := c.jumps[l]
-		j.callee, j.composable, j.suspends = cl.f.Name, cl.f.Composable, cl.f.Suspend
-		j.crossinline = j.crossinline || d.Params[i].Crossinline
-		l.Crossinline = j.crossinline
-		c.jumps[l] = j
+		if !d.Inlinable[i] {
+			c.markFrontInline(l, inlineParam(cl.f, i), d.Params[i].Crossinline)
+			continue
+		}
+		c.markSourceInline(l, cl.f, d, i)
 	}
+}
+
+// markSourceInline marks lambda l, passed for parameter i of f, one of
+// the program's inline functions whose declaration is d, as inlined, its
+// body d.Inlinable says it is.
+func (c *Checker) markSourceInline(l *syntax.Lambda, f *types.FunSym, d *syntax.FunDecl, i int) {
+	l.Inline = true
+	j := c.jumps[l]
+	j.callee, j.composable, j.suspends = f.Name, f.Composable, f.Suspend
+	j.crossinline = j.crossinline || d.Params[i].Crossinline
+	l.Crossinline = j.crossinline
+	c.jumps[l] = j
+}
+
+// markFrontInline marks lambda l, passed for a parameter of an inline
+// function that kc's backend doesn't inline it into, as kotlinc's frontend
+// takes it: inlined if the parameter, inline when inline is set, isn't
+// crossinline.
+func (c *Checker) markFrontInline(l *syntax.Lambda, inline, crossinline bool) {
+	if !inline || crossinline {
+		return
+	}
+	j := c.jumps[l]
+	j.frontOnly = true
+	c.jumps[l] = j
 }
 
 // inlineCode is code that a copy of an inline function contains: its

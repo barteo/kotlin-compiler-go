@@ -64,6 +64,12 @@ type parser struct {
 	// suppressInvisible is set once an annotation suppresses
 	// INVISIBLE_MEMBER or INVISIBLE_REFERENCE (see File.SuppressInvisible).
 	suppressInvisible bool
+	// introducedAt is set once an annotation is @IntroducedAt (see
+	// File.NoIntroducedAt).
+	introducedAt bool
+	// locals is set once a local function, a local class or an object
+	// expression is parsed (see File.NoLocals).
+	locals bool
 	// typeAnnotation is set while parseType reads a type's annotations,
 	// whose arguments may follow a space, as kotlinc has it (see
 	// annotation).
@@ -108,6 +114,8 @@ func Parse(path, src string) (f *File, errs []*Error) {
 	f = p.parseFile()
 	f.Errors = p.later
 	f.SuppressInvisible = p.suppressInvisible
+	f.NoIntroducedAt = !p.introducedAt
+	f.NoLocals = !p.locals
 	f.SuppressShadowed = p.suppressShadowed
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
@@ -132,6 +140,8 @@ func ParseAll(path, src string) (*File, []*Error) {
 	f := p.parseFile()
 	f.Errors = p.later
 	f.SuppressInvisible = p.suppressInvisible
+	f.NoIntroducedAt = !p.introducedAt
+	f.NoLocals = !p.locals
 	f.SuppressShadowed = p.suppressShadowed
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
@@ -350,6 +360,21 @@ func (p *parser) ident() Token {
 		p.unexpected("identifier")
 	}
 	return p.next()
+}
+
+// pastNL returns the index of the first token from i that isn't a
+// newline.
+func (p *parser) pastNL(i int) int {
+	for p.toks[i].Kind == NL {
+		i++
+	}
+	return i
+}
+
+// valVar reports whether the token at i is val or var.
+func (p *parser) valVar(i int) bool {
+	k := p.toks[i].Kind
+	return k == VAL || k == VAR
 }
 
 func (p *parser) skipNL() {
@@ -706,6 +731,7 @@ func (p *parser) anonFunAt(i int) bool {
 // local objects or enum classes, nor local interfaces, which the checker
 // reports.
 func (p *parser) localClass(m Modifiers) *LocalClass {
+	p.locals = true
 	NoContexts(&m, "classes", p)
 	t := p.tok()
 	switch {
@@ -752,6 +778,7 @@ func (p *parser) localFun(m Modifiers) *LocalFun {
 	fd := p.parseFun()
 	fd.Modifiers = m
 	CheckLocalFun(fd, p)
+	p.locals = true
 	return &LocalFun{Decl: fd}
 }
 
@@ -1541,6 +1568,11 @@ func (p *parser) params(of string) []*Param {
 		if strings.Trim(pn.Text, "_") == "" && !pn.Quoted {
 			p.errorLater(pn.Pos, "names _, __, ___, ... are reserved in Kotlin")
 		}
+		if !p.at(COLON) && (p.at(RPAREN) || p.at(COMMA) || p.at(ASSIGN)) {
+			// fun f(x) or, on its own line, x before the parenthesis:
+			// reported at the name, where kotlinc reports it.
+			p.failAt(Pos{pn.Pos.Line, pn.Pos.Col + utf8.RuneCountInString(pn.Text)}, "a type annotation is required on a value parameter")
+		}
 		p.expect(COLON)
 		param := &Param{P: pn.Pos, Name: pn.Text, Type: p.parseType(), Vararg: m.Vararg, Noinline: m.Noinline, Crossinline: m.Crossinline,
 			Annotations: m.Annotations}
@@ -2151,6 +2183,7 @@ func (p *parser) objectExpr() *ObjectExpr {
 		}
 		cd.End = p.expect(RBRACE).Pos
 	}
+	p.locals = true
 	x := &ObjectExpr{Decl: cd}
 	x.P = kw.Pos
 	return x
@@ -2409,19 +2442,28 @@ func (p *parser) annotation() Annotation {
 		a.TypeArgs = p.parseTypeArgs()
 		last = p.toks[p.i-1]
 	}
-	// Arguments follow the name with no space between: @A(x), not @A (x),
-	// but for one on a declaration, on its line: @A (x) fun f(). On a
-	// type, kotlinc takes them after a space too, unless an arrow
-	// follows, which makes them a function type's parameters, or they
-	// aren't arguments, as a parenthesized function type:
-	// @A () @A () -> Unit is @A() on @A () -> Unit, and @A (() -> Unit)
-	// is @A on (() -> Unit).
-	if t := p.tok(); t.Kind == LPAREN && t.Pos.Line == last.Pos.Line && (t.Pos.Col == last.Pos.Col+utf8.RuneCountInString(last.Text) || p.declAfter(p.matching(p.i)+1) ||
-		p.typeAnnotation && p.toks[p.matching(p.i)+1].Kind != ARROW && !p.arrowIn(p.i)) {
+	// As kotlinc parses them, parentheses after the name are its
+	// arguments, after a space or a line break too: @A (x) fun f(), and
+	// @A (x) foo() is @A(x) on foo(). Not those whose first token is val
+	// or var, a constructor's parameters. On a type, those after a space
+	// are its arguments on the same line, unless an arrow follows, which
+	// makes them a function type's parameters, or they aren't arguments,
+	// as a parenthesized function type: @A () @A () -> Unit is @A() on
+	// @A () -> Unit, and @A (() -> Unit) is @A on (() -> Unit).
+	if p.typeAnnotation {
+		if t := p.tok(); t.Kind == LPAREN && t.Pos.Line == last.Pos.Line && (t.Pos.Col == last.Pos.Col+utf8.RuneCountInString(last.Text) || p.declAfter(p.matching(p.i)+1) ||
+			p.toks[p.matching(p.i)+1].Kind != ARROW && !p.arrowIn(p.i)) {
+			end := p.matching(p.i)
+			a.Args = p.annotationArgs(p.i+1, end)
+			p.i = end + 1
+		}
+	} else if j := p.pastNL(p.i); p.toks[j].Kind == LPAREN && !p.valVar(p.pastNL(j+1)) {
+		p.i = j
 		end := p.matching(p.i)
 		a.Args = p.annotationArgs(p.i+1, end)
 		p.i = end + 1
 	}
+	p.introducedAt = p.introducedAt || a.Is("IntroducedAt")
 	inv, sh, dsl := Suppressions(&a)
 	p.suppressInvisible = p.suppressInvisible || inv
 	p.suppressShadowed = p.suppressShadowed || sh
@@ -3083,6 +3125,13 @@ func (p *parser) parsePostfix() Expr {
 				if p.toks[p.i+1].Kind == LPAREN && p.gtInParens(p.i+1) {
 					p.ltParen = true
 				}
+			case *Call:
+				// f()<T>(): an invoke operator's type arguments, on the
+				// result of a call.
+				if p.typeArgsAhead() {
+					x = p.parseCall(x, p.parseTypeArgs())
+					continue
+				}
 			}
 			return x
 		case NL:
@@ -3729,6 +3778,8 @@ func (p *parser) stringLit(t Token) Expr {
 			}
 			s.Parts = append(s.Parts, TmplPart{X: x})
 		}()
+		p.locals = p.locals || sub.locals
+		p.introducedAt = p.introducedAt || sub.introducedAt
 	}
 	return s
 }
@@ -4033,8 +4084,12 @@ func (p *parser) parseWhen() Expr {
 
 // Parenthesized marks x, a safe call a?.b or a?.f() or an index of one,
 // a?.b[i], as written in parentheses (see exprBase.Paren), and an
-// identifier or a member access, which a call then invokes.
+// identifier or a member access, which a call then invokes. Any
+// expression is marked as written in parentheses (exprBase.InParens).
 func Parenthesized(x Expr) {
+	if b, ok := x.(interface{ base() *exprBase }); ok {
+		b.base().InParens = true
+	}
 	switch x := x.(type) {
 	case *Ident:
 		x.Grouped = true

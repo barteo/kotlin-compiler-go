@@ -352,7 +352,7 @@ open class OpenProp(open val x: Int?) {
 
 class FunProp(var f: (() -> Unit)?) {
     init {
-        if (f != null) f() // ERROR use explicit
+        if (f != null) f() // ERROR smart cast to '() -> Unit' is impossible
     }
 }
 

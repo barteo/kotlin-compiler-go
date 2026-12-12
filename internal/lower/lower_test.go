@@ -303,6 +303,27 @@ func TestRecoveredParts(t *testing.T) {
 		{"selector missing in a template", "fun foo() = \"${buf.}\"\n", func(f *syntax.File) bool {
 			return f.Decls[0].(*syntax.FunDecl).ExprBody != nil
 		}},
+		{"companion block's dangling annotation", "class C {\n    companion {\n        fun t() {}\n        @Anno\n    }\n}\n", func(f *syntax.File) bool {
+			blk, ok := f.Decls[0].(*syntax.ClassDecl).Members[0].(*syntax.CompanionBlock)
+			return ok && len(blk.Members) == 1 && len(blk.Dangling) == 1
+		}},
+		{"nameless function with modifiers", "class C {\n    @Anno companion {\n        fun t() {}\n    }\n}\n", func(f *syntax.File) bool {
+			fd, ok := f.Decls[0].(*syntax.ClassDecl).Members[0].(*syntax.FunDecl)
+			return ok && fd.Name == NoNameProvided && fd.Body != nil && len(fd.Annotations) == 1 && len(f.Errors) == 1
+		}},
+		{"nameless constructor parameters", "data class A(val x: Int, val, val : Int)\n", func(f *syntax.File) bool {
+			ps := f.Decls[0].(*syntax.ClassDecl).CtorParams
+			return len(ps) == 3 && ps[1].Name == NoNameProvided && ps[2].Name == NoNameProvided && ps[2].Type.Name == "Int"
+		}},
+		{"missing initializer", "abstract class C {\n    abstract var x: String = ?\n    abstract fun f(): String =\n}\n", func(f *syntax.File) bool {
+			ms := f.Decls[0].(*syntax.ClassDecl).Members
+			if len(ms) != 2 {
+				return false
+			}
+			pd, ok1 := ms[0].(*syntax.PropDecl)
+			fd, ok2 := ms[1].(*syntax.FunDecl)
+			return ok1 && ok2 && pd.Init == nil && fd.ExprBody == nil && fd.Body == nil
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, _, errs := FileRecovering(psi.Parse("A.kt", tc.src))

@@ -1,0 +1,2 @@
+# Methods whose value class comparisons differ from kotlinc's in
+# testdata/valueeq (see TestValueClassEquals), each with why: none.

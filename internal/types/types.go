@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -1170,6 +1171,10 @@ type ClassSym struct {
 	// FromKotlin is set on a class of the class path that Kotlin
 	// compiled, read from its metadata.
 	FromKotlin bool
+	// PreRelease is set on a class of the class path whose metadata marks
+	// it as compiled with a pre-release language feature, which a
+	// compilation without one can't use (PRE_RELEASE_CLASS).
+	PreRelease bool
 	// ArityOf is set on a stand-in for the class path's class of its
 	// name, ArityOf, in a type of another module's class file that gives
 	// that name another number of type arguments: a class of neither's
@@ -1402,7 +1407,42 @@ type ClassSym struct {
 	samOnce sync.Once
 	sam     *FunSym
 	lists   argsTable // the interned lists whose table is the class's: see MakeArgs
+
+	// supersFinal is set once the class's Super and Interfaces won't
+	// change: see SupersFinal. order is then the order Supertypes visits
+	// the class and its supertypes in, once a call has visited them all
+	// and found each final.
+	supersFinal atomic.Bool
+	order       atomic.Pointer[[]*ClassSym]
+	// desc is the class's descriptor, with the name it is of: code
+	// generation renames local and anonymous classes.
+	desc atomic.Pointer[classDesc]
 }
+
+// classDesc is a class's descriptor, LName;, and the name it has.
+type classDesc struct{ name, desc string }
+
+// descriptor returns the class's descriptor. It is the same string each
+// time while the class keeps its name: a class file's constant pool
+// finds a string it has seen by where the string is.
+func (c *ClassSym) descriptor() string {
+	if d := c.desc.Load(); d != nil && d.name == c.Name {
+		return d.desc
+	}
+	d := &classDesc{c.Name, "L" + c.Name + ";"}
+	c.desc.Store(d)
+	return d.desc
+}
+
+// SupersFinal records that c's Super and Interfaces won't change any more,
+// which lets Supertypes keep the order it visits c's supertypes in. A
+// class that load fills in needs none: its supertypes are final once it
+// is loaded.
+func (c *ClassSym) SupersFinal() { c.supersFinal.Store(true) }
+
+// final reports whether c's Super and Interfaces won't change, after
+// c.Ensure().
+func (c *ClassSym) final() bool { return c.load != nil || c.supersFinal.Load() }
 
 // SAM returns the single abstract method of a Java interface, which
 // lambdas can implement, computing it with find on first use.
@@ -1436,9 +1476,11 @@ func (c *ClassSym) This() Type {
 	if len(c.TypeParams) == 0 {
 		return ClassType(c)
 	}
-	args := make([]Arg, len(c.TypeParams))
-	for i, p := range c.TypeParams {
-		args[i] = Arg{T: ParamType(p)}
+	// MakeArgs copies the list, so a small one stays on the stack.
+	var buf [4]Arg
+	args := buf[:0]
+	for _, p := range c.TypeParams {
+		args = append(args, Arg{T: ParamType(p)})
 	}
 	return GenericType(c, args)
 }
@@ -1468,11 +1510,22 @@ func (c *ClassSym) ObjectField() (owner, name string) {
 // Supertypes calls fn on c and then on each of its supertypes, superclasses
 // before interfaces, until fn returns false.
 func (c *ClassSym) Supertypes(fn func(*ClassSym) bool) {
+	if order := c.order.Load(); order != nil {
+		for _, s := range *order {
+			if !fn(s) {
+				return
+			}
+		}
+		return
+	}
 	// Most classes have a few supertypes: the queue doubles as the
 	// set of those seen, searched linearly, until a map pays off.
 	var buf [16]*ClassSym
 	queue := append(buf[:0], c)
 	var seen map[*ClassSym]bool
+	// The classes visited, while all are final; their number when not.
+	var vbuf [16]*ClassSym
+	visited, final := vbuf[:0], true
 	for i := 0; i < len(queue); i++ {
 		s := queue[i]
 		if seen != nil {
@@ -1489,6 +1542,9 @@ func (c *ClassSym) Supertypes(fn func(*ClassSym) bool) {
 			}
 		}
 		s.Ensure()
+		if final = final && s.final(); final {
+			visited = append(visited, s)
+		}
 		if !fn(s) {
 			return
 		}
@@ -1496,6 +1552,11 @@ func (c *ClassSym) Supertypes(fn func(*ClassSym) bool) {
 			queue = append(queue, s.Super)
 		}
 		queue = append(queue, s.Interfaces...)
+	}
+	// All visited, and none will change: later calls walk this order.
+	if final {
+		order := slices.Clone(visited)
+		c.order.Store(&order)
 	}
 }
 
@@ -1800,7 +1861,7 @@ func Desc(t Type) (string, bool) {
 		if t.C.Array {
 			return arrayDesc(t)
 		}
-		return "L" + t.C.Name + ";", true
+		return t.C.descriptor(), true
 	}
 	return "", false
 }
@@ -1808,17 +1869,29 @@ func Desc(t Type) (string, bool) {
 // ParamsDesc returns the parameter part of a method descriptor, (I...),
 // or false if a parameter's type has no descriptor.
 func ParamsDesc(params []*VarSym) (string, bool) {
-	var sb strings.Builder
-	sb.WriteByte('(')
+	var buf [descBuf]byte
+	b, ok := appendParamsDesc(buf[:0], params)
+	if !ok {
+		return "", false
+	}
+	return string(b), true
+}
+
+// descBuf is the size most method descriptors fit in: one is put together
+// in a buffer of this size on the stack, and so allocated once, at its
+// length.
+const descBuf = 192
+
+func appendParamsDesc(b []byte, params []*VarSym) ([]byte, bool) {
+	b = append(b, '(')
 	for _, p := range params {
 		d, ok := ParamDesc(p.Type)
 		if !ok {
-			return "", false
+			return b, false
 		}
-		sb.WriteString(d)
+		b = append(b, d...)
 	}
-	sb.WriteByte(')')
-	return sb.String(), true
+	return append(b, ')'), true
 }
 
 // ParamDesc returns the descriptor of a parameter of type t: as with
@@ -1837,9 +1910,13 @@ func ParamDesc(t Type) (string, bool) {
 // MethodDesc returns the descriptor of a method with these parameters and
 // result, or false if a type has no descriptor.
 func MethodDesc(params []*VarSym, ret Type) (string, bool) {
-	ps, ok := ParamsDesc(params)
+	var buf [descBuf]byte
+	b, ok := appendParamsDesc(buf[:0], params)
 	r, rok := RetDesc(ret)
-	return ps + r, ok && rok
+	if !ok {
+		return r, false
+	}
+	return string(append(b, r...)), rok
 }
 
 // RetDesc returns the descriptor of a method's result of type t. As with

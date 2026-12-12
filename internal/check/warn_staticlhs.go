@@ -28,6 +28,12 @@ import (
 // until ProhibitCallableReferencesToStaticsWithTypeArgumentsOrNullMarkInLhs):
 // String?::hashCode is String.Companion's hashCode, E?::values E's. Type
 // arguments alone aren't, before CompanionBlocks.
+//
+// Of a companion block's member and a companion extension, which have no
+// receiver, both are an error from the start
+// (INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_ERROR):
+// G<*>::foo, C?::foo, and Outer<A>.Inner::foo of an inner class's block,
+// whose outer class's type arguments count too.
 
 // staticKind is what static-like member a callable reference's left side
 // names (see staticLHS).
@@ -39,6 +45,7 @@ const (
 	staticCompanion                       // C::f, a member or an extension of C's companion, bound to it
 	staticEnum                            // E::values, E::valueOf, E::entries
 	staticJava                            // J::f, a Java class's static member
+	staticBlock                           // C::f, a companion block's member or a companion extension
 )
 
 // staticLHS is the left side of a callable reference to a static-like
@@ -65,9 +72,13 @@ func (c *Checker) staticRefLHS(r *syntax.CallableRef) (staticLHS, bool) {
 	if r.Bound != nil || r.X == nil && ref == nil {
 		return staticLHS{}, false
 	}
+	blocks := c.u.features.On(langfeat.CompanionBlocks)
 	var name string
 	if ref != nil {
-		if ref.Outer != nil || ref.Known != nil {
+		if ref.Known != nil {
+			return staticLHS{}, false
+		}
+		if ref.Outer != nil && !(blocks && c.companionStaticNamed(c.lookupClass(ref.Name), r.Name)) {
 			return staticLHS{}, false // Outer<A>.Inner<B>::m, an inner class's type
 		}
 		name = ref.Name
@@ -80,12 +91,12 @@ func (c *Checker) staticRefLHS(r *syntax.CallableRef) (staticLHS, bool) {
 		return staticLHS{}, false
 	}
 	cls := c.lookupClass(name)
-	if cls == nil || ensured(cls).Inner {
+	if cls == nil || ensured(cls).Inner && !(blocks && c.companionStaticNamed(cls, r.Name)) {
 		return staticLHS{}, false
 	}
-	st := staticLHS{name: name, cls: cls, alias: c.lookupAlias(name), ref: ref, callee: r, blocks: c.u.features.On(langfeat.CompanionBlocks)}
+	st := staticLHS{name: name, cls: cls, alias: c.lookupAlias(name), ref: ref, callee: r, blocks: blocks}
 	if ref != nil {
-		st.args, st.nullMark = ref.Args != nil, ref.Nullable
+		st.args, st.nullMark = ref.Args != nil || ref.Outer != nil && typeRefHasArgs(ref.Outer), ref.Nullable
 	}
 	if st.alias != nil {
 		c.resolveAlias(st.alias)
@@ -103,6 +114,8 @@ func (c *Checker) staticRefLHS(r *syntax.CallableRef) (staticLHS, bool) {
 		st.kind = staticObject
 	case cls.Companion != nil && c.companionCallable(cls, r.Name):
 		st.kind = staticCompanion
+	case blocks && c.companionStaticNamed(cls, r.Name):
+		st.kind = staticBlock
 	case cls.Entries != nil && (r.Name == "values" || r.Name == "valueOf" || r.Name == "entries"):
 		st.kind = staticEnum
 	case isJavaClass(cls) && c.javaStaticOnly(cls, r.Name):
@@ -201,6 +214,11 @@ func (c *Checker) checkStaticLHS(st staticLHS) bool {
 	if st.args && c.classLitType(st.ref, true).K == types.Invalid {
 		return false // NG<*>::Nested, with its errors
 	}
+	if st.kind == staticBlock && (st.nullMark || st.args) {
+		c.errorf(st.qualifierPos(), "INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_ERROR",
+			"qualifiers in left-hand side of callable reference to static cannot have type arguments or '?'.")
+		return true
+	}
 	if (st.nullMark || st.blocks && st.args) && !st.typeOnly {
 		what := "callable reference to static"
 		if st.kind == staticObject || st.kind == staticCompanion {
@@ -222,6 +240,27 @@ func (st staticLHS) namePos() syntax.Pos {
 		return st.ref.Parts[n-1]
 	}
 	return st.ref.P
+}
+
+// qualifierPos returns the position of the left side's qualifier, with
+// the outer classes written before it: Outer<A> of Outer<A>.Inner::f.
+func (st staticLHS) qualifierPos() syntax.Pos {
+	r := st.ref
+	for r.Outer != nil {
+		r = r.Outer
+	}
+	return r.P
+}
+
+// typeRefHasArgs reports whether type r, or an outer class's it is
+// written with, has type arguments: Outer<A>.Inner.
+func typeRefHasArgs(r *syntax.TypeRef) bool {
+	for ; r != nil; r = r.Outer {
+		if r.Args != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // objectLHS returns the expression naming the object or the companion
@@ -259,5 +298,5 @@ func (c *Checker) builtinCompanionLHS(r *syntax.CallableRef) syntax.Expr {
 // javaQualifier returns the expression that names Java class cls as a
 // qualifier, by its own name, which an alias of it isn't: a.b.C.Nested.
 func javaQualifier(cls *types.ClassSym, p syntax.Pos) syntax.Expr {
-	return qualifiedExpr(strings.NewReplacer("/", ".", "$", ".").Replace(cls.Name), p)
+	return qualifiedExpr(internalToDotted.Replace(cls.Name), p)
 }

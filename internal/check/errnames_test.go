@@ -82,6 +82,171 @@ fun f3() {}
 @W(arrayOf(Y()))
 fun f4() {}
 `, []string{"5:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "5:SYNTAX", "7:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "7:SYNTAX", "9:ANNOTATION_USED_AS_ANNOTATION_ARGUMENT", "9:SYNTAX"}},
+		// A call no candidate of several takes as many arguments, one of
+		// them of the error type: as K2, only the argument is reported,
+		// but with one candidate the missing argument is too.
+		{"overloads with an argument of the error type", `
+fun g(x: Int, y: Int) = 1
+fun g(x: String, y: Int) = 1
+fun h(x: Int, y: Int) = 1
+val a = g(c)
+val b = g(c, 1, 2)
+val d = g(1)
+val e = h(c)
+`, []string{"5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE", "7:NONE_APPLICABLE", "7:NO_VALUE_FOR_PARAMETER", "8:NO_VALUE_FOR_PARAMETER", "8:UNRESOLVED_REFERENCE"}},
+		// A class type with an unresolved argument keeps its class, as
+		// in K2: the members of its values resolve, or are unresolved,
+		// and a call it's passed to infers the type.
+		{"class types with unresolved arguments", `
+class Bar<S>
+fun <T> id(x: T) = x
+fun t(q: Bar<Err>, r: List<Err>) {
+    val a = id(q)
+    val b = id(r)
+    q.foo()
+    r.size
+}
+`, []string{"4:UNRESOLVED_REFERENCE", "4:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE"}},
+		// A property whose type is being inferred, called in its own
+		// initializer: as K2, for which it's an error type, without an
+		// invoke, not the recursion.
+		{"properties called in their own initializers", `
+class C {
+    val h = C().h()
+    val i = i()
+}
+`, []string{"3:FUNCTION_EXPECTED", "4:UNRESOLVED_REFERENCE"}},
+		// A call on an unresolved receiver of an extension whose
+		// receiver's type is a class's: as K2, it resolves, without its
+		// own errors, to a value of its type.
+		{"extension calls on unresolved receivers", `
+fun Any.foo1(): (i: Int) -> Unit = {}
+fun Any.foo2(x: Int): String = ""
+fun t() {
+    a.foo1()("1")
+    a.foo2("")
+    a.foo2(1).zzz
+}
+`, []string{"5:ARGUMENT_TYPE_MISMATCH", "5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE"}},
+		// Such a call made safe: as K2's, it is nullable whatever its
+		// receiver, Boolean? here.
+		{"safe extension calls on unresolved receivers", `
+fun Any.ab(): Boolean = true
+fun t() {
+    val z: Boolean = aaa?.ab()
+}
+`, []string{"4:UNRESOLVED_REFERENCE", "4:INITIALIZER_TYPE_MISMATCH"}},
+		// A lambda for a parameter of a class type with the call's
+		// variables, which no function type is a subtype of: as K2,
+		// the lambda's mismatch, and the variables it leaves uninferred.
+		{"lambdas for generic class types", `
+class A<T, R>
+fun <T, R> foo(a: A<T, R>) = a
+fun <T> f(a: List<T>) = a
+fun t() {
+    foo { 1 }
+    f({ 1 })
+    val x: A<Int, Int> = foo { 1 }
+}
+`, []string{"6:ARGUMENT_TYPE_MISMATCH", "6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_PARAMETER_TYPE", "7:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "8:ARGUMENT_TYPE_MISMATCH"}},
+		// An implicit invoke of overloads that take the arguments
+		// equally, none an operator: as K2, none is applicable.
+		{"invoke of overloads that aren't operators", `
+fun Int.invoke(i: Int, a: Any) {}
+fun Int.invoke(a: Any, i: Int) {}
+fun foo(i: Int) {
+    i(1, 1)
+}
+`, []string{"5:NONE_APPLICABLE"}},
+		// A destructuring declaration whose componentN doesn't resolve
+		// to an operator call that infers: K2's COMPONENT_FUNCTION_MISSING,
+		// of another receiver, with a type parameter only its result
+		// would infer, or of conflicting overloads that aren't operators.
+		{"component functions that don't resolve", `
+class MyClass
+class SomeClass
+class X
+class MyClass2
+operator fun SomeClass.component1() {}
+operator fun SomeClass.component2() {}
+operator fun <T> X.component1(): T = TODO()
+fun MyClass2.component1() = 1.2
+fun MyClass2.component1() = 1.3
+fun test(mc2: MyClass2) {
+    val (o3, o4) = MyClass()
+    val (y) = X()
+    val (c) = mc2
+}
+`, []string{"10:CONFLICTING_OVERLOADS", "12:COMPONENT_FUNCTION_MISSING", "12:COMPONENT_FUNCTION_MISSING", "13:COMPONENT_FUNCTION_MISSING", "14:COMPONENT_FUNCTION_MISSING", "9:CONFLICTING_OVERLOADS"}},
+		// A return that can't leave the function it names, from a local
+		// function or an object: as K2, its value is checked against
+		// the function's return type, the inferred one too.
+		{"returns that aren't allowed", `
+interface ClassData
+fun f(): String {
+    val o = object { init { if (true) return 0 } }
+    fun g() { return@f }
+    fun h() { return@f "" }
+    return ""
+}
+fun g() = object : ClassData {
+    init { if (true) return 0 }
+}
+fun <T> run(f: () -> T) = f()
+fun h() = run {
+    fun k() { return@h }
+    1
+}
+fun n() = run {
+    fun k() { return@n 1 }
+    1
+}
+`, []string{"10:RETURN_NOT_ALLOWED", "10:RETURN_TYPE_MISMATCH", "14:RETURN_NOT_ALLOWED", "14:RETURN_TYPE_MISMATCH", "18:RETURN_NOT_ALLOWED", "4:RETURN_NOT_ALLOWED", "4:RETURN_TYPE_MISMATCH", "5:RETURN_NOT_ALLOWED", "5:RETURN_TYPE_MISMATCH", "6:RETURN_NOT_ALLOWED"}},
+		// A lambda's parameter whose type nothing infers, called: as K2,
+		// for which it's an error type without an invoke, unresolved.
+		{"lambda parameters of uninferred types called", `
+fun callAny(arg: Any?) {}
+fun t() {
+    callAny { e -> e() }
+}
+`, []string{"4:CANNOT_INFER_VALUE_PARAMETER_TYPE", "4:UNRESOLVED_REFERENCE"}},
+		// A generic call that only an unresolved receiver or argument
+		// would infer: K2 reports the type parameters it can't infer,
+		// all of them for the receiver, on a receiver as written or
+		// infix, and of listOf(T) and listOf(vararg T), the first, the
+		// most specific.
+		{"calls on unresolved receivers and arguments", `
+class Foo
+fun <A, B> A.ext(b: B) = b
+fun t(foo: Foo) {
+    zz.ext(1)
+    foo.bar() to foo
+    val d = listOf(foo.bar())
+    val e = setOf(zz)
+}
+`, []string{"5:CANNOT_INFER_PARAMETER_TYPE", "5:CANNOT_INFER_PARAMETER_TYPE", "5:UNRESOLVED_REFERENCE", "6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_PARAMETER_TYPE", "6:UNRESOLVED_REFERENCE", "7:CANNOT_INFER_PARAMETER_TYPE", "7:UNRESOLVED_REFERENCE", "8:CANNOT_INFER_PARAMETER_TYPE", "8:UNRESOLVED_REFERENCE"}},
+		// A member that isn't found on a receiver of an intersection
+		// type: K2 counts the default imports' extensions of that name
+		// as candidates that don't take the receiver, NONE_APPLICABLE,
+		// where for other types it reports the name unresolved.
+		{"intersection receivers", `
+interface A
+interface B
+class C1 : A, B
+class C2 : A, B
+fun f(x: Any, y: Boolean) {
+    val z = if (y) "" else 1
+    z.lastIndex
+    if (x is Comparable<*> && x is java.io.Serializable) {
+        x.uppercase()
+    }
+    var w = if (y) C1() else C2()
+    w.count()
+    w += 1
+    w++
+    x.uppercase()
+}
+`, []string{"10:NONE_APPLICABLE", "13:NONE_APPLICABLE", "14:NONE_APPLICABLE", "15:NONE_APPLICABLE", "16:UNRESOLVED_REFERENCE", "8:NONE_APPLICABLE"}},
 		// lateinit on an extension property, which has no field, is
 		// INAPPLICABLE_LATEINIT_MODIFIER, not a lack of accessors.
 		{"lateinit extension properties", `

@@ -34,7 +34,7 @@ func (c *Checker) refOverloadHint(s *system, l *syntax.Lambda, r types.Type) (ty
 	var fit types.Type
 	n := 0
 	for _, f := range fs {
-		ensureFun(f)
+		peekFun(f)
 		if f.Ext || f.Suspend || len(f.TypeParams) > 0 || f.Ret.K == types.Invalid {
 			return types.InvalidType, false
 		}

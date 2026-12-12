@@ -63,6 +63,9 @@ func (c *Checker) varStable(v *types.VarSym, t types.Type) bool {
 	if !v.Mutable {
 		return true // a val, which nested code can't assign
 	}
+	if c.argAssigned[v] > 0 && t.K != types.Invalid {
+		return false
+	}
 	found, depth := c.scope.find(v.Name)
 	if found != v {
 		return false
@@ -1447,6 +1450,11 @@ func (c *Checker) shadowKeyOf1(x syntax.Expr, safe bool) (narrow, bool) {
 			// read by its name: keyed as this.p is.
 			return c.shadowNarrow(shadowKey{nil, id.Sym}, id.Name, x.Type())
 		}
+		if isID && id.Member == nil && id.Sym == nil && id.Getter != nil {
+			// A library class's property inherited, read through this by
+			// its name: keyed as this.p is.
+			return c.shadowNarrow(shadowKey{nil, id.Getter}, id.Name, x.Type())
+		}
 		if !isID || id.Member == nil {
 			return narrow{}, false
 		}
@@ -1469,8 +1477,17 @@ func (c *Checker) shadowKeyOf1(x syntax.Expr, safe bool) (narrow, bool) {
 	var recv *types.VarSym
 	if this, isThis := m.X.(*syntax.This); !implicit && m.Field == nil && (!isThis || this.Recv != nil) {
 		if recv = c.narrowSym(m.X); recv == nil {
-			return narrow{}, false
+			// A property of one that isn't stable either, keyed by its
+			// variable: pair.second.x of a library's Pair.
+			rk, ok := c.shadowKeyOf(m.X)
+			if !ok {
+				return narrow{}, false
+			}
+			recv = rk.sym
 		}
+	} else if implicit && isThis && this.Recv != nil && m.Field == nil {
+		// Keyed as this.p is, by the receiver's variable.
+		recv = c.narrowSym(m.X)
 	}
 	return c.shadowNarrow(shadowKey{recv, prop}, m.Name, x.Type())
 }
@@ -1500,8 +1517,56 @@ func (c *Checker) shadowImpossible(x syntax.Expr) bool {
 	if !ok || types.MayBeNull(k.t) || k.t.K == types.Invalid {
 		return false
 	}
-	c.errorf(x.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+	c.errorf(syntax.StartPos(x), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
 	return true
+}
+
+// unstableFits reports SMARTCAST_IMPOSSIBLE, as K2 does, for x of type
+// from, which a want doesn't take, if x is a variable whose smart cast
+// isn't stable and that smart cast's type is a want: a local var a
+// closure's assignment rules out (see smartcastImpossible), or a read of
+// a property that isn't stable (see shadowKeyOf), expectString(b.item)
+// after b.item != null of a var item. It reports whether it did.
+func (c *Checker) unstableFits(x syntax.Expr, from, want types.Type) bool {
+	if want.K == types.Invalid || from.K == types.Invalid || want.HasVars() || c.subtype(from, want) {
+		return false
+	}
+	if id, ok := x.(*syntax.Ident); ok {
+		if w, ok := c.unstableCasts[id]; ok && w.K != types.Invalid && c.subtype(w, want) {
+			c.errorf(id.P, "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a local variable that is mutated in a capturing closure", w, id.Name)
+			return true
+		}
+	}
+	k, ok := c.shadowKeyOf(x)
+	if !ok || k.t.K == types.Invalid || k.t == from || !c.subtype(k.t, want) {
+		return false
+	}
+	c.errorf(syntax.StartPos(x), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+	return true
+}
+
+// unsafeInvoke reports the call of f, of nullable function type t, as an
+// invoke without ?.: K2's SMARTCAST_IMPOSSIBLE_ON_IMPLICIT_INVOKE_RECEIVER
+// if f is a variable whose smart cast to non-null isn't stable (see
+// unstableFits), func() after func != null of a var property func, else
+// UNSAFE_IMPLICIT_INVOKE_CALL.
+func (c *Checker) unsafeInvoke(f syntax.Expr, t types.Type) {
+	w, ok, name, why := types.Type{}, false, "", "a local variable that is mutated in a capturing closure"
+	if id, isID := f.(*syntax.Ident); isID {
+		w, ok = c.unstableCasts[id]
+		name = id.Name
+	}
+	if !ok {
+		var k narrow
+		if k, ok = c.shadowKeyOf(f); ok {
+			w, name, why = k.t, k.sym.Name, "a property that can change"
+		}
+	}
+	if ok && w.K != types.Invalid && !types.MayBeNull(w) {
+		c.errorf(f.Pos(), "SMARTCAST_IMPOSSIBLE_ON_IMPLICIT_INVOKE_RECEIVER", "smart cast to '%s' is impossible, because '%s' is %s. Use explicit '?.invoke' to make a function-like call instead", w, name, why)
+		return
+	}
+	c.errorf(f.Pos(), "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", t)
 }
 
 // shadowMember checks x.Name, which x.X's type doesn't take, on the type
@@ -1524,7 +1589,7 @@ func (c *Checker) shadowMember(x *syntax.Member) (types.Type, bool) {
 	}
 	errs := slices.Clone(c.errs[n:])
 	c.errs = c.errs[:n]
-	c.errorf(orig.Pos(), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+	c.errorf(syntax.StartPos(orig), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
 	c.errs = append(c.errs, errs...)
 	return t, true
 }
@@ -1617,6 +1682,15 @@ func reportedError(t types.Type) bool { return t.K == types.Invalid && t.D }
 // assignedVal narrows a val property that an initializer block or a
 // constructor assigns, x = v, to v's type, as assignedVar a local var.
 func (c *Checker) assignedVal(target syntax.Expr, vt types.Type) {
+	if k, ok := c.shadowKeyOf(target); ok {
+		// A property that isn't stable: an assignment ends the smart
+		// casts K2 records for it (see shadowKeyOf), and records none
+		// of its value's type: this.item = null ends that of item !=
+		// null, and m.p = "" leaves m.p a String?.
+		k.t = k.sym.Type
+		c.scope.narrows = append(c.scope.narrows, k)
+		return
+	}
 	if vt.K == types.Invalid || vt.K == types.Null || vt.K == types.Nothing {
 		return
 	}

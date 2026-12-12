@@ -364,12 +364,30 @@ func (c *Checker) pclaCommit(s *system, r *stubRun, l *syntax.Lambda, w lambdaWa
 			c.typeFacts[n] = f
 		}
 	}
+	// A variable that nothing inferred: as in K2, where the builder's
+	// own variables weren't either, the calls in the lambda reported
+	// theirs, and the synthetic ones, as an elvis's K, are left
+	// uninferred; else the check can't be kept.
+	uninferred := slices.ContainsFunc(r.vars, func(v *types.TypeParamSym) bool { a, ok := sub[v]; return !ok || a.T.K == types.Invalid })
+	rewrite := false
 	for _, t := range pclaLeft(l) {
-		if t.Has(ours) {
-			// A variable that nothing inferred.
+		if !t.Has(ours) {
+			continue
+		}
+		if !uninferred || len(c.errs) == n {
 			c.errs = c.errs[:n]
 			return fail("open")
 		}
+		t.Has(func(u types.Type) bool {
+			if _, known := sub[u.Param()]; ours(u) && !known {
+				sub[u.Param()] = types.Arg{T: types.InvalidType}
+				rewrite = true
+			}
+			return false
+		})
+	}
+	if rewrite {
+		pclaWrite(l, sub)
 	}
 	// As in K2, the calls of extensions on the receiver after an
 	// call that failed the shared system (see pclaFailedCall) are
@@ -862,6 +880,53 @@ func (r *stubRun) semiFix(v *types.TypeParamSym) (types.Type, bool) {
 	return r.semiFixIn(trial, saved, tv, map[*tvar]bool{})
 }
 
+// properFix returns the type that the proper lower bounds of mv, those
+// without the placeholders of back for the other variables, fix it to,
+// if it has others and each may be a subtype of that type whatever the
+// variables are. That is K2's, whose common supertype takes such a
+// variable for any type: V of getOrPut(42) { mutableSetOf() } after
+// put(0, set) in buildMap { } is set's MutableSet<String>, not a
+// MutableSet<out Any?> of it and mutableSetOf's MutableSet<T>.
+func (r *stubRun) properFix(mv *tvar, back map[*types.TypeParamSym]*tvar) (types.Type, bool) {
+	held := func(t types.Type) bool {
+		return t.Has(func(u types.Type) bool { return u.K == types.TypeParam && back[u.Param()] != nil })
+	}
+	var proper, others []types.Type
+	for _, l := range mv.lower {
+		if held(l) {
+			others = append(others, l)
+		} else {
+			proper = append(proper, l)
+		}
+	}
+	if len(proper) == 0 || len(others) == 0 || len(mv.lits) > 0 {
+		return types.InvalidType, false
+	}
+	c := r.s.c
+	m := newSystem(c)
+	pv := &tvar{v: mv.v, pos: mv.pos, flexNull: mv.flexNull, lower: proper, upper: mv.upper}
+	m.vars, m.byVar = []*tvar{pv}, map[*types.TypeParamSym]*tvar{mv.v: pv}
+	m.fix(pv)
+	val := m.vals[mv.v].T
+	if !m.ok || len(m.errs) > 0 || val.K == types.Invalid || val.HasVars() || held(val) {
+		return types.InvalidType, false
+	}
+	for _, l := range others {
+		var ps []*types.TypeParamSym
+		l.Has(func(u types.Type) bool {
+			if u.K == types.TypeParam && back[u.Param()] != nil && !slices.Contains(ps, u.Param()) {
+				ps = append(ps, u.Param())
+			}
+			return false
+		})
+		q := newSystem(c)
+		if q.sub(q.fresh(ps, nil, mv.pos).Apply(l), val); !q.ok {
+			return types.InvalidType, false
+		}
+	}
+	return val, true
+}
+
 // semiFixIn is semiFix for variable tv of trial, the shared system: busy
 // are the variables whose types are being found.
 func (r *stubRun) semiFixIn(trial *system, saved map[*types.TypeParamSym]*stubRun, tv *tvar, busy map[*tvar]bool) (types.Type, bool) {
@@ -953,7 +1018,11 @@ func (r *stubRun) semiFixIn(trial *system, saved map[*types.TypeParamSym]*stubRu
 	if len(mv.lower) == 0 && len(mv.upper) == 0 && len(mv.lits) == 0 {
 		return types.InvalidType, false
 	}
-	m.fix(mv)
+	if val, ok := r.properFix(mv, back); ok {
+		m.vals = types.Subst{tv.v: {T: val}}
+	} else {
+		m.fix(mv)
+	}
 	val := m.vals[tv.v].T
 	if !m.ok || len(m.errs) > 0 || val.K == types.Invalid || val.HasVars() {
 		return types.InvalidType, false
@@ -996,6 +1065,105 @@ func (c *Checker) unfixedReceiver(x syntax.Expr, t types.Type, name string, p sy
 	default:
 		c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
 	}
+	return true
+}
+
+// stubRecvTypeParam reports, of the call of fn on a builder's variable t
+// that unfixedReceiver reported, the type parameter of a generic
+// extension whose receiver is that parameter, as K2 does: T of
+// this.get(0).extension() for fun <T> T.extension().
+func (c *Checker) stubRecvTypeParam(fn *syntax.Member, t types.Type) {
+	cs := c.extCallees(fn.Name, t)
+	if len(cs) != 1 {
+		return
+	}
+	f := cs[0].f
+	if f.Recv.K == types.TypeParam && slices.Contains(f.TypeParams, f.Recv.Param()) {
+		c.errorf(fn.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", f.Recv.Param().Name)
+	}
+}
+
+// unknownRecvCall reports call x of a generic extension, or of an
+// extension property's value, whose receiver is its type parameter, on
+// the implicit receiver of a lambda whose type its call couldn't infer
+// and K2 reports (see nestedRecvVar): the receiver is K2's unknown type,
+// which no candidate takes, UNRESOLVED_REFERENCE_WRONG_RECEIVER, and an
+// extension function's type parameter isn't inferred. Not where an
+// invoke operator is in scope, which K2 calls on the unknown type's
+// member of the name instead.
+func (c *Checker) unknownRecvCall(x *syntax.Call, id *syntax.Ident) bool {
+	if len(c.recvs) == 0 {
+		return false
+	}
+	r := c.recvs[len(c.recvs)-1]
+	l, ok := r.owner.(*syntax.Lambda)
+	if !ok || !c.uninferredRecv[l].nested || r.sym.Type.K != types.Invalid {
+		return false
+	}
+	generic := func(f *types.FunSym) bool {
+		return f.Ext && f.Recv.K == types.TypeParam && slices.Contains(f.TypeParams, f.Recv.Param())
+	}
+	fs := slices.DeleteFunc(c.wrongRecvFuns(id.Name), func(f *types.FunSym) bool { return !generic(f) || !c.mayTake(f, x) })
+	props := slices.DeleteFunc(slices.Concat(c.userExtProps[id.Name], c.pkg.ExtProps[id.Name]), func(f *types.FunSym) bool { return !generic(f) })
+	if len(fs)+len(props) != 1 || len(c.wrongRecvFuns("invoke")) > 0 {
+		return false
+	}
+	if v, _ := c.scope.find("invoke"); v != nil {
+		return false
+	}
+	if fs, _ := c.scope.findFunsFor("invoke", func([]*types.FunSym) bool { return true }); len(fs) > 0 {
+		return false
+	}
+	if len(fs) == 1 {
+		c.errorf(id.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", fs[0].Recv.Param().Name)
+	}
+	c.errorf(id.P, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of a type that its lambda's call couldn't infer", id.Name)
+	c.args(x, nil)
+	return true
+}
+
+// pclaRefVars gives the type parameters of generic function f, which
+// reference r without an expected type names and whose receiver of type
+// recvType doesn't give them, variables at p of the shared system of the
+// builder's lambda being checked, as K2 does: the calls of the reference
+// after infer them, as callable(TypeArgument) of val callable =
+// owner::memberFunction for a fun <A> memberFunction(arg: A), and the
+// lambda's commit reports one that nothing infers (see pclaPostpone).
+// It reports false outside a builder's lambda.
+func (c *Checker) pclaRefVars(p syntax.Pos, r *syntax.CallableRef, f *types.FunSym, recvType types.Type, bound bool) bool {
+	run := c.pclaRun()
+	if run == nil {
+		return false
+	}
+	if bound {
+		recvType = r.Bound.Type
+	}
+	s := newSystem(c)
+	var sub types.Subst
+	if f.Name == "<init>" {
+		// An inner class's constructor: its class's own type parameters,
+		// InnerKlass's C of owner::InnerKlass.
+		if f.Owner == nil || !f.Owner.Inner {
+			return false
+		}
+		own := f.Owner.TypeParams[:len(f.Owner.TypeParams)-outerParams(f.Owner)]
+		sub = s.fresh(own, nil, p)
+	} else {
+		sub = s.fresh(f.TypeParams, c.memberSubst(recvType, f.Owner), p)
+		if f.Ext && f.Recv.K != types.Invalid && recvType.K != types.Invalid {
+			s.sub(recvType, sub.Apply(f.Recv))
+		}
+	}
+	if !s.ok {
+		return false
+	}
+	s.fixups = append(s.fixups, func(*system) {})
+	run.join(s)
+	c.pclaPostpone(s)
+	if c.pclaRefSubs == nil {
+		c.pclaRefSubs = map[*syntax.CallableRef]types.Subst{}
+	}
+	c.pclaRefSubs[r] = sub
 	return true
 }
 

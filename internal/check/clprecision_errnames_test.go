@@ -1,0 +1,92 @@
+package check
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
+)
+
+// TestCollectionLiteralPrecisionErrorNames checks, as kotlinc 2.5.0
+// reports them, the errors of collection literals in compound
+// assignments, when conditions, spreads, returns of Unit, annotations
+// and the operator of overloads they resolve by.
+func TestCollectionLiteralPrecisionErrorNames(t *testing.T) {
+	cl := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)}
+	ann := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true).With(langfeat.CollectionLiteralsBasedAnnotationResolution, true)}
+	for _, tc := range []struct {
+		name, src string
+		opts      Options
+		want      []string
+	}{
+		{"a literal that fits neither plus nor plusAssign", `
+class MyList<T> {
+    companion object {
+        operator fun <K> of(vararg k: K) = MyList<K>()
+    }
+    operator fun plus(other: MyList<T>): MyList<T> = this
+}
+operator fun <U> MyList<U>.plusAssign(other: MyList<U>) { }
+fun test() {
+    var x: MyList<Int> = [1, 2, 3]
+    x += [1, 2, 3]
+    x += ["string"]
+}
+`, cl, []string{"11:ASSIGN_OPERATOR_AMBIGUITY", "12:ARGUMENT_TYPE_MISMATCH"}},
+		{"a val with plus only", `
+class C(val d: MutableIterable<Int>) {
+    fun test() {
+        d += [4, 5, 6]
+    }
+}
+`, cl, []string{"4:OVERLOAD_RESOLUTION_AMBIGUITY", "4:VAL_REASSIGNMENT"}},
+		{"a when condition that passes a literal", `
+fun <T> id(t: T): T = t
+fun test() {
+    when ([1, 2, 3]) {
+        id([]) -> { }
+        id(["!"]) -> { }
+    }
+}
+`, cl, []string{"5:CANNOT_INFER_PARAMETER_TYPE", "5:CONDITION_TYPE_MISMATCH"}},
+		{"a literal returned for Unit", `
+fun returnUnit() {
+    return [1, 2, 3]
+}
+`, cl, []string{"3:RETURN_TYPE_MISMATCH"}},
+		{"operator of parameters of types that don't resolve", `
+class ErrorRegular {
+    companion object {
+        operator fun of(p1: Unresolved, vararg ps: Int): ErrorRegular = ErrorRegular()
+    }
+}
+class ErrorSame {
+    companion object {
+        operator fun of(p1: Unresolved, vararg ps: Unresolved): ErrorSame = ErrorSame()
+    }
+}
+`, cl, []string{"4:INCONSISTENT_PARAMETER_TYPES_IN_OF_OVERLOADS", "4:UNRESOLVED_REFERENCE",
+			"9:INCONSISTENT_PARAMETER_TYPES_IN_OF_OVERLOADS", "9:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE"}},
+		{"a spread literal that doesn't resolve", `
+annotation class Anno(val x: Int)
+fun foo() {
+    Anno(*[])
+}
+`, cl, []string{"4:NON_VARARG_SPREAD", "4:SPREAD_OF_NULLABLE", "4:UNRESOLVED_COLLECTION_LITERAL"}},
+		{"a callable reference in an annotation's literal", `
+fun skip() {}
+annotation class Strs(val e: Array<String> = [::skip])
+annotation class Ints(val e: IntArray)
+@Ints([::skip])
+fun f() {}
+`, ann, []string{"3:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "3:INAPPLICABLE_CANDIDATE",
+			"5:ANNOTATION_ARGUMENT_MUST_BE_CONST", "5:INAPPLICABLE_CANDIDATE", "5:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := checkErrorNamesWith(t, tc.src, tc.opts)
+			if strings.Join(got, " ") != strings.Join(tc.want, " ") {
+				t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(tc.want, " "))
+			}
+		})
+	}
+}

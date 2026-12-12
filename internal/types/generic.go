@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/barteo/kotlin-compiler-go/internal/cmap"
 )
 
 // Variance is the variance of a type parameter or of a type argument.
@@ -125,26 +127,28 @@ func (a *Args) lifetime() life {
 	return a.life
 }
 
-// argsTable interns lists of arguments: argsKey -> *Args. Checking in
-// parallel looks lists up far more often than it adds them, which
-// sync.Map does without locking. It is allocated on first use: most
-// symbols and lists hold no table.
-type argsTable struct{ m atomic.Pointer[sync.Map] }
+// argsTable interns lists of arguments. Checking looks lists up far more
+// often than it adds them. It is allocated on first use: most symbols
+// and lists hold no table.
+type argsTable struct{ m atomic.Pointer[argsMap] }
 
-func (t *argsTable) get() *sync.Map {
+// argsMap is the table of an argsTable: argsKey -> *Args.
+type argsMap = cmap.Map[argsKey, *Args]
+
+func (t *argsTable) get() *argsMap {
 	if m := t.m.Load(); m != nil {
 		return m
 	}
-	t.m.CompareAndSwap(nil, new(sync.Map))
+	t.m.CompareAndSwap(nil, new(argsMap))
 	return t.m.Load()
 }
 
 // globalArgs interns the lists that hold no local symbols.
-var globalArgs sync.Map
+var globalArgs argsMap
 
 // table returns the table that interns the list k, and how long the list
 // lives.
-func (k *argsKey) table() (*sync.Map, life) {
+func (k *argsKey) table() (*argsMap, life) {
 	tab, l := &globalArgs, processLife
 	if a := k.tail; a.lifetime() > l {
 		tab, l = a.lists.get(), a.life
@@ -177,7 +181,7 @@ func MakeArgs(args []Arg) *Args {
 			}
 			n, _ = tab.LoadOrStore(k, &Args{List: list, life: l})
 		}
-		tail = n.(*Args)
+		tail = n
 	}
 	return tail
 }
@@ -812,6 +816,11 @@ func (s Subst) applyArgA(a Arg, pos, v Variance, mode substMode) (Arg, bool) {
 				// approximated, which makes the argument out: T of
 				// B<*, *> for B<R, T : B<List<R>, T>> is B<out List<*>, *>.
 				return r, pos == Out
+			case a.V == Out && r.V == Inv && a.T.P && a.T.K == TypeParam && r.T.N && !r.T.P && r.T.K != Null && r.T.K != Nothing:
+				// A Java method's JavaBox<? extends T> for a T of X?:
+				// K2's T is (T & Any..T?) there, which X? makes X!, so
+				// the result is a JavaBox<out X!>.
+				return Arg{V: Out, T: r.T.Platform()}, false
 			case r.V == Inv:
 				return Arg{V: a.V, T: withFlags(r.T, a.T)}, r.V == Out || r.V == In
 			case pos == In && r.V == Out && a.V != In:

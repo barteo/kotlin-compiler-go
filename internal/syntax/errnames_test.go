@@ -53,12 +53,19 @@ func TestErrorLines(t *testing.T) {
 		{Pos{Line: 2, Col: 1}, false}, // before the line's first syntax error
 		{Pos{Line: 2, Col: 8}, true},
 		{Pos{Line: 2, Col: 12}, true},
-		{Pos{Line: 3, Col: 9}, false}, // recovery kept the line's code
+		{Pos{Line: 2, Col: 20}, false}, // after what was left out
+		{Pos{Line: 3, Col: 9}, false},  // recovery kept the line's code
 		{Pos{Line: 4, Col: 1}, false},
 	} {
 		if got := ls.Hides(tc.p); got != tc.hide {
 			t.Errorf("Hides(%v) = %v, want %v", tc.p, got, tc.hide)
 		}
+	}
+	// Code left out from line 2 to line 3 hides all of line 2 after the
+	// error.
+	f = &File{Lost: &Lost{Dropped: []Span{{From: Pos{Line: 2, Col: 5}, To: Pos{Line: 3, Col: 2}}}}}
+	if !NewErrorLines(f, []Pos{{Line: 2, Col: 8}}).Hides(Pos{Line: 2, Col: 40}) {
+		t.Error("code left out past its line hides the errors after its syntax error")
 	}
 	if !NewErrorLines(nil, []Pos{{Line: 1, Col: 3}}).Hides(Pos{Line: 1, Col: 5}) {
 		t.Error("a file that wasn't lowered hides the errors after its syntax errors")

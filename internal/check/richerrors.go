@@ -264,12 +264,12 @@ func (c *Checker) internUnion(prim types.Type, errs []types.Type) types.Type {
 		copy(k.comps[:], comps)
 	}
 	cache := c.u.cache(comps...)
-	if v, ok := cache.inters.Load(k); ok {
-		return v.(types.Type)
+	if v, ok := cache.unions.Load(k); ok {
+		return v
 	}
 	p := &types.TypeParamSym{Name: types.UnionString(prim, errs), Bounds: comps, Union: true}
-	v, _ := cache.inters.LoadOrStore(k, types.ParamType(p))
-	return v.(types.Type)
+	v, _ := cache.unions.LoadOrStore(k, types.ParamType(p))
+	return v
 }
 
 // unionSubtype reports whether t is a subtype of u, one of which is a

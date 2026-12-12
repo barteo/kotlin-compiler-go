@@ -273,7 +273,7 @@ func parseMembers(path string, p syntax.Pos, src string) ([]syntax.Decl, error) 
 		return nil, errs[0]
 	}
 	members := f.Decls[0].(*syntax.ClassDecl).Members
-	setPos(reflect.ValueOf(members), p)
+	setPos(reflect.ValueOf(members), p, map[uintptr]bool{})
 	for _, m := range members {
 		switch m := m.(type) {
 		case *syntax.FunDecl:
@@ -291,16 +291,22 @@ var posType = reflect.TypeFor[syntax.Pos]()
 
 // setPos sets each position in a parsed tree to p. A zero position stays
 // zero: it says that the tree lacks what it is the position of, as a
-// setter's visibility modifier.
-func setPos(v reflect.Value, p syntax.Pos) {
+// setter's visibility modifier. seen holds the nodes it has been to, as
+// a node can point back to one around it (Jump.Target).
+func setPos(v reflect.Value, p syntax.Pos, seen map[uintptr]bool) {
 	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface:
+	case reflect.Pointer:
+		if !v.IsNil() && !seen[v.Pointer()] {
+			seen[v.Pointer()] = true
+			setPos(v.Elem(), p, seen)
+		}
+	case reflect.Interface:
 		if !v.IsNil() {
-			setPos(v.Elem(), p)
+			setPos(v.Elem(), p, seen)
 		}
 	case reflect.Slice:
 		for i := range v.Len() {
-			setPos(v.Index(i), p)
+			setPos(v.Index(i), p, seen)
 		}
 	case reflect.Struct:
 		if v.Type() == posType {
@@ -313,7 +319,7 @@ func setPos(v reflect.Value, p syntax.Pos) {
 			return // a symbol, which parsing leaves nil
 		}
 		for i := range v.NumField() {
-			setPos(v.Field(i), p)
+			setPos(v.Field(i), p, seen)
 		}
 	}
 }

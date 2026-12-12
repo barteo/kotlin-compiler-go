@@ -1,0 +1,9 @@
+READ r read f:r 1
+read
+WRITE w other f:w 2
+write
+APPEND w other f+ 6
+write
+NONE ? other f 0
+none
+-

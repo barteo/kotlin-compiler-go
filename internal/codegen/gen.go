@@ -261,6 +261,10 @@ type fileState struct {
 	// singletons is the file's ComposableSingletons class, once a
 	// composable lambda needs it: see singletons.go.
 	singletons *composeSingletons
+	// whenMaps are the $WhenMappings of the file's classes, by class, in
+	// the order of whenOrder: see switch.go.
+	whenMaps  map[string]*whenMappings
+	whenOrder []string
 }
 
 // privateMethod is a method that other classes call through a static
@@ -306,6 +310,10 @@ type Options struct {
 	// sealed class or interface lists its subclasses in its
 	// PermittedSubclasses attribute.
 	JVMTarget uint16
+	// StringConcat is kotlinc's -Xstring-concat: how string templates
+	// are concatenated from Java 9, ConcatIndyWithConstants (the default
+	// if ""), ConcatIndy or ConcatInline. Below 9 they are ConcatInline.
+	StringConcat string
 	// Program are the program's named classes, by JVM name (see
 	// ProgramClasses), and ClassFile reads a class of the class path:
 	// the InnerClasses attributes list the nested classes of either that
@@ -439,15 +447,23 @@ func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
 		out = append(out, Output{Name: name, Bytes: nil})
 	}
 	out = g.finishSingletons(out)
+	out = g.writeWhenMappings(out)
 	g.privateAccessors()
 	g.cpAccessors()
 	g.companionAccessors()
 	g.outerAccessors()
 	g.markerConstructors()
 	g.innerClasses()
+	g.whenMappingsEntries()
 	g.writeMetadata()
 	for i, o := range out {
 		if c := g.shared.classes[o.Name]; c != nil && o.Bytes == nil {
+			if j := slices.IndexFunc(out[:i], func(p Output) bool { return p.Name == o.Name }); j >= 0 && c.Written() {
+				// Listed twice, as the classes of objects in inline
+				// functions are: written once.
+				out[i].Bytes = out[j].Bytes
+				continue
+			}
 			c.Nested = g.nestedEntry
 			out[i].Bytes = c.Bytes()
 		}
@@ -866,18 +882,18 @@ func paramDesc(t types.Type) string {
 }
 
 func methodDesc(params []*types.VarSym, ret types.Type) string {
-	var sb strings.Builder
-	sb.WriteByte('(')
+	// Put together on the stack, to allocate the descriptor once.
+	var buf [192]byte
+	b := append(buf[:0], '(')
 	for _, p := range params {
-		sb.WriteString(paramDesc(p.Type))
+		b = append(b, paramDesc(p.Type)...)
 	}
-	sb.WriteByte(')')
+	b = append(b, ')')
 	r, ok := types.RetDesc(ret)
 	if !ok {
 		panic("no descriptor for type " + ret.String())
 	}
-	sb.WriteString(r)
-	return sb.String()
+	return string(append(b, r...))
 }
 
 // size is the number of stack/local slots a value of type t takes.

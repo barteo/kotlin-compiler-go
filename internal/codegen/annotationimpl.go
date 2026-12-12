@@ -263,40 +263,34 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, param
 	// toString: @a.b.A(x=1, y=[2, 3])
 	g.code = c.NewMethod(cf.AccPublic|cf.AccFinal, "toString", "()Ljava/lang/String;")
 	g.code.AllocLocal(self)
-	g.newStringBuilder()
-	appendString := func() {
-		g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.StringType))
-	}
 	qualified := strings.NewReplacer("/", ".", "$", ".").Replace(ann.Name)
 	if ann.KotlinName != "" {
 		qualified = strings.NewReplacer("/", ".").Replace(ann.KotlinName)
 	}
+	var items []concatItem
 	for i, p := range members {
 		sep := ", "
 		if i == 0 {
 			sep = "@" + qualified + "("
 		}
-		g.code.Sconst(sep + p.Name + "=")
-		appendString()
-		field(p)
+		items = append(items, constItem(sep+p.Name+"="))
 		switch t := p.Type; {
 		case types.Unboxed(t):
-			g.boxValue(t) // its toString
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(types.AnyType))
+			items = append(items, valueItem(t, func() { field(p) })) // its toString-impl
 		case t.IsArray():
-			g.code.Invoke(cf.INVOKESTATIC, "java/util/Arrays", "toString", "("+arraysParam(t)+")Ljava/lang/String;")
-			appendString()
+			items = append(items, valueItem(types.StringType, func() {
+				field(p)
+				g.code.Invoke(cf.INVOKESTATIC, "java/util/Arrays", "toString", "("+arraysParam(t)+")Ljava/lang/String;")
+			}))
 		default:
-			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc(t))
+			items = append(items, valueItem(t, func() { field(p) }))
 		}
 	}
 	if len(params) == 0 {
-		g.code.Sconst("@" + qualified + "(")
-		appendString()
+		items = append(items, constItem("@"+qualified+"("))
 	}
-	g.code.Sconst(")")
-	appendString()
-	g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString", "()Ljava/lang/String;")
+	items = append(items, constItem(")"))
+	g.concat(foldConcat(items), false)
 	g.code.Op(cf.ARETURN)
 	g.check()
 

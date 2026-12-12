@@ -111,8 +111,9 @@ func scanDesc(desc string) (n, slots int, ret string) {
 }
 
 // paramTypes returns the verification types of a method's parameters.
-func paramTypes(desc string) []vtype {
-	var out []vtype
+func paramTypes(desc string) []vtype { return appendParamTypes(nil, desc) }
+
+func appendParamTypes(out []vtype, desc string) []vtype {
 	for i := 1; desc[i] != ')'; i++ {
 		start := i
 		for desc[i] == '[' {
@@ -180,8 +181,13 @@ type state struct {
 // assigned local, Top for the others, without trailing Tops. Local 0 is
 // UninitializedThis before a constructor calls its super constructor.
 func (c *Code) frameLocals(assigned bitset, uninitThis bool) []vtype {
-	var out []vtype
-	n := 0
+	return c.appendFrameLocals(nil, assigned, uninitThis)
+}
+
+// appendFrameLocals appends what frameLocals returns to out, and returns
+// the extended slice.
+func (c *Code) appendFrameLocals(out []vtype, assigned bitset, uninitThis bool) []vtype {
+	n := len(out)
 	for s := 0; s < len(c.locals); {
 		t := c.locals[s]
 		if uninitThis && (s == 0 || slices.Contains(c.thisCopies, s)) {
@@ -216,31 +222,40 @@ type frame struct {
 	locals, stack []vtype
 }
 
-// frameList returns a frame for each offset a jump targets. Where several
-// labels share an offset, the last one placed has the state merged from
-// all of them.
-func (c *Code) frameList() []frame {
-	var out []frame
-	jumped := false
+// eachFrame calls yield with a frame for each offset a jump targets, in
+// order. Where several labels share an offset, the last one placed has
+// the state merged from all of them. A frame's locals are good until the
+// frame after the next: the frames list them in two arrays in turn, since
+// each is compared with the one before it only.
+func (c *Code) eachFrame(yield func(frame) bool) {
+	var bufs [2][]vtype
+	n, jumped := 0, false
 	for i, l := range c.placed {
 		jumped = jumped || l.jumped
-		if i+1 < len(c.placed) && c.placed[i+1].pos == l.pos {
+		if i+1 < len(c.placed) && c.placed[i+1].pos == l.pos || !jumped {
 			continue
 		}
-		if jumped {
-			out = append(out, frame{l.pos, c.frameLocals(l.frame.assigned, l.frame.uninitThis), l.frame.stack})
-		}
 		jumped = false
+		if bufs[0] == nil {
+			// A frame has at most a type per local.
+			both := make([]vtype, 2*len(c.locals))
+			bufs[0], bufs[1] = both[:0:len(c.locals)], both[len(c.locals):len(c.locals)]
+		}
+		locals := c.appendFrameLocals(bufs[n&1][:0], l.frame.assigned, l.frame.uninitThis)
+		n++
+		if !yield(frame{l.pos, locals, l.frame.stack}) {
+			return
+		}
 	}
-	return out
 }
 
 // appendFrames appends the StackMapTable attribute's entries and sets
 // c.frames to their number.
 func (c *Code) appendFrames(out []byte) []byte {
-	frames := c.frameList()
+	n := 0
 	prev, prevLocals := -1, c.entry
-	for _, f := range frames {
+	for f := range c.eachFrame {
+		n++
 		delta := f.pos - prev - 1
 		same := slices.Equal(f.locals, prevLocals)
 		switch {
@@ -265,6 +280,6 @@ func (c *Code) appendFrames(out []byte) []byte {
 		}
 		prev, prevLocals = f.pos, f.locals
 	}
-	c.frames = len(frames)
+	c.frames = n
 	return out
 }

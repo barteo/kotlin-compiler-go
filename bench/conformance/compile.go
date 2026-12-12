@@ -66,6 +66,9 @@ type compiler struct {
 	// annotationsJVM is kotlin-annotations-jvm.jar, which a test with
 	// WITH_KOTLIN_JVM_ANNOTATIONS compiles against, if set.
 	annotationsJVM string
+	// jvmTarget is the -jvm-target of the modules without a JVM_TARGET
+	// directive, if set.
+	jvmTarget string
 	// foreign is the class path of the third-party annotations of each
 	// directory of foreignSuite, by its path (buildForeign).
 	foreign map[string][]string
@@ -175,7 +178,7 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 			args = append(args, "-jvm-default="+mode)
 		}
 		args = append(args, explicitAPIFlags(t, m)...)
-		args = append(args, languageFlags(t)...)
+		args = append(args, languageFlags(t, m)...)
 		if allowsKotlinPackage(t) {
 			args = append(args, "-Xallow-kotlin-package")
 		}
@@ -193,6 +196,8 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		}
 		if target := moduleDirective(t, m, "JVM_TARGET"); target != "" {
 			args = append(args, "-jvm-target", target)
+		} else if c.jvmTarget != "" {
+			args = append(args, "-jvm-target", c.jvmTarget)
 		}
 		// The Java sources are a source root, the module's directory, as
 		// the test infrastructure's java-sources directory: kotlinc finds

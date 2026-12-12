@@ -260,7 +260,7 @@ func (c *Checker) blockStaticSeen(cls *types.ClassSym, name string) bool {
 		return true
 	}
 	obj := cls.Companion
-	return obj == nil || len(c.javaMethods(obj, name)) == 0 && c.memberProp(obj, name) == nil
+	return obj == nil || len(c.javaMethods(obj, name)) == 0 && !c.memberPropOf(obj, name)
 }
 
 // blockFeatureUse reports, where the feature is off, the use at p of a

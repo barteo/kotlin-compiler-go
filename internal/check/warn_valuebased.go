@@ -102,7 +102,7 @@ func (c *Checker) valueTypeCall(x *syntax.Call) {
 // synchronizedValueBased reports the lock of a call of kotlin's
 // synchronized that is of a Java value-based class, which the JVM may
 // refuse to lock, or a platform primitive, a box that may be cached.
-// synchronizedLocks reports the other primitives and value classes.
+// synchronizedLock reports the other primitives and value classes.
 func (c *Checker) synchronizedValueBased(x *syntax.Call) {
 	for i, a := range x.Args {
 		if callParamIndex(x, i) != 0 || a == nil {

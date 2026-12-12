@@ -1,6 +1,7 @@
 package check
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
@@ -23,6 +24,9 @@ type elaLambda struct {
 	bt   types.Type
 	errs []*syntax.Error
 	lit  bool // its result is an integer literal, of the type expected
+	// lits are its results if they are all collection literals, which
+	// stay postponed (see clOnlyResults).
+	lits []*syntax.Call
 	// inline is set if it was checked as inlined, as every candidate
 	// inlines it.
 	inline bool
@@ -94,6 +98,69 @@ func (c *Checker) eagerLambdas(x *syntax.Call, match []*candidate, partial bool)
 	return res
 }
 
+// elaCheckLambda checks lambda l against w, which expects no result, as
+// eagerLambdas does. As in K2, whose lambda's result type is a variable
+// that all its results constrain, a generic call that it ends with and
+// that can't be inferred on its own takes the type of its other results:
+// listOf() of flatMap { if (b) return@flatMap listOf(it); listOf() }.
+// (Without EagerLambdaAnalysis, the call is inferred with the system of
+// the call the lambda is passed to: see checkTail.) A call that can be
+// inferred on its own is, before the other results that can't, as
+// [] of flatMap { if (b) return@flatMap []; sequenceOf(it) }.
+func (c *Checker) elaCheckLambda(l *syntax.Lambda, w lambdaWant) types.Type {
+	if l.Ref != nil || !endsWithCall(l.Body) || !labeledReturn(l.Body) || !c.elaTailUninferred(l, w) {
+		_, bt, _ := c.checkLambda(l, w)
+		return bt
+	}
+	tail := newSystem(c)
+	savedBlock, savedSink, savedWant := c.tailBlock, c.tailSink, c.tailWant
+	c.tailBlock, c.tailSink, c.tailWant = l.Body, tail, tailWant{}
+	_, bt, _ := c.checkLambda(l, w)
+	c.tailBlock, c.tailSink, c.tailWant = savedBlock, savedSink, savedWant
+	if len(tail.vars) == 0 && len(tail.fixups) == 0 && len(tail.clAtoms) == 0 {
+		return bt
+	}
+	tail.finish()
+	return tail.final(bt)
+}
+
+// elaTailUninferred reports whether lambda l, which returns from itself
+// and ends with a call, checked against w on its own, can't infer that
+// call: a copy of it is checked, whose objects and local classes aren't
+// the program's.
+func (c *Checker) elaTailUninferred(l *syntax.Lambda, w lambdaWant) bool {
+	lc := cloneTree(l)
+	n, a, checked, classes, anons := len(c.errs), c.ambiguities, c.checked, c.classes, c.file.Anon
+	anon, named, objs := maps.Clone(c.anonCount), maps.Clone(c.file.Named), maps.Clone(c.samObjs)
+	c.checked = maps.Clone(checked)
+	c.checkLambda(lc, w)
+	at := syntax.StartPos(lc.Body.Stmts[len(lc.Body.Stmts)-1].(*syntax.ExprStmt).X)
+	failed := returnsTo(lc) && slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+		return e.Name == "CANNOT_INFER_PARAMETER_TYPE" && !e.Pos.Before(at)
+	})
+	c.errs, c.ambiguities, c.checked, c.classes, c.file.Anon = c.errs[:n], a, checked, classes, anons[:len(anons):len(anons)]
+	c.anonCount, c.file.Named, c.samObjs = anon, named, objs
+	return failed
+}
+
+// labeledReturn reports whether block b has a return@label, outside the
+// functions and classes it declares.
+func labeledReturn(b *syntax.Block) bool {
+	found := false
+	syntax.Inspect(b, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Jump:
+			if n.Kind == syntax.RETURN && n.Label != "" {
+				found = true
+			}
+		case *syntax.LocalFun, *syntax.LocalClass, *syntax.ObjectExpr:
+			return false
+		}
+		return !found
+	})
+	return found
+}
+
 // elaLambdaStep checks lambda l, argument i, for the candidates of res,
 // and returns those it fits, with their systems with its input types
 // fixed, or false if it can't be checked for all of them alike.
@@ -126,12 +193,16 @@ func (c *Checker) elaLambdaStep(x *syntax.Call, i int, l *syntax.Lambda, res *el
 	// K2 reports its suspend calls by the candidate chosen, and one that
 	// doesn't has it checked again (see elaSettle).
 	susp := slices.ContainsFunc(fts, isSuspendFunc)
+	var lits []*syntax.Call
+	if c.clOn() {
+		lits = clOnlyResults(l) // before checking it changes them
+	}
 	n := len(c.errs)
-	_, bt, _ := c.checkLambda(l, lambdaWant{params: params, known: true, recv: ft0.Flex().E, ctx: ft0.Flex().Contexts(),
+	bt := c.elaCheckLambda(l, lambdaWant{params: params, known: true, recv: ft0.Flex().E, ctx: ft0.Flex().Contexts(),
 		suspend: susp, composable: isComposableFunc(ft0), sam: !match[0].params[i].NonNull().IsFunc(), ret: noWant})
 	errs := slices.Clone(c.errs[n:])
 	c.errs = c.errs[:n]
-	el := elaLambda{l: l, i: i, bt: bt, errs: errs, inline: inl, suspend: susp}
+	el := elaLambda{l: l, i: i, bt: bt, errs: errs, inline: inl, suspend: susp, lits: lits}
 	if bt.K == types.Invalid && resultPostponed(l) == nil {
 		// Its body can't be checked: nothing to choose by, and it isn't
 		// checked again.
@@ -148,7 +219,7 @@ func (c *Checker) elaLambdaStep(x *syntax.Call, i int, l *syntax.Lambda, res *el
 		_, r, _ := funcParts(fts[k])
 		tries[k], rs[k] = try, try.sys.apply(r)
 	}
-	fit, recheck := c.elaFit(l, bt, tries, rs, res)
+	fit, recheck := c.elaFit(l, bt, tries, rs, res, lits != nil)
 	el.lit = recheck
 	res.lambdas = append(res.lambdas, el)
 	return fit, true
@@ -279,7 +350,15 @@ func trialSub(sys *system, a, b types.Type) bool {
 func (c *Checker) elaSettle(x *syntax.Call, res elaResult, best *candidate) {
 	for _, el := range res.lambdas {
 		if best == nil {
-			c.errs = append(c.errs, el.errs...)
+			// As K2, the lambda keeps its eager analysis: its errors, but
+			// those of its results that stay postponed, the literals of
+			// flatMap { [] }, which aren't inferred.
+			for _, e := range el.errs {
+				if !slices.ContainsFunc(el.lits, func(lit *syntax.Call) bool { return e.Pos == lit.P }) {
+					c.errs = append(c.errs, e)
+				}
+			}
+			c.checked[el.l] = el.bt
 			continue
 		}
 		if el.bt.K == types.Invalid || el.lit {
@@ -364,7 +443,7 @@ func (c *Checker) markArgInline(x *syntax.Call, cl *callee, k int, l *syntax.Lam
 // is to be checked again against the candidate chosen: a result that is
 // an integer literal, of the type expected, or a lambda or callable
 // reference. Those whose result is Unit fit, but coerce one that isn't.
-func (c *Checker) elaFit(l *syntax.Lambda, bt types.Type, match []*candidate, rs []types.Type, res *elaResult) ([]*candidate, bool) {
+func (c *Checker) elaFit(l *syntax.Lambda, bt types.Type, match []*candidate, rs []types.Type, res *elaResult, clOnly bool) ([]*candidate, bool) {
 	lit := resultLit(l)
 	post := resultPostponed(l)
 	through := c.postponedThrough(l, bt)
@@ -401,6 +480,11 @@ func (c *Checker) elaFit(l *syntax.Lambda, bt types.Type, match []*candidate, rs
 			if r.K != types.TypeVar && !r.NonNull().IsFunc() {
 				continue
 			}
+		case clOnly:
+			// Its results are all collection literals, [it] of
+			// flatMap { [it] }, which K2 leaves postponed: they fit
+			// whatever result type.
+			recheck = true
 		case lit != nil && !r.HasVars() && fitsLit(lit, r):
 			// An integer literal is of the type expected, if it fits:
 			// { 1 } for a () -> Long.
@@ -443,12 +527,12 @@ func (c *Checker) elaNested(l *syntax.Lambda, match []*candidate, rs []types.Typ
 		inner[k] = ir
 	}
 	n := len(c.errs)
-	_, bt, _ := c.checkLambda(l, lambdaWant{params: params, known: true, suspend: slices.ContainsFunc(rs, isSuspendFunc), ret: noWant})
+	bt := c.elaCheckLambda(l, lambdaWant{params: params, known: true, suspend: slices.ContainsFunc(rs, isSuspendFunc), ret: noWant})
 	c.errs = c.errs[:n] // the outer lambda is checked again
 	if bt.K == types.Invalid && resultPostponed(l) == nil {
 		return match
 	}
-	fit, _ := c.elaFit(l, bt, match, inner, res)
+	fit, _ := c.elaFit(l, bt, match, inner, res, false)
 	if len(fit) == 0 {
 		return match[:1]
 	}
@@ -589,7 +673,7 @@ func (c *Checker) elaCtorOrFuns(x *syntax.Call, cls *types.ClassSym, fs []*types
 			rs = append(rs, r)
 		}
 		n := len(c.errs)
-		_, bt, _ := c.checkLambda(l, lambdaWant{known: true, ret: noWant})
+		bt := c.elaCheckLambda(l, lambdaWant{known: true, ret: noWant})
 		c.errs = c.errs[:n] // checked again with the candidate chosen
 		delete(c.checked, l)
 		if bt.K == types.Invalid {

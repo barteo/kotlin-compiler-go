@@ -1,0 +1,6 @@
+# Methods whose concatenations differ from kotlinc's in testdata/concat
+# (see TestStringConcat), each with why.
+
+# toString() called on an implicit this: kotlinc concatenates this, kc the
+# String the call returns.
+cc/T2.f()Ljava/lang/String;

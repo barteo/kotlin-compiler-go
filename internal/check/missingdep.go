@@ -73,10 +73,14 @@ func (t *classTable) missing(id, name string, n int) *types.ClassSym {
 	return c
 }
 
+// internalToDotted writes a JVM internal name, or a part of one, with
+// dots for its slashes and dollars: a/b/Outer$Inner as a.b.Outer.Inner.
+var internalToDotted = strings.NewReplacer("/", ".", "$", ".")
+
 // missingName is the name of a missing class as Kotlin writes it:
 // a.b.Outer.Inner.
 func missingName(cls *types.ClassSym) string {
-	return strings.NewReplacer("/", ".", "$", ".").Replace(cls.Name)
+	return internalToDotted.Replace(cls.Name)
 }
 
 // missingDep is the Decl of a missing class.
@@ -211,6 +215,17 @@ func (c *Checker) missingDependencies() {
 	// too: allHierarchy, of a class whose supertype is missing and whose
 	// type is, has both.
 	reportedSuper := map[syntax.Pos]bool{}
+	// supersOf is missingSupers, kept by class: the first call loads the
+	// supertypes it walks, which later ones would find unchanged.
+	supers := map[*types.ClassSym]missingSet{}
+	supersOf := func(cls *types.ClassSym) missingSet {
+		ms, ok := supers[cls]
+		if !ok {
+			ms = missingSupers(cls)
+			supers[cls] = ms
+		}
+		return ms
+	}
 	report := func(p syntax.Pos, s missingSet) {
 		if len(s) == 0 || reported[p] {
 			return
@@ -230,7 +245,7 @@ func (c *Checker) missingDependencies() {
 			if cls == nil || isMissingDep(cls) {
 				continue
 			}
-			if ms := missingSupers(cls); len(ms) > 0 {
+			if ms := supersOf(cls); len(ms) > 0 {
 				reportedSuper[p] = true
 				c.errorf(p, "MISSING_DEPENDENCY_SUPERCLASS", "cannot access '%s' which is a supertype of '%s'. Check your module classpath for missing or conflicting dependencies", missingName(ms[0]), missingName(cls))
 				return
@@ -248,7 +263,7 @@ func (c *Checker) missingDependencies() {
 		if reported[p] || isMissingDep(cls) {
 			return
 		}
-		if ms := missingSupers(cls); len(ms) > 0 {
+		if ms := supersOf(cls); len(ms) > 0 {
 			reported[p] = true
 			c.errorf(p, "MISSING_DEPENDENCY_SUPERCLASS", "cannot access '%s' which is a supertype of '%s'. Check your module classpath for missing or conflicting dependencies", missingName(ms[0]), missingName(cls))
 		}
@@ -321,7 +336,7 @@ func (c *Checker) missingDependencies() {
 		if cls == nil || samReported[p] || isMissingDep(cls) {
 			return
 		}
-		if ms := missingSupers(cls); len(ms) > 0 {
+		if ms := supersOf(cls); len(ms) > 0 {
 			samReported[p] = true
 			c.warnf(p, "MISSING_DEPENDENCY_SUPERCLASS_WARNING", "cannot access '%s' which is a supertype of '%s'. This may be forbidden soon. Check the module classpath for missing or conflicting dependencies.", missingName(ms[0]), missingName(cls))
 		}

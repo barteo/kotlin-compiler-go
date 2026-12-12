@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -245,6 +246,17 @@ func (c *Checker) returnNarrows(call *syntax.Call) []narrow {
 		out = append(out, c.equalNonNull(call.Args[0], true)...)
 	}
 	return out
+}
+
+// argReturnNarrows applies the smart casts that the calls argument a
+// always evaluates imply once they return (see returnNarrows), to the
+// arguments after it.
+func (c *Checker) argReturnNarrows(a syntax.Expr) {
+	alwaysEvaluated(a, func(*syntax.As) {}, func(call *syntax.Call) {
+		if call.Sym != nil || call.Builtin != 0 {
+			c.scope.narrows = append(c.scope.narrows, c.returnNarrows(call)...)
+		}
+	})
 }
 
 // narrowAfter applies smart casts that hold after a statement such as
@@ -704,6 +716,25 @@ func (c *Checker) exprStmt(x syntax.Expr) types.Type {
 		return t
 	}
 	return types.UnitType
+}
+
+// genericLocalRead reports, as K2 does, that nothing infers the type
+// parameters of local variable x reads if it declares some, which it
+// can't (LOCAL_VARIABLE_WITH_TYPE_PARAMETERS): passIt(1) of a val <T>
+// passIt is CANNOT_INFER_PARAMETER_TYPE for T.
+func (c *Checker) genericLocalRead(x *syntax.Ident) {
+	if x.Sym == nil || x.Sym.Kind != types.Local {
+		return
+	}
+	vs, ok := x.Sym.Decl.(*syntax.VarStmt)
+	if !ok || len(vs.TypeParams) == 0 || x.P.Line < vs.NameP.Line || x.P.Line == vs.NameP.Line && x.P.Col <= vs.NameP.Col {
+		// Not a read the code writes: one a delegate's checks make
+		// where it is declared.
+		return
+	}
+	for _, tp := range vs.TypeParams {
+		c.errorf(x.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
+	}
 }
 
 func (c *Checker) varStmt(s *syntax.VarStmt) {
@@ -1369,6 +1400,13 @@ func (c *Checker) lvalue1(x syntax.Expr) (types.Type, bool) {
 		}
 		return t, t.K != types.Invalid
 	case *syntax.Member:
+		if x.Safe && (x.Paren || syntax.InParens(x)) {
+			// (a?.b) = v, (a?.b)++: a parenthesized safe call is a
+			// value, not a variable, as kotlinc says.
+			c.expr(x, noWant)
+			c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+			return types.InvalidType, false
+		}
 		if x.Safe {
 			// assign and incDec rewrite a?.b = v and a?.b++ first.
 			c.unsupported(x.P, "safe-call assignment", "safe-call assignment is not supported")
@@ -1842,11 +1880,21 @@ func (c *Checker) assign(s *syntax.Assign) {
 		c.index(ix, "set", args, noWant)
 		return
 	}
+	if s.Op != syntax.ASSIGN && c.u.features.On(langfeat.ForbidParenthesizedLhsInAssignments) {
+		if _, _, wrapped := c.wrappedTarget(s); wrapped {
+			// Where Kotlin forbids wrapped targets, (x) += v, l@ x += v
+			// and @A x += v assign nothing: they are only
+			// x.plusAssign(v), as in K2, and (a[i]) += v is
+			// a.get(i).plusAssign(v).
+			c.assignOpCall(s, s.Target)
+			return
+		}
+	}
 	if ix, ok := s.Target.(*syntax.Index); ok && ix.Paren && safeChain(ix.X) {
 		// (a?.b[i]) += v: the parenthesized element of a safe call's
 		// chain isn't a variable, so this is only a?.b?.get(i)
 		// .plusAssign(v), on a value that may be null.
-		c.parenSafeIndexCompound(s, ix)
+		c.assignOpCall(s, ix)
 		return
 	}
 	if ix, ok := s.Target.(*syntax.Index); ok {
@@ -1862,6 +1910,7 @@ func (c *Checker) assign(s *syntax.Assign) {
 			return
 		}
 	}
+	c.noteWrittenTarget(s, s.Target)
 	c.rewrite(&s.Target, c.objectTarget(c.staticTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(s.Target))))))
 	n := len(c.errs)
 	var tt types.Type
@@ -1893,6 +1942,12 @@ func (c *Checker) assign(s *syntax.Assign) {
 	default:
 		if s.Op == syntax.ASSIGN {
 			tt, mutable = c.lvalue(s.Target) // reports it
+			if tt.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "VARIABLE_EXPECTED" {
+				// As K2, which resolves the target all the same, the
+				// value is checked against its type: run { print() } = 1
+				// assigns an Int to a Unit.
+				tt = c.expr(s.Target, noWant)
+			}
 			break
 		}
 		// x += v on a value that isn't a variable calls x.plusAssign(v):
@@ -2027,14 +2082,15 @@ func (c *Checker) assign(s *syntax.Assign) {
 		// x += v may call x.plusAssign(v), also on a val or a var whose
 		// setter the code can't see, and on a built-in type with an
 		// extension plusAssign, as Any.plusAssign for an Int.
+		var dropped *syntax.Error
 		if !mutable && len(c.errs) == n+1 && (c.errs[n].Msg == "val cannot be reassigned" || strings.HasPrefix(c.errs[n].Msg, invisibleSetterMsg)) {
-			c.errs = c.errs[:n]
+			dropped, c.errs = c.errs[n], c.errs[:n]
 		}
 		want := tt // what x = x.plus(v) assigns to: a local's declared type
 		if v != nil {
 			want = v.Type
 		}
-		if !c.compoundOp(s, tt, want, mutable, recv, rt) && v != nil {
+		if !c.compoundOp(s, tt, want, mutable, recv, rt, dropped) && v != nil {
 			c.reset([]*types.VarSym{v})
 		}
 		return
@@ -2209,7 +2265,10 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		}
 		// An element of a list or a map: x.set(i, x.get(i).inc()).
 		inc := func(read syntax.Expr) syntax.Expr {
-			if builtinIncDec(read.Type()) {
+			// An operator extension of a nullable element comes first,
+			// as for x++: Int?.inc().
+			rt := read.Type()
+			if builtinIncDec(rt) && !(nullableOperand(rt) && c.opExtension(rt, opNames[u.Op])) {
 				one := &syntax.IntLit{Val: 1}
 				one.P = u.P
 				b := &syntax.Binary{Op: arithOf(map[syntax.Kind]syntax.Kind{syntax.INC: syntax.PLUS_EQ, syntax.DEC: syntax.MINUS_EQ}[u.Op]), X: read, Y: one}
@@ -2246,6 +2305,7 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		}
 		c.incDecIndex--
 	}
+	c.noteWrittenTarget(u, u.X)
 	c.rewrite(&u.X, c.objectTarget(c.staticTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(u.X))))))
 	t, mutable := c.lvalue(u.X)
 	if f, _ := contextAccessor(u.X, false); !builtinIncDec(t) || f != nil {
@@ -2262,8 +2322,19 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		// An operator extension of a nullable receiver: Int?.inc().
 		return result(c.incDecOp(u, t, keep))
 	}
+	if nn := t.NonNull(); t.K != types.Invalid && !t.P && t.N && (nn.IsNumeric() || nn == types.CharType) {
+		// ++x of an Int?: K2 calls Int's inc() unsafely, and assigns its
+		// Int to x, which is then smart cast to it.
+		c.errorf(u.P, "UNSAFE_CALL", "operator '%s' cannot be applied to %s", u.Op, t)
+		if id, ok := u.X.(*syntax.Ident); ok && id.Sym != nil && mutable && id.Sym.Kind == types.Local {
+			c.assignedVar(id.Sym, nn, false)
+		}
+		return types.InvalidType
+	}
 	if t.K != types.Invalid && !t.Flex().IsNumeric() && t.Flex() != types.CharType {
-		c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, t)
+		if !c.intersectionWrongRecv(u.P, opNames[u.Op], t, false) {
+			c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, t)
+		}
 		return types.InvalidType
 	}
 	return t
@@ -2443,12 +2514,13 @@ func mismatchPos(x syntax.Expr) syntax.Pos {
 	return syntax.StartPos(x)
 }
 
-// parenSafeIndexCompound checks x op= v of a parenthesized element of a
-// safe call's chain, (a?.b[i]) += v, which K2 resolves as the call
-// x.plusAssign(v) alone, as on any value that isn't a variable.
-func (c *Checker) parenSafeIndexCompound(s *syntax.Assign, ix *syntax.Index) {
+// assignOpCall checks s, x op= v, as the call x.plusAssign(v) alone, as
+// K2 resolves it on any value that isn't a variable: a parenthesized
+// element of a safe call's chain, (a?.b[i]) += v, or, where Kotlin
+// forbids them, a target wrapped in parentheses, a label or annotations.
+func (c *Checker) assignOpCall(s *syntax.Assign, x syntax.Expr) {
 	name := opNames[s.Op]
-	tt := c.expr(ix, noWant)
+	tt := c.expr(x, noWant)
 	if tt.K == types.Invalid {
 		c.unresolvedArg(s.Value)
 		return
@@ -2456,7 +2528,7 @@ func (c *Checker) parenSafeIndexCompound(s *syntax.Assign, ix *syntax.Index) {
 	probe := &syntax.Call{Args: []syntax.Expr{s.Value}}
 	switch {
 	case c.hasFun(tt, name, probe):
-		call, t := c.opCall(s.P, checked(ix, tt), name, []syntax.Expr{s.Value}, noWant)
+		call, t := c.opCall(s.P, checked(x, tt), name, []syntax.Expr{s.Value}, noWant)
 		c.wantUnit(s.P, name, t)
 		s.Stmts = []syntax.Stmt{&syntax.ExprStmt{X: call}}
 	case types.MayBeNull(tt) && c.hasFun(tt.NonNull(), name, probe):

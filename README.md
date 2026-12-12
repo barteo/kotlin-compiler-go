@@ -5,14 +5,14 @@ it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
 suites ([Survey of real code](docs/survey.md)). It passes all 7,045
 `kotlinc` box tests that it runs, and agrees with `kotlinc` on every
-diagnostics test it runs but twelve ([Conformance](docs/conformance.md)).
+diagnostics test it runs ([Conformance](docs/conformance.md)).
 
 It is a prototype: it compiles most of Kotlin but not all of it, and it
 checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
 
 ## Results
 
-`kc` against `kotlinc` 2.5.0-RC2 on a Linux x86_64 cloud machine (4 CPUs,
+`kc` against `kotlinc` 2.5.0 on a Linux x86_64 cloud machine (4 CPUs,
 15 GB), JDK 21: the compile tasks of a Gradle 8.14.3 build, rebuilt in one
 warm daemon. `kotlinc` runs warm in the Kotlin daemon, and `kc` on the
 `kc -serve` processes the daemon keeps
@@ -20,17 +20,17 @@ warm daemon. `kotlinc` runs warm in the Kotlin daemon, and `kc` on the
 
 | Project | Files | Lines | `kotlinc` | `kc -j 1` | Speedup |
 |:---|---:|---:|---:|---:|---:|
-| kotlinpoet 2.4.0 | 39 | 8.7k | 3.78 s | 328 ms | **11.5x** |
-| Ktor 3.6.0 (`ktor-io`, `ktor-utils`, `ktor-http`) | 236 | 24k | 7.08 s | 683 ms | **10.4x** |
-| kotlinx-coroutines-core 1.11.0 | 169 | 34k | 7.30 s | 756 ms | **9.6x** |
+| kotlinpoet 2.4.0 | 39 | 8.7k | 3.21 s | 214 ms | **15.0x** |
+| Ktor 3.6.0 (`ktor-io`, `ktor-utils`, `ktor-http`) | 236 | 24k | 6.15 s | 494 ms | **12.4x** |
+| kotlinx-coroutines-core 1.11.0 | 169 | 34k | 5.35 s | 462 ms | **11.6x** |
 
-- **On all cores** (`kc -j 4`, the default) `kc` is 13–20x faster than
-  warm `kotlinc`: 188 ms, 454 ms and 567 ms.
+- **On all cores** (`kc -j 4`, the default) `kc` is 12–21x faster than
+  warm `kotlinc`: 156 ms, 378 ms and 431 ms.
 - **Cold**, with a new JVM per build as on the command line or in CI,
-  `kotlinc` takes 17.0 s, 46.7 s and 27.3 s, 39–49x slower than
-  `kc -j 1` run as a process (370 ms, 950 ms and 694 ms).
-- **Memory:** `kc` peaks at 102–162 MB, and cold `kotlinc`, with an 8 GB
-  heap limit, at 0.98–1.08 GB.
+  `kotlinc` takes 13.0 s, 36.6 s and 22.2 s, 45–55x slower than
+  `kc -j 1` run as a process (234 ms, 677 ms and 491 ms).
+- **Memory:** `kc -j 1` peaks at 104–148 MB, and cold `kotlinc`, with an
+  8 GB heap limit, at 0.95–1.05 GB.
 
 How each number is measured, and the full tables with CPU time, are in
 [Benchmark](docs/benchmark.md).
@@ -46,10 +46,10 @@ How each number is measured, and the full tables with CPU time, are in
   error, the errors that type checking finds, and only a few of those
   checkers' errors (opt-in and deprecation, for example), which is why it
   reports only 99.9% of the errors the diagnostics tests expect on their
-  lines, 96.9% under `kotlinc`'s names. Of the
+  lines, 97.4% under `kotlinc`'s names. Of the
   warnings, it reports more than 170 kinds, such as deprecations, opt-ins,
   useless and unchecked casts, unreachable code and unnecessary safe
-  calls: 99.0% of those the diagnostics tests expect.
+  calls: 99.1% of those the diagnostics tests expect.
 - **Anything but the JVM.** There is no Kotlin/Native, JS or Wasm, and no
   language versions.
 - **Incremental compilation, a Gradle plugin and IDE support.**
@@ -174,6 +174,7 @@ Arguments can be files or directories. Flags:
 | `-P` | a Metro option, as `kotlinc`'s `-P plugin:dev.zacsweers.metro.compiler:key=value`; may be repeated |
 | `-jvm-default` | how interface bodies compile, as in `kotlinc` (default `enable`, as `kotlinc`'s: default methods, and `DefaultImpls` classes too) |
 | `-jvm-target` | the JVM version the class files are for, as in `kotlinc`: `1.8` (the default), or `9` to `28`; a library's inline functions built for a higher one are errors |
+| `-Xstring-concat` | how string templates compile for a `-jvm-target` of 9 or later, as in `kotlinc`: `indy-with-constants` (the default: `StringConcatFactory.makeConcatWithConstants`), `indy` (`makeConcat`) or `inline` (`StringBuilder`, as for 1.8) |
 | `-Xexplicit-api` | explicit API mode, as in `kotlinc`: `strict` (errors) or `warning` where a public API declaration doesn't say its visibility or its inferred type; `-XXexplicit-return-types` requires only the types |
 | `-Xreturn-value-checker` | the return value checker, as in `kotlinc`: `check` warns of unused values of calls of must-use declarations (`@MustUseReturnValues`, and most of the standard library), `full` also takes every declaration of the module as must-use, and `disable` checks nothing; `default`, the default, is `check`; the statuses are written into the metadata as `kotlinc` writes them |
 | `-Xmulti-platform` | compile a multiplatform module's sources (`expect` and `actual` declarations, errors without it), as in `kotlinc` |
@@ -209,7 +210,10 @@ module's class path, its earlier modules' class directories after the
 jars and the entries `-build-cp` names, are read anew for each compile
 over the kept jars. `kc -serve -libraries N` keeps the N class paths
 that no compile is using (16 by default), dropping the least recently
-used. The conformance tests use it
+used. It also keeps the names of the classes it last wrote to each
+output directory, and creates their files while the next compile to the
+directory is parsed and checked ([Writing](docs/design.md#writing)).
+The conformance tests use it
 ([Conformance](docs/conformance.md#long-lived-kc)), as does the Gradle
 init script below ([Benchmark](docs/benchmark.md#results)).
 

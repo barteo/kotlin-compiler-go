@@ -14,6 +14,9 @@ own tests.
   messages, but only where the types make them certain, so that
   `-Werror` doesn't reject what `kotlinc` compiles. `@Suppress`
   silences a warning by its name, or all of them with `"warnings"`.
+  It silences an error by its name, warning of it as `kotlinc` does
+  (`ERROR_SUPPRESSION`), only where `kc` can still generate the code: an
+  unresolved reference or a missing argument stays an error.
   These warnings that `kotlinc` 2.5.0 reports with its default
   settings are reported only in part:
   - Those of useless type arguments (KTLC-390), in part: `kc` reports
@@ -26,11 +29,12 @@ own tests.
     parser doesn't take type arguments without a call (`Unit<Int>`,
     `C<Int>.x`, `C<Int>?.x`); a file it rejects only for those is
     compiled from the tree of `kotlinc`'s grammar instead, as is
-    `(x)<Int>`, a call of `x`'s `invoke` that doesn't resolve. Of a
-    callable reference's, `Unit<Int>::foo`, whose selector `kotlinc`
-    reports unresolved, `kc` reports `WRONG_NUMBER_OF_TYPE_ARGUMENTS`,
-    as it takes the left side for a type. An annotation's package
-    qualifier with type arguments, `@p<Int>.q.A`, is a syntax error.
+    `(x)<Int>`, a call of `x`'s `invoke` that doesn't resolve, and a
+    package name with type arguments, `kotlin<Int>.annotation`, which
+    is unresolved, as in `kotlinc`. In an annotation's argument that
+    parser has no such fallback: there, `@A(kotlin<Int>.x.Y)` is a
+    syntax error, as is an annotation's package qualifier with type
+    arguments, `@p<Int>.q.A`.
   - Of the diagnostics that are a `_WARNING` until a language version
     makes them an `_ERROR`, `kc` reports `IMPOSSIBLE_IS_CHECK_WARNING`,
     `IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_WARNING`,
@@ -381,9 +385,14 @@ own tests.
   `-XXLanguage:+ExplicitContextArguments`) and context-sensitive
   resolution by the expected type (`-Xcontext-sensitive-resolution`, or
   `-XXLanguage:+ContextSensitiveResolutionUsingExpectedType`),
-  strict equality (`-XXLanguage:+StrictEquals`) and collection literals
+  strict equality (`-XXLanguage:+StrictEquals`), collection literals
   (`-Xcollection-literals`, or `-XXLanguage:+CollectionLiterals` with
-  `+CollectionLiteralsBasedAnnotationResolution`). A `-XXLanguage` that sets a
+  `+CollectionLiteralsBasedAnnotationResolution`) and the error for
+  wrapped assignment targets
+  (`-XXLanguage:+ForbidParenthesizedLhsInAssignments`): `(x) = v`,
+  `l@ x = v`, `@A x = v` and `(x)++` report
+  `WRAPPED_LHS_IN_ASSIGNMENT_ERROR` in place of the warning, and
+  `(x) += v` is only `x.plusAssign(v)`, as in `kotlinc`. A `-XXLanguage` that sets a
   feature as it is by default changes nothing; one that turns on any
   other experimental feature, or turns off one that is on, fails the
   compile (`language feature X is not supported`), so the Gradle
@@ -396,46 +405,59 @@ own tests.
   its companion object or companion block (a Java class's static `of`
   too), or the standard library's `listOf`, `setOf`, `arrayOf`,
   `intArrayOf` and the like, by its qualified name; without an expected
-  type, `listOf`. A literal passed to a generic or overloaded call takes
+  type, or where `Unit` is expected (`return [1]` in a function that
+  returns `Unit`), `listOf`. A literal passed to a generic or overloaded call takes
   its class from the parameter's type, or its type variable's bounds,
   after the other arguments, and makes a candidate it can't be passed to
   inapplicable; one in an `if`, `when`, elvis or `try` takes it from the
-  other branches. `operator fun of` and its overloads are checked as
-  `kotlinc` checks them. With
+  other branches; one that ends a lambda passed to a generic call takes
+  it from the call that call is an argument of,
+  `select(run { [] }, setOf<Int>())`. As `kotlinc`'s postponed literals,
+  those of an `if` or `when` passed to an overloaded call don't tell its
+  candidates apart: `[1] + if (c) [2] else [3]` is ambiguous.
+  `operator fun of` and its overloads are checked as `kotlinc` checks
+  them. With
   `CollectionLiteralsBasedAnnotationResolution` alone, literals in
   annotation arguments are resolved by their expected type and others are
   `UNSUPPORTED_FEATURE`. Neither marks the classes pre-release. The checks
-  differ from `kotlinc`'s in these shapes:
-  - A contract's smart cast inside a literal argument doesn't reach the
-    call's later arguments, `f([checkList(y)], y.size)`.
-  - An empty literal in the result of a lambda nested in another,
-    `id(id { [] })` for a `() -> Set<Int>`, isn't inferred.
-  - A type variable that both a literal and a lambda's parameter take,
-    `foo([""]) { x -> x.impl() }` for a `MyList<CharSequence>`, is fixed
-    to the expected type, `MyList<CharSequence>`, rather than to the
-    literal's `MyList<String>`, before the lambda is checked.
-  - A `when`'s literal branch takes its class from the branches before
-    it, not all of them.
+  differ from `kotlinc`'s in these shapes, which need the whole call
+  tree's constraint system, where `kc` infers nested calls on their own:
+  - A branch of such an `if` or `when` with statements before its
+    literal, `if (c) { val q = 1; [q] } else [3]` passed to overloads,
+    is a `List` that no candidate takes (`NONE_APPLICABLE`), where
+    `kotlinc` reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
+  - A callable reference in a literal whose element is a fun interface,
+    passed to overloads of different `of`s, isn't resolved against each:
+    a generic one, `ab([::materializeNumber])` for `A.Sam` and `B.Sam`,
+    is ambiguous, and one whose closest declaration fits neither but an
+    outer one does isn't found. One for a type variable bounded by a
+    fun interface isn't resolved by that bound.
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
   and `+CompanionExtensions`) are checked as `kotlinc` 2.5 checks them:
   a block's members are statics of its class, and a companion extension
-  is a static its receiver class's name calls. `kc` compiles them as
+  is a static its receiver class's name calls, whose reference `C::f`
+  takes no type arguments or `?` on `C` or its outer classes. `kc`
+  compiles them as
   `kotlinc` does: static methods and fields of the class, an interface's
   fields in its `I$$PrivateFieldsN` classes, initialized in source order
   with the companion object's, and a companion extension a static of its
   file facade without a receiver parameter, with their metadata, which it
   reads from libraries too. It marks the classes of a program that turns
-  either feature on pre-release, as `kotlinc` does. Without the flags, `kc`
-  reports them as `kotlinc` 2.5 does: `UNSUPPORTED_FEATURE` on a block's
-  `companion` and on the uses of its members, which are still declared,
-  and a companion extension is left out of resolution. The checks differ
-  from `kotlinc`'s in these shapes:
-  - A companion block member's modifiers `abstract`, `open` and
-    `override` aren't reported.
-  - Type arguments on a companion extension's receiver at a call
-    (`C<String>.f()`) aren't reported.
+  on companion extensions pre-release, as `kotlinc` 2.5 does (companion
+  blocks alone no longer do), and reports `PRE_RELEASE_CLASS` where a
+  program that doesn't turn on a feature that does, companion extensions or
+  rich errors, names such a class of the class path as a type, an
+  annotation, a class literal, a reference or a constructor call (not as
+  the qualifier of a member, where `kotlinc` reports it too). Without the
+  flags, `kc` reports them as `kotlinc` 2.5 does: `UNSUPPORTED_FEATURE` on
+  a block's `companion` and on the uses of its members, which are still
+  declared, also those of a library's class, whose companion object's
+  member of the name comes first, and a companion extension is left out
+  of resolution. The checks differ
+  from `kotlinc`'s in this shape: a companion block member's modifiers
+  `abstract`, `open` and `override` aren't reported.
 
   Strict equality (`-XXLanguage:+StrictEquals`) is checked and compiled
   as `kotlinc` 2.5 does: `@EqualityBound(X::class)` on the parameter of
@@ -497,8 +519,7 @@ own tests.
     `NO_CONTEXT_ARGUMENT` in `kc`, where `kotlinc` resolves it by the
     expected type.
   - A name a lambda returns through a type variable that an earlier
-    `return@` leaves unconstrained stays unresolved; so does a name in a
-    builder-inferred (PCLA) lambda.
+    `return@` leaves unconstrained stays unresolved.
   - In an `if` or a `when` without an expected type, a name resolves by
     the types of the branches before its own, `Right` of
     `if (b) MySealed.Left else Right`, but not by those after it.
@@ -550,8 +571,14 @@ own tests.
   after one that a call's lambda assigns (`foo(x.length, run { x = ""
   }, x.length)`), or after a lambda that may run later, the cast is
   unstable, as in K2: a use that needs it is `SMARTCAST_IMPOSSIBLE`, not
-  an error of the declared type. After the call, the var has its
-  declared type.
+  an error of the declared type. So is a smart cast made in those later
+  arguments, `y` of `bar(Z.of({ y = null }), y!!, y)`, even of a lambda
+  run in place: K2 analyzes it with the outer call. After the call, the
+  var has its declared type. A lambda that is itself an argument is
+  analyzed after the call's other arguments, as in K2, so what it
+  assigns leaves the smart casts of the arguments after it as they are
+  (`foo(x.length, { x = "" }, x.length)`), but not those of the lambdas
+  after it, which may run before it.
 - Two classes of one name on the class path, from different modules,
   are one class, the first, as in K2. A type in the other module's class
   files with another number of type arguments is a type of neither, so
@@ -594,9 +621,8 @@ own tests.
     `OTv & A` after `x is A` or an assignment, is fixed for a member as
     K2 fixes it, but where nothing bounds it yet K2 reports that the
     receiver's type hasn't been inferred, and kc reports nothing there.
-    One that a projection captures is fixed too, where K2 leaves its
-    member unresolved (KT-71843). kc fixes one for `++x[i]` and
-    `x[i]++` too, which K2 doesn't (KT-71778).
+    kc fixes one for `++x[i]` and `x[i]++` too, which K2 doesn't
+    (KT-71778).
   - A call whose constraints contradict the others' in a builder's
     lambda, `baz(a, 1)` after `baz(a, w)` fixed the builder's variable
     to `T`, is that call's error, as in K2, and the builder's variables
@@ -613,10 +639,22 @@ own tests.
     end, `if (b) return@build { arg -> arg.length }`, only the errors of
     a parameter nothing infers whose member the lambda ends with were
     checked against K2.
-  - A bound reference to a generic member, `val f = v::genericFun`
-    followed by `f(x)`, is `CANNOT_INFER_PARAMETER_TYPE`, where K2
-    leaves the reference's variables to the builder's system and infers
-    them from the later call.
+  - An extension called on the lambda's receiver whose receiver type
+    contradicts the builder's variable's equality constraint,
+    `consumeBuildeeReceiver()` of a `Buildee<TargetType>` after
+    `setTypeVariable(DifferentType())`, is reported at the call as a
+    wrong receiver and leaves the variable `DifferentType`, where K2
+    infers it as `TargetType` from the receiver and also reports
+    `ARGUMENT_TYPE_MISMATCH` twice at the call (KT-59426).
+  - A builder's variable whose only bound is a top-level `Any?`, as of
+    `consumeNullableAny(getTypeVariable())`, isn't inferred, where K2
+    infers `Any?` (but not after `this as DerivedBuildee<*>`,
+    KT-55281). One that a type argument gives,
+    `Controller<S>` as a `Controller<out Any?>`, infers it, as in K2.
+  - A collection literal whose expected type is a builder's variable,
+    `getOrPut(k) { [] }`, bounds it by a `List`, where K2 postpones it:
+    after `this[0] = mutableSetOf<String>()`, the `add` of its result
+    is unresolved.
   - A fork of the constraint system over a builder's variables waits
     for its lambda's constraints. A call's variable that captures an
     `out` projection of a builder's variable is reported as uninferred,
@@ -682,6 +720,12 @@ Java classes directly for the rest. Also:
   than `-jvm-target` (default 1.8), such as one `kotlinc` compiled for
   JVM 9 and later with `StringConcatFactory` string templates, is an
   error, as with `kotlinc` (`INLINE_FROM_HIGHER_PLATFORM`).
+- The program's inline function inlines the lambdas of a parameter that
+  its body only invokes, or passes on to another inline function. A
+  lambda for a parameter that it uses otherwise, as `c.invoke()`, is a
+  function object. A call of a suspend function in such a lambda, which
+  `kotlinc` inlines into a suspend function or lambda, is reported as
+  not supported.
 
 ## Coroutines
 
@@ -944,7 +988,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   a local `val` or a `var` not assigned in the call's arguments, or
   `this`, whose member's declared type is the same capture, as K2
   captures the receiver once (`a[0] = a[1]` of an `Array<*>`,
-  `l.add(l[0])` of a `MutableList<*>`, `b.put(b.take())`, and
+  `l.add(l[0])` of a `MutableList<*>`, `b.put(b.take())`, a Java
+  method's `r.set(r.get())` of an `AtomicReference<*>`, and
   `encodeToString(sv.serializer, sv.value)` for a callee's own type
   parameter). Not a value stored in a local first, nor one read through
   `!!`, an `if` or a scope function's result. A function value passed
@@ -993,7 +1038,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `@OverloadResolutionByLambdaReturnType`, as in K2, but between
   library functions' whether or not they are: `kc` reads the mark from
   class files only to choose the one candidate that isn't marked when
-  the lambda's result fits none. As in K2 without EagerLambdaAnalysis
+  the lambda's result fits none, or fits several, none more specific
+  (`foo { c }` for a `C : A, B` is the unmarked `foo(() -> B)`). As in K2 without EagerLambdaAnalysis
   (off in 2.5), the lambda is checked once, against the first
   candidate's function type, so a first one returning `Unit` coerces
   its result, and the variables of its input types stay fixed in the
@@ -1097,6 +1143,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `HIDDEN`, several of them, of a cast to such a type, or of an inner
   class constructed without an outer instance, are reported, but not
   `Any`'s.)
+- A generic extension called on a value of an error type, whose type
+  parameters K2 doesn't infer as the error type makes the call
+  inapplicable, is reported as K2 does at the call, but its explicit
+  type arguments are not: `x checkType { _<Int>() }` reports `_`'s
+  receiver, and K2 also reports `CANNOT_INFER_PARAMETER_TYPE` at
+  `<Int>`.
 - An instance of a Java annotation of the program's Java sources,
   `J(x)`, must be given the arguments of the elements with default
   values: `kc` doesn't evaluate a Java source's default values. Nor can
@@ -1109,6 +1161,16 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`@A T` where `typealias T = @A Int`). The arguments of a
   library's `SOURCE` annotation aren't checked, so they need not be
   constants.
+- A class that inherits a member from a Java interface and from a
+  Kotlin class overriding it, `class X : Base, Derived()`, has the
+  Kotlin member's parameter types whichever supertype comes first:
+  `kotlinc` takes the first's, so its `x.delete(s)` takes a `String?`
+  for Java's `String` (KT-50850), which `kc` rejects.
+- A `return` that may not leave where it is, out of a local function or
+  an `init` block to the function around it, is reported
+  (`RETURN_NOT_ALLOWED`) without checking its value against that
+  function's return type, which `kotlinc` also reports
+  (`RETURN_TYPE_MISMATCH`).
 
 **Classes and members**
 
@@ -1139,8 +1201,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   as `String::toInt`, names the receiver's class (`String`) as its
   owner, where `kotlinc`'s names the library's file facade
   (`StringsKt`).
-- A `when` over an enum compares entries with `equals`, not through a
-  `$WhenMappings` ordinal switch.
+- A `when` in an inline function of the program, which `kc` copies from
+  source, maps enum entries in the caller's `$WhenMappings`, not the
+  function's class's, which `kotlinc`'s copied bytecode reads.
 - A companion's property fields are package-private statics of the
   outer class, which the companion's accessors read directly, rather than
   private ones read through `access$getX$cp`. Where the outer class has a
@@ -1150,13 +1213,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   the lambdas and local functions of its initializers and `init` blocks
   are static methods of the interface.
 - Class files for a `-jvm-target` above 1.8 are those for 1.8 with a
-  higher version, and from 17 on `PermittedSubclasses` attributes, as
-  `kotlinc` writes them: string templates are built with
-  `StringBuilder`, not `kotlinc`'s `StringConcatFactory` of 9 and
-  later. `InnerClasses` entries are only
+  higher version, string concatenation with `StringConcatFactory` from
+  9 on, and `PermittedSubclasses` attributes from 17 on, as `kotlinc`
+  writes them. `InnerClasses` entries are only
   for the file's own nested classes, not for those a class refers to.
-- A value class's inherited members are called on the box, and `==`
-  boxes both values and calls `equals` rather than `equals-impl0`.
+- In a string template or `+` chain, `toString()` called on an implicit
+  `this` is concatenated as the `String` it returns; `kotlinc`
+  concatenates `this`.
+- A value class's inherited members are called on the box.
+- `==` of references, and data classes' `equals`, call
+  `java.util.Objects.equals`, where `kotlinc` calls
+  `Intrinsics.areEqual`.
 - The boxed form of a companion's `@JvmStatic` member that
   `@JvmExposeBoxed` exposes, in the outer class, calls the companion's
   mangled method and boxes its result, where `kotlinc`'s calls the

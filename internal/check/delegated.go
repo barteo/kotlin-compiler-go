@@ -234,6 +234,9 @@ func (c *Checker) delegateOp(s *system, rt types.Type, name string, pos syntax.P
 			}
 		}
 	}
+	if name == "provideDelegate" {
+		fs = slices.DeleteFunc(fs, func(f *types.FunSym) bool { return !conventionOperator(f) })
+	}
 	if len(fs) != 1 {
 		return nil, types.InvalidType, false
 	}

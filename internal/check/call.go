@@ -202,6 +202,13 @@ func isCallArg(x syntax.Expr) bool {
 	case *syntax.NotNull:
 		// As K2's checkNotNull call: id(emptyList()!!) for a List<Int>.
 		x = y.X
+	case *syntax.Binary:
+		// An arithmetic operator's call of an operator function: see
+		// opSink.
+		switch y.Op {
+		case syntax.PLUS, syntax.MINUS, syntax.STAR, syntax.SLASH, syntax.PERCENT:
+			return true
+		}
 	}
 	_, ok := x.(*syntax.Call)
 	return ok
@@ -678,9 +685,40 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 	if len(was) > 0 {
 		defer c.endUnstable(was)
 	}
+	var assigned []*types.VarSym
+	defer func() { c.unmarkArgAssigned(assigned) }()
+	var after []narrow
+	var afterAssigns []nestedAssign
+	argScope := c.scope
+	flush := func() {
+		if len(after) > 0 && c.scope == argScope {
+			c.scope.narrows = append(c.scope.narrows, after...)
+		}
+		for _, a := range afterAssigns {
+			c.nestedAssigns[a.v] = append(c.nestedAssigns[a.v], a.ts...)
+		}
+		after, afterAssigns = nil, nil
+	}
 	for i := range x.Args {
+		if _, ok := x.Args[i].(*syntax.Lambda); ok {
+			// The lambdas before it, which K2 analyzes before it too, and
+			// whose vars' smart casts are unstable in it, as they may run
+			// in either order: p of run2({ p = null }, { p.length }).
+			flush()
+			if len(was) > 0 {
+				for _, a := range x.Args[:i] {
+					if _, ok := a.(*syntax.Lambda); ok {
+						c.resetUnstable(c.watchedVars(innerLambdas(a)...), was)
+					}
+				}
+			}
+		}
 		if i > 0 && len(was) > 0 {
-			c.resetUnstable(c.watchedVars(innerLambdas(x.Args[i-1])...), was)
+			c.resetUnstable(c.argLambdaVars(x.Args[i-1]), was)
+		}
+		if i > 0 {
+			c.argReturnNarrows(x.Args[i-1]) // y of f(checkList(y), y.size)
+			c.markArgAssigned(x.Args[i-1], &assigned)
 		}
 		want := noWant
 		var f *types.FunSym
@@ -705,14 +743,45 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 		}
 		savedArg := c.elaArg
 		c.elaArg = x.Args[i]
+		sc, n := c.scope, len(c.scope.narrows)
+		var lens map[*types.VarSym]int
+		if l, ok := x.Args[i].(*syntax.Lambda); ok && i < len(x.Args)-1 {
+			lens = map[*types.VarSym]int{}
+			for _, v := range c.watchedVars(l.Body) {
+				lens[v] = len(c.nestedAssigns[v])
+			}
+		}
 		ts[i] = c.argValue(&x.Args[i], want, f)
 		c.elaArg = savedArg
 		if holds != nil {
 			c.pop()
 		}
+		if _, ok := x.Args[i].(*syntax.Lambda); ok && i < len(x.Args)-1 && c.scope == sc && len(sc.narrows) > n {
+			// What a lambda argument's assignments leave of the smart
+			// casts holds after the call, which K2 analyzes the lambda at
+			// the end of, not for the arguments after it: x of
+			// foo(x.length, { x = "" }, x.length) is still a String.
+			after = append(after, sc.narrows[n:]...)
+			sc.narrows = sc.narrows[:n:n]
+		}
+		for v, k := range lens {
+			// And its assignments, which varStable sees, only after it.
+			if as := c.nestedAssigns[v]; len(as) > k {
+				afterAssigns = append(afterAssigns, nestedAssign{v, slices.Clone(as[k:])})
+				c.nestedAssigns[v] = as[:k:k]
+			}
+		}
 		c.argWant = saved
 	}
+	flush()
 	return ts
+}
+
+// nestedAssign is the types a lambda argument assigns to var v, which
+// args holds back until the arguments after it are checked.
+type nestedAssign struct {
+	v  *types.VarSym
+	ts []types.Type
 }
 
 // plainArgs reports whether call x's arguments are constrained by their
@@ -1197,7 +1266,13 @@ func (c *Checker) resolve(x *syntax.Call, cands []callee, want types.Type, sink 
 	switch f := x.Sym; {
 	case f == nil:
 	case f.Name != "<init>":
-		if !c.funVisible(f) {
+		if obj := c.companionInherits(x, f); obj != nil {
+			// A protected member a companion inherits, as baz() of a
+			// companion object : VeryBase(), which the subclasses of the
+			// companion's class see as its own.
+			d, _ := f.Decl.(*syntax.FunDecl)
+			c.companionProtected(obj, f.Name, d == nil || d.Find("", "JvmStatic") != nil, x.Fun.Pos())
+		} else if !c.funVisible(f) {
 			c.invisibleFun(x.Fun.Pos(), f)
 		} else if m, ok := x.Fun.(*syntax.Member); ok && f.PrivateToThis {
 			c.checkPrivateToThis(m.X, f.Name, f.Owner, m.P)
@@ -1313,6 +1388,14 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		cl.amap, cl.names = amap, x.Names
 		byArity = append(byArity, cl)
 	}
+	if amb := slices.DeleteFunc(slices.Clone(byArity), ambiguousGenericContext); len(amb) > 0 && len(amb) < len(byArity) {
+		// As in K2, a context argument that two implicit values fit
+		// for a parameter of the candidate's type parameters, context(t:
+		// T) under context(s: String, i: Int), makes it inapplicable,
+		// before its arguments are looked at: foo2(42) is then the other
+		// foo2(String)'s, a type mismatch.
+		byArity = append(byArity[:0], amb...)
+	}
 	if len(byArity) == 0 {
 		noContext := func() (types.Type, bool) {
 			c.noContextArg(x.P, noCtx)
@@ -1351,8 +1434,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			t := c.resolve1(x, cands, want, sink)
 			for k, i := range drop {
-				// SPREAD_OF_NULLABLE too, of the *.
-				if at := x.Args[i].Type(); at.NonNull().IsArray() && types.MayBeNull(at) && !at.P {
+				// SPREAD_OF_NULLABLE too, of the *, and of a literal that
+				// doesn't resolve, whose error type K2 takes as nullable.
+				lit, _ := x.Args[i].(*syntax.Call)
+				unresolvedLit := lit != nil && lit.CL && x.Args[i].Type().K == types.Invalid
+				if at := x.Args[i].Type(); at.NonNull().IsArray() && types.MayBeNull(at) && !at.P || unresolvedLit {
 					c.errorf(stars[k], "SPREAD_OF_NULLABLE", "the spread operator cannot be applied to a nullable array: %s", at)
 				}
 			}
@@ -1393,7 +1479,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	// A generic call passed to one of several plain candidates, as
 	// listOf() in this(name, listOf()), is inferred with the candidate it
 	// fits: with the generic path, below.
-	if targs == nil && !anyGeneric(byArity) && (len(byArity) == 1 || !hasLambda(x.Args) && !hasCall(x.Args)) {
+	if targs == nil && !anyGeneric(byArity) && (len(byArity) == 1 || !hasLambda(x.Args) && !hasCall(x.Args) && !slices.ContainsFunc(x.Args, c.clBranchArg)) {
 		return c.resolvePlain(x, byArity, want)
 	}
 	if targs != nil {
@@ -1523,7 +1609,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 					cd.params[j] = markedJavaTypeArg(cl.argType(j, x.Args), cd.params[j], cl.tparams, cd.sub, cd.explicit)
 				}
 				if x.SAM && cd.explicit && x.Ctor == nil {
-					cd.params[j] = flexSamTypeArgs(cl.f.Owner, cd.params[j])
+					cd.params[j] = flexSamTypeArgs(cl.f.Owner, cd.params[j], declaresParamTypes(x.Args[j]))
 				}
 				cd.params[j] = c.nullableUnitResult(cl.argType(j, x.Args), cd.params[j], cd.sub)
 				if l, ok := x.Args[j].(*syntax.Lambda); ok && leftBare(l) {
@@ -1549,19 +1635,30 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	plain := !single && !anyGeneric(byArity)
 	ts := make([]types.Type, len(x.Args))
 	var partials []*system
-	var lambdas, atoms, clArgs []int
+	var lambdas, atoms, clArgs, clBranches []int
 	was := c.argLambdaNarrows(x)
 	if len(was) > 0 {
 		defer c.endUnstable(was)
 	}
 	savedArg := c.elaArg
 	defer func() { c.elaArg = savedArg }()
+	var assigned, lambdaVars []*types.VarSym
 	for i, a := range x.Args {
 		if i > 0 {
 			// The vars that the lambdas of the arguments before it assign
 			// lose their smart casts, though they are checked after it:
-			// x of f(g { x = null }, x).
-			c.resetUnstable(c.watchedVars(innerLambdas(x.Args[i-1])...), was)
+			// x of f(g { x = null }, x). Not yet those of a lambda that is
+			// an argument, which K2 analyzes after the arguments: x of
+			// foo(x.length, { x = "" }, x.length) is still a String.
+			c.resetUnstable(c.argLambdaVars(x.Args[i-1]), was)
+			if _, ok := x.Args[i-1].(*syntax.Lambda); ok {
+				lambdaVars = append(lambdaVars, c.watchedVars(innerLambdas(x.Args[i-1])...)...)
+			}
+			// What the calls of the argument before it imply once they
+			// return holds for it, as for the statements after them: y of
+			// f(checkList(y), y.size).
+			c.argReturnNarrows(x.Args[i-1])
+			c.markArgAssigned(x.Args[i-1], &assigned)
 		}
 		if _, ok := a.(*syntax.Lambda); ok {
 			lambdas = append(lambdas, i)
@@ -1592,6 +1689,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			// bounds (see clAtom).
 			clArgs = append(clArgs, i)
 			ts[i] = types.InvalidType
+			if i < len(x.Args)-1 {
+				c.clFlowProbe(a.(*syntax.Call))
+			}
 			continue
 		}
 		if _, ok := c.csrAtomArg(a); ok {
@@ -1624,6 +1724,15 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			continue
 		}
+		if !single && c.clBranchArg(a) {
+			// An if or a when whose branches are collection literals:
+			// as K2's synthetic call, whose literals are postponed, they
+			// don't make a candidate inapplicable, but its other
+			// branches do (see clBranchProbe).
+			ts[i] = c.clBranchProbe(a)
+			clBranches = append(clBranches, i)
+			continue
+		}
 		if branchValue(a) && !plain {
 			// As K2's synthetic call of an if or a when, branches that are
 			// generic calls not inferred on their own are inferred with
@@ -1642,7 +1751,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		ts[i] = c.value(a, noWant)
 	}
+	c.resetUnstable(lambdaVars, was)
 
+	c.unmarkArgAssigned(assigned)
 	probed := len(clArgs) > 0 && !single
 	if len(clArgs) > 0 {
 		c.clCandidates(x, cs, clArgs, probed)
@@ -1653,6 +1764,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			return types.InvalidType
 		}
 		single = len(cs) == 1
+	}
+	if !single && len(clArgs) == 0 && len(atoms) == 0 {
+		if cd := errorArgNonVararg(x, cs, ts); cd != nil {
+			cs, single = []*candidate{cd}, true
+		}
 	}
 	var best *candidate
 	if single {
@@ -1681,6 +1797,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			match = wide
 		}
 		match = c.notPropRefs(x, match)
+		match = conventionModifiers(x, match, func(cd *candidate) *callee { return &cd.callee })
 		if fit := slices.DeleteFunc(slices.Clone(match), func(cd *candidate) bool { return !c.refsFit(cd, x) }); len(fit) > 0 {
 			// As in Kotlin, a reference that doesn't fit a candidate's
 			// parameter makes it inapplicable.
@@ -1789,6 +1906,14 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		if best == nil && len(match) > 1 {
 			best = c.byRefShape(x, match)
 		}
+		if best == nil && len(match) > 1 && x == c.refBody {
+			best = c.byRefResult(match)
+		}
+		if best == nil && len(match) > 1 && x == c.refBody {
+			if i := c.byRefWritten(len(match), func(i int) *callee { return &match[i].callee }); i >= 0 {
+				best = match[i]
+			}
+		}
 		if best == nil && len(match) > 1 && !elaOn {
 			best = c.byLambdaResult(x, match)
 		}
@@ -1801,6 +1926,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				if probed {
 					c.clRecheck(best, x)
 				}
+				// An if's literals, as kotlinc's, without an expected type.
+				c.clBranchFallback(x, clBranches)
+				clBranches = nil
 				best.isolate = !delegateCall(x)
 				c.constrain(best, x, ts, partials, false)
 				c.noFittingContext(x, best, noCtx)
@@ -1814,9 +1942,22 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 					names[i] = "lambda"
 				}
 			}
+			for _, i := range clBranches {
+				names[i] = "if"
+				if _, ok := x.Args[i].(*syntax.When); ok {
+					names[i] = "when"
+				}
+			}
 			c.clOuterFailed(x, cs, clArgs)
+			uninferred := c.clBranchFallback(x, clBranches)
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), name, strings.Join(names, ", "))
+			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
+			} else if uninferred {
+				// As kotlinc, which doesn't report the ambiguity of
+				// candidates that an if's literals, which nothing
+				// infers, are all that is left to tell apart:
+				// f(if (c) [] else []) of f(Set<Int>) and f(String).
 			} else if c.finishCSRPartials(partials) {
 				// The candidates agree but for a simple name in a
 				// generic argument call, foo(id(X)) of foo(MyEnum1) and
@@ -1827,6 +1968,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				c.ambiguities++
 				c.pclaAmbiguous(ts)
 				c.ambiguousLambdas(x)
+				// As K2's error type of an ambiguity, whose members are
+				// reported unresolved (see reportedError).
+				return errorNotNull
 			}
 			return types.InvalidType
 		}
@@ -1842,6 +1986,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	}
 	for i, r := range best.cl {
 		ts[i] = r.t
+	}
+	for _, i := range clBranches {
+		ts[i] = c.clBranchArgFor(x.Args[i], best.sys, best.params[i])
 	}
 	c.restoreStubCons(best.stubCons)
 	for i, a := range x.Args {
@@ -1952,6 +2099,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				want = captured(view, recvParam, want)
 			}
 			n := len(c.errs)
+			if errorArgRecv(best.ext, f.Recv, f) {
+				c.errorf(x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "candidate '%s' is inapplicable because of a receiver type mismatch. Actual receiver type is '%s'.", f.Name, best.ext)
+				return
+			}
 			if c.recvOutReported(x, best, s) {
 				return
 			}
@@ -2123,6 +2274,16 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		// doesn't infer R.
 		sink = nil
 	}
+	if sink != nil && x.CL && len(sys.lambdas) > 0 && want.K != types.Invalid && !want.HasVars() && ret.HasVars() {
+		// A collection literal's call, checked for a candidate's
+		// parameter of a type without variables (see clArgFor): its
+		// elements' references are resolved by that type, Z::d of
+		// f2([Z::d]) for f2(List<() -> Int>).
+		trial := sys.clone()
+		if trial.sub(ret, want); trial.ok {
+			sys = trial
+		}
+	}
 	if sink != nil {
 		if c.afterOpenLambda(sink, x) && c.nestedInputs(sys) {
 			// A lambda of the call this one is an argument of, written
@@ -2131,9 +2292,12 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				sys.lambdas[i].deferred = true
 			}
 		} else {
+			savedSunk := c.lambdasSunk
+			c.lambdasSunk = true
 			c.runLambdas(sys, true)
+			c.lambdasSunk = savedSunk
 		}
-		if sys.unfixed() || len(partials) > 0 || len(sys.lambdas) > 0 {
+		if sys.unfixed() || len(partials) > 0 || len(sys.lambdas) > 0 || len(sys.clAtoms) > 0 {
 			sys.fixups = append(sys.fixups, func(s *system) {
 				// A safe call whose result is inferred as Unit here is an
 				// argument: the Unit object or null.
@@ -2172,7 +2336,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				sys = trial
 			}
 		}
+		savedSunk := c.lambdasSunk
+		c.lambdasSunk = false
 		c.runLambdas(sys, false)
+		c.lambdasSunk = savedSunk
 	}
 	// A builder's variable that stubInference infers counts as known: as
 	// in Kotlin, o.p = materialize() for a p of the builder's type
@@ -2208,8 +2375,8 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 // uninferredLambdaRecv reports, as kotlinc does, each lambda argument of
 // call x to cl whose parameter is of an extension function type whose
 // receiver is a type parameter of cl's that couldn't be inferred (errors
-// since n): CANNOT_INFER_RECEIVER_PARAMETER_TYPE, on the lambda. K2
-// doesn't run a builder's inference with the receiver unfixed.
+// since n), and in a type argument of one of its parameters' types (see
+// nestedRecvVar): CANNOT_INFER_RECEIVER_PARAMETER_TYPE, on the lambda.
 func (c *Checker) uninferredLambdaRecv(x *syntax.Call, cl *callee, n int) {
 	f := cl.f
 	for i, a := range x.Args {
@@ -2232,7 +2399,7 @@ func (c *Checker) uninferredLambdaRecv(x *syntax.Call, cl *callee, n int) {
 			continue
 		}
 		ps, _, ok := funcParts(ft)
-		if !ok || len(ps) == 0 || ps[0].K != types.TypeParam || !slices.Contains(f.TypeParams, ps[0].Param()) {
+		if !ok || len(ps) == 0 || ps[0].K != types.TypeParam || !slices.Contains(f.TypeParams, ps[0].Param()) || !nestedRecvParam(ps) {
 			continue
 		}
 		msg := "cannot infer type for type parameter '" + ps[0].Param().Name + "'. Specify it explicitly."
@@ -2381,6 +2548,109 @@ func (c *Checker) notPropRefs(x *syntax.Call, match []*candidate) []*candidate {
 		return match
 	}
 	return keep
+}
+
+// byRefWritten returns the index of the only one of n candidates of
+// refBody whose receiver takes the type of the unbound reference that
+// makes it, or -1: only those are its candidates, as in K2, IA::extFun
+// fun IA.extFun(x: IB), not fun IB.extFun(x: IA), for an IB.(IB) -> Unit.
+func (c *Checker) byRefWritten(n int, cand func(int) *callee) int {
+	if c.refWritten.K == types.Invalid {
+		return -1
+	}
+	found := -1
+	for i := range n {
+		if r := cand(i).f.Recv; r.K == types.Invalid || r.HasParams() || c.subtype(c.refWritten, r) {
+			if found >= 0 {
+				return -1
+			}
+			found = i
+		}
+	}
+	return found
+}
+
+// byRefResult chooses, among the candidates of the call a callable
+// reference with an expected function type makes, the only one whose
+// result fits the type's, nil if none or several do: as in K2, which
+// resolves a reference by its expected type, Z::d for a () -> Int is X.d
+// of X.d(): Int and Y.d(): Long, Z being both an X and a Y.
+func (c *Checker) byRefResult(match []*candidate) *candidate {
+	i := c.byRefResultOf(len(match), func(i int) (*callee, types.Subst, bool) {
+		return &match[i].callee, match[i].sub, len(match[i].sys.vars) == 0
+	})
+	if i < 0 {
+		return nil
+	}
+	return match[i]
+}
+
+// byRefResultOf is byRefResult of n candidates, each the callee, the
+// substitution of its type parameters, and whether it has none to infer
+// that cand returns, by index: the index of the one chosen, or -1.
+func (c *Checker) byRefResultOf(n int, cand func(i int) (*callee, types.Subst, bool)) int {
+	best, fit := -1, 0
+	defer func() { c.refNoneFit = fit == 0 }()
+	for i := range n {
+		cl, sub, fixed := cand(i)
+		if cl.f.Name == "<init>" || !fixed {
+			fit = -1
+			return -1
+		}
+		ensureFun(cl.f)
+		if !c.refResultFits(sub.Apply(cl.recv.Apply(cl.f.Ret))) {
+			continue
+		}
+		fit++
+		best = i
+	}
+	if fit != 1 {
+		return -1
+	}
+	return best
+}
+
+// refResultFits reports whether t, the result of a candidate of the call
+// a callable reference makes, fits the result its expected type wants
+// (see byRefResult): with the variables of the system it has, if they
+// may be what makes it fit.
+func (c *Checker) refResultFits(t types.Type) bool {
+	if c.refSys == nil {
+		return c.refRet.K == types.Unit || c.subtype(t, c.refRet)
+	}
+	n := len(c.errs)
+	defer func() { c.errs = c.errs[:n] }()
+	trial := c.refSys.clone()
+	trial.sub(t, c.refRet)
+	return trial.ok && trial.withinBounds()
+}
+
+// refResultMisses reports whether x is the call a callable reference
+// with an expected function type makes (see byRefResult) and none of fs
+// that may take its arguments, members of a receiver of type recv if it
+// is valid, has a result that fits the type's: a function with type
+// parameters may.
+func (c *Checker) refResultMisses(fs []*types.FunSym, recv types.Type, x *syntax.Call) bool {
+	if x != c.refBody || c.refRet.K == types.Invalid {
+		return false
+	}
+	for _, f := range fs {
+		if !c.anyMayTake([]*types.FunSym{f}, x) {
+			continue
+		}
+		if len(f.TypeParams) > 0 {
+			return false
+		}
+		ensureFun(f)
+		ret := f.Ret
+		if recv.K != types.Invalid && f.Owner != nil {
+			ret = c.memberSubst(recv, f.Owner).Apply(ret)
+		}
+		if ret.HasParams() || c.refResultFits(ret) {
+			return false
+		}
+	}
+	return true
 }
 
 // byRefShape chooses among candidates the only one whose parameters take
@@ -2660,11 +2930,20 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 		} else if !slices.Equal(ps, params) {
 			return nil
 		}
+		if d := syntax.SourceInline(cd.f); d != nil {
+			i := cd.paramIndex(li)
+			inl = inl && i >= 0 && i < len(d.Inlinable) && d.Inlinable[i]
+			continue
+		}
 		b, err := inlineBody(cd.f, cd.omitted(len(x.Args)) > 0)
 		inl = inl && err == nil && b != nil && inlinable(cd.f, b, cd.paramIndex(li))
 	}
 	if inl {
 		for _, cd := range match {
+			if d := syntax.SourceInline(cd.f); d != nil {
+				c.markSourceInline(l, cd.f, d, cd.paramIndex(li))
+				continue
+			}
 			b, _ := inlineBody(cd.f, cd.omitted(len(x.Args)) > 0)
 			c.markInline(l, cd.f, b, cd.paramIndex(li))
 		}
@@ -2729,6 +3008,17 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 		if c.mostSpecific(cd, fit, x.Args) {
 			maximal = append(maximal, cd)
 		}
+	}
+	if len(maximal) != 1 {
+		// As K2, of the candidates the lambda's result fits, none more
+		// specific, the one not marked: foo { c } for a C : A, B is
+		// foo(() -> B), not @OverloadResolutionByLambdaReturnType's
+		// foo(() -> A).
+		from := maximal
+		if len(from) == 0 {
+			from = fit
+		}
+		maximal = slices.DeleteFunc(slices.Clone(from), func(cd *candidate) bool { return markedByLambdaResult(cd.f) })
 	}
 	if len(maximal) != 1 {
 		return nil
@@ -2984,12 +3274,19 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 			c.arityError(x, name, []callee{*cl}, want)
 			return
 		}
+		if errorArg(x, c.args(x, nil)) {
+			// g(c) of g(Int, Int) and g(String, Int), c unresolved: as
+			// K2, whose candidates are all inapplicable to an argument of
+			// the error type, the call isn't reported, its argument is.
+			return
+		}
 		report(at, "NONE_APPLICABLE")
 		// As K2's NONE_APPLICABLE, the errors every candidate has are
 		// the call's too: bar() of bar(a: Any) and bar(a: Int).
 		for _, p := range sharedMissing(x, cands) {
 			c.errorf(at, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p)
 		}
+		return
 	case excess < 0:
 		report(at, "NO_VALUE_FOR_PARAMETER")
 		if cl := cands[0]; cl.given == nil {
@@ -3024,6 +3321,17 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 		return
 	}
 	c.args(x, nil)
+}
+
+// errorArg reports whether an argument of x other than a lambda, whose
+// types ts gives, is of the error type.
+func errorArg(x *syntax.Call, ts []types.Type) bool {
+	for i, t := range ts {
+		if _, lambda := x.Args[i].(*syntax.Lambda); t.K == types.Invalid && !lambda {
+			return true
+		}
+	}
+	return false
 }
 
 // missingArgsUninferred reports, as K2's CANNOT_INFER_PARAMETER_TYPE, the
@@ -3345,6 +3653,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 			match = wide
 		}
 		match = notLowPriority(match, func(cl *callee) *callee { return cl })
+		match = conventionModifiers(x, match, func(cl *callee) *callee { return cl })
 		match = fewestKotlinJavaSAM(match, x.Args, func(cl *callee) *callee { return cl })
 		var maximal []*callee
 		for _, cl := range match {
@@ -3372,6 +3681,16 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 						maximal = append(maximal, cl)
 					}
 				}
+			}
+		}
+		if len(maximal) != 1 && len(match) > 1 && x == c.refBody {
+			if i := c.byRefResultOf(len(match), func(i int) (*callee, types.Subst, bool) { return match[i], nil, len(match[i].tparams) == 0 }); i >= 0 {
+				maximal = []*callee{match[i]}
+			}
+		}
+		if len(maximal) != 1 && len(match) > 1 && x == c.refBody {
+			if i := c.byRefWritten(len(match), func(i int) *callee { return match[i] }); i >= 0 {
+				maximal = []*callee{match[i]}
 			}
 		}
 		if len(maximal) != 1 && len(match) > 1 {
@@ -3415,11 +3734,13 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 			}
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), cs[0].f.Name, strings.Join(names, ", "))
+			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
 			} else {
 				c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take (%s)", len(match), cs[0].f.Name, strings.Join(names, ", "))
 				c.ambiguities++
 				c.pclaAmbiguous(ts)
 				c.ambiguousLambdas(x)
+				return errorNotNull // see resolve1
 			}
 			return types.InvalidType
 		}
@@ -3475,6 +3796,41 @@ func (c *Checker) argLambdaNarrows(x *syntax.Call) map[*types.VarSym]types.Type 
 		}
 	}
 	return was
+}
+
+// argLambdaVars returns the vars that the lambdas nested in a call of
+// argument a assign, whose smart casts the later arguments lose. Not
+// those of a lambda that is a itself, which K2 analyzes after the
+// arguments: x of foo(x.length, { x = "" }, x.length) is still a String.
+func (c *Checker) argLambdaVars(a syntax.Expr) []*types.VarSym {
+	if _, ok := a.(*syntax.Lambda); ok {
+		return nil
+	}
+	return c.watchedVars(innerLambdas(a)...)
+}
+
+// markArgAssigned marks the vars that the lambdas nested in a call of
+// argument a assign (see argAssigned), adding them to assigned. Not
+// those of a lambda that is a itself, which K2 analyzes after the
+// arguments too.
+func (c *Checker) markArgAssigned(a syntax.Expr, assigned *[]*types.VarSym) {
+	if _, ok := a.(*syntax.Lambda); ok {
+		return
+	}
+	for _, v := range c.watchedVars(innerLambdas(a)...) {
+		if c.argAssigned == nil {
+			c.argAssigned = map[*types.VarSym]int{}
+		}
+		c.argAssigned[v]++
+		*assigned = append(*assigned, v)
+	}
+}
+
+// unmarkArgAssigned undoes markArgAssigned for the vars of assigned.
+func (c *Checker) unmarkArgAssigned(assigned []*types.VarSym) {
+	for _, v := range assigned {
+		c.argAssigned[v]--
+	}
 }
 
 // endUnstable ends, past a call, which has run its lambdas, the unstable
@@ -3666,6 +4022,9 @@ func (c *Checker) recvFails(cd *candidate, x *syntax.Call) bool {
 	if cd.ext.K == types.Invalid {
 		return false
 	}
+	if errorArgRecv(cd.ext, cd.f.Recv, cd.f) {
+		return true
+	}
 	s := cd.sys.clone()
 	s.sub(c.platformRecv(x, cd.ext), cd.sub.ApplyIn(cd.f.Recv))
 	return !s.ok
@@ -3676,7 +4035,7 @@ func (c *Checker) plainApplicable(cs []callee, args []syntax.Expr, ts []types.Ty
 	converts := map[*callee]bool{}
 	for k := range cs {
 		cl := &cs[k]
-		ok := cl.ext.K == types.Invalid || c.subtype(cl.ext, cl.f.Recv)
+		ok := (cl.ext.K == types.Invalid || c.subtype(cl.ext, cl.f.Recv)) && !errorArgRecv(cl.ext, cl.f.Recv, cl.f)
 		for i, t := range ts {
 			if !ok {
 				break
@@ -3791,6 +4150,9 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 		if !cd.f.NoInferRecv || !want.HasVars() {
 			// A @NoInfer receiver adds no constraint either.
 			cd.sys.sub(recv, want)
+			if errorArgRecv(cd.ext, cd.f.Recv, cd.f) {
+				cd.sys.ok = false // see errorArgRecv
+			}
 			c.exactRecvArgs(cd, recv, want)
 			c.recvOutOfBounds(cd.sys, want)
 			recvNullableCapture(cd.sys, recv, want)
@@ -4672,6 +5034,25 @@ func (c *Checker) setDispatch(x *syntax.Call, cl *callee) {
 	}
 }
 
+// conventionModifiers returns the candidates of an infix or operator call
+// x that have the modifier it needs, if any do: as in K2, one without it
+// is applicable with a convention error, which only matters if no other
+// is applicable. y plus 1 calls infix fun A.plus(Any), not the more
+// specific fun A.plus(Int) that isn't infix.
+func conventionModifiers[C any](x *syntax.Call, cs []C, cl func(C) *callee) []C {
+	if !x.Infix && !x.Operator || len(cs) < 2 {
+		return cs
+	}
+	ok := func(c C) bool {
+		f := cl(c).f
+		return (!x.Infix || f.Infix) && (!x.Operator || f.Operator)
+	}
+	if !slices.ContainsFunc(cs, ok) {
+		return cs
+	}
+	return slices.DeleteFunc(slices.Clone(cs), func(c C) bool { return !ok(c) })
+}
+
 // infixExtOnly reports whether an infix call a name b of a number's or a
 // Char's operator function, which isn't infix, is an extension's: the
 // member isn't a candidate, and 5 rem 2 calls infix fun Int.rem.
@@ -4689,14 +5070,15 @@ func (c *Checker) infixExtOnly(name string, rt types.Type) bool {
 // parameter with, or the invalid type: the parameters after t's receiver
 // that l declares with a type that resolves without errors.
 func (c *Checker) declaredParams(l *syntax.Lambda, t types.Type, n int) []types.Type {
-	if l.Ref != nil || !l.Arrow {
+	if l.Ref != nil || !l.Arrow && !l.Anon {
 		return nil
 	}
 	t = t.Flex().NonNull()
 	if !t.IsFunc() {
 		return nil
 	}
-	off := t.Contexts()
+	ctxs := t.Contexts()
+	off := ctxs
 	if t.E {
 		off++
 	}
@@ -4707,17 +5089,30 @@ func (c *Checker) declaredParams(l *syntax.Lambda, t types.Type, n int) []types.
 	for i := range ds {
 		ds[i] = types.InvalidType
 	}
-	for j, lp := range l.Params {
-		if lp.Type == nil {
-			continue
+	declare := func(i int, ref *syntax.TypeRef) {
+		if ref == nil {
+			return
 		}
 		errs := len(c.errs)
-		d := c.resolveType(lp.Type)
+		d := c.resolveType(ref)
 		if len(c.errs) > errs {
 			c.errs = c.errs[:errs]
-			continue
+			return
 		}
-		ds[off+j] = d
+		ds[i] = d
+	}
+	for j, lp := range l.Params {
+		declare(off+j, lp.Type)
+	}
+	// An anonymous function's receiver and context parameters, fun
+	// Int.() {}, are declared too.
+	if t.E {
+		declare(ctxs, l.AnonRecv)
+	}
+	if len(l.AnonCtx) == ctxs {
+		for i, p := range l.AnonCtx {
+			declare(i, p.Type)
+		}
 	}
 	return ds
 }
@@ -4945,6 +5340,9 @@ func approxCaptures(t types.Type) types.Type {
 func (c *Checker) ambiguousLambdas(x *syntax.Call) {
 	for _, a := range x.Args {
 		if l, ok := a.(*syntax.Lambda); ok && l.Ref == nil && !l.Anon && l.T.K == types.Invalid && l != c.resultChecked {
+			if _, done := c.checked[l]; done {
+				continue // checked eagerly (see elaSettle)
+			}
 			c.lambda(l, noWant)
 		}
 	}
@@ -4969,17 +5367,14 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 		c.assignableExpr(from, want, a, syntax.StartPos(x), "TYPE_MISMATCH")
 		return
 	}
-	if id, ok := a.(*syntax.Ident); ok {
-		// As K2, a var whose smart cast only a closure's assignment rules
-		// out (see smartcastImpossible), which the parameter would take.
-		if w, ok := c.unstableCasts[id]; ok && w.K != types.Invalid && !want.HasVars() && !c.subtype(from, want) && c.subtype(w, want) {
-			c.errorf(id.P, "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a local variable that is mutated in a capturing closure", w, id.Name)
-			return
-		}
+	if c.unstableFits(a, from, want) {
+		return
 	}
-	if want.K == types.Nothing && !want.N && c.sameCaptureArg(x, cl, i) {
+	if (want.K == types.Nothing && !want.N || want.K == types.Null && want.P) && c.sameCaptureArg(x, cl, i) {
 		// A read of the projection the parameter's Nothing stands for,
-		// from the same stable receiver: one capture to K2.
+		// from the same stable receiver: one capture to K2. A Java
+		// method's T!, Nothing! there, too: c.setSimple(c.getSimple())
+		// of a Container<*>.
 		return
 	}
 	name := projectedOut(x, cl, i, want)
@@ -5203,7 +5598,116 @@ func (c *Checker) errorArgAmbiguous(x *syntax.Call, cands []callee) bool {
 	return n > 1
 }
 
+// modifierInapplicable reports, as NONE_APPLICABLE, operator or infix
+// call x whose n candidates that take its arguments, f(i), all lack the
+// modifier: K2 finds them inapplicable, not ambiguous, i(1, 1) of two
+// Int.invoke that aren't operators.
+func (c *Checker) modifierInapplicable(x *syntax.Call, n int, f func(i int) *types.FunSym) bool {
+	for i := range n {
+		if x.Operator && f(i).Operator || x.Infix && f(i).Infix || !x.Operator && !x.Infix {
+			return false
+		}
+	}
+	p := x.P
+	if x.Infix {
+		p = calleePos(x)
+	}
+	c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for '%s' is applicable", n, f(0).Name)
+	return true
+}
+
+// errorArgNonVararg returns, of candidates cs of call x, ts its
+// arguments' types, one of which is an error type, the one that takes
+// none of the arguments as a vararg's elements, where each of the others
+// takes some, for the same types: K2, for which the error type fits
+// them all, finds it the most specific, and infers its type parameters,
+// which the error type doesn't fix: listOf(T), not listOf(vararg T), of
+// listOf(unresolved), which is CANNOT_INFER_PARAMETER_TYPE for T.
+func errorArgNonVararg(x *syntax.Call, cs []*candidate, ts []types.Type) *candidate {
+	if !slices.ContainsFunc(ts, func(t types.Type) bool { return t.K == types.Invalid }) {
+		return nil
+	}
+	for _, a := range x.Args {
+		if _, lambda := a.(*syntax.Lambda); lambda || isSpread(a) {
+			return nil
+		}
+	}
+	varargs := func(cd *candidate) bool {
+		for j := range x.Args {
+			if cd.param(j).Vararg {
+				return true
+			}
+		}
+		return false
+	}
+	var best *candidate
+	for _, cd := range cs {
+		if !varargs(cd) {
+			if best != nil {
+				return nil
+			}
+			best = cd
+		}
+	}
+	if best == nil || len(best.tparams) == 0 {
+		return nil
+	}
+	for _, cd := range cs {
+		if cd == best {
+			continue
+		}
+		for j := range x.Args {
+			a, b := best.argType(j, x.Args), cd.argType(j, x.Args)
+			if !(a.IsParam() && b.IsParam() || a == b) {
+				return nil
+			}
+		}
+	}
+	return best
+}
+
 // hasErrorArg reports whether call x has an argument of an error type.
 func hasErrorArg(x *syntax.Call) bool {
 	return slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return a != nil && unchecked(a).Type().K == types.Invalid })
+}
+
+// declaresParamTypes reports whether a is a lambda that declares the
+// types of its parameters, at least one.
+func declaresParamTypes(a syntax.Expr) bool {
+	l, ok := a.(*syntax.Lambda)
+	if !ok || len(l.Params) == 0 {
+		return false
+	}
+	for _, p := range l.Params {
+		if p.Type == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// companionInherits returns the companion object that call x is of, an
+// object in scope or named, if f is a protected member it inherits from
+// another class and the code is in a subclass of its class; else nil.
+func (c *Checker) companionInherits(x *syntax.Call, f *types.FunSym) *types.ClassSym {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || memberVisibility(f) != syntax.Protected || f.Owner == nil {
+		return nil
+	}
+	obj := namesObject(m.X)
+	if obj == nil || obj.CompanionOf == nil || obj == f.Owner || !obj.IsSubclassOf(f.Owner) || !c.seesProtected(obj) {
+		return nil
+	}
+	return obj
+}
+
+// ambiguousGenericContext reports whether a context argument of cl is
+// ambiguous for a parameter whose type mentions cl's type parameters.
+func ambiguousGenericContext(cl callee) bool {
+	for k, a := range cl.ctx {
+		if a.ambiguous && cl.f.Contexts[k].Type.HasParams() {
+			return true
+		}
+	}
+	return false
 }

@@ -155,6 +155,10 @@ type clPlan struct {
 	// want is the type expected of the call of the class's operator of,
 	// if any: a try's, which bounds its blocks' variable (see clTryPlan).
 	want types.Type
+	// postpone is set for a literal a lambda ends with whose result's
+	// variable has no class yet, but will have the bounds of the call
+	// that the lambda's call is an argument of (see clTailPlan).
+	postpone bool
 }
 
 // clArg returns argument a as a collection literal, if it is one that
@@ -174,12 +178,32 @@ func (c *Checker) clArg(a syntax.Expr) *syntax.Call {
 func (c *Checker) collectionLiteral(x *syntax.Call, want types.Type, sink *system) types.Type {
 	planned := c.clPlan != nil && c.clPlan.x == x
 	if !planned && want.K == types.Invalid && sink != nil {
-		if plan := c.clTailPlan(x, sink); plan != nil {
+		if plan := c.clTailPlan(x, sink); plan != nil && plan.postpone {
+			// As kotlinc's postponed atom, which the lambda's result
+			// type, and the call's, wait for: resolved with the outer
+			// call's system (see resolveCLAtoms).
+			sink.clAtoms = append(sink.clAtoms, clAtom{x, plan.by, c.state})
+			x.T = plan.by
+			return plan.by
+		} else if plan != nil {
 			c.clPlan, planned = plan, true
+		}
+	}
+	var stub *clPlan
+	if !planned {
+		if stub = c.clStubPlan(x, want); stub != nil {
+			c.clPlan, planned = stub, true
 		}
 	}
 	n := len(c.errs)
 	t := c.collectionLiteral1(x, want, sink)
+	if w := stub; w != nil && w.cls != nil && w.want.K != types.TypeVar && t.K != types.Invalid &&
+		!c.subtype(t, w.want) && c.clElementMismatches(x, w.want, n) {
+		// Its elements that don't fit the builder variable's bound:
+		// x = ["!"] for a Z : Set<Int>.
+		x.T = w.want
+		return w.want
+	}
 	if !planned && sink == nil && t.K != types.Invalid && want.K != types.Invalid && !want.HasVars() &&
 		!c.subtype(t, want) && c.clElementMismatches(x, want, n) {
 		x.T = want
@@ -212,6 +236,12 @@ func (c *Checker) clTailPlan(x *syntax.Call, sink *system) *clPlan {
 	plan := &clPlan{x: x, by: r, tv: true}
 	switch classes := c.clAtomClasses(tw.outer, tv); len(classes) {
 	case 0:
+		if tw.sunk && !r.N {
+			// The call the lambda's call is an argument of may give r
+			// its class: R of run in select(run { [] }, setOf<Int>()).
+			plan.postpone = true
+			return plan
+		}
 		return nil
 	case 1:
 		plan.cls = classes[0]
@@ -362,12 +392,78 @@ func (c *Checker) collectionLiteral1(x *syntax.Call, want types.Type, sink *syst
 			return c.call(x, callWant, sink)
 		}
 	}
+	if w.K == types.Unit && !w.N {
+		// A Unit expected, as by return [1] in a function that returns
+		// Unit: K2 resolves the literal as with no expected type, to
+		// listOf, and the List doesn't fit.
+		x.Fun = clCallee("kotlin.collections.listOf", x.P)
+		return c.call(x, noWant, sink)
+	}
 	if !(plan != nil && plan.tv) && !c.clListOfNothing(w) && !(flex.P && c.clListOfNothing(flex)) {
 		c.errorf(x.P, "UNRESOLVED_COLLECTION_LITERAL", "collection literal cannot be resolved: no operator 'of' in '%s', and 'List' is not its subtype", w)
 		return c.clUnresolved(x)
 	}
 	x.Fun = clCallee("kotlin.collections.listOf", x.P)
 	return c.call(x, callWant, sink)
+}
+
+// clStubPlan returns the plan of collection literal x where want, a
+// variable a builder's lambda infers (see stubInference), is expected,
+// as kotlinc resolves a literal by a PCLA variable: by the classes its
+// constraints so far and its declared bounds give, x = [] of a
+// Box<Z>.x for Z : Set<Int> calls setOf. The literal's call then
+// constrains the variable as other calls do. It returns nil if want
+// isn't such a variable.
+func (c *Checker) clStubPlan(x *syntax.Call, want types.Type) *clPlan {
+	w := want.NonNull()
+	r := c.stub(w)
+	if r == nil {
+		return nil
+	}
+	saved := c.stubs
+	c.stubs = nil
+	trial, _ := r.buildShared(saved)
+	c.stubs = saved
+	tv := trial.byVar[w.Param()]
+	if tv == nil {
+		return nil
+	}
+	plan := &clPlan{x: x, by: want, want: want, tv: true}
+	// The literal's call is checked against the variable's declared
+	// bound, where it has one without variables, as the bound gives the
+	// call's own variables their types in kotlinc's shared system:
+	// x = ["!"] reports "!" for a Z : Set<Int>.
+	var bound types.Type
+	for _, b := range tv.v.Bounds {
+		b = trial.apply(b)
+		if b.Has(func(u types.Type) bool { return u.K == types.TypeVar }) || b.K == types.Any {
+			continue
+		}
+		if bound.K != types.Invalid {
+			bound = types.InvalidType
+			break
+		}
+		bound = b
+	}
+	switch classes := c.clAtomClasses(trial, tv); len(classes) {
+	case 1:
+		plan.cls = classes[0]
+		if bound.K != types.Invalid && want.K == types.TypeVar && !want.N {
+			plan.want = bound
+		}
+	case 0:
+		if list := c.clListType(); list.K != types.Invalid {
+			lon := types.GenericType(list.C, []types.Arg{{T: types.NothingType}})
+			if bound.K != types.Invalid && !c.subtype(lon, bound) {
+				plan.unresolved = true
+			} else if trial.sub(lon, w); !trial.ok {
+				plan.unresolved = true
+			}
+		}
+	default:
+		plan.ambiguous, plan.classes = true, classes
+	}
+	return plan
 }
 
 // clUnresolved checks the elements of collection literal x, which
@@ -412,6 +508,40 @@ type clArgRes struct {
 	sys *system
 }
 
+// clFlowProbe checks the calls among the elements of collection literal
+// x, an argument checked after the call's other arguments (see
+// clCandidates), and of the literals nested in it, in order, for what
+// they tell the data flow: a contract's smart cast reaches the arguments
+// after the literal, y of f([checkList(y)], y.size), as kotlinc's data
+// flow follows the code's order. Their diagnostics are taken back: the
+// literal is checked again once its class is known. Calls with lambdas,
+// which may run later, aren't.
+func (c *Checker) clFlowProbe(x *syntax.Call) {
+	n, nw := len(c.errs), len(c.warns)
+	savedSink := c.sink
+	c.sink = nil
+	var walk func(l *syntax.Call)
+	walk = func(l *syntax.Call) {
+		for _, a := range l.Args {
+			e, ok := a.(*syntax.Call)
+			switch {
+			case !ok || hasLambda(e.Args):
+			case e.CL || e.Literal:
+				walk(e)
+			default:
+				c.value(e, noWant)
+			}
+		}
+	}
+	walk(x)
+	c.sink = savedSink
+	c.errs = c.errs[:n]
+	for _, w := range c.warns[nw:] {
+		delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+	}
+	c.warns = c.warns[:nw]
+}
+
 // clDeferred reports whether a collection literal passed for parameter
 // type p waits for the bounds of its variable.
 func clDeferred(p types.Type) bool { return p.K == types.TypeVar }
@@ -421,6 +551,24 @@ func clDeferred(p types.Type) bool { return p.K == types.TypeVar }
 // own, which the candidate's takes over: by p's class, without an
 // expected type, if p has variables.
 func (c *Checker) clArgFor(x *syntax.Call, p types.Type) clArgRes {
+	q := c.clRefBounds(x, p)
+	if q.K == types.Invalid {
+		return c.clArgFor1(x, p)
+	}
+	n, nw := len(c.errs), len(c.warns)
+	r := c.clArgFor1(x, p)
+	if !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return refAmbiguity(x, e) }) {
+		return r
+	}
+	c.errs = c.errs[:n]
+	for _, w := range c.warns[nw:] {
+		delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+	}
+	c.warns = c.warns[:nw]
+	return c.clArgFor1(x, q)
+}
+
+func (c *Checker) clArgFor1(x *syntax.Call, p types.Type) clArgRes {
 	inner := newSystem(c)
 	c.sink = inner
 	if !p.HasVars() {
@@ -593,15 +741,52 @@ func (c *Checker) clOuterFailed(x *syntax.Call, cs []*candidate, args []int) {
 // List, then those its bounds give several, which are ambiguous. Each
 // literal's call is checked without an expected type, and constrains the
 // parameter's type by its own.
-func (s *system) resolveCLAtoms() {
+func (s *system) resolveCLAtoms() { s.resolveCLAtomsIf(nil) }
+
+// resolveCLAtomsBeforeLambdas resolves the collection literals of s whose
+// class is known, by their parameter's type or its variable's bounds,
+// and whose variable the parameter types of a lambda pending in s
+// mention, before the lambda runs, as kotlinc analyzes a ready literal's
+// postponed atom before a lambda whose input types it constrains: the T
+// of foo([""]) { x -> x.impl() }, for foo(x: T, y: (T) -> Unit) and an
+// expected MyList<CharSequence>, is the literal's MyList<String> (KT-80500).
+func (s *system) resolveCLAtomsBeforeLambdas() {
+	if len(s.clAtoms) == 0 || len(s.lambdas) == 0 {
+		return
+	}
+	var inputs []types.Type
+	for _, pl := range s.lambdas {
+		inputs = append(inputs, s.c.inputs(s, pl)...)
+	}
+	s.resolveCLAtomsIf(func(a clAtom, rank int) bool {
+		tv := s.unfixedVar(s.apply(a.p).NonNull())
+		if rank > 2 || tv == nil {
+			return false
+		}
+		return slices.ContainsFunc(inputs, func(in types.Type) bool {
+			return s.apply(in).Has(func(u types.Type) bool { return s.unfixedVar(u.NonNull()) == tv })
+		})
+	})
+}
+
+// resolveCLAtomsIf resolves the collection literals of s that ok accepts,
+// by how ready they are (see clState), or all of them if ok is nil.
+func (s *system) resolveCLAtomsIf(ok func(a clAtom, rank int) bool) {
 	c := s.c
 	for len(s.clAtoms) > 0 {
 		var plan clPlan
 		at, rank := -1, 0
 		for i, a := range s.clAtoms {
-			if p, r := s.clState(a); at < 0 || r < rank {
+			p, r := s.clState(a)
+			if ok != nil && !ok(a, r) {
+				continue
+			}
+			if at < 0 || r < rank {
 				plan, at, rank = p, i, r
 			}
+		}
+		if at < 0 {
+			return
 		}
 		a := s.clAtoms[at]
 		s.clAtoms = slices.Delete(slices.Clone(s.clAtoms), at, at+1)
@@ -813,6 +998,55 @@ func (c *Checker) clBranch(b *syntax.Block) *syntax.Call {
 	return nil
 }
 
+// clDeep reports whether branch b of an if or when is a collection
+// literal, or an if or a when whose branches are, at any depth: one
+// whose literals take their class from the other branches, which it
+// is checked after.
+func (c *Checker) clDeep(b *syntax.Block) bool {
+	if c.clBranch(b) != nil {
+		return true
+	}
+	if b == nil || len(b.Stmts) != 1 || !c.clOn() {
+		return false
+	}
+	es, ok := b.Stmts[0].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	switch x := es.X.(type) {
+	case *syntax.If:
+		return x.Else != nil && (c.clDeep(x.Then) || c.clDeep(x.Else))
+	case *syntax.When:
+		for _, br := range x.Branches {
+			if c.clDeep(br.Body) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// clBranchFor prepares the check of branch b, which clDeep holds of, of
+// an if or a when without an expected type, whose other branches, and
+// those of the ifs and whens it is a branch of, have types ts: a
+// literal's class comes from them, and a nested if's or when's literals
+// take it from them too.
+func (c *Checker) clBranchFor(b *syntax.Block, ts []types.Type) {
+	if lit := c.clBranch(b); lit != nil {
+		c.clBranchPlan(lit, ts...)
+		return
+	}
+	c.clOuter = ts
+}
+
+// takeCLOuter returns and clears clOuter, for the if or when it was set
+// for.
+func (c *Checker) takeCLOuter() []types.Type {
+	ts := c.clOuter
+	c.clOuter = nil
+	return ts
+}
+
 // clBranchPlan sets how collection literal x, a branch of an if, a when
 // or an elvis without an expected type, resolves: as kotlinc's argument
 // of the branches' synthetic select call, whose variable the other
@@ -934,4 +1168,217 @@ func refAmbiguity(x *syntax.Call, e *syntax.Error) bool {
 // needs), rather than as the legacy array literals.
 func (c *Checker) clAnnotationResolution() bool {
 	return c.u.features.On(langfeat.CollectionLiterals) || c.u.features.On(langfeat.CollectionLiteralsBasedAnnotationResolution)
+}
+
+// clOnlyResults reports whether every value lambda l results in, its last
+// expression and those of its returns, through the branches of an if or a
+// when, is a collection literal, [it] or return@l []. K2 leaves such
+// literals postponed while it chooses a candidate by the lambda's result
+// type: none has a type to choose by then. It returns the literals, or
+// nil if l has another result.
+func clOnlyResults(l *syntax.Lambda) []*syntax.Call {
+	var lits []*syntax.Call
+	var leaf func(e syntax.Expr) bool
+	block := func(b *syntax.Block) bool {
+		if b == nil || len(b.Stmts) == 0 {
+			return false
+		}
+		es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+		return ok && leaf(es.X)
+	}
+	leaf = func(e syntax.Expr) bool {
+		switch e := e.(type) {
+		case *syntax.Call:
+			if e.Literal || e.CL {
+				lits = append(lits, e)
+				return true
+			}
+		case *syntax.If:
+			return e.Else != nil && block(e.Then) && block(e.Else)
+		case *syntax.When:
+			if len(e.Branches) == 0 || !e.Branches[len(e.Branches)-1].Else {
+				return false
+			}
+			for _, b := range e.Branches {
+				if !block(b.Body) {
+					return false
+				}
+			}
+			return true
+		case *syntax.Jump:
+			return true // a value of the returns below, or none
+		}
+		return false
+	}
+	if !block(l.Body) {
+		return nil
+	}
+	ok := true
+	syntax.Inspect(l.Body, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.LocalFun, *syntax.LocalClass, *syntax.ObjectExpr:
+			return false
+		case *syntax.Lambda:
+			return n.Label != l.Label
+		case *syntax.Jump:
+			if n.Kind == syntax.RETURN && n.Label == l.Label && (n.X == nil || !leaf(n.X)) {
+				ok = false
+			}
+		}
+		return ok
+	})
+	if !ok {
+		return nil
+	}
+	return lits
+}
+
+// clBranchArg reports whether argument a of a call is an if or a when
+// whose branches are collection literals, at any depth (see clDeep).
+func (c *Checker) clBranchArg(a syntax.Expr) bool {
+	if !c.clOn() || c.annotDefault || c.annotArgs > 0 {
+		return false
+	}
+	switch x := a.(type) {
+	case *syntax.If:
+		return x.Else != nil && (c.clDeep(x.Then) || c.clDeep(x.Else))
+	case *syntax.When:
+		return branchValue(x) && slices.ContainsFunc(x.Branches, func(br *syntax.WhenBranch) bool { return c.clDeep(br.Body) })
+	}
+	return false
+}
+
+// clBranchProbe checks argument a of a call of several candidates, an if
+// or a when that clBranchArg holds of, for the data flow, and returns the
+// join of its branches' types but its literals': as kotlinc's synthetic
+// call's postponed literals, they don't make a candidate inapplicable,
+// but its other branches do, f(Set<Int>) of f(if (c) [1] else s), not
+// f(String). Its diagnostics are taken back: it is checked again for the
+// candidate chosen (see clBranchArgFor), or without an expected type
+// (see clBranchFallback).
+func (c *Checker) clBranchProbe(a syntax.Expr) types.Type {
+	n, nw := len(c.errs), len(c.warns)
+	savedSink := c.sink
+	c.sink = nil
+	c.value(a, noWant)
+	c.sink = savedSink
+	c.errs = c.errs[:n]
+	for _, w := range c.warns[nw:] {
+		delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+	}
+	c.warns = c.warns[:nw]
+	return c.clOtherBranches(a)
+}
+
+// clOtherBranches returns the join of the types of the branches of if or
+// when e, checked, but those that are collection literals, at any depth:
+// Nothing if all are.
+func (c *Checker) clOtherBranches(e syntax.Expr) types.Type {
+	var bodies []*syntax.Block
+	switch x := e.(type) {
+	case *syntax.If:
+		bodies = []*syntax.Block{x.Then, x.Else}
+	case *syntax.When:
+		for _, br := range x.Branches {
+			bodies = append(bodies, br.Body)
+		}
+	}
+	t := types.NothingType
+	for _, b := range bodies {
+		bt := types.NothingType
+		switch {
+		case c.clBranch(b) != nil:
+		case len(b.Stmts) == 1 && c.clDeep(b):
+			bt = c.clOtherBranches(b.Stmts[0].(*syntax.ExprStmt).X)
+		case b.T.K != types.Invalid:
+			bt = b.T
+		default:
+			return types.InvalidType
+		}
+		j, ok := c.joinBranches(t, bt, noWant, e.Pos())
+		if !ok {
+			return types.InvalidType
+		}
+		t = j
+	}
+	return t
+}
+
+// clBranchArgFor checks argument a, which clBranchArg holds of, again for
+// the candidate chosen, whose parameter for it is p, in system sys: its
+// literals resolve by p.
+func (c *Checker) clBranchArgFor(a syntax.Expr, sys *system, p types.Type) types.Type {
+	if !p.HasVars() {
+		return c.value(a, p)
+	}
+	inner := newSystem(c)
+	c.branchSink, c.branchArg = inner, true
+	t := c.value(a, noWant)
+	c.branchSink, c.branchArg = nil, false
+	inner.fixups = append(inner.fixups, func(s *system) { a.SetType(s.final(t)) })
+	sys.merge(inner)
+	sys.sub(t, p)
+	return t
+}
+
+// clBranchFallback checks the arguments of call x, x.Args[i] for i in
+// args, which clBranchArg holds of, without an expected type, as kotlinc
+// once no candidate, or several, take them, and reports whether a
+// literal's call couldn't be inferred.
+func (c *Checker) clBranchFallback(x *syntax.Call, args []int) bool {
+	uninferred := false
+	for _, i := range args {
+		n := len(c.errs)
+		c.value(x.Args[i], noWant)
+		uninferred = uninferred || slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "CANNOT_INFER_PARAMETER_TYPE" })
+	}
+	return uninferred
+}
+
+// clVacant reports whether branch b of an if or when is a collection
+// literal whose elements, if any, are such literals too, as [] and [[]]:
+// one that nothing in it infers the elements of.
+func (c *Checker) clVacant(b *syntax.Block) bool {
+	lit := c.clBranch(b)
+	return lit != nil && clVacantLit(lit)
+}
+
+func clVacantLit(x *syntax.Call) bool {
+	for _, a := range x.Args {
+		if e, ok := a.(*syntax.Call); !ok || !(e.Literal || e.CL) || !clVacantLit(e) {
+			return false
+		}
+	}
+	return true
+}
+
+// clRefBounds returns p, the parameter type of a candidate collection
+// literal x is passed for, with its variables replaced by their declared
+// bounds, if x has callable references and those bounds are function
+// types without variables, or else the invalid type: as kotlinc resolves
+// the references by those bounds, Z::d of f([Z::d]) for
+// <T : () -> Int> f(x: List<T>), X.d, not Y.d. clArgFor checks x for
+// it if a reference is ambiguous without.
+func (c *Checker) clRefBounds(x *syntax.Call, p types.Type) types.Type {
+	if !p.HasVars() || !slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { l, ok := a.(*syntax.Lambda); return ok && l.Ref != nil }) {
+		return types.InvalidType
+	}
+	sub := types.Subst{}
+	ok := true
+	p.Has(func(u types.Type) bool {
+		if u.K != types.TypeVar {
+			return false
+		}
+		bs := u.Param().Bounds
+		if len(bs) != 1 || bs[0].HasVars() || bs[0].HasParams() || !bs[0].Flex().IsFunc() {
+			ok = false
+			return true
+		}
+		sub[u.Param()] = types.Arg{T: bs[0]}
+		return false
+	})
+	if !ok {
+		return types.InvalidType
+	}
+	return sub.Apply(p)
 }

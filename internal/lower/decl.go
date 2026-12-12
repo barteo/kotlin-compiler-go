@@ -188,7 +188,9 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 		case psi.KindBLOCK:
 			fd.Body = l.bodyBlock(c)
 		case psi.KindEQ:
-			fd.ExprBody = l.expr(exprAfter(n, psi.KindEQ))
+			if !(l.recovering && missingInit(n)) {
+				fd.ExprBody = l.expr(exprAfter(n, psi.KindEQ))
+			}
 		}
 		if c.NumericKind() == psi.KindTYPE_PARAMETER_LIST {
 			fd.TypeParams = l.typeParams(tpl)
@@ -199,8 +201,10 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 	}
 	if !seenName && l.recovering && namelessFun(n) {
 		// { ... } where a declaration is expected: as FIR, a function
-		// named as a nameless object is, with no parameters.
+		// named as a nameless object is, with no parameters, and an
+		// error.
 		fd.Name = NoNameProvided
+		l.errorLater(l.pos(n), "function declaration must have a name")
 		return fd
 	}
 	if !seenName {
@@ -293,6 +297,11 @@ func (l *lowerer) prop(n psi.NodeRef, m syntax.Modifiers) *syntax.PropDecl {
 		case psi.KindTYPE_CONSTRAINT_LIST:
 			l.whereClause(c, pd.TypeParams)
 		case psi.KindEQ:
+			if l.recovering && missingInit(n) {
+				// val x: Int = with nothing after it: as FIR, a
+				// property without an initializer, and psi's error.
+				break
+			}
 			pd.EqP = l.pos(c)
 			pd.Init = l.expr(exprAfter(n, psi.KindEQ))
 		case psi.KindPROPERTY_DELEGATE:
@@ -566,6 +575,18 @@ func (l *lowerer) ctorParams(n psi.NodeRef) []*syntax.CtorParam {
 			cp.Mutable = has(c, psi.KindVAR_KEYWORD)
 		}
 		name := child(c, psi.KindIDENTIFIER)
+		if !name.Valid() && l.recovering && namelessCtorParam(c) {
+			// class A(val x: Int, val, val z: Int): as FIR, a
+			// parameter of no name, of its type or an error type,
+			// which psi reports.
+			cp.P, cp.Name = l.pos(c), NoNameProvided
+			cp.Type = &syntax.TypeRef{P: l.pos(c), Known: &types.InvalidType}
+			if tr := child(c, psi.KindTYPE_REFERENCE); tr.Valid() {
+				cp.Type = l.typeRef(tr)
+			}
+			ps = append(ps, cp)
+			continue
+		}
 		if !name.Valid() {
 			l.fail(c, "expected a name")
 		}
@@ -861,6 +882,7 @@ func (l *lowerer) localClass(n psi.NodeRef, m syntax.Modifiers) *syntax.LocalCla
 	}
 	cd := l.class(n, m)
 	cd.Local = true
+	l.locals = true
 	return &syntax.LocalClass{Decl: cd}
 }
 
@@ -870,6 +892,7 @@ func (l *lowerer) localFun(n psi.NodeRef, m syntax.Modifiers) *syntax.LocalFun {
 	fd := l.fun(n)
 	fd.Modifiers = m
 	syntax.CheckLocalFun(fd, l)
+	l.locals = true
 	return &syntax.LocalFun{Decl: fd}
 }
 
@@ -903,6 +926,7 @@ func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
 		}
 		cd.End = l.pos(child(body, psi.KindRBRACE))
 	}
+	l.locals = true
 	x := &syntax.ObjectExpr{Decl: cd}
 	x.P = cd.P
 	return record(l, x, n)
@@ -913,4 +937,20 @@ func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
 func emptyParam(c psi.NodeRef) bool {
 	ks := kids(c)
 	return len(ks) == 1 && ks[0].NumericKind() == psi.KindERROR_ELEMENT && !first(ks[0]).Valid()
+}
+
+// namelessCtorParam reports whether the psi node c is a primary
+// constructor's VALUE_PARAMETER written without its name, val or val:
+// Int, whose missing name psi reports in an empty error element after
+// val or var.
+func namelessCtorParam(c psi.NodeRef) bool {
+	if c.NumericKind() != psi.KindVALUE_PARAMETER || has(c, psi.KindIDENTIFIER) || c.Parent().Parent().NumericKind() != psi.KindPRIMARY_CONSTRUCTOR {
+		return false
+	}
+	e := child(c, psi.KindERROR_ELEMENT)
+	if !e.Valid() || first(e).Valid() {
+		return false
+	}
+	k := prev(e).NumericKind()
+	return k == psi.KindVAL_KEYWORD || k == psi.KindVAR_KEYWORD
 }

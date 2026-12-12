@@ -176,6 +176,17 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		c.composeFunFlow(d)
 	}
 	c.state = saved
+	if a := d.Find("", "JvmExposeBoxed"); a != nil {
+		// Which can't expose it, and may be useless besides.
+		e := exposedFun{ret: sym.Ret, contexts: sym.Contexts}
+		for _, p := range sym.Params {
+			e.params = append(e.params, p.Type)
+		}
+		if sym.Ext {
+			e.recv = sym.Recv
+		}
+		c.uselessExposeBoxed(a, e)
+	}
 	c.propagateCaptures()
 }
 
@@ -281,6 +292,24 @@ func (c *Checker) localExts(name string) []*types.FunSym {
 		}
 	}
 	return nil
+}
+
+// localExtLevels returns the local extension functions named name in
+// scope, by scope, the innermost first.
+func (c *Checker) localExtLevels(name string) [][]*types.FunSym {
+	var out [][]*types.FunSym
+	for sc := c.scope; sc != nil; sc = sc.parent {
+		var level []*types.FunSym
+		for _, f := range sc.funs {
+			if f.Ext && f.Name == name {
+				level = append(level, f)
+			}
+		}
+		if len(level) > 0 {
+			out = append(out, level)
+		}
+	}
+	return out
 }
 
 // declareLocalFun declares local function f in scope s, unless s has one

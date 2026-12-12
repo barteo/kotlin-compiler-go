@@ -54,6 +54,7 @@ func optInErrors(checkers, checked []*Checker, jobs int) {
 	}
 	o := &optPass{u: checkers[0].u, annClasses: map[string][]*types.ClassSym{}, aliases: map[string][]*types.AliasSym{},
 		markers: map[*types.ClassSym]*optMarker{}, descs: map[string]*optMarker{}, extClasses: map[*types.ClassSym][]*optMarker{},
+		classes:  map[*types.ClassSym][]*optMarker{},
 		extProps: map[*types.FunSym]*types.VarSym{}}
 	for _, c := range checkers {
 		o.collect(c.file.Decls)
@@ -163,6 +164,8 @@ type optPass struct {
 	markers    map[*types.ClassSym]*optMarker
 	descs      map[string]*optMarker
 	extClasses map[*types.ClassSym][]*optMarker
+	// classes caches classMarkers.
+	classes map[*types.ClassSym][]*optMarker
 	// extProps are the program's extension properties, by their
 	// getters' and setters' symbols, whose deprecations are theirs.
 	extProps map[*types.FunSym]*types.VarSym
@@ -175,12 +178,21 @@ type optErrKey struct {
 }
 
 // optMarker is a requirement marker: an annotation class annotated
-// @RequiresOptIn. Err is set if its level is ERROR.
+// @RequiresOptIn. Err is set if its level is ERROR. A marker with feature
+// set is a language feature that is off, which no opt-in turns on: the
+// classes that only the feature declares require it, as kotlinc's
+// FirOptInUsageBaseChecker has kotlin.RichError and kotlin.NonError
+// require RichErrors (richErrorsMarker).
 type optMarker struct {
 	cls          *types.ClassSym
 	simple, qual string
 	err          bool
+	feature      string
 }
+
+// richErrorsMarker is the marker of the classes of rich errors with the
+// feature off.
+var richErrorsMarker = &optMarker{feature: "rich errors", err: true}
 
 func (o *optPass) collect(decls []syntax.Decl) {
 	for _, d := range decls {
@@ -208,7 +220,7 @@ func (o *optPass) collect(decls []syntax.Decl) {
 
 // qualName returns the dotted qualified name of a class: a.b.Outer.Inner.
 func qualName(cls *types.ClassSym) string {
-	return strings.NewReplacer("/", ".", "$", ".").Replace(cls.Name)
+	return internalToDotted.Replace(cls.Name)
 }
 
 // nameMatches reports whether name, as written, simple or qualified,
@@ -398,8 +410,24 @@ func classLitNames(a *syntax.Annotation) []string {
 // classMarkers returns the markers of a class: its own, and
 // those of the classes it is nested in.
 func (o *optPass) classMarkers(cls *types.ClassSym) []*optMarker {
+	if cls == nil {
+		return nil
+	}
+	o.mu.Lock()
+	ms, ok := o.classes[cls]
+	o.mu.Unlock()
+	if ok {
+		return ms
+	}
+	return cacheOnce(&o.mu, o.classes, cls, slices.Clip(o.classMarkers1(cls)))
+}
+
+func (o *optPass) classMarkers1(cls *types.ClassSym) []*optMarker {
 	var out []*optMarker
 	for depth := 0; cls != nil && depth < 32; depth++ {
+		if (cls.Name == "kotlin/RichError" || cls.Name == "kotlin/NonError") && !o.u.features.On(langfeat.RichErrors) {
+			out = append(out, richErrorsMarker)
+		}
 		if d, ok := cls.Decl.(*syntax.ClassDecl); ok {
 			out = append(out, o.annMarkers(d.Annotations, "")...)
 		} else if cls.External {
@@ -551,6 +579,9 @@ func (o *optPass) typeMarkers(t types.Type) []*optMarker {
 // declarations it is in, opts in to marker m. With inherit,
 // @SubclassOptInRequired(M::class) does too.
 func (o *optPass) optsIn(scope [][]syntax.Annotation, m *optMarker, inherit bool) bool {
+	if m.feature != "" {
+		return false
+	}
 	for _, name := range o.u.optIns {
 		if name == m.qual {
 			return true
@@ -621,7 +652,46 @@ func deprecation(as []syntax.Annotation, targets ...string) depr {
 		}
 		out = out.or(d)
 	}
+	if out.level != "" {
+		out = sinceKotlinLevel(out, as)
+	}
 	return out
+}
+
+// sinceKotlinLevel returns d, the deprecation of a declaration of the
+// program, as its @DeprecatedSinceKotlin among as raises it at the
+// default API version, as the class path's (classfile.KotlinSince): to
+// HIDDEN or ERROR from the versions it reaches, or to none before
+// warningSince. Only the kotlin package and its subpackages may declare
+// it (DEPRECATED_SINCE_KOTLIN_OUTSIDE_KOTLIN_SUBPACKAGE).
+func sinceKotlinLevel(d depr, as []syntax.Annotation) depr {
+	for i := range as {
+		a := &as[i]
+		if !a.Is("DeprecatedSinceKotlin") || a.Target != "" {
+			continue
+		}
+		reached := func(i int, name string) (set, ok bool) {
+			arg := a.Arg(i, name)
+			if arg == nil || len(arg.Toks) != 1 || arg.Toks[0].Kind != syntax.STRING {
+				return false, false
+			}
+			v, ok := literalString(arg.Toks[0])
+			if !ok || !kotlinVersion.MatchString(v) {
+				return false, false
+			}
+			return true, !classfile.LaterThan(v, classfile.DefaultAPIVersion)
+		}
+		if set, ok := reached(0, "warningSince"); set && !ok {
+			return depr{}
+		}
+		if _, ok := reached(2, "hiddenSince"); ok {
+			d.level = "HIDDEN"
+		} else if _, ok := reached(1, "errorSince"); ok && d.level == "WARNING" {
+			d.level = "ERROR"
+		}
+		break
+	}
+	return d
 }
 
 // classDeprecation returns the deprecation level of a class, if it is
@@ -714,6 +784,10 @@ func (w *optWalker) require(p syntax.Pos, ms []*optMarker) {
 			continue
 		}
 		switch {
+		case m.feature != "":
+			if !w.suppressed("UNSUPPORTED_FEATURE") {
+				w.errorf(p, "UNSUPPORTED_FEATURE", "The feature \"%s\" is unsupported.", m.feature)
+			}
 		case m.err && !w.suppressed("OPT_IN_USAGE_ERROR"):
 			w.errorf(p, "OPT_IN_USAGE_ERROR", "this declaration needs opt-in: its usage must be marked with '@%s' or '@OptIn(%s::class)'", m.simple, m.simple)
 		case !m.err:
@@ -779,6 +853,12 @@ func (w *optWalker) deprecatedPropUse(p syntax.Pos, name string, d depr) {
 
 // warnf reports a warning once at a line, as errorf does an error.
 func (w *optWalker) warnf(p syntax.Pos, name, format string, args ...any) {
+	if w.suppressed(name) {
+		// By an annotated expression's @Suppress in an annotation's
+		// argument, which has no range of code to suppress in: before
+		// another warning of the line is reported in its place.
+		return
+	}
 	msg := fmt.Sprintf(format, args...)
 	k := optErrKey{w.c.file.Path, p.Line, name + "\x00" + msg}
 	if w.seen[k] {
@@ -808,7 +888,7 @@ func (w *optWalker) typeRef(ref *syntax.TypeRef) {
 		w.annotationAsType(r.P, k, !w.inClassLit)
 		switch k := k.(type) {
 		case *types.ClassSym:
-			w.kotlinActual(r.P, k)
+			w.classUse(r.P, k)
 			w.deprecatedUse(r.P, k.DisplayName(), classDepr(k))
 		case *types.AliasSym:
 			if d, ok := k.Decl.(*syntax.TypeAliasDecl); ok {
@@ -827,10 +907,15 @@ func (w *optWalker) typeRef(ref *syntax.TypeRef) {
 	})
 }
 
-// kotlinActual reports a use of kotlin-annotations-jvm's KotlinActual,
-// for Java sources, in Kotlin, where kotlinc says it has no effect: as an
-// annotation, a type, a class literal, a constructor call or a reference.
-func (w *optWalker) kotlinActual(p syntax.Pos, cls *types.ClassSym) {
+// classUse checks a use of class cls at p: as an annotation, a type, a
+// class literal, a constructor call or a reference. A class of the class
+// path compiled with a pre-release language feature can't be used by a
+// compilation without one (PRE_RELEASE_CLASS), and kotlin-annotations-jvm's
+// KotlinActual, for Java sources, has no effect in Kotlin.
+func (w *optWalker) classUse(p syntax.Pos, cls *types.ClassSym) {
+	if cls != nil && cls.PreRelease && !w.c.u.features.PreRelease() {
+		w.errorf(p, "PRE_RELEASE_CLASS", "%s is compiled by a pre-release version of Kotlin and cannot be loaded by this version of the compiler", cls.DisplayName())
+	}
 	if cls != nil && cls.Name == "kotlin/annotations/jvm/KotlinActual" {
 		w.errorf(p, "KOTLIN_ACTUAL_ANNOTATION_HAS_NO_EFFECT_IN_KOTLIN", "'@KotlinActual' has no effect in Kotlin: it is meant for Java sources")
 	}
@@ -998,7 +1083,7 @@ func (w *optWalker) annotationErrors(as []syntax.Annotation) {
 		a := &as[i]
 		cls := w.o.annClass(a)
 		if cls != nil {
-			w.kotlinActual(annotationNamePos(a), cls)
+			w.classUse(annotationNamePos(a), cls)
 			// A deprecated annotation class, used as an annotation, or
 			// one of a later API version (API_NOT_AVAILABLE).
 			if d := classDepr(cls); d.since != "" {
@@ -1020,6 +1105,7 @@ func (w *optWalker) annotationErrors(as []syntax.Annotation) {
 			if pkg := w.c.file.Package; pkg != "kotlin" && !strings.HasPrefix(pkg, "kotlin.") {
 				w.errorf(a.P, "DEPRECATED_SINCE_KOTLIN_OUTSIDE_KOTLIN_SUBPACKAGE", "@DeprecatedSinceKotlin is only allowed in the kotlin package and its subpackages")
 			}
+			w.deprecatedSinceKotlinArgs(a, as)
 			for j := range a.Args {
 				versions = append(versions, &a.Args[j])
 			}
@@ -1073,6 +1159,60 @@ func (w *optWalker) optInArgs(a *syntax.Annotation) {
 	}
 }
 
+// deprecatedSinceKotlinArgs checks @DeprecatedSinceKotlin a among the
+// declaration's annotations as, as kotlinc's FirAnnotationChecker and
+// FirAnnotationExpressionChecker do: it needs an argument
+// (DEPRECATED_SINCE_KOTLIN_WITHOUT_ARGUMENTS), versions in order,
+// warningSince <= errorSince <= hiddenSince
+// (DEPRECATED_SINCE_KOTLIN_WITH_UNORDERED_VERSIONS), and a @Deprecated
+// (DEPRECATED_SINCE_KOTLIN_WITHOUT_DEPRECATED) that doesn't give a level
+// (DEPRECATED_SINCE_KOTLIN_WITH_DEPRECATED_LEVEL).
+func (w *optWalker) deprecatedSinceKotlinArgs(a *syntax.Annotation, as []syntax.Annotation) {
+	if len(a.Args) == 0 {
+		w.errorf(a.P, "DEPRECATED_SINCE_KOTLIN_WITHOUT_ARGUMENTS", "'DeprecatedSinceKotlin' annotation must have at least one argument.")
+	}
+	version := func(i int, name string) []int {
+		arg := a.Arg(i, name)
+		if arg == nil || len(arg.Toks) != 1 || arg.Toks[0].Kind != syntax.STRING {
+			return nil
+		}
+		s, ok := literalString(arg.Toks[0])
+		if !ok || !kotlinVersion.MatchString(s) {
+			return nil
+		}
+		var v []int
+		for _, part := range strings.Split(s, ".") {
+			n, err := strconv.Atoi(part)
+			if err != nil {
+				return nil
+			}
+			v = append(v, n)
+		}
+		for len(v) < 3 {
+			v = append(v, 0)
+		}
+		return v
+	}
+	warning, errorSince, hidden := version(0, "warningSince"), version(1, "errorSince"), version(2, "hiddenSince")
+	after := func(x, y []int) bool { return x != nil && y != nil && slices.Compare(x, y) > 0 }
+	if after(warning, errorSince) || after(warning, hidden) || after(errorSince, hidden) {
+		w.errorf(a.P, "DEPRECATED_SINCE_KOTLIN_WITH_UNORDERED_VERSIONS", "Version values in 'DeprecatedSinceKotlin' annotation, if specified, must be such that 'warningSince' <= 'errorSince' <= 'hiddenSince'.")
+	}
+	var deprecated *syntax.Annotation
+	for i := range as {
+		if as[i].Is("Deprecated") && !as[i].Implicit {
+			deprecated = &as[i]
+			break
+		}
+	}
+	switch {
+	case deprecated == nil:
+		w.errorf(annotationNamePos(a), "DEPRECATED_SINCE_KOTLIN_WITHOUT_DEPRECATED", "'DeprecatedSinceKotlin' annotation can be used only together with a 'Deprecated' annotation.")
+	case deprecated.Arg(2, "level") != nil:
+		w.errorf(annotationNamePos(a), "DEPRECATED_SINCE_KOTLIN_WITH_DEPRECATED_LEVEL", "'DeprecatedSinceKotlin' annotation can be used only with an unspecified deprecation level in the 'Deprecated' annotation.")
+	}
+}
+
 // annotationNamePos returns where the name of annotation a is, after
 // the @ and a use-site target.
 func annotationNamePos(a *syntax.Annotation) syntax.Pos {
@@ -1090,7 +1230,11 @@ func (w *optWalker) annotationArgs(a *syntax.Annotation, depth int) {
 	if depth > 16 {
 		return
 	}
-	for _, v := range a.Values {
+	values := a.Values
+	if stored, ok := w.o.u.sourceValues.Load(a); ok && values == nil {
+		values = stored.([]syntax.AnnotationValue)
+	}
+	for _, v := range values {
 		for _, e := range v.Elems {
 			switch {
 			case e.X != nil:
@@ -1625,16 +1769,26 @@ func (w *optWalker) prop(d *syntax.PropDecl, owner *types.ClassSym) {
 }
 
 // node walks code.
+// lookupAnns returns the annotations of node n in m. An empty map, as
+// most files' maps of annotations in annotation arguments are, isn't
+// searched: a lookup by an interface key checks the key even then.
+func lookupAnns(m map[any][]syntax.Annotation, n any) []syntax.Annotation {
+	if len(m) == 0 {
+		return nil
+	}
+	return m[n]
+}
+
 func (w *optWalker) node(n any) {
 	syntax.Inspect(n, w.visit)
 }
 
 func (w *optWalker) visit(n any) bool {
-	as := w.c.file.Annotated[n]
+	as := lookupAnns(w.c.file.Annotated, n)
 	if len(as) == 0 {
-		as = w.c.argAnnotations[n] // in an annotation's argument
+		as = lookupAnns(w.c.argAnnotations, n) // in an annotation's argument
 	}
-	if scope := w.c.argScopes[n]; len(scope) > 0 && len(as) == 0 && w.entered != n {
+	if scope := lookupAnns(w.c.argScopes, n); len(scope) > 0 && len(as) == 0 && w.entered != n {
 		// In an annotated expression of an annotation's argument,
 		// reached through the annotation's values.
 		w.push(scope)
@@ -1721,14 +1875,14 @@ func (w *optWalker) visit(n any) bool {
 		if n.Ref == nil && n.X != nil && !n.Bound && n.Class.K == types.Class {
 			// A class named as an expression, RequiresOptIn::class, in
 			// the scope of its annotations: (@OptIn(M::class) C)::class.
-			as := w.c.file.Annotated[n.X]
+			as := lookupAnns(w.c.file.Annotated, n.X)
 			if len(as) == 0 {
-				as = w.c.argAnnotations[n.X]
+				as = lookupAnns(w.c.argAnnotations, n.X)
 			}
-			w.push(append(slices.Clip(w.c.argScopes[n.X]), as...))
+			w.push(append(slices.Clip(lookupAnns(w.c.argScopes, n.X)), as...))
 			w.require(n.X.Pos(), w.o.classMarkers(n.Class.C))
 			w.pop()
-			w.kotlinActual(n.X.Pos(), n.Class.C)
+			w.classUse(n.X.Pos(), n.Class.C)
 			w.annotationAsType(n.X.Pos(), n.Class.C, false)
 			w.classLitDeprecation(n)
 			if _, ok := n.X.(*syntax.Member); ok {
@@ -1740,7 +1894,7 @@ func (w *optWalker) visit(n any) bool {
 	case *syntax.Lambda:
 		if r := n.Ref; r != nil && r.X == nil && r.Type == nil {
 			if cls := w.c.lookupClass(r.Name); cls != nil && isAnnotationClass(cls) {
-				w.kotlinActual(n.Pos(), cls) // ::KotlinActual
+				w.classUse(n.Pos(), cls) // ::KotlinActual
 			}
 		}
 		if n.Ref != nil && n.Body != nil {
@@ -1831,7 +1985,7 @@ func (w *optWalker) call(n *syntax.Call) {
 		}
 	}
 	if n.Ctor != nil {
-		w.kotlinActual(n.Pos(), n.Ctor)
+		w.classUse(n.Pos(), n.Ctor)
 		w.require(p, w.o.classMarkers(n.Ctor))
 		level := classDepr(n.Ctor).or(w.localClassDepr(n.Ctor))
 		var alias *types.AliasSym
@@ -2333,6 +2487,11 @@ func (w *optWalker) ident(n *syntax.Ident) {
 		}
 		w.memberAccess(n.Member, write)
 		w.hiddenOff = false
+		if id, ok := n.Member.X.(*syntax.Ident); ok && n.CSR && id.Implicit && id.Object != nil {
+			// x of val b: C = x, of C's companion, whose deprecation
+			// kotlinc reports at the name.
+			w.object(id.Object, n.P)
+		}
 	}
 	if n.Object != nil && !n.Implicit {
 		w.object(n.Object, n.P)

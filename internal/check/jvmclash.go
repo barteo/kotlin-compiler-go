@@ -595,6 +595,10 @@ func (c *Checker) classClashes(d *syntax.ClassDecl) {
 	inherited := c.inheritedMembers(cls)
 	this := cls.This()
 	ownSigs := map[string]bool{}
+	ownCount := map[string]int{}
+	for i := range own {
+		ownCount[own[i].sig]++
+	}
 	defaultImpls := "" // the signature of a clash in DefaultImpls
 	for i := range own {
 		m := &own[i]
@@ -607,6 +611,12 @@ func (c *Checker) classClashes(d *syntax.ClassDecl) {
 		}
 		if !cls.Interface && !m.static && objectFinals[m.sig] {
 			c.errorf(m.pos, "ACCIDENTAL_OVERRIDE", "accidental override: the following declarations have the same JVM signature (%s)", m.sig)
+			continue
+		}
+		if ownCount[m.sig] > 1 {
+			// Its own declarations clash: kotlinc reports only that
+			// (CONFLICTING_JVM_DECLARATIONS), as for two delegated
+			// members of the same signature.
 			continue
 		}
 		for j := range inherited {

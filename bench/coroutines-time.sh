@@ -166,8 +166,8 @@ classes_kotlinc=$(find "$work/out-kotlinc" -name '*.class' | wc -l | tr -d ' ')
 	echo
 	echo "- Machine: $(uname -sm), $cpus CPUs"
 	echo "- $(go version)"
-	echo "- $(java -version 2>&1 | grep -v JAVA_TOOL | head -1)"
-	echo "- $(kotlinc -version 2>&1 | grep -v JAVA_TOOL | tail -1)"
+	echo "- $(java -version 2>&1 | grep -v '^Picked up' | head -1)"
+	echo "- $(kotlinc -version 2>&1 | grep -v '^Picked up' | tail -1)"
 	echo "- kotlinc JVM options: $JAVA_OPTS"
 	echo "- Cooldown before each run (outside timing): $cooldown s"
 	echo

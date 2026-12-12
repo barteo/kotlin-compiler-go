@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-ic-cache dir] [-j N] [-time] [-cpuprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-ic-cache dir] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -39,6 +39,10 @@ import (
 var version = "dev"
 
 func main() {
+	// No sampling of allocations unless -memprofile asks for it: linking
+	// runtime/pprof turns it on, and each sample walks the checker's deep
+	// stacks, ≈2% of a compile's instructions.
+	runtime.MemProfileRate = 0
 	if len(os.Args) == 2 && (os.Args[1] == "-version" || os.Args[1] == "--version") {
 		printVersion(os.Stdout)
 		return
@@ -123,6 +127,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	jobs := flags.Int("j", runtime.NumCPU(), "number of parallel workers")
 	timing := flags.Bool("time", false, "print per-phase timings to stderr")
 	cpuProfile := flags.String("cpuprofile", "", "write a CPU profile of the compile to this file, for go tool pprof")
+	memProfile := flags.String("memprofile", "", "write a profile of the allocations to this file at the end of the compile, for go tool pprof; on kc -serve it counts those of the earlier compiles too")
 	blockProfile := flags.String("blockprofile", "", "write a profile of where goroutines waited during the compile to this file, for go tool pprof")
 	features := flags.Bool("features", false, "print diagnostics as path, line:col, severity (error or warning), the diagnostic's name if known, unsupported feature and message, separated by tabs")
 	werror := flags.Bool("Werror", false, "fail the compile if there are warnings, as kotlinc's -Werror")
@@ -161,6 +166,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	// (Keep -Werror and -nowarn above: the flags from here are another
 	// change's.)
 	jvmTarget := flags.String("jvm-target", "1.8", "the JVM version the class files are for, as kotlinc's -jvm-target: 1.8, or 9 to 28. Inline functions of class files built for a higher one can't be inlined")
+	stringConcat := flags.String("Xstring-concat", "", "how string templates are concatenated from -jvm-target 9, as kotlinc's -Xstring-concat: indy-with-constants (the default: StringConcatFactory.makeConcatWithConstants), indy (makeConcat) or inline (StringBuilder)")
 	explicitAPI := flags.String("Xexplicit-api", "disable", "kotlinc's explicit API mode: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its visibility or its inferred type, or disable")
 	explicitReturnTypes := flags.String("XXexplicit-return-types", "disable", "as kotlinc's -XXexplicit-return-types: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its inferred type, or disable")
 	returnValues := flags.String("Xreturn-value-checker", "default", "kotlinc's return value checker: check (warn of the unused values of calls of must-use declarations, the default), full (also make the program's declarations must-use) or disable")
@@ -328,7 +334,16 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		fmt.Fprintf(stderr, "kc: unsupported -jvm-target %s: 1.8, or 9 to 28\n", *jvmTarget)
 		return 2, nil
 	}
-	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, ModuleName: *moduleName,
+	switch *stringConcat {
+	case "", "indy-with-constants", "indy", "inline":
+	default:
+		fmt.Fprintf(stderr, "kc: unsupported -Xstring-concat %s: indy-with-constants, indy or inline\n", *stringConcat)
+		return 2, nil
+	}
+	if major, _ := classfile.TargetMajor(*jvmTarget); major < classfile.Java9 && (*stringConcat == "indy" || *stringConcat == "indy-with-constants") && !*nowarn {
+		fmt.Fprintf(stderr, "kc: warning: `-Xstring-concat=%s` does nothing with JVM target `%s`.\n", *stringConcat, *jvmTarget)
+	}
+	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, StringConcat: *stringConcat, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, ModuleName: *moduleName,
 		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", Parcelize: *parcelize, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: metroOptions, Debug: *debug, OptIns: optIns,
 		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, MultiPlatform: *multiPlatform, JvmExposeBoxed: *jvmExposeBoxed, AllowKotlinPackage: *allowKotlinPackage, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
 		Features: languageFeatures, NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
@@ -381,6 +396,21 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 			return 1, nil
 		}
 		defer pprof.StopCPUProfile()
+	}
+	if *memProfile != "" {
+		// A sample per 4 KB allocated, rather than per 512 KB: a compile
+		// allocates too little for the default to show where.
+		rate := runtime.MemProfileRate
+		runtime.MemProfileRate = 4096
+		defer func() {
+			// Written at the rate it was sampled at, which pprof
+			// scales the samples by.
+			if f, err := os.Create(*memProfile); err == nil {
+				pprof.Lookup("allocs").WriteTo(f, 0)
+				f.Close()
+			}
+			runtime.MemProfileRate = rate
+		}()
 	}
 	if *blockProfile != "" {
 		runtime.SetBlockProfileRate(1)

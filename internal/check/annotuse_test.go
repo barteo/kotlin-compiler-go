@@ -37,6 +37,21 @@ class C {
 			"15:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "15:UNSUPPORTED_FEATURE",
 			"16:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "16:UNSUPPORTED_FEATURE",
 		}},
+		// A file's arrayOf and intArrayOf don't take the place of the
+		// standard library's for literals, inside annotations or not.
+		{"array literals call the stdlib's factories", `
+annotation class Anno(val a: Array<String> = [""], val b: IntArray = [])
+@Anno([], []) fun test() {}
+fun arrayOf(): Array<Int> = TODO()
+fun intArrayOf(): Array<Int> = TODO()
+fun local() {
+    val a1: IntArray = [1, 2]
+    val s1: Array<String> = [""]
+}
+`, []string{
+			"7:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "7:UNSUPPORTED_FEATURE",
+			"8:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "8:UNSUPPORTED_FEATURE",
+		}},
 		{"targets that don't resolve", `
 @Target(AnnotationTarget.EXPRESSION)
 @Retention(AnnotationRetention.SOURCE)
