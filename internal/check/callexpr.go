@@ -74,888 +74,900 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 	}
 	switch fn := x.Fun.(type) {
 	case *syntax.Ident:
-		name := fn.Name
-		if show := c.hideUnfitLocals(name, x); show != nil {
-			defer show()
-		}
-		// A variable that can't be invoked doesn't hide functions, as in
-		// fun tag(tag: Any?) = tag(Any::class, tag).
-		_, t, isVar := c.scope.lookup(name)
-		if !isVar && c.unknownRecvCall(x, fn) {
-			return types.InvalidType
-		}
-		if _, depth := c.scope.find(name); isVar && c.invokable(t) && c.innerMemberTakes(name, x, depth) && c.recvCall(x, fn) {
-			// A member of an implicit receiver nearer than the variable
-			// comes first, as each level of scope in Kotlin: foo() in
-			// with(A()) { } is A's foo, not an outer foo: A.() -> Int.
+		return c.callIdent(x, fn, want, sink)
+	case *syntax.Member:
+		return c.callMember(x, fn, want, sink)
+	}
+	return c.invoke(x, want, sink)
+}
+
+// callIdent resolves a call of a simple name, f(), in Kotlin's order of
+// scopes: locals, implicit receivers, the class's members and the objects
+// in scope, imports, top-level functions, constructors and the default
+// imports.
+func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, sink *system) types.Type {
+	name := fn.Name
+	if show := c.hideUnfitLocals(name, x); show != nil {
+		defer show()
+	}
+	// A variable that can't be invoked doesn't hide functions, as in
+	// fun tag(tag: Any?) = tag(Any::class, tag).
+	_, t, isVar := c.scope.lookup(name)
+	if !isVar && c.unknownRecvCall(x, fn) {
+		return types.InvalidType
+	}
+	if _, depth := c.scope.find(name); isVar && c.invokable(t) && c.innerMemberTakes(name, x, depth) && c.recvCall(x, fn) {
+		// A member of an implicit receiver nearer than the variable
+		// comes first, as each level of scope in Kotlin: foo() in
+		// with(A()) { } is A's foo, not an outer foo: A.() -> Int.
+		return c.call(x, want, sink)
+	}
+	if isVar && c.invokable(t) {
+		fits := c.localInvokeFits(t, x)
+		if !fits && len(c.recvs) > 0 && c.recvCall(x, fn) {
+			// One that can't take the arguments gives way to an
+			// implicit receiver's function, as in Kotlin, where each
+			// level of scope is tried in turn: map(crossinline
+			// transform) = transform { value -> ... } calls Flow's
+			// transform.
 			return c.call(x, want, sink)
 		}
-		if isVar && c.invokable(t) {
-			fits := c.localInvokeFits(t, x)
-			if !fits && len(c.recvs) > 0 && c.recvCall(x, fn) {
-				// One that can't take the arguments gives way to an
-				// implicit receiver's function, as in Kotlin, where each
-				// level of scope is tried in turn: map(crossinline
-				// transform) = transform { value -> ... } calls Flow's
-				// transform.
+		if fits || c.ownCls() == nil || !c.anyMayTake(c.accessible(c.cls, c.javaMethods(c.cls, name)), x) {
+			return c.invoke(x, want, sink)
+		}
+		// Or to a method of this class: a constructor parameter
+		// log, with an invoke operator, and fun log() in an init block.
+	}
+	if fs, depth := c.scope.findFunsFor(name, func(fs []*types.FunSym) bool { return c.anyMayTake(fs, x) }); len(fs) > 0 && (c.anyMayTake(fs, x) || !c.invokableProp(name) && !c.anyMayTake(c.topFuns(name), x)) && !c.localGivesWay(fs, name, x) {
+		// Local functions that can't take the arguments give way to
+		// top-level ones that can, as each level in Kotlin.
+		plain := slices.DeleteFunc(slices.Clone(fs), func(f *types.FunSym) bool { return f.Ext })
+		switch {
+		case len(plain) < len(fs) && len(plain) > 0 && c.anyMayTake(plain, x):
+			// One without a receiver that takes the call comes before
+			// the extensions: context(a: A) fun f() before fun A.f().
+			fs = plain
+		case len(plain) < len(fs):
+			// A local extension function called on an implicit
+			// receiver: add(1) in buildString { } is this.add(1).
+			if len(c.recvs) > 0 && c.recvCall(x, fn) {
 				return c.call(x, want, sink)
 			}
-			if fits || c.ownCls() == nil || !c.anyMayTake(c.accessible(c.cls, c.javaMethods(c.cls, name)), x) {
-				return c.invoke(x, want, sink)
+			if c.ownCls() != nil && c.thisExtension(name, x) {
+				retarget(x, classThis(fn.P), name, fn.P)
+				return c.call(x, want, sink)
 			}
-			// Or to a method of this class: a constructor parameter
-			// log, with an invoke operator, and fun log() in an init block.
-		}
-		if fs, depth := c.scope.findFunsFor(name, func(fs []*types.FunSym) bool { return c.anyMayTake(fs, x) }); len(fs) > 0 && (c.anyMayTake(fs, x) || !c.invokableProp(name) && !c.anyMayTake(c.topFuns(name), x)) && !c.localGivesWay(fs, name, x) {
-			// Local functions that can't take the arguments give way to
-			// top-level ones that can, as each level in Kotlin.
-			plain := slices.DeleteFunc(slices.Clone(fs), func(f *types.FunSym) bool { return f.Ext })
-			switch {
-			case len(plain) < len(fs) && len(plain) > 0 && c.anyMayTake(plain, x):
-				// One without a receiver that takes the call comes before
-				// the extensions: context(a: A) fun f() before fun A.f().
-				fs = plain
-			case len(plain) < len(fs):
-				// A local extension function called on an implicit
-				// receiver: add(1) in buildString { } is this.add(1).
-				if len(c.recvs) > 0 && c.recvCall(x, fn) {
-					return c.call(x, want, sink)
-				}
-				if c.ownCls() != nil && c.thisExtension(name, x) {
-					this := &syntax.This{Class: true}
-					this.P = fn.P
-					m := &syntax.Member{X: this, Name: name}
-					m.P = fn.P
-					x.Fun = m
-					return c.call(x, want, sink)
-				}
-				if len(plain) == 0 && c.invokableProp(name) {
-					return c.invoke(x, want, sink) // none has its receiver
-				}
-			}
-			return c.callLocal(x, fs, depth, want, sink)
-		}
-		if len(c.recvs) > 0 && c.recvCall(x, fn) {
-			// A function of an implicit receiver.
-			if t, ok := c.onReceiver(x, fn, want, sink); ok {
-				return t
+			if len(plain) == 0 && c.invokableProp(name) {
+				return c.invoke(x, want, sink) // none has its receiver
 			}
 		}
-		if c.cls != nil {
-			// A method of this class, also inherited: f() is this.f(),
-			// unless none takes the arguments and an object in scope's,
-			// an imported member of an object, a top-level function of
-			// the package or one of the class path's, or an extension of
-			// this does.
-			// None of a composable lambda's object (see ownCls).
-			own := c.ownCls() != nil
-			var ms []*types.FunSym
-			if own {
-				ms = c.lowPriorityGivesWay(c.accessible(c.cls, c.javaMethods(c.cls, name)), name, c.cls.This(), x)
-			}
-			if !slices.ContainsFunc(ms, func(f *types.FunSym) bool { return !f.Hidden }) {
-				// Hidden ones, @Deprecated(level = HIDDEN), give way to
-				// the functions of the scopes outside.
-				ms = nil
-			}
-			if len(ms) > 0 && (c.anyMayTake(ms, x) ||
-				c.objectTaking(name, x) == nil && !c.memberImportTakes(name, x) && !c.anyMayTake(c.topFuns(name), x) && !c.anyMayTake(c.kotlinFuns(name, false), x) &&
-					!c.thisExtension(name, x) && !c.propInvokeFits(name, x) && !c.ctorTakes(name, x)) &&
-				// Members that don't take the arguments' types give way to
-				// a property of the name whose value does: sut(state) next
-				// to fun sut(a: A), for a state whose type is inferred. Its
-				// type is inferred only then, as K2 infers it only if no
-				// member is applicable: in declaration order otherwise.
-				!(c.userProp(c.cls, name) != nil && !c.takeTypes(ms, x, c.argTypes(x)) && c.propInvokeFits(name, x)) {
-				if c.thisExtension(name, x) && !c.takeTypes(ms, x, c.argTypes(x)) {
-					// Members that don't take the arguments' types give way
-					// to the extensions of this, as with this.f():
-					// JobSupport's invokeOnCompletion(handler = node) is the
-					// internal Job.invokeOnCompletion(handler: JobNode).
-					this := &syntax.This{Class: true}
-					this.P = fn.P
-					m := &syntax.Member{X: this, Name: name}
-					m.P = fn.P
-					x.Fun = m
-					return c.call(x, want, sink)
-				}
-				// Members that don't take the arguments' types give way to
-				// top-level functions that do, the next level of scope:
-				// take(s.ext) for an A, next to a member take(arg: B) and a
-				// top-level take(arg: Any). The arguments are checked ahead
-				// only where there are such functions.
-				if fs := c.visible(c.topFunsFor(name, x), x); len(fs) > 0 && c.anyMayTake(fs, x) {
-					if ts := c.argTypes(x); !c.takeTypes(ms, x, ts) && c.takeTypes(fs, x, ts) {
-						return c.resolve(x, methodCallees(fs, nil), want, sink)
-					}
-					// So do members whose results don't fit the expected
-					// type of a callable reference that makes the call, as
-					// K2 resolves the reference by it: expectString(::foo)
-					// in a class with a fun foo(), for a top-level fun
-					// foo(): String.
-					if c.refResultMisses(ms, c.cls.This(), x) && !c.refResultMisses(fs, types.InvalidType, x) {
-						return c.resolve(x, methodCallees(fs, nil), want, sink)
-					}
-				}
-				c.captureThis()
-				return c.resolve(x, c.memberCallees(ms, c.cls.This()), want, sink)
-			}
-			if p := c.userProp(c.cls, name); own && p != nil && !(inferring(p) && (c.namesCallee(name) || c.thisExtension(name, x))) {
-				// One being inferred gives way to a function of its name:
-				// val navOptions = navOptions { }.
-				ensureVar(p)
-				if c.invokable(p.Type) {
-					return c.invoke(x, want, sink)
-				}
-			} else if own && p != nil {
-				c.inferSyntheticGetter(c.cls, name)
-			}
-			if own && c.thisExtension(name, x) {
-				// An extension function called on this: apply { } is
-				// this.apply { }. As in kotlinc, it comes before the
-				// functions of the objects in scope.
-				this := &syntax.This{Class: true}
-				this.P = fn.P
-				m := &syntax.Member{X: this, Name: name}
-				m.P = fn.P
-				x.Fun = m
-				if t, ok := c.onReceiver(x, fn, want, sink); ok {
-					return t
-				}
-			}
-			if cls := c.staticInScope(name); cls != nil {
-				// A static method of a class the code is in: valueOf in an
-				// enum.
-				id := &syntax.Ident{Name: cls.DisplayName(), Implicit: true}
-				id.P = fn.P
-				m := &syntax.Member{X: id, Name: name}
-				m.P = fn.P
-				x.Fun = m
-				return c.staticCall(x, m, cls, want, sink)
-			}
-			if cls := c.companionExtInScope(name, true); cls != nil {
-				// A companion extension of a class the code is in, which
-				// comes before its companion object's members.
-				return c.staticInvoke1(x, cls, name, fn.P, want, sink)
-			}
-			if obj := c.objectMethods(name, x); obj != nil && (c.objectTaking(name, x) != nil || !c.importTakes(name, x)) {
-				if cls := c.findClass(name); cls != nil && cls.Outer == obj && c.ctorsTake(cls, x) {
-					// Or a class nested in it, whose constructors come
-					// first, as the classes in scope do before the
-					// functions of an implicit receiver in Kotlin: Bar("4")
-					// in Owner, for a companion's class Bar(String?) and
-					// fun Bar(String).
-					return c.construct(x, cls, fn.P, want, sink)
-				}
-				// A method of an object in scope: f() is Companion.f().
-				m := &syntax.Member{X: implicitObject(obj, fn.P), Name: name}
-				m.P = fn.P
-				x.Fun = m
-				return c.call(x, want, sink)
-			}
-			if obj := c.objectExtension(name, x); obj != nil {
-				// An extension of an object in scope, the companion of a
-				// superclass too: foo() is A.Companion.foo(), for a
-				// fun A.Companion.foo().
-				m := &syntax.Member{X: implicitObject(obj, fn.P), Name: name}
-				m.P = fn.P
-				x.Fun = m
-				return c.call(x, want, sink)
-			}
-			if obj := c.objectInner(name); obj != nil && !c.thisMethods(name) {
-				// An inner class's constructor of an object in scope:
-				// Inner() is Companion.Inner().
-				m := &syntax.Member{X: implicitObject(obj, fn.P), Name: name}
-				m.P = fn.P
-				x.Fun = m
-				return c.call(x, want, sink)
-			}
-			if own && c.thisMethods(name) {
-				// A method of this's smart-cast type: f() is this.f().
-				this := &syntax.This{Class: true}
-				this.P = fn.P
-				m := &syntax.Member{X: this, Name: name}
-				m.P = fn.P
-				x.Fun = m
-				return c.call(x, want, sink)
-			}
+		return c.callLocal(x, fs, depth, want, sink)
+	}
+	if len(c.recvs) > 0 && c.recvCall(x, fn) {
+		// A function of an implicit receiver.
+		if t, ok := c.onReceiver(x, fn, want, sink); ok {
+			return t
 		}
-		if c.cls == nil && c.staticCls != nil {
-			if cls := c.staticInScope(name); cls != nil {
-				// A static method of the class, in a companion block
-				// member's body or a this(...) call's arguments.
-				return c.staticInvoke1(x, cls, name, fn.P, want, sink)
-			}
-			if cls := c.companionExtInScope(name, true); cls != nil {
-				return c.staticInvoke1(x, cls, name, fn.P, want, sink)
-			}
-			// A companion's method in a this(...) call's arguments.
-			if obj := c.objectMethods(name, x); obj != nil {
-				m := &syntax.Member{X: implicitObject(obj, fn.P), Name: name}
-				m.P = fn.P
-				x.Fun = m
-				return c.call(x, want, sink)
-			}
-			// Or an extension of it, the implicit receiver there: run { }
-			// of an enum entry's arguments is Companion.run { }.
-			if obj := c.objectExtension(name, x); obj != nil {
-				m := &syntax.Member{X: implicitObject(obj, fn.P), Name: name}
-				m.P = fn.P
-				x.Fun = m
-				return c.call(x, want, sink)
-			}
+	}
+	if c.cls != nil {
+		if t, ok := c.callInClass(x, fn, name, want, sink); ok {
+			return t
 		}
-		if mi, ok := c.callableImport(name); ok && !(!c.memberImportTakes(name, x) && c.ctorTakes(name, x)) {
-			// An imported static method or method of an object: f() is C.f().
-			// Not where only the constructor of a class imported with
-			// it takes the arguments: import a.S.A of class A and fun A(c).
-			if t, ok := c.explicitImportsCall(x, fn, mi, want, sink); ok {
-				return t
-			}
-			m := c.importedRef(mi, fn.P)
-			x.Fun = m
-			if m.X.(*syntax.Ident).Object != nil {
-				return c.call(x, want, sink)
-			}
-			return c.staticCall(x, m, mi.owner, want, sink)
+	}
+	if c.cls == nil && c.staticCls != nil {
+		if t, ok := c.callInStaticScope(x, fn, name, want, sink); ok {
+			return t
 		}
-		if fs := c.importShadowed(name, x); len(fs) > 0 {
+	}
+	if mi, ok := c.callableImport(name); ok && !(!c.memberImportTakes(name, x) && c.ctorTakes(name, x)) {
+		// An imported static method or method of an object: f() is C.f().
+		// Not where only the constructor of a class imported with
+		// it takes the arguments: import a.S.A of class A and fun A(c).
+		if t, ok := c.explicitImportsCall(x, fn, mi, want, sink); ok {
+			return t
+		}
+		m := c.importedRef(mi, fn.P)
+		x.Fun = m
+		if m.X.(*syntax.Ident).Object != nil {
+			return c.call(x, want, sink)
+		}
+		return c.staticCall(x, m, mi.owner, want, sink)
+	}
+	if fs := c.importShadowed(name, x); len(fs) > 0 {
+		return c.resolve(x, methodCallees(fs, nil), want, sink)
+	}
+	if fs := c.visible(c.topFunsFor(name, x), x); len(fs) > 0 {
+		if t, ok := c.elaCtorOrFuns(x, c.findClass(name), fs, fn.P, want, sink); ok {
+			return t
+		}
+		if cls := c.findClass(name); c.ctorBeatsFuns(cls, fs, x) {
+			return c.construct(x, cls, fn.P, want, sink)
+		} else if c.starCtorTiesFuns(name, cls, fs, x) {
+			c.errorf(fn.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s is a constructor and a function of the star imports", name)
+		}
+		// The program's functions that don't fit the call give way to
+		// the class path's, as in Kotlin, where each level of scope is
+		// tried in turn: okio's minOf(Long, Int) to the standard
+		// library's minOf(Long, Long).
+		if !c.libraryCallable(name) {
+			// Or to a library class of the same name, imported with
+			// them: Items() next to a program's Items(range).
+			if cls := c.findClass(name); cls != nil && cls.External && constructible(cls) && c.ctorsFit(cls, fs, x) {
+				return c.construct(x, cls, fn.P, want, sink)
+			}
 			return c.resolve(x, methodCallees(fs, nil), want, sink)
 		}
-		if fs := c.visible(c.topFunsFor(name, x), x); len(fs) > 0 {
-			if t, ok := c.elaCtorOrFuns(x, c.findClass(name), fs, fn.P, want, sink); ok {
+		fit := c.anyMayTake(fs, x)
+		if fit && hasLambda(x.Args) {
+			return c.resolve(x, methodCallees(fs, nil), want, sink)
+		}
+		if fit {
+			// Resolving checks the arguments; lambdas are checked once.
+			n := len(c.errs)
+			if t := c.resolve(x, methodCallees(fs, nil), want, sink); len(c.errs) == n {
 				return t
 			}
-			if cls := c.findClass(name); c.ctorBeatsFuns(cls, fs, x) {
-				return c.construct(x, cls, fn.P, want, sink)
-			} else if c.starCtorTiesFuns(name, cls, fs, x) {
-				c.errorf(fn.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s is a constructor and a function of the star imports", name)
-			}
-			// The program's functions that don't fit the call give way to
-			// the class path's, as in Kotlin, where each level of scope is
-			// tried in turn: okio's minOf(Long, Int) to the standard
-			// library's minOf(Long, Long).
-			if !c.libraryCallable(name) {
-				// Or to a library class of the same name, imported with
-				// them: Items() next to a program's Items(range).
-				if cls := c.findClass(name); cls != nil && cls.External && constructible(cls) && c.ctorsFit(cls, fs, x) {
-					return c.construct(x, cls, fn.P, want, sink)
-				}
+			c.errs = c.errs[:n]
+			// Errors the arguments have of their own, as T::class
+			// of a T that isn't reified, don't make the program's
+			// functions unfit, as in K2: mapOf(T::class, K::class)
+			// of a file's mapOf(a: A, b: B) is its own.
+			if ts, bad := c.argErrors(x); bad && c.takeTypes(fs, x, ts) {
 				return c.resolve(x, methodCallees(fs, nil), want, sink)
 			}
-			fit := c.anyMayTake(fs, x)
-			if fit && hasLambda(x.Args) {
-				return c.resolve(x, methodCallees(fs, nil), want, sink)
-			}
-			if fit {
-				// Resolving checks the arguments; lambdas are checked once.
-				n := len(c.errs)
-				if t := c.resolve(x, methodCallees(fs, nil), want, sink); len(c.errs) == n {
-					return t
-				}
-				c.errs = c.errs[:n]
-				// Errors the arguments have of their own, as T::class
-				// of a T that isn't reified, don't make the program's
-				// functions unfit, as in K2: mapOf(T::class, K::class)
-				// of a file's mapOf(a: A, b: B) is its own.
-				if ts, bad := c.argErrors(x); bad && c.takeTypes(fs, x, ts) {
-					return c.resolve(x, methodCallees(fs, nil), want, sink)
-				}
-			}
 		}
-		if v := c.topVar(name); v != nil && !(c.libraryVar(v) && len(c.kotlinFuns(name, false)) > 0) && !c.importedCtorFirst(name, x) && !c.uninvokable(v, name) {
-			// A property of function type, invoked; a library's function
-			// of the same name comes first: EmptySerializersModule().
-			return c.invoke(x, want, sink)
+	}
+	if v := c.topVar(name); v != nil && !(c.libraryVar(v) && len(c.kotlinFuns(name, false)) > 0) && !c.importedCtorFirst(name, x) && !c.uninvokable(v, name) {
+		// A property of function type, invoked; a library's function
+		// of the same name comes first: EmptySerializersModule().
+		return c.invoke(x, want, sink)
+	}
+	if c.valueImport(name) {
+		// An imported property or enum entry, invoked: import A.ONE,
+		// then ONE(42) is A.ONE.invoke(42).
+		return c.invoke(x, want, sink)
+	}
+	if name == "String" && len(x.Args) == 0 || len(x.Args) == 0 && c.aliasOfString(name) {
+		x.Builtin = types.NewString // String(): a new empty string
+		return types.StringType
+	}
+	if f := arrayFuns[name]; f != nil && (name != "String" || len(c.kotlinFuns(name, false)) == 0 ||
+		c.mayTake(f, x) && c.takeTypes([]*types.FunSym{f}, x, c.argTypes(x))) {
+		// String(chars); the standard library has String(bytes),
+		// String(bytes, charset) and others. mayTake can't see the
+		// type of an argument that is a call, as in
+		// String(s.toByteArray()), so the arguments are checked first.
+		return c.arrayCall(x, f, want, sink)
+	}
+	if b, ok := assertions[name]; ok && len(c.funImports[name]) == 0 {
+		return c.assertCall(x, b, name, want)
+	}
+	if name == "kc$coerce" && c.state.plugin {
+		return c.coerceCall(x)
+	}
+	alias := c.findClassifier(name).alias
+	cls := c.findClass(name)
+	if k := c.packageClassifierPastBounds(name, x); k != (classifier{}) {
+		alias, cls = k.alias, k.cls
+		if alias != nil {
+			cls = c.aliasClass(alias)
 		}
-		if c.valueImport(name) {
-			// An imported property or enum entry, invoked: import A.ONE,
-			// then ONE(42) is A.ONE.invoke(42).
-			return c.invoke(x, want, sink)
-		}
-		if name == "String" && len(x.Args) == 0 || len(x.Args) == 0 && c.aliasOfString(name) {
-			x.Builtin = types.NewString // String(): a new empty string
-			return types.StringType
-		}
-		if f := arrayFuns[name]; f != nil && (name != "String" || len(c.kotlinFuns(name, false)) == 0 ||
-			c.mayTake(f, x) && c.takeTypes([]*types.FunSym{f}, x, c.argTypes(x))) {
-			// String(chars); the standard library has String(bytes),
-			// String(bytes, charset) and others. mayTake can't see the
-			// type of an argument that is a call, as in
-			// String(s.toByteArray()), so the arguments are checked first.
-			return c.arrayCall(x, f, want, sink)
-		}
-		if b, ok := assertions[name]; ok && len(c.funImports[name]) == 0 {
-			return c.assertCall(x, b, name, want)
-		}
-		if name == "kc$coerce" && c.state.plugin {
-			return c.coerceCall(x)
-		}
-		alias := c.findClassifier(name).alias
-		cls := c.findClass(name)
-		if k := c.packageClassifierPastBounds(name, x); k != (classifier{}) {
+	}
+	if alt := c.packageClassTaking(name, cls, x); alt != nil {
+		cls = alt
+	}
+	if alias == nil && c.ctorUnusable(cls, x) {
+		if k := c.ctorClassPast(name, x); k != (classifier{}) {
 			alias, cls = k.alias, k.cls
 			if alias != nil {
 				cls = c.aliasClass(alias)
 			}
 		}
-		if alt := c.packageClassTaking(name, cls, x); alt != nil {
-			cls = alt
-		}
-		if alias == nil && c.ctorUnusable(cls, x) {
-			if k := c.ctorClassPast(name, x); k != (classifier{}) {
-				alias, cls = k.alias, k.cls
-				if alias != nil {
-					cls = c.aliasClass(alias)
-				}
-			}
-		}
-		if name == "Array" && cls != nil && cls != types.ArrayClass && !cls.External && !c.ctorsTake(cls, x) {
-			cls = types.ArrayClass // kotlin.Array(n) { }, past a class Array of the program's
-		}
-		var fs []*types.FunSym
-		if cls == nil || !constructible(cls) {
-			// A function may have a class's name: kotlin.random.Random(seed).
-			fs = c.kotlinFuns(name, false)
-		} else if gs := c.kotlinFuns(name, false); len(gs) > 0 && cls.External {
-			// Or one of the class's: kotlinx.coroutines'
-			// CancellationException(message, cause) for the typealias of
-			// a class without that constructor.
-			if !c.ctorsFit(cls, gs, x) {
-				fs = gs
-			}
-		} else if len(gs) > 0 && !c.ctorsTake(cls, x) && c.anyMayTake(gs, x) {
-			// Or a function of the default imports, past a class of the
-			// program none of whose constructors takes the call, as K2
-			// goes on to the next level of scope: the standard
-			// library's with("") { } inside a class with.
+	}
+	if name == "Array" && cls != nil && cls != types.ArrayClass && !cls.External && !c.ctorsTake(cls, x) {
+		cls = types.ArrayClass // kotlin.Array(n) { }, past a class Array of the program's
+	}
+	var fs []*types.FunSym
+	if cls == nil || !constructible(cls) {
+		// A function may have a class's name: kotlin.random.Random(seed).
+		fs = c.kotlinFuns(name, false)
+	} else if gs := c.kotlinFuns(name, false); len(gs) > 0 && cls.External {
+		// Or one of the class's: kotlinx.coroutines'
+		// CancellationException(message, cause) for the typealias of
+		// a class without that constructor.
+		if !c.ctorsFit(cls, gs, x) {
 			fs = gs
 		}
-		if (cls != nil || alias != nil) && len(fs) == 0 && c.ambiguousCtor(name) {
-			// import a.A.B, import a.D.B: B() is unresolved, as K2's.
-			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
-			c.args(x, nil)
-			return types.InvalidType
-		}
-		if a := alias; a != nil && cls != nil && !cls.Object && len(fs) == 0 {
-			c.recordAlias(x, a)
-			return c.aliasConstruct(x, a, cls, fn.P, want, sink)
-		}
-		if cls != nil && cls.Object && len(fs) == 0 && !c.hiddenObject(cls) && !hiddenAlias(alias) && c.hasFun(types.ClassType(cls), "invoke", x) {
-			// An object with an invoke operator: Colors() is
-			// Colors.invoke().
-			c.recordInvokeAlias(x, alias)
-			x.Fun = objectIdent(cls, fn.P)
-			return c.invokeValue(x, types.ClassType(cls), want, sink)
-		}
-		if cls != nil && len(fs) == 0 {
-			if alias == nil && c.libraryAliasOf(name, cls) {
-				if c.libAliasCtors == nil {
-					c.libAliasCtors = map[*syntax.Call]bool{}
-				}
-				c.libAliasCtors[x] = true
+	} else if len(gs) > 0 && !c.ctorsTake(cls, x) && c.anyMayTake(gs, x) {
+		// Or a function of the default imports, past a class of the
+		// program none of whose constructors takes the call, as K2
+		// goes on to the next level of scope: the standard
+		// library's with("") { } inside a class with.
+		fs = gs
+	}
+	if (cls != nil || alias != nil) && len(fs) == 0 && c.ambiguousCtor(name) {
+		// import a.A.B, import a.D.B: B() is unresolved, as K2's.
+		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		c.args(x, nil)
+		return types.InvalidType
+	}
+	if a := alias; a != nil && cls != nil && !cls.Object && len(fs) == 0 {
+		c.recordAlias(x, a)
+		return c.aliasConstruct(x, a, cls, fn.P, want, sink)
+	}
+	if cls != nil && cls.Object && len(fs) == 0 && !c.hiddenObject(cls) && !hiddenAlias(alias) && c.hasFun(types.ClassType(cls), "invoke", x) {
+		// An object with an invoke operator: Colors() is
+		// Colors.invoke().
+		c.recordInvokeAlias(x, alias)
+		x.Fun = objectIdent(cls, fn.P)
+		return c.invokeValue(x, types.ClassType(cls), want, sink)
+	}
+	if cls != nil && len(fs) == 0 {
+		if alias == nil && c.libraryAliasOf(name, cls) {
+			if c.libAliasCtors == nil {
+				c.libAliasCtors = map[*syntax.Call]bool{}
 			}
-			return c.construct(x, cls, fn.P, want, sink)
+			c.libAliasCtors[x] = true
 		}
-		if a := c.findClassifier(name).alias; a != nil && cls == nil && len(fs) == 0 && len(a.TypeParams) == 0 {
-			// ktor's actual typealias SynchronizedObject = Any.
-			c.resolveAlias(a)
-			if a.Type == types.AnyType {
-				name = "Any"
-			}
+		return c.construct(x, cls, fn.P, want, sink)
+	}
+	if a := c.findClassifier(name).alias; a != nil && cls == nil && len(fs) == 0 && len(a.TypeParams) == 0 {
+		// ktor's actual typealias SynchronizedObject = Any.
+		c.resolveAlias(a)
+		if a.Type == types.AnyType {
+			name = "Any"
 		}
-		if name == "Any" && len(fs) == 0 {
-			// Any(): a java.lang.Object, typed Any.
-			if object := c.u.ext.class("java/lang/Object"); object != nil {
-				if c.construct(x, object, fn.P, want, sink).K == types.Invalid {
-					return types.InvalidType
-				}
-				return types.AnyType
-			}
-		}
-		if len(fs) > 0 {
-			t := c.resolve(x, methodCallees(fs, nil), want, sink)
-			if x.Sym != nil {
-				x.Builtin = x.Sym.Builtin
-			}
-			return t
-		}
-		if b, ok := builtins[name]; ok && !c.u.ext.kotlin {
-			c.noSpread(x)
-			x.Sym, x.Builtin = b, b.Builtin
-			if len(x.TypeArgs) > 0 {
-				c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for '%s'", name)
-			}
-			if len(x.Args) > 1 || b.Builtin == types.Print && len(x.Args) != 1 {
-				c.errorf(x.P, "NONE_APPLICABLE", "wrong number of arguments for %s", name)
-			}
-			for _, a := range x.Args {
-				if c.value(a, noWant).K == types.Unit {
-					c.errorf(a.Pos(), "", "printing Unit is not supported")
-				}
-			}
-			return types.UnitType
-		}
-		if isVar || c.ownCls() != nil && c.userProp(c.cls, name) != nil {
-			return c.invoke(x, want, sink) // reports that it can't be invoked
-		}
-		if (c.cls != nil || c.staticCls != nil) && c.objectHasProp(name) {
-			// A property of an object in scope, invoked: an enclosing
-			// class's companion's val f: () -> T, as f().
-			return c.invoke(x, want, sink)
-		}
-		if c.ownCls() != nil {
-			// A @Deprecated(level = HIDDEN) one isn't a candidate at
-			// all: memberFun() is unresolved, as in K2.
-			if hidden := slices.DeleteFunc(slices.Clone(c.javaMethods(c.cls, name)), func(f *types.FunSym) bool { return f.Hidden }); len(hidden) > 0 {
-				// Only methods of this that the code can't see: a
-				// superclass's private ones.
-				c.invisibleFun(fn.P, hidden[0])
-				c.args(x, nil)
+	}
+	if name == "Any" && len(fs) == 0 {
+		// Any(): a java.lang.Object, typed Any.
+		if object := c.u.ext.class("java/lang/Object"); object != nil {
+			if c.construct(x, object, fn.P, want, sink).K == types.Invalid {
 				return types.InvalidType
 			}
+			return types.AnyType
 		}
-		if rt, ok := c.nullableImplicit(name, x); ok {
-			c.errorf(fn.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", rt)
-			c.args(x, nil)
-			return c.unsafeCallResult(x, rt, name)
+	}
+	if len(fs) > 0 {
+		t := c.resolve(x, methodCallees(fs, nil), want, sink)
+		if x.Sym != nil {
+			x.Builtin = x.Sym.Builtin
 		}
-		if t, ok := c.nullableImplicitInvoke(fn.P, name, x); ok {
-			c.errorf(fn.P, "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", t)
+		return t
+	}
+	if b, ok := builtins[name]; ok && !c.u.ext.kotlin {
+		c.noSpread(x)
+		x.Sym, x.Builtin = b, b.Builtin
+		if len(x.TypeArgs) > 0 {
+			c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for '%s'", name)
+		}
+		if len(x.Args) > 1 || b.Builtin == types.Print && len(x.Args) != 1 {
+			c.errorf(x.P, "NONE_APPLICABLE", "wrong number of arguments for %s", name)
+		}
+		for _, a := range x.Args {
+			if c.value(a, noWant).K == types.Unit {
+				c.errorf(a.Pos(), "", "printing Unit is not supported")
+			}
+		}
+		return types.UnitType
+	}
+	return c.unresolvedCall(x, fn, name, isVar, want, sink)
+}
+
+// callInClass resolves f() in a class's code, if it can: to a method of
+// this class, also inherited, an extension of this, a static method of a
+// class the code is in, or a function of an object in scope.
+func (c *Checker) callInClass(x *syntax.Call, fn *syntax.Ident, name string, want types.Type, sink *system) (types.Type, bool) {
+	// A method of this class, also inherited: f() is this.f(),
+	// unless none takes the arguments and an object in scope's,
+	// an imported member of an object, a top-level function of
+	// the package or one of the class path's, or an extension of
+	// this does.
+	// None of a composable lambda's object (see ownCls).
+	own := c.ownCls() != nil
+	var ms []*types.FunSym
+	if own {
+		ms = c.lowPriorityGivesWay(c.accessible(c.cls, c.javaMethods(c.cls, name)), name, c.cls.This(), x)
+	}
+	if !slices.ContainsFunc(ms, func(f *types.FunSym) bool { return !f.Hidden }) {
+		// Hidden ones, @Deprecated(level = HIDDEN), give way to
+		// the functions of the scopes outside.
+		ms = nil
+	}
+	if len(ms) > 0 && (c.anyMayTake(ms, x) ||
+		c.objectTaking(name, x) == nil && !c.memberImportTakes(name, x) && !c.anyMayTake(c.topFuns(name), x) && !c.anyMayTake(c.kotlinFuns(name, false), x) &&
+			!c.thisExtension(name, x) && !c.propInvokeFits(name, x) && !c.ctorTakes(name, x)) &&
+		// Members that don't take the arguments' types give way to
+		// a property of the name whose value does: sut(state) next
+		// to fun sut(a: A), for a state whose type is inferred. Its
+		// type is inferred only then, as K2 infers it only if no
+		// member is applicable: in declaration order otherwise.
+		!(c.userProp(c.cls, name) != nil && !c.takeTypes(ms, x, c.argTypes(x)) && c.propInvokeFits(name, x)) {
+		if c.thisExtension(name, x) && !c.takeTypes(ms, x, c.argTypes(x)) {
+			// Members that don't take the arguments' types give way
+			// to the extensions of this, as with this.f():
+			// JobSupport's invokeOnCompletion(handler = node) is the
+			// internal Job.invokeOnCompletion(handler: JobNode).
+			retarget(x, classThis(fn.P), name, fn.P)
+			return c.call(x, want, sink), true
+		}
+		// Members that don't take the arguments' types give way to
+		// top-level functions that do, the next level of scope:
+		// take(s.ext) for an A, next to a member take(arg: B) and a
+		// top-level take(arg: Any). The arguments are checked ahead
+		// only where there are such functions.
+		if fs := c.visible(c.topFunsFor(name, x), x); len(fs) > 0 && c.anyMayTake(fs, x) {
+			if ts := c.argTypes(x); !c.takeTypes(ms, x, ts) && c.takeTypes(fs, x, ts) {
+				return c.resolve(x, methodCallees(fs, nil), want, sink), true
+			}
+			// So do members whose results don't fit the expected
+			// type of a callable reference that makes the call, as
+			// K2 resolves the reference by it: expectString(::foo)
+			// in a class with a fun foo(), for a top-level fun
+			// foo(): String.
+			if c.refResultMisses(ms, c.cls.This(), x) && !c.refResultMisses(fs, types.InvalidType, x) {
+				return c.resolve(x, methodCallees(fs, nil), want, sink), true
+			}
+		}
+		c.captureThis()
+		return c.resolve(x, c.memberCallees(ms, c.cls.This()), want, sink), true
+	}
+	if p := c.userProp(c.cls, name); own && p != nil && !(inferring(p) && (c.namesCallee(name) || c.thisExtension(name, x))) {
+		// One being inferred gives way to a function of its name:
+		// val navOptions = navOptions { }.
+		ensureVar(p)
+		if c.invokable(p.Type) {
+			return c.invoke(x, want, sink), true
+		}
+	} else if own && p != nil {
+		c.inferSyntheticGetter(c.cls, name)
+	}
+	if own && c.thisExtension(name, x) {
+		// An extension function called on this: apply { } is
+		// this.apply { }. As in kotlinc, it comes before the
+		// functions of the objects in scope.
+		retarget(x, classThis(fn.P), name, fn.P)
+		if t, ok := c.onReceiver(x, fn, want, sink); ok {
+			return t, true
+		}
+	}
+	if cls := c.staticInScope(name); cls != nil {
+		// A static method of a class the code is in: valueOf in an
+		// enum.
+		id := &syntax.Ident{Name: cls.DisplayName(), Implicit: true}
+		id.P = fn.P
+		m := &syntax.Member{X: id, Name: name}
+		m.P = fn.P
+		x.Fun = m
+		return c.staticCall(x, m, cls, want, sink), true
+	}
+	if cls := c.companionExtInScope(name, true); cls != nil {
+		// A companion extension of a class the code is in, which
+		// comes before its companion object's members.
+		return c.staticInvoke1(x, cls, name, fn.P, want, sink), true
+	}
+	if obj := c.objectMethods(name, x); obj != nil && (c.objectTaking(name, x) != nil || !c.importTakes(name, x)) {
+		if cls := c.findClass(name); cls != nil && cls.Outer == obj && c.ctorsTake(cls, x) {
+			// Or a class nested in it, whose constructors come
+			// first, as the classes in scope do before the
+			// functions of an implicit receiver in Kotlin: Bar("4")
+			// in Owner, for a companion's class Bar(String?) and
+			// fun Bar(String).
+			return c.construct(x, cls, fn.P, want, sink), true
+		}
+		// A method of an object in scope: f() is Companion.f().
+		retarget(x, implicitObject(obj, fn.P), name, fn.P)
+		return c.call(x, want, sink), true
+	}
+	if obj := c.objectExtension(name, x); obj != nil {
+		// An extension of an object in scope, the companion of a
+		// superclass too: foo() is A.Companion.foo(), for a
+		// fun A.Companion.foo().
+		retarget(x, implicitObject(obj, fn.P), name, fn.P)
+		return c.call(x, want, sink), true
+	}
+	if obj := c.objectInner(name); obj != nil && !c.thisMethods(name) {
+		// An inner class's constructor of an object in scope:
+		// Inner() is Companion.Inner().
+		retarget(x, implicitObject(obj, fn.P), name, fn.P)
+		return c.call(x, want, sink), true
+	}
+	if own && c.thisMethods(name) {
+		// A method of this's smart-cast type: f() is this.f().
+		retarget(x, classThis(fn.P), name, fn.P)
+		return c.call(x, want, sink), true
+	}
+	return types.InvalidType, false
+}
+
+// callInStaticScope resolves f() where the class has no instance, in a
+// companion block member's body or a this(...) call's arguments, if it
+// can: to a static method or a companion's function or extension.
+func (c *Checker) callInStaticScope(x *syntax.Call, fn *syntax.Ident, name string, want types.Type, sink *system) (types.Type, bool) {
+	if cls := c.staticInScope(name); cls != nil {
+		// A static method of the class, in a companion block
+		// member's body or a this(...) call's arguments.
+		return c.staticInvoke1(x, cls, name, fn.P, want, sink), true
+	}
+	if cls := c.companionExtInScope(name, true); cls != nil {
+		return c.staticInvoke1(x, cls, name, fn.P, want, sink), true
+	}
+	// A companion's method in a this(...) call's arguments.
+	if obj := c.objectMethods(name, x); obj != nil {
+		retarget(x, implicitObject(obj, fn.P), name, fn.P)
+		return c.call(x, want, sink), true
+	}
+	// Or an extension of it, the implicit receiver there: run { }
+	// of an enum entry's arguments is Companion.run { }.
+	if obj := c.objectExtension(name, x); obj != nil {
+		retarget(x, implicitObject(obj, fn.P), name, fn.P)
+		return c.call(x, want, sink), true
+	}
+	return types.InvalidType, false
+}
+
+// unresolvedCall checks f() that no function or constructor in scope
+// takes: a variable invoked, a builtin, or else an error that says why.
+func (c *Checker) unresolvedCall(x *syntax.Call, fn *syntax.Ident, name string, isVar bool, want types.Type, sink *system) types.Type {
+	if isVar || c.ownCls() != nil && c.userProp(c.cls, name) != nil {
+		return c.invoke(x, want, sink) // reports that it can't be invoked
+	}
+	if (c.cls != nil || c.staticCls != nil) && c.objectHasProp(name) {
+		// A property of an object in scope, invoked: an enclosing
+		// class's companion's val f: () -> T, as f().
+		return c.invoke(x, want, sink)
+	}
+	if c.ownCls() != nil {
+		// A @Deprecated(level = HIDDEN) one isn't a candidate at
+		// all: memberFun() is unresolved, as in K2.
+		if hidden := slices.DeleteFunc(slices.Clone(c.javaMethods(c.cls, name)), func(f *types.FunSym) bool { return f.Hidden }); len(hidden) > 0 {
+			// Only methods of this that the code can't see: a
+			// superclass's private ones.
+			c.invisibleFun(fn.P, hidden[0])
 			c.args(x, nil)
 			return types.InvalidType
 		}
-		if t, ok := c.inaccessibleOuterCall(fn.P, name, nil); ok {
-			c.args(x, nil)
-			return t
-		}
-		if c.headerInstance(name, true) {
-			c.errorf(fn.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
-			c.args(x, nil)
-			return types.InvalidType
-		}
-		if p := c.primitiveCtor(name); p != "" {
-			// kotlinc's primitive types have a private constructor without
-			// parameters: Int() can't access it, and Int(42) passes it too
-			// many arguments.
-			if len(x.Args) == 0 {
-				c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access 'constructor(): %s': it is private in 'kotlin/%s'", p, p)
-			} else {
-				c.errorf(x.Args[0].Pos(), "TOO_MANY_ARGUMENTS", "too many arguments for 'constructor(): %s'", p)
-			}
-			c.args(x, nil)
-			return types.InvalidType
-		}
-		if c.lookupTypeParam(name) != nil {
-			c.errorf(fn.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", name)
-		} else if !c.unseenTop(fn.P, name, true) {
-			if c.namedRecvCall(x, fn) {
-				return c.call(x, want, sink)
-			}
-			if c.wrongMemberExt(fn.P, name, true) || c.staticScope() && c.companionWrongRecv(fn.P, name, true) {
-				c.args(x, nil)
-				return types.InvalidType
-			}
-			if c.wrongReceiver(fn.P, name, true) {
-				c.pclaWrongReceiver(x, nil, fn.P, name)
-				c.args(x, nil)
-				return c.wrongRecvRet
-			}
-			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+	}
+	if rt, ok := c.nullableImplicit(name, x); ok {
+		c.errorf(fn.P, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", rt)
+		c.args(x, nil)
+		return c.unsafeCallResult(x, rt, name)
+	}
+	if t, ok := c.nullableImplicitInvoke(fn.P, name, x); ok {
+		c.errorf(fn.P, "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", t)
+		c.args(x, nil)
+		return types.InvalidType
+	}
+	if t, ok := c.inaccessibleOuterCall(fn.P, name, nil); ok {
+		c.args(x, nil)
+		return t
+	}
+	if c.headerInstance(name, true) {
+		c.errorf(fn.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+		c.args(x, nil)
+		return types.InvalidType
+	}
+	if p := c.primitiveCtor(name); p != "" {
+		// kotlinc's primitive types have a private constructor without
+		// parameters: Int() can't access it, and Int(42) passes it too
+		// many arguments.
+		if len(x.Args) == 0 {
+			c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access 'constructor(): %s': it is private in 'kotlin/%s'", p, p)
+		} else {
+			c.errorf(x.Args[0].Pos(), "TOO_MANY_ARGUMENTS", "too many arguments for 'constructor(): %s'", p)
 		}
 		c.args(x, nil)
 		return types.InvalidType
-
-	case *syntax.Member:
-		if id, ok := fn.X.(*syntax.Ident); ok && fn.Static != nil && id.Object == nil {
-			// A static call checked before, as argTypes checks arguments:
-			// f() of import p.J.f is J.f(), and J may not be in scope.
-			return c.staticCall(x, fn, fn.Static, want, sink)
-		}
-		if fn.Safe && c.qualifierValue(fn.X) {
-			c.noteQualifierSafe(fn)
-			c.args(x, nil)
-			return types.InvalidType
-		}
-		pkg := c.packageRef(fn.X)
-		if pkg != nil {
-			// A top-level function by its qualified name: a.b.f(). A class
-			// of the name whose constructors may take the call, and none of
-			// the functions, is constructed: the serialization plugin's
-			// io.ktor.util.date.GMTDate(seen0, ...) next to ktor's
-			// functions GMTDate(timestamp) and GMTDate(seconds, ...).
-			if fs := nonExt(pkg.Funs[fn.Name]); len(fs) > 0 && !c.ctorsTakeOnly(c.classRef(fn), fs, x) {
-				return c.resolve(x, methodCallees(fs, nil), want, sink)
-			}
-		} else if fs := c.libraryPackageFuns(fn); len(fs) > 0 && !c.ctorsTakeOnly(c.classRef(fn), fs, x) {
-			t := c.resolve(x, methodCallees(fs, nil), want, sink) // kotlin.runCatching { }
-			if x.Sym != nil {
-				// kotlin.collections.mutableListOf(), a constructor, as
-				// mutableListOf() is.
-				x.Builtin = x.Sym.Builtin
-			}
-			return t
-		} else if c.kotlinIntrinsic(fn) {
-			// kotlin.arrayOf(x), which arrayCall checks by its simple name.
-			id := &syntax.Ident{Name: fn.Name}
-			id.P = fn.P
-			x.Fun = id
+	}
+	if c.lookupTypeParam(name) != nil {
+		c.errorf(fn.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", name)
+	} else if !c.unseenTop(fn.P, name, true) {
+		if c.namedRecvCall(x, fn) {
 			return c.call(x, want, sink)
 		}
-		if a := c.qualifiedAlias(fn); a != nil && len(x.Args) == 0 && c.stringAlias(a) {
-			id := &syntax.Ident{Name: "String"} // Class.S(), S a typealias of String
-			id.P = fn.P
-			x.Fun, x.Builtin = id, types.NewString
-			if c.aliasCtors == nil {
-				c.aliasCtors = map[*syntax.Call]*types.AliasSym{}
-			}
-			c.aliasCtors[x] = a // for its deprecation
-			return types.StringType
-		}
-		if cls := c.classRef(fn); cls != nil && !c.companionFunBeatsInner(cls, fn) {
-			if name := c.qualifiedName(fn); name != "" {
-				if a := c.lookupAlias(name); a != nil {
-					c.recordAlias(x, a)
-					return c.aliasConstruct(x, a, cls, fn.P, want, sink) // a.b.Alias(1)
-				}
-			}
-			if name := c.qualifiedName(fn); name != "" && c.libraryAliasPath(name, cls) {
-				if c.libAliasCtors == nil {
-					c.libAliasCtors = map[*syntax.Call]bool{}
-				}
-				c.libAliasCtors[x] = true // kotlin.collections.HashSet(c)
-			}
-			return c.construct(x, cls, fn.P, want, sink) // java.util.Random(1)
-		}
-		if pkg != nil {
-			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		if c.wrongMemberExt(fn.P, name, true) || c.staticScope() && c.companionWrongRecv(fn.P, name, true) {
 			c.args(x, nil)
 			return types.InvalidType
 		}
-		if k := c.builtinQualifier(fn.X); k != nil && len(c.companionExtsOf(k, fn.Name)) > 0 {
-			return c.staticCall(x, fn, k, want, sink) // String.f(), of companion fun String.f()
+		if c.wrongReceiver(fn.P, name, true) {
+			c.pclaWrongReceiver(x, nil, fn.P, name)
+			c.args(x, nil)
+			return c.wrongRecvRet
 		}
-		if cls := c.classRef(fn.X); cls != nil && (objectOf(cls) == nil || len(javaStatics(cls, fn.Name)) > 0 && c.blockStaticSeen(cls, fn.Name) || len(c.companionExtsOf(cls, fn.Name)) > 0 || len(c.companionVarsOf(cls, fn.Name)) > 0) {
-			return c.staticCall(x, fn, cls, want, sink)
+		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+	}
+	c.args(x, nil)
+	return types.InvalidType
+}
+
+// callMember resolves a call of a qualified name, a.f().
+func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type, sink *system) types.Type {
+	if id, ok := fn.X.(*syntax.Ident); ok && fn.Static != nil && id.Object == nil {
+		// A static call checked before, as argTypes checks arguments:
+		// f() of import p.J.f is J.f(), and J may not be in scope.
+		return c.staticCall(x, fn, fn.Static, want, sink)
+	}
+	if fn.Safe && c.qualifierValue(fn.X) {
+		c.noteQualifierSafe(fn)
+		c.args(x, nil)
+		return types.InvalidType
+	}
+	pkg := c.packageRef(fn.X)
+	if pkg != nil {
+		// A top-level function by its qualified name: a.b.f(). A class
+		// of the name whose constructors may take the call, and none of
+		// the functions, is constructed: the serialization plugin's
+		// io.ktor.util.date.GMTDate(seen0, ...) next to ktor's
+		// functions GMTDate(timestamp) and GMTDate(seconds, ...).
+		if fs := nonExt(pkg.Funs[fn.Name]); len(fs) > 0 && !c.ctorsTakeOnly(c.classRef(fn), fs, x) {
+			return c.resolve(x, methodCallees(fs, nil), want, sink)
 		}
-		c.rootObject(fn.X)
-		if s, ok := fn.X.(*syntax.Super); ok {
-			c.superSafeCall(fn)
-			return c.superCall(x, fn, s, want, sink)
+	} else if fs := c.libraryPackageFuns(fn); len(fs) > 0 && !c.ctorsTakeOnly(c.classRef(fn), fs, x) {
+		t := c.resolve(x, methodCallees(fs, nil), want, sink) // kotlin.runCatching { }
+		if x.Sym != nil {
+			// kotlin.collections.mutableListOf(), a constructor, as
+			// mutableListOf() is.
+			x.Builtin = x.Sym.Builtin
 		}
-		if _, ok := c.extFuncVar(fn.Name, fn.X); ok && fn.Safe && !c.memberExtFirst(fn, x) {
-			// x?.f() calls a function value with a receiver if x isn't
-			// null: x?.let { r -> f(r) }, which evaluates the arguments
-			// only then. ktor's reinterpret?.block(subject).
+		return t
+	} else if c.kotlinIntrinsic(fn) {
+		// kotlin.arrayOf(x), which arrayCall checks by its simple name.
+		id := &syntax.Ident{Name: fn.Name}
+		id.P = fn.P
+		x.Fun = id
+		return c.call(x, want, sink)
+	}
+	if a := c.qualifiedAlias(fn); a != nil && len(x.Args) == 0 && c.stringAlias(a) {
+		id := &syntax.Ident{Name: "String"} // Class.S(), S a typealias of String
+		id.P = fn.P
+		x.Fun, x.Builtin = id, types.NewString
+		if c.aliasCtors == nil {
+			c.aliasCtors = map[*syntax.Call]*types.AliasSym{}
+		}
+		c.aliasCtors[x] = a // for its deprecation
+		return types.StringType
+	}
+	if cls := c.classRef(fn); cls != nil && !c.companionFunBeatsInner(cls, fn) {
+		if name := c.qualifiedName(fn); name != "" {
+			if a := c.lookupAlias(name); a != nil {
+				c.recordAlias(x, a)
+				return c.aliasConstruct(x, a, cls, fn.P, want, sink) // a.b.Alias(1)
+			}
+		}
+		if name := c.qualifiedName(fn); name != "" && c.libraryAliasPath(name, cls) {
+			if c.libAliasCtors == nil {
+				c.libAliasCtors = map[*syntax.Call]bool{}
+			}
+			c.libAliasCtors[x] = true // kotlin.collections.HashSet(c)
+		}
+		return c.construct(x, cls, fn.P, want, sink) // java.util.Random(1)
+	}
+	if pkg != nil {
+		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		c.args(x, nil)
+		return types.InvalidType
+	}
+	if k := c.builtinQualifier(fn.X); k != nil && len(c.companionExtsOf(k, fn.Name)) > 0 {
+		return c.staticCall(x, fn, k, want, sink) // String.f(), of companion fun String.f()
+	}
+	if cls := c.classRef(fn.X); cls != nil && (objectOf(cls) == nil || len(javaStatics(cls, fn.Name)) > 0 && c.blockStaticSeen(cls, fn.Name) || len(c.companionExtsOf(cls, fn.Name)) > 0 || len(c.companionVarsOf(cls, fn.Name)) > 0) {
+		return c.staticCall(x, fn, cls, want, sink)
+	}
+	c.rootObject(fn.X)
+	if s, ok := fn.X.(*syntax.Super); ok {
+		c.superSafeCall(fn)
+		return c.superCall(x, fn, s, want, sink)
+	}
+	if _, ok := c.extFuncVar(fn.Name, fn.X); ok && fn.Safe && !c.memberExtFirst(fn, x) {
+		// x?.f() calls a function value with a receiver if x isn't
+		// null: x?.let { r -> f(r) }, which evaluates the arguments
+		// only then. ktor's reinterpret?.block(subject).
+		r := &syntax.Ident{Name: "$receiver"}
+		r.P = fn.X.Pos()
+		id := &syntax.Ident{Name: fn.Name}
+		id.P = fn.P
+		inner := &syntax.Call{Fun: id, Args: append([]syntax.Expr{r}, x.Args...)}
+		inner.P = x.P
+		if x.Names != nil {
+			inner.Names = append([]string{""}, x.Names...)
+		}
+		lam := &syntax.Lambda{Arrow: true, Params: []*syntax.LambdaParam{{P: r.P, Name: r.Name}},
+			Body: &syntax.Block{P: x.P, Stmts: []syntax.Stmt{&syntax.ExprStmt{X: inner}}}}
+		lam.P = x.P
+		let := &syntax.Member{X: fn.X, Name: "let", Safe: true}
+		let.P = fn.P
+		x.Fun, x.Args, x.Names = let, []syntax.Expr{lam}, nil
+		return c.call(x, want, sink)
+	}
+	ft, ok := c.extFuncVar(fn.Name, fn.X)
+	if p := c.orderDependent; p != nil && p.Owner != nil {
+		c.warnf(fn.P, "IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT",
+			"the resolution result depends on the declaration order. This can lead to false-positive errors in the IDE. Specify the type of '%s' defined in '%s' explicitly", p.Name, p.Owner.DisplayName())
+	}
+	if (ok || c.extRefLocal(fn.Name)) && !fn.Safe && !c.memberExtFirst(fn, x) {
+		// x.f() calls a function value with a receiver: f(x).
+		if rt := ft.Flex().NonNull(); ok && rt.Contexts() > 0 && len(x.Args)+1 == rt.A.Len()-1 {
+			// With an argument for each context parameter, x among
+			// them, which K2 doesn't support: "".f(1, true) for an
+			// f: context(String, Int) Boolean.() -> Unit.
+			c.errorf(fn.P, "UNSUPPORTED_CONTEXTUAL_DECLARATION_CALL", "unsupported contextual declaration call: '%s' takes its context arguments implicitly", fn.Name)
+		}
+		id := &syntax.Ident{Name: fn.Name}
+		id.P = fn.P
+		x.Fun, x.Args = id, append([]syntax.Expr{fn.X}, x.Args...)
+		if x.Names != nil {
+			x.Names = append([]string{""}, x.Names...)
+		}
+		if rt := ft.Flex().NonNull(); ok && rt.Contexts() == 0 && c.wrongFunRecv(x, rt, fn.P) {
+			return types.InvalidType
+		}
+		return c.invoke(x, want, sink)
+	}
+	rw := noWant
+	if intLiteralOps[fn.Name] && want.Flex().NonNull() == types.LongType && literalArith(fn.X) && !slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return !literalArith(a) }) {
+		// As 1 + 2, 1 shl 31, 1.plus(2) and (2 + 2 * 3).inv() where
+		// a Long is expected are a Long's. Not 1.inc().
+		rw = types.LongType
+	}
+	nerr := len(c.errs)
+	rt, nullExts, ok := c.callReceiver(fn, x, rw)
+	if !ok && rt.K == types.Invalid && x.Infix && fn.X == c.noArgsCall {
+		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		c.args(x, nil)
+		return types.InvalidType
+	}
+	if !ok && !x.Infix && (x.Operator && resolvedUnsafeOp[fn.Name] || !x.Operator && fn.Name != "get" && fn.Name != "set") && len(c.errs) == nerr+1 && c.errs[nerr].Name == "UNSAFE_CALL" && types.MayBeNull(rt) && rt.K != types.Null && c.hasNamedFun(rt.NonNull(), fn.Name) {
+		// As K2, the call resolves on the non-null receiver, whose
+		// errors it reports too: a.f() for an A? a of f(x: Boolean)
+		// is UNSAFE_CALL and NO_VALUE_FOR_PARAMETER.
+		unsafeOperatorName(x, fn.Name, c.errs[nerr:])
+		fn.X = checked(fn.X, rt.NonNull())
+		return c.call1(x, want, sink)
+	}
+	if !ok {
+		unsafeOperatorName(x, fn.Name, c.errs[nerr:])
+		if rt.K == types.Invalid {
+			// Whatever the receiver's own errors, as an ambiguity's
+			// (callReceiver leaves the call to errorRecvExt).
+			if t, ok := c.errorRecvExt(x, fn, rt, want, sink); ok {
+				return t
+			}
+		}
+		if rt.K == types.Invalid && len(c.errs) == nerr {
+			c.errorRecvCall(x, fn)
+		}
+		c.args(x, nil)
+		return c.unsafeCallResult(x, rt, fn.Name)
+	}
+	n := c.safeReceivers(x)
+	if r, ok := fn.X.(*syntax.Call); ok && !fn.Safe {
+		// The arguments are evaluated once the receiver's call has
+		// returned: requireNotNull(x).let { x.f() }.
+		n = append(n, c.returnNarrows(r)...)
+	}
+	if len(n) > 0 || fn.Safe {
+		// The arguments are evaluated only if the receiver isn't
+		// null: x?.let { f(x) }, whose smart casts don't outlive
+		// it: a?.f(y!!).
+		c.push()
+		c.scope.narrows = n
+		defer func() {
+			c.pop()
+			// The vars its lambdas assign lose their smart casts
+			// past it too (see checkLambda1), which may not run.
+			var lambdas []any
+			for _, a := range x.Args {
+				if l, ok := a.(*syntax.Lambda); ok {
+					lambdas = append(lambdas, l.Body)
+				}
+			}
+			c.reset(c.watchedVars(lambdas...))
+		}()
+	}
+	if fn.Safe {
+		// x?.f() is f's result or null: an expected T? expects f's
+		// result F to be a T?, as F? <: T? does in Kotlin, so that a
+		// generic f whose result is nullable infers from it:
+		// x?.let { res(it) }.
+		if want.K == types.Invalid || !types.AcceptsNull(want) || want.HasVars() {
+			want = noWant
+		}
+	}
+	if types.MayBeNull(rt) && !rt.P && !fn.Safe && nullExts == nil && fn.Name == "plus" {
+		// String?.plus(Any?): "null" for null, as s + x.
+		if len(x.Args) != 1 || x.Names != nil {
+			c.errorf(x.P, "TOO_MANY_ARGUMENTS", "wrong number of arguments for %s", fn.Name)
+			c.args(x, nil)
+			return types.InvalidType
+		}
+		if c.value(x.Args[0], types.AnyType.Nullable()).K == types.Invalid {
+			return types.InvalidType
+		}
+		x.Builtin = types.StrPlus
+		fn.T = rt
+		return types.StringType
+	}
+	if types.MayBeNull(rt) && !rt.P && !fn.Safe && nullExts == nil {
+		// Any?.toString(): String.valueOf(x), "null" for null.
+		if len(x.Args) != 0 {
+			c.errorf(x.P, "UNSAFE_CALL", "wrong number of arguments for %s", fn.Name)
+			c.args(x, nil)
+		}
+		x.Builtin = types.ToString
+		fn.T = rt
+		return types.StringType
+	}
+	var t types.Type
+	rt = c.callBound(rt, x, fn.Name)
+	cls := c.classOf(rt)
+	if cls != nil {
+		n, alias := c.innerNamed(cls, fn.Name)
+		if n != nil && fn.Safe {
+			// outer?.Inner() constructs, and evaluates the arguments,
+			// only if outer isn't null: outer?.let { r -> r.Inner() }.
 			r := &syntax.Ident{Name: "$receiver"}
 			r.P = fn.X.Pos()
-			id := &syntax.Ident{Name: fn.Name}
-			id.P = fn.P
-			inner := &syntax.Call{Fun: id, Args: append([]syntax.Expr{r}, x.Args...)}
+			m := &syntax.Member{X: r, Name: fn.Name}
+			m.P = fn.P
+			inner := &syntax.Call{Fun: m, Args: x.Args, Names: x.Names}
 			inner.P = x.P
-			if x.Names != nil {
-				inner.Names = append([]string{""}, x.Names...)
-			}
 			lam := &syntax.Lambda{Arrow: true, Params: []*syntax.LambdaParam{{P: r.P, Name: r.Name}},
 				Body: &syntax.Block{P: x.P, Stmts: []syntax.Stmt{&syntax.ExprStmt{X: inner}}}}
 			lam.P = x.P
-			let := &syntax.Member{X: fn.X, Name: "let", Safe: true}
+			let := &syntax.Member{X: checked(fn.X, fn.X.Type()), Name: "let", Safe: true}
 			let.P = fn.P
 			x.Fun, x.Args, x.Names = let, []syntax.Expr{lam}, nil
 			return c.call(x, want, sink)
-		}
-		ft, ok := c.extFuncVar(fn.Name, fn.X)
-		if p := c.orderDependent; p != nil && p.Owner != nil {
-			c.warnf(fn.P, "IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT",
-				"the resolution result depends on the declaration order. This can lead to false-positive errors in the IDE. Specify the type of '%s' defined in '%s' explicitly", p.Name, p.Owner.DisplayName())
-		}
-		if (ok || c.extRefLocal(fn.Name)) && !fn.Safe && !c.memberExtFirst(fn, x) {
-			// x.f() calls a function value with a receiver: f(x).
-			if rt := ft.Flex().NonNull(); ok && rt.Contexts() > 0 && len(x.Args)+1 == rt.A.Len()-1 {
-				// With an argument for each context parameter, x among
-				// them, which K2 doesn't support: "".f(1, true) for an
-				// f: context(String, Int) Boolean.() -> Unit.
-				c.errorf(fn.P, "UNSUPPORTED_CONTEXTUAL_DECLARATION_CALL", "unsupported contextual declaration call: '%s' takes its context arguments implicitly", fn.Name)
-			}
-			id := &syntax.Ident{Name: fn.Name}
-			id.P = fn.P
-			x.Fun, x.Args = id, append([]syntax.Expr{fn.X}, x.Args...)
-			if x.Names != nil {
-				x.Names = append([]string{""}, x.Names...)
-			}
-			if rt := ft.Flex().NonNull(); ok && rt.Contexts() == 0 && c.wrongFunRecv(x, rt, fn.P) {
-				return types.InvalidType
-			}
-			return c.invoke(x, want, sink)
-		}
-		rw := noWant
-		if intLiteralOps[fn.Name] && want.Flex().NonNull() == types.LongType && literalArith(fn.X) && !slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return !literalArith(a) }) {
-			// As 1 + 2, 1 shl 31, 1.plus(2) and (2 + 2 * 3).inv() where
-			// a Long is expected are a Long's. Not 1.inc().
-			rw = types.LongType
-		}
-		nerr := len(c.errs)
-		rt, nullExts, ok := c.callReceiver(fn, x, rw)
-		if !ok && rt.K == types.Invalid && x.Infix && fn.X == c.noArgsCall {
-			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
-			c.args(x, nil)
-			return types.InvalidType
-		}
-		if !ok && !x.Infix && (x.Operator && resolvedUnsafeOp[fn.Name] || !x.Operator && fn.Name != "get" && fn.Name != "set") && len(c.errs) == nerr+1 && c.errs[nerr].Name == "UNSAFE_CALL" && types.MayBeNull(rt) && rt.K != types.Null && c.hasNamedFun(rt.NonNull(), fn.Name) {
-			// As K2, the call resolves on the non-null receiver, whose
-			// errors it reports too: a.f() for an A? a of f(x: Boolean)
-			// is UNSAFE_CALL and NO_VALUE_FOR_PARAMETER.
-			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
-			fn.X = checked(fn.X, rt.NonNull())
-			return c.call1(x, want, sink)
-		}
-		if !ok {
-			unsafeOperatorName(x, fn.Name, c.errs[nerr:])
-			if rt.K == types.Invalid {
-				// Whatever the receiver's own errors, as an ambiguity's
-				// (callReceiver leaves the call to errorRecvExt).
-				if t, ok := c.errorRecvExt(x, fn, rt, want, sink); ok {
-					return t
-				}
-			}
-			if rt.K == types.Invalid && len(c.errs) == nerr {
-				c.errorRecvCall(x, fn)
-			}
-			c.args(x, nil)
-			return c.unsafeCallResult(x, rt, fn.Name)
-		}
-		n := c.safeReceivers(x)
-		if r, ok := fn.X.(*syntax.Call); ok && !fn.Safe {
-			// The arguments are evaluated once the receiver's call has
-			// returned: requireNotNull(x).let { x.f() }.
-			n = append(n, c.returnNarrows(r)...)
-		}
-		if len(n) > 0 || fn.Safe {
-			// The arguments are evaluated only if the receiver isn't
-			// null: x?.let { f(x) }, whose smart casts don't outlive
-			// it: a?.f(y!!).
-			c.push()
-			c.scope.narrows = n
-			defer func() {
-				c.pop()
-				// The vars its lambdas assign lose their smart casts
-				// past it too (see checkLambda1), which may not run.
-				var lambdas []any
-				for _, a := range x.Args {
-					if l, ok := a.(*syntax.Lambda); ok {
-						lambdas = append(lambdas, l.Body)
-					}
-				}
-				c.reset(c.watchedVars(lambdas...))
-			}()
-		}
-		if fn.Safe {
-			// x?.f() is f's result or null: an expected T? expects f's
-			// result F to be a T?, as F? <: T? does in Kotlin, so that a
-			// generic f whose result is nullable infers from it:
-			// x?.let { res(it) }.
-			if want.K == types.Invalid || !types.AcceptsNull(want) || want.HasVars() {
-				want = noWant
-			}
-		}
-		if types.MayBeNull(rt) && !rt.P && !fn.Safe && nullExts == nil && fn.Name == "plus" {
-			// String?.plus(Any?): "null" for null, as s + x.
-			if len(x.Args) != 1 || x.Names != nil {
-				c.errorf(x.P, "TOO_MANY_ARGUMENTS", "wrong number of arguments for %s", fn.Name)
-				c.args(x, nil)
-				return types.InvalidType
-			}
-			if c.value(x.Args[0], types.AnyType.Nullable()).K == types.Invalid {
-				return types.InvalidType
-			}
-			x.Builtin = types.StrPlus
+		} else if n != nil {
 			fn.T = rt
-			return types.StringType
-		}
-		if types.MayBeNull(rt) && !rt.P && !fn.Safe && nullExts == nil {
-			// Any?.toString(): String.valueOf(x), "null" for null.
-			if len(x.Args) != 0 {
-				c.errorf(x.P, "UNSAFE_CALL", "wrong number of arguments for %s", fn.Name)
+			if alias != nil && !c.aliasOuterFits(alias, n, rt) {
+				// x.GIntI() for typealias GIntI = Generic<Int>.Inner
+				// needs an x that is a Generic<Int>.
+				c.errorf(fn.P, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", fn.Name, c.aliasOuter(alias, n))
 				c.args(x, nil)
+				return alias.Type // still the alias's, as in K2
 			}
-			x.Builtin = types.ToString
-			fn.T = rt
-			return types.StringType
-		}
-		var t types.Type
-		rt = c.callBound(rt, x, fn.Name)
-		cls := c.classOf(rt)
-		if cls != nil {
-			n, alias := c.innerNamed(cls, fn.Name)
-			if n != nil && fn.Safe {
-				// outer?.Inner() constructs, and evaluates the arguments,
-				// only if outer isn't null: outer?.let { r -> r.Inner() }.
-				r := &syntax.Ident{Name: "$receiver"}
-				r.P = fn.X.Pos()
-				m := &syntax.Member{X: r, Name: fn.Name}
-				m.P = fn.P
-				inner := &syntax.Call{Fun: m, Args: x.Args, Names: x.Names}
-				inner.P = x.P
-				lam := &syntax.Lambda{Arrow: true, Params: []*syntax.LambdaParam{{P: r.P, Name: r.Name}},
-					Body: &syntax.Block{P: x.P, Stmts: []syntax.Stmt{&syntax.ExprStmt{X: inner}}}}
-				lam.P = x.P
-				let := &syntax.Member{X: checked(fn.X, fn.X.Type()), Name: "let", Safe: true}
-				let.P = fn.P
-				x.Fun, x.Args, x.Names = let, []syntax.Expr{lam}, nil
-				return c.call(x, want, sink)
-			} else if n != nil {
-				fn.T = rt
-				if alias != nil && !c.aliasOuterFits(alias, n, rt) {
-					// x.GIntI() for typealias GIntI = Generic<Int>.Inner
-					// needs an x that is a Generic<Int>.
-					c.errorf(fn.P, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", fn.Name, c.aliasOuter(alias, n))
-					c.args(x, nil)
-					return alias.Type // still the alias's, as in K2
-				}
-				if alias != nil && hasUnderscore(x.TypeArgs) {
-					// outer.Alias<_>(): the class's, which the call infers.
-					if !c.aliasUnderscores(x, alias, n, fn.P) {
-						c.args(x, nil)
-						return types.InvalidType
-					}
-				} else if alias != nil && len(x.TypeArgs) > 0 {
-					// outer.Alias<A>(): the alias's type arguments.
-					if want = c.expandAlias(alias, &syntax.TypeRef{P: fn.P, Name: alias.Name, Args: x.TypeArgs}); want.K == types.Invalid {
-						c.args(x, nil)
-						return want
-					}
-					if c.wrongAliasOuter(fn.Name, fn.P, innerOuter(want, n), rt) {
-						// this.TA<T>() for typealias TA<T> = Outer<T>.Inner
-						// needs a this that is an Outer<T>; the call is
-						// still of the alias's type, as in K2.
-						c.args(x, nil)
-						return want
-					}
-					x.TypeArgs = nil
-					if !want.HasVars() {
-						sink = nil // complete, as in aliasConstruct
-					}
-				}
-				return c.innerConstruct(x, n, fn.X, rt, fn.P, want, sink) // outer.Inner()
-			}
-		}
-		if nullExts == nil && fn.Safe {
-			if pt, ok := c.extPropInvokedType(fn, rt.NonNull(), cls, x); ok {
-				if types.MayBeNull(pt) && !pt.P {
-					c.errorf(fn.P, "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", pt)
+			if alias != nil && hasUnderscore(x.TypeArgs) {
+				// outer.Alias<_>(): the class's, which the call infers.
+				if !c.aliasUnderscores(x, alias, n, fn.P) {
 					c.args(x, nil)
 					return types.InvalidType
 				}
-				// x?.f(y), an extension property's value invoked: x?.let
-				// { it.f(y) }.
-				return c.safeInvoke(x, fn, want, sink)
+			} else if alias != nil && len(x.TypeArgs) > 0 {
+				// outer.Alias<A>(): the alias's type arguments.
+				if want = c.expandAlias(alias, &syntax.TypeRef{P: fn.P, Name: alias.Name, Args: x.TypeArgs}); want.K == types.Invalid {
+					c.args(x, nil)
+					return want
+				}
+				if c.wrongAliasOuter(fn.Name, fn.P, innerOuter(want, n), rt) {
+					// this.TA<T>() for typealias TA<T> = Outer<T>.Inner
+					// needs a this that is an Outer<T>; the call is
+					// still of the alias's type, as in K2.
+					c.args(x, nil)
+					return want
+				}
+				x.TypeArgs = nil
+				if !want.HasVars() {
+					sink = nil // complete, as in aliasConstruct
+				}
 			}
+			return c.innerConstruct(x, n, fn.X, rt, fn.P, want, sink) // outer.Inner()
 		}
-		if nullExts == nil && !fn.Safe && (c.extPropInvoked(fn, rt, cls, x) || c.extPropMisinvoked(fn, rt, cls, x)) {
-			// An extension property of function type, called: x.f(y).
-			fn.X = checked(fn.X, rt)
-			fn.T = c.member(fn)
-			if g := fn.Getter; g != nil && g.Ext {
-				// Its receivers, implicit, as a read of it takes them.
-				c.dslMember(fn, fn, true, g.Owner, fn.Name, func() bool { return fn.Getter == g })
-			}
-			return c.invokeValue(x, fn.T, want, sink)
-		}
-		switch {
-		case nullExts != nil:
-			t = c.resolve(x, nullExts, want, sink)
-		case cls != nil && !cls.External:
-			if x.Operator && c.objectOperator(fn.X, cls, fn.Name) {
-				c.errorf(x.P, "NOT_FUNCTION_AS_OPERATOR", "object '%s' cannot be used as operator", fn.Name)
+	}
+	if nullExts == nil && fn.Safe {
+		if pt, ok := c.extPropInvokedType(fn, rt.NonNull(), cls, x); ok {
+			if types.MayBeNull(pt) && !pt.P {
+				c.errorf(fn.P, "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", pt)
 				c.args(x, nil)
 				return types.InvalidType
 			}
-			ms := c.javaMethods(cls, fn.Name)
-			// As K2, a property invoked isn't an operator: for a
-			// convention, val [a] = x's component1, an operator extension
-			// wins over it (KT-65760).
-			opExt := (x.Operator || c.conventionCall(x)) && slices.ContainsFunc(c.extCalleesFor(fn.Name, rt, x), func(cl callee) bool {
-				return cl.f.Operator && c.mayTake(cl.f, x)
-			})
-			if p := c.userProp(cls, fn.Name); len(ms) == 0 && p != nil && !opExt && !((!c.propVisible(p) || p.InProgress || !c.invokeFits(p, x)) && c.extCallees(fn.Name, rt) != nil) {
-				// A property of function type, called: obj.f(x).
-				if fn.Safe {
-					return c.safeInvoke(x, fn, want, sink)
-				}
-				ensureVar(p)
-				fn.Prop = p
-				if !c.propVisible(p) {
-					c.invisibleProp(fn.P, p)
-				}
-				fn.T = c.memberSubst(rt, p.Owner).Apply(p.Type)
-				if c.stableOn(p, rt) {
-					// a.f() after a.f != null: the smart cast of a.f, as
-					// a read of it has.
-					fn.X = checked(fn.X, rt)
-					if k, ok := c.narrowKeyOf(fn); ok && k.t.K != types.Invalid && k.t != fn.T {
-						fn.Cast = needsCast(fn.T, k.t)
-						fn.T = k.t
-					}
-				}
-				return c.invokeValue(x, fn.T, want, sink)
-			}
-			t = c.javaCall(x, fn, rt, want, sink)
-		case cls != nil && len(c.javaMethods(cls, fn.Name)) == 0 && c.extCallees(fn.Name, rt) == nil && c.hasProp(cls, fn.Name):
-			// A property of the class path, called: d.onAwait { } in a
-			// select, whose value an invoke operator takes.
+			// x?.f(y), an extension property's value invoked: x?.let
+			// { it.f(y) }.
+			return c.safeInvoke(x, fn, want, sink)
+		}
+	}
+	if nullExts == nil && !fn.Safe && (c.extPropInvoked(fn, rt, cls, x) || c.extPropMisinvoked(fn, rt, cls, x)) {
+		// An extension property of function type, called: x.f(y).
+		fn.X = checked(fn.X, rt)
+		fn.T = c.member(fn)
+		if g := fn.Getter; g != nil && g.Ext {
+			// Its receivers, implicit, as a read of it takes them.
+			c.dslMember(fn, fn, true, g.Owner, fn.Name, func() bool { return fn.Getter == g })
+		}
+		return c.invokeValue(x, fn.T, want, sink)
+	}
+	switch {
+	case nullExts != nil:
+		t = c.resolve(x, nullExts, want, sink)
+	case cls != nil && !cls.External:
+		if x.Operator && c.objectOperator(fn.X, cls, fn.Name) {
+			c.errorf(x.P, "NOT_FUNCTION_AS_OPERATOR", "object '%s' cannot be used as operator", fn.Name)
+			c.args(x, nil)
+			return types.InvalidType
+		}
+		ms := c.javaMethods(cls, fn.Name)
+		// As K2, a property invoked isn't an operator: for a
+		// convention, val [a] = x's component1, an operator extension
+		// wins over it (KT-65760).
+		opExt := (x.Operator || c.conventionCall(x)) && slices.ContainsFunc(c.extCalleesFor(fn.Name, rt, x), func(cl callee) bool {
+			return cl.f.Operator && c.mayTake(cl.f, x)
+		})
+		if p := c.userProp(cls, fn.Name); len(ms) == 0 && p != nil && !opExt && !((!c.propVisible(p) || p.InProgress || !c.invokeFits(p, x)) && c.extCallees(fn.Name, rt) != nil) {
+			// A property of function type, called: obj.f(x).
 			if fn.Safe {
 				return c.safeInvoke(x, fn, want, sink)
 			}
-			pt, _ := c.javaProperty(fn, rt)
-			fn.T = pt
+			ensureVar(p)
+			fn.Prop = p
+			if !c.propVisible(p) {
+				c.invisibleProp(fn.P, p)
+			}
+			fn.T = c.memberSubst(rt, p.Owner).Apply(p.Type)
+			if c.stableOn(p, rt) {
+				// a.f() after a.f != null: the smart cast of a.f, as
+				// a read of it has.
+				fn.X = checked(fn.X, rt)
+				if k, ok := c.narrowKeyOf(fn); ok && k.t.K != types.Invalid && k.t != fn.T {
+					fn.Cast = needsCast(fn.T, k.t)
+					fn.T = k.t
+				}
+			}
 			return c.invokeValue(x, fn.T, want, sink)
-		case cls != nil:
-			t = c.javaCall(x, fn, rt, want, sink)
-		default:
-			t = c.builtinMember(x, fn, rt, want, sink)
 		}
-		if x.Sym != nil {
-			x.Builtin = x.Sym.Builtin
-			none := false
-			if x.Infix && !x.Sym.Infix || x.Operator && !x.Sym.Operator {
-				if none = c.noneApplicable(x, fn, rt); none {
-					// As K2, none of several candidates the call may be
-					// is applicable: its type is an error, which a
-					// lambda's result can't infer a type with.
-					t = types.InvalidType
-					p := x.P
-					if x.Infix {
-						p = fn.P
-					}
-					c.errorf(p, "NONE_APPLICABLE", "none of the candidates for '%s' is applicable", fn.Name)
-				}
-			}
-			if x.Infix && !x.Sym.Infix && !none {
-				c.errorf(fn.P, "INFIX_MODIFIER_REQUIRED", "'infix' modifier is required on '%s'", fn.Name)
-			}
-			if x.Operator && !x.Sym.Operator {
-				if !none {
-					c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", fn.Name)
-				}
-			} else if x.Operator && renamedOperator(x.Sym, fn.Name) {
-				c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s': operator '%s' is imported as '%s'", fn.Name, x.Sym.Name, fn.Name)
-			}
-			if isArrayFactory(x.Builtin) {
-				c.reified(x, t, sink)
-			}
-		}
+		t = c.javaCall(x, fn, rt, want, sink)
+	case cls != nil && len(c.javaMethods(cls, fn.Name)) == 0 && c.extCallees(fn.Name, rt) == nil && c.hasProp(cls, fn.Name):
+		// A property of the class path, called: d.onAwait { } in a
+		// select, whose value an invoke operator takes.
 		if fn.Safe {
-			fn.SafeT = t
+			return c.safeInvoke(x, fn, want, sink)
 		}
-		if fn.Safe && t.K != types.Unit {
-			fn.Nothing = t.K == types.Nothing && !t.N
-			fn.SelNonNull = !types.MayBeNull(t)
-			t = t.Nullable()
-		}
-		fn.T = rt
-		return t
+		pt, _ := c.javaProperty(fn, rt)
+		fn.T = pt
+		return c.invokeValue(x, fn.T, want, sink)
+	case cls != nil:
+		t = c.javaCall(x, fn, rt, want, sink)
+	default:
+		t = c.builtinMember(x, fn, rt, want, sink)
 	}
-	return c.invoke(x, want, sink)
+	if x.Sym != nil {
+		x.Builtin = x.Sym.Builtin
+		none := false
+		if x.Infix && !x.Sym.Infix || x.Operator && !x.Sym.Operator {
+			if none = c.noneApplicable(x, fn, rt); none {
+				// As K2, none of several candidates the call may be
+				// is applicable: its type is an error, which a
+				// lambda's result can't infer a type with.
+				t = types.InvalidType
+				p := x.P
+				if x.Infix {
+					p = fn.P
+				}
+				c.errorf(p, "NONE_APPLICABLE", "none of the candidates for '%s' is applicable", fn.Name)
+			}
+		}
+		if x.Infix && !x.Sym.Infix && !none {
+			c.errorf(fn.P, "INFIX_MODIFIER_REQUIRED", "'infix' modifier is required on '%s'", fn.Name)
+		}
+		if x.Operator && !x.Sym.Operator {
+			if !none {
+				c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", fn.Name)
+			}
+		} else if x.Operator && renamedOperator(x.Sym, fn.Name) {
+			c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s': operator '%s' is imported as '%s'", fn.Name, x.Sym.Name, fn.Name)
+		}
+		if isArrayFactory(x.Builtin) {
+			c.reified(x, t, sink)
+		}
+	}
+	if fn.Safe {
+		fn.SafeT = t
+	}
+	if fn.Safe && t.K != types.Unit {
+		fn.Nothing = t.K == types.Nothing && !t.N
+		fn.SelNonNull = !types.MayBeNull(t)
+		t = t.Nullable()
+	}
+	fn.T = rt
+	return t
 }
 
 // noneApplicable reports whether infix or operator call x, of x.Sym that
@@ -1473,4 +1485,19 @@ func (c *Checker) noSpread(x *syntax.Call) {
 			c.errorf(a.Pos(), "NON_VARARG_SPREAD", "the spread operator (*foo) can only be applied in a vararg position")
 		}
 	}
+}
+
+// retarget makes x, a call of a simple name, a call on recv: f() is
+// recv.f(), as Kotlin resolves it to a member of an implicit receiver.
+func retarget(x *syntax.Call, recv syntax.Expr, name string, p syntax.Pos) {
+	m := &syntax.Member{X: recv, Name: name}
+	m.P = p
+	x.Fun = m
+}
+
+// classThis returns the implicit this of the class the code is in, at p.
+func classThis(p syntax.Pos) *syntax.This {
+	this := &syntax.This{Class: true}
+	this.P = p
+	return this
 }

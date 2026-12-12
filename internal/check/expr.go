@@ -143,241 +143,7 @@ func (c *Checker) expr(x syntax.Expr, want types.Type) types.Type {
 func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *system) types.Type {
 	switch x := x.(type) {
 	case *syntax.Ident:
-		if x.Object != nil {
-			return types.ClassType(x.Object) // an object, already resolved
-		}
-		if x.Name == "entries" && c.u.ext.kotlin {
-			// As in Kotlin, an enum's entries in its own code, and its
-			// nested classes', come before the scopes around it, as an
-			// outer object's entries or a top-level entries, but not the
-			// members of the classes in between, nor a local or a
-			// parameter.
-			if cls := c.entriesEnum(); cls != nil {
-				if sym, _, _, ok := c.lookupVar(x.Name); !ok || sym.Kind != types.Local && sym.Kind != types.Param {
-					m := &syntax.Member{X: &syntax.Ident{Name: cls.Name}, Name: x.Name}
-					m.P = x.P
-					t := c.enumEntries(m, cls)
-					m.T = t
-					x.Member = m
-					return t
-				}
-			}
-		}
-		if len(c.recvs) > 0 {
-			if v, _, local := c.scope.lookup(x.Name); !local || propParam(v) != nil {
-				if t, ok := c.recvMember(x); ok {
-					if p := x.Member.Prop; p == nil || !lowPriorityVar(p) || !c.lowPriorityLoses(x.Name) {
-						return t
-					}
-					x.Member = nil
-				}
-			}
-		}
-		if c.cls == nil && c.staticCls != nil {
-			// In a delegation call's arguments, the class's static scope
-			// comes before its companion: C is the nested object C, not
-			// the companion's val C.
-			if _, _, local := c.scope.lookup(x.Name); !local {
-				if cls := c.findClass(x.Name); cls != nil && cls.Outer == c.staticCls && cls.Object && cls != c.staticCls.Companion {
-					return objectValue(x, cls)
-				}
-			}
-		}
-		sym, t, cast, ok := c.lookupVar(x.Name)
-		if ok && sym.Kind == types.Global {
-			// A parameter the default value can't use yet comes before a
-			// top-level property: constructor(x: Int = x).
-			if t, ok := c.uninitParam(x); ok {
-				return t
-			}
-		}
-		if ok {
-			c.recursiveVarRef(sym, x.P)
-			if c.lastUnstable.K != types.Invalid {
-				if c.unstableCasts == nil {
-					c.unstableCasts = map[*syntax.Ident]types.Type{}
-				}
-				c.unstableCasts[x] = c.lastUnstable
-			}
-		}
-		if ok && sym.Kind == types.Global && (c.cls != nil || c.staticCls != nil) {
-			// As in Kotlin, the implicit receivers come before the
-			// top-level properties: a property of this, an extension
-			// property of this, then a member of an object in scope.
-			if t, ok := c.receiverProp(x); ok {
-				return t
-			}
-			// So do the static fields the class inherits from Java
-			// classes, before imported ones.
-			if t, ok := c.inheritedStatic(x); ok {
-				return t
-			}
-		}
-		if ok && lowPriorityVar(sym) {
-			// An object of the name comes before a property annotated
-			// @LowPriorityInOverloadResolution.
-			if obj := c.objectNamed(x.Name); obj != nil {
-				return objectValue(x, obj)
-			}
-		}
-		if ok && (sym.Ambiguous || c.starVarAmbiguous(x.Name, sym)) {
-			c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
-		}
-		if ok {
-			c.checkTopVar(sym, x.P)
-			if sym.Kind == types.Prop && sym.Owner != nil && c.cls != nil && isJavaClass(sym.Owner) && c.memberProp(c.cls, x.Name) == sym {
-				c.shadowedField(c.cls, sym, x.P) // a of this
-			}
-			if v, imported := c.userVars[x.Name]; imported && v == sym {
-				c.importAmbiguity(x)
-			}
-		}
-		if ok && sym.Kind == types.Prop && !cast {
-			// A property of this, once a smart cast has changed this's
-			// type, is the smart-cast type's: in when (this) { is W ->
-			// value }, W's value.
-			if _, narrowed := c.narrowedThis(); narrowed {
-				if mt, ok := c.thisMember(x); ok && !c.sameType(mt, t) {
-					return mt
-				}
-				x.Member = nil
-			}
-		}
-		if !ok {
-			if t, ok := c.receiverProp(x); ok {
-				return t
-			}
-			if t, ok := c.inheritedStatic(x); ok {
-				return t
-			}
-			if t, ok := c.importedMember(x); ok {
-				if t, ok := c.csrInstead(x, want, t); ok {
-					return t
-				}
-				return t
-			}
-			if cls := c.enumInScope(); x.Name == "entries" && cls != nil && c.u.ext.kotlin {
-				// An enum's entries in its members and its companion's.
-				m := &syntax.Member{X: &syntax.Ident{Name: cls.Name}, Name: x.Name}
-				m.P = x.P
-				t := c.enumEntries(m, cls)
-				m.T = t
-				x.Member = m
-				return t
-			}
-			if x.Name == "Unit" || c.unitAlias(x.Name) {
-				x.Unit = true
-				return types.UnitType
-			}
-			if obj := c.builtinCompanion(x.Name); obj != nil {
-				return objectValue(x, obj) // Int in Int.MAX_VALUE
-			}
-			if obj := c.aliasCompanion(x); obj != nil {
-				return objectValue(x, obj) // S, of typealias S = String
-			}
-			cls := c.findClass(x.Name)
-			if cls != nil {
-				// An object named as a function is the object: a value.
-				if obj := objectOf(cls); obj != nil {
-					recv := c.dotRecv != nil && c.dotRecv.X == syntax.Expr(x)
-					if !recv && (!c.classVisible(obj) || c.hiddenObject(cls) || c.hiddenObject(obj)) {
-						// An object the code can't see, or hidden, gives
-						// way to a name resolved by its expected type
-						// (see csrValue).
-						if t, ok := c.csrValue(x, want); ok {
-							return t
-						}
-					}
-					if c.hiddenObject(cls) || c.hiddenObject(obj) && !recv {
-						// Hidden (see valueObjectOf): another object
-						// further out, or else this one, whose use is
-						// an error. But a class that isn't hidden is
-						// still the qualifier before a dot, whose
-						// hidden companion has no members.
-						if o := c.valueObjectPast(x.Name); o != nil {
-							obj = o
-						}
-					}
-					c.checkClassVisible(obj, x.P) // the class, or its private companion
-					if !c.usable(obj, x.P) {
-						return types.InvalidType // a library's internal companion
-					}
-					return objectValue(x, obj)
-				}
-				if obj := c.starObject(x.Name, cls); obj != nil {
-					return objectValue(x, obj)
-				}
-			}
-			if c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x) {
-				// A name that resolves to nothing, or to a class with no
-				// companion object, by its expected type: RED of
-				// val c: Color = RED (see csrValue).
-				if t, ok := c.csrValue(x, want); ok {
-					return t
-				}
-			}
-			if len(c.topFuns(x.Name)) > 0 {
-				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected; use ::%s for a reference", x.Name, x.Name)
-			} else if cls != nil {
-				c.errorf(x.P, "NO_COMPANION_OBJECT", "class '%s' cannot be used as a value", x.Name)
-				if c.classValues == nil {
-					c.classValues = map[syntax.Expr]bool{}
-				}
-				c.classValues[x] = true
-				return types.UnitType // as K2 types it: id(A) infers its T
-			} else if rt, ok := c.nullableImplicit(x.Name, nil); ok {
-				return c.unsafeImplicitProp(x, rt)
-			} else if t, ok := c.inaccessibleOuterProp(x); ok {
-				return t
-			} else if c.headerInstance(x.Name, false) {
-				c.errorf(x.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
-				// The property it resolves to, which isn't const in an
-				// annotation's argument either (see annotationElem).
-				x.Sym = c.memberProp(c.headerCls(), x.Name)
-			} else if t, ok := c.uninitParam(x); ok {
-				return t
-			} else if c.lookupTypeParam(x.Name) != nil {
-				if m := c.dotRecv; m != nil && m.X == syntax.Expr(x) {
-					// T.f(): K2 resolves nothing on a type parameter.
-					c.errorf(x.P, "TYPE_PARAMETER_ON_LHS_OF_DOT", "type parameter '%s' cannot have or inherit a companion object, so it cannot be on the left-hand side of a dot", x.Name)
-					c.errorf(m.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", m.Name)
-				} else {
-					c.errorf(x.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", x.Name)
-				}
-			} else if (c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x)) && c.packageName(x.Name) {
-				c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
-			} else if c.invisibleThisProp(x) || c.invisibleStarStatic(x) {
-				return types.InvalidType
-			} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongMemberExt(x.P, x.Name, false) && !(c.staticScope() && c.companionWrongRecv(x.P, x.Name, false)) && !c.wrongReceiverProp(x.P, x.Name, true) {
-				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
-			}
-			return types.InvalidType
-		}
-		if t != sym.Type && sym.Type.IsParam() && want.K != types.Invalid && !want.HasVars() && !c.subtype(t, want) && c.subtype(sym.Type, want) {
-			// A smart cast is an intersection with the declared type: x
-			// of type T, smart-cast to Boolean or Nothing?, is still a T.
-			t, cast = sym.Type, false
-		} else if t != sym.Type && want.K == types.Class && !want.HasVars() && !c.subtype(t, want) {
-			// As is a smart cast to an interface that the declared type
-			// doesn't implement: step, smart-cast to Action, is still a
-			// QuestionnaireStep.
-			dt := sym.Type
-			if !types.MayBeNull(t) {
-				dt = dt.NonNull()
-			}
-			if c.subtype(dt, want) {
-				t, cast = dt, false
-			}
-		}
-		t, cast = c.identField(sym, t, cast, x.P)
-		x.Sym, x.Cast = sym, cast
-		if sym.UnitLocal() {
-			x.Unit = true // a local of type Unit has no storage
-		}
-		if sym.Suspend {
-			c.suspendPropRead(x.P, sym.Name)
-		}
-		return t
+		return c.ident(x, want)
 	case *syntax.Checked:
 		return x.T
 	case *syntax.ClassLit:
@@ -424,142 +190,17 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 	case *syntax.Unary:
 		return c.unary(x, want)
 	case *syntax.Binary:
-		if x.Op != syntax.ELVIS && x.Op != syntax.AND && x.Op != syntax.OR {
-			// An elvis's and a condition's operands have the expected
-			// type of their own.
-			saved := c.operator
-			c.operator = x
-			defer func() { c.operator = saved }()
-		}
-		if sink != nil && binaryOpName(x.Op) != "" && x.Op != syntax.LT && x.Op != syntax.GT && x.Op != syntax.LE && x.Op != syntax.GE {
-			saved := c.opSink
-			c.opSink.x, c.opSink.s = x, sink
-			defer func() { c.opSink = saved }()
-		}
-		return c.binary(x, want, allowRange)
+		return c.binaryExpr(x, want, allowRange, sink)
 	case *syntax.Member:
 		return c.member(x)
 	case *syntax.Call:
-		if (x.Literal || x.CL) && c.clOn() && !c.annotDefault && c.annotArgs == 0 {
-			return c.collectionLiteral(x, want, sink)
-		}
-		c.arrayLiteralOutsideAnnotation(x)
-		if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() &&
-			w.K != types.Invalid && w.K != types.TypeVar && !w.IsArray() && !(w.K == types.Class && types.IsUnsignedArray(w.C)) {
-			// [] as the default value of an annotation's parameter that
-			// isn't an array, val x: Int = []: resolved by its expected
-			// type, the literal resolves to nothing. Its elements are
-			// left unanalyzed, as kotlinc reports nothing of them.
-			n := len(c.errs)
-			for _, a := range x.Args {
-				c.value(a, noWant)
-			}
-			c.errs = c.errs[:n]
-			c.errorf(x.P, "UNRESOLVED_COLLECTION_LITERAL", "collection literal cannot be resolved: no operator 'of' in '%s', and 'List' is not its subtype", want)
-			x.T = want
-			return want
-		}
-		if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() && w.IsArray() && (clBadNestedLiteral(x, w) || slices.ContainsFunc(x.Args, isRefElem)) {
-			// [[]] as the default value of an Array<String>: resolved by
-			// the expected type, the elements are checked by its
-			// element type, and the inner [] resolves to nothing. So is
-			// [::skip], whose reference no function takes (see lambda).
-			et := types.VarargElem(w)
-			for _, a := range x.Args {
-				t := c.value(a, et)
-				if !isArrayLiteral(a) {
-					c.assignable(t, et, a.Pos(), "ARGUMENT_TYPE_MISMATCH")
-				}
-			}
-			x.T = want
-			return want
-		}
-		if w := want.Flex().NonNull(); x.Literal && w.K == types.Class && w.C.Array && w.C.Elem.IsPrimitive() {
-			// [1, 2] where an IntArray is expected: intArrayOf(1, 2).
-			name := strings.TrimPrefix(w.C.KotlinName, "kotlin/")
-			x.Fun.(*syntax.Ident).Name = strings.ToLower(name[:1]) + name[1:] + "Of"
-		} else if x.Literal && w.K == types.Class && types.IsUnsignedArray(w.C) {
-			// [1u, 2u] where a UIntArray is expected: uintArrayOf(1u, 2u).
-			name := strings.TrimPrefix(w.C.Name, "kotlin/")
-			x.Fun.(*syntax.Ident).Name = strings.ToLower(name[:2]) + name[2:] + "Of"
-		}
-		var t types.Type
-		if id, ok := x.Fun.(*syntax.Ident); ok && x.Literal && arrayFuns[id.Name] != nil {
-			// The literal calls the standard library's factory, as by
-			// its qualified name in kotlinc's array literal resolution:
-			// a declaration of the program named arrayOf doesn't take
-			// its place.
-			t = c.arrayCall(x, arrayFuns[id.Name], want, sink)
-		} else {
-			t = c.call(x, want, sink)
-		}
-		c.arrayNothingExpr(x, t)
-		return t
+		return c.callExpr(x, want, sink)
 	case *syntax.Index:
 		return c.index(x, "get", x.Args, want)
 	case *syntax.NotNull:
-		// As kotlinc's checkNotNull(x: K?): K, x expects the expected
-		// type's nullable: findObject(key)!! infers T.
-		xw := noWant
-		if want.K != types.Invalid && want.K != types.Unit && !want.HasVars() {
-			xw = want.Nullable()
-		}
-		c.csrArgTail(x.X, true, true) // checkNotNull's argument
-		if _, call := x.X.(*syntax.Call); call && sink != nil {
-			// And a generic call's variables are the outer call's: x of
-			// String by list.getElement(0)!! infers its E.
-			n := len(sink.vars)
-			c.sink = sink
-			t := c.value(x.X, xw)
-			c.noteMaybeNull(x, t)
-			if len(sink.vars) > n {
-				sink.fixups = append(sink.fixups, func(s *system) { x.SetType(s.final(t).NonNull()) })
-			}
-			return t.NonNull()
-		}
-		t := c.declaredIfNull(x.X, c.value(x.X, xw))
-		c.noteMaybeNull(x, t)
-		if t.K == types.Invalid {
-			return t
-		}
-		if k, ok := c.narrowKeyOf(x.X); ok && types.MayBeNull(k.t) {
-			// x!! smart-casts x for the code after it.
-			k.t = k.t.NonNull()
-			c.scope.narrows = append(append(c.scope.narrows, k), c.impliedBy(k)...)
-		} else if sk, ok := c.shadowKeyOf(x.X); ok && types.MayBeNull(sk.t) {
-			sk.t = sk.t.NonNull() // see shadowKeyOf
-			c.scope.narrows = append(c.scope.narrows, sk)
-		}
-		c.scope.narrows = append(c.scope.narrows, c.notNullCast(x.X)...)
-		return t.NonNull()
+		return c.notNullExpr(x, want, sink)
 	case *syntax.Spread:
-		// An argument for a vararg parameter: resolve checks where it goes.
-		var t types.Type
-		if _, call := x.X.(*syntax.Call); call && sink != nil {
-			// A generic call's variables are the outer call's, as
-			// unspread: T of Arrays.asList(*x.toArray(y)) for a
-			// List<String>.
-			n := len(sink.vars)
-			c.sink = sink
-			t = c.value(x.X, want)
-			if len(sink.vars) > n {
-				sink.fixups = append(sink.fixups, func(s *system) { x.SetType(s.final(t).Flex()) })
-			}
-		} else {
-			t = c.value(x.X, want)
-		}
-		switch {
-		case t.K == types.Invalid:
-		case !t.NonNull().IsArray() && !(t.K == types.Class && types.IsUnsignedArray(t.C)):
-			c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "the spread operator can only be applied to arrays, not to %s", t)
-			return types.InvalidType
-		case types.MayBeNull(t) && !t.P:
-			c.errorf(x.P, "SPREAD_OF_NULLABLE", "the spread operator cannot be applied to a nullable array: %s", t)
-			// The array is still passed, as in K2, which a Kotlin
-			// vararg's array doesn't take: bar(2, *args) for an
-			// Array<String>? args and bar(x: Int, vararg s: String).
-		}
-		return t.Flex()
+		return c.spreadExpr(x, want, sink)
 	case *syntax.If:
 		return c.ifExpr(x, want, true)
 	case *syntax.When:
@@ -578,6 +219,398 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 	}
 	c.errorf(x.Pos(), "", "unsupported expression")
 	return types.InvalidType
+}
+
+// ident checks a simple name used as a value.
+func (c *Checker) ident(x *syntax.Ident, want types.Type) types.Type {
+	if x.Object != nil {
+		return types.ClassType(x.Object) // an object, already resolved
+	}
+	if x.Name == "entries" && c.u.ext.kotlin {
+		// As in Kotlin, an enum's entries in its own code, and its
+		// nested classes', come before the scopes around it, as an
+		// outer object's entries or a top-level entries, but not the
+		// members of the classes in between, nor a local or a
+		// parameter.
+		if cls := c.entriesEnum(); cls != nil {
+			if sym, _, _, ok := c.lookupVar(x.Name); !ok || sym.Kind != types.Local && sym.Kind != types.Param {
+				m := &syntax.Member{X: &syntax.Ident{Name: cls.Name}, Name: x.Name}
+				m.P = x.P
+				t := c.enumEntries(m, cls)
+				m.T = t
+				x.Member = m
+				return t
+			}
+		}
+	}
+	if len(c.recvs) > 0 {
+		if v, _, local := c.scope.lookup(x.Name); !local || propParam(v) != nil {
+			if t, ok := c.recvMember(x); ok {
+				if p := x.Member.Prop; p == nil || !lowPriorityVar(p) || !c.lowPriorityLoses(x.Name) {
+					return t
+				}
+				x.Member = nil
+			}
+		}
+	}
+	if c.cls == nil && c.staticCls != nil {
+		// In a delegation call's arguments, the class's static scope
+		// comes before its companion: C is the nested object C, not
+		// the companion's val C.
+		if _, _, local := c.scope.lookup(x.Name); !local {
+			if cls := c.findClass(x.Name); cls != nil && cls.Outer == c.staticCls && cls.Object && cls != c.staticCls.Companion {
+				return objectValue(x, cls)
+			}
+		}
+	}
+	sym, t, cast, ok := c.lookupVar(x.Name)
+	if ok && sym.Kind == types.Global {
+		// A parameter the default value can't use yet comes before a
+		// top-level property: constructor(x: Int = x).
+		if t, ok := c.uninitParam(x); ok {
+			return t
+		}
+	}
+	if ok {
+		c.recursiveVarRef(sym, x.P)
+		if c.lastUnstable.K != types.Invalid {
+			if c.unstableCasts == nil {
+				c.unstableCasts = map[*syntax.Ident]types.Type{}
+			}
+			c.unstableCasts[x] = c.lastUnstable
+		}
+	}
+	if ok && sym.Kind == types.Global && (c.cls != nil || c.staticCls != nil) {
+		// As in Kotlin, the implicit receivers come before the
+		// top-level properties: a property of this, an extension
+		// property of this, then a member of an object in scope.
+		if t, ok := c.receiverProp(x); ok {
+			return t
+		}
+		// So do the static fields the class inherits from Java
+		// classes, before imported ones.
+		if t, ok := c.inheritedStatic(x); ok {
+			return t
+		}
+	}
+	if ok && lowPriorityVar(sym) {
+		// An object of the name comes before a property annotated
+		// @LowPriorityInOverloadResolution.
+		if obj := c.objectNamed(x.Name); obj != nil {
+			return objectValue(x, obj)
+		}
+	}
+	if ok && (sym.Ambiguous || c.starVarAmbiguous(x.Name, sym)) {
+		c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", x.Name)
+	}
+	if ok {
+		c.checkTopVar(sym, x.P)
+		if sym.Kind == types.Prop && sym.Owner != nil && c.cls != nil && isJavaClass(sym.Owner) && c.memberProp(c.cls, x.Name) == sym {
+			c.shadowedField(c.cls, sym, x.P) // a of this
+		}
+		if v, imported := c.userVars[x.Name]; imported && v == sym {
+			c.importAmbiguity(x)
+		}
+	}
+	if ok && sym.Kind == types.Prop && !cast {
+		// A property of this, once a smart cast has changed this's
+		// type, is the smart-cast type's: in when (this) { is W ->
+		// value }, W's value.
+		if _, narrowed := c.narrowedThis(); narrowed {
+			if mt, ok := c.thisMember(x); ok && !c.sameType(mt, t) {
+				return mt
+			}
+			x.Member = nil
+		}
+	}
+	if !ok {
+		return c.unresolvedIdent(x, want)
+	}
+	if t != sym.Type && sym.Type.IsParam() && want.K != types.Invalid && !want.HasVars() && !c.subtype(t, want) && c.subtype(sym.Type, want) {
+		// A smart cast is an intersection with the declared type: x
+		// of type T, smart-cast to Boolean or Nothing?, is still a T.
+		t, cast = sym.Type, false
+	} else if t != sym.Type && want.K == types.Class && !want.HasVars() && !c.subtype(t, want) {
+		// As is a smart cast to an interface that the declared type
+		// doesn't implement: step, smart-cast to Action, is still a
+		// QuestionnaireStep.
+		dt := sym.Type
+		if !types.MayBeNull(t) {
+			dt = dt.NonNull()
+		}
+		if c.subtype(dt, want) {
+			t, cast = dt, false
+		}
+	}
+	t, cast = c.identField(sym, t, cast, x.P)
+	x.Sym, x.Cast = sym, cast
+	if sym.UnitLocal() {
+		x.Unit = true // a local of type Unit has no storage
+	}
+	if sym.Suspend {
+		c.suspendPropRead(x.P, sym.Name)
+	}
+	return t
+}
+
+// unresolvedIdent checks a simple name that is no variable in scope:
+// a property of an implicit receiver, an object, Unit, an enum's
+// entries, a name resolved by its expected type, or else an error.
+func (c *Checker) unresolvedIdent(x *syntax.Ident, want types.Type) types.Type {
+	if t, ok := c.receiverProp(x); ok {
+		return t
+	}
+	if t, ok := c.inheritedStatic(x); ok {
+		return t
+	}
+	if t, ok := c.importedMember(x); ok {
+		if t, ok := c.csrInstead(x, want, t); ok {
+			return t
+		}
+		return t
+	}
+	if cls := c.enumInScope(); x.Name == "entries" && cls != nil && c.u.ext.kotlin {
+		// An enum's entries in its members and its companion's.
+		m := &syntax.Member{X: &syntax.Ident{Name: cls.Name}, Name: x.Name}
+		m.P = x.P
+		t := c.enumEntries(m, cls)
+		m.T = t
+		x.Member = m
+		return t
+	}
+	if x.Name == "Unit" || c.unitAlias(x.Name) {
+		x.Unit = true
+		return types.UnitType
+	}
+	if obj := c.builtinCompanion(x.Name); obj != nil {
+		return objectValue(x, obj) // Int in Int.MAX_VALUE
+	}
+	if obj := c.aliasCompanion(x); obj != nil {
+		return objectValue(x, obj) // S, of typealias S = String
+	}
+	cls := c.findClass(x.Name)
+	if cls != nil {
+		// An object named as a function is the object: a value.
+		if obj := objectOf(cls); obj != nil {
+			recv := c.dotRecv != nil && c.dotRecv.X == syntax.Expr(x)
+			if !recv && (!c.classVisible(obj) || c.hiddenObject(cls) || c.hiddenObject(obj)) {
+				// An object the code can't see, or hidden, gives
+				// way to a name resolved by its expected type
+				// (see csrValue).
+				if t, ok := c.csrValue(x, want); ok {
+					return t
+				}
+			}
+			if c.hiddenObject(cls) || c.hiddenObject(obj) && !recv {
+				// Hidden (see valueObjectOf): another object
+				// further out, or else this one, whose use is
+				// an error. But a class that isn't hidden is
+				// still the qualifier before a dot, whose
+				// hidden companion has no members.
+				if o := c.valueObjectPast(x.Name); o != nil {
+					obj = o
+				}
+			}
+			c.checkClassVisible(obj, x.P) // the class, or its private companion
+			if !c.usable(obj, x.P) {
+				return types.InvalidType // a library's internal companion
+			}
+			return objectValue(x, obj)
+		}
+		if obj := c.starObject(x.Name, cls); obj != nil {
+			return objectValue(x, obj)
+		}
+	}
+	if c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x) {
+		// A name that resolves to nothing, or to a class with no
+		// companion object, by its expected type: RED of
+		// val c: Color = RED (see csrValue).
+		if t, ok := c.csrValue(x, want); ok {
+			return t
+		}
+	}
+	if len(c.topFuns(x.Name)) > 0 {
+		c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected; use ::%s for a reference", x.Name, x.Name)
+	} else if cls != nil {
+		c.errorf(x.P, "NO_COMPANION_OBJECT", "class '%s' cannot be used as a value", x.Name)
+		if c.classValues == nil {
+			c.classValues = map[syntax.Expr]bool{}
+		}
+		c.classValues[x] = true
+		return types.UnitType // as K2 types it: id(A) infers its T
+	} else if rt, ok := c.nullableImplicit(x.Name, nil); ok {
+		return c.unsafeImplicitProp(x, rt)
+	} else if t, ok := c.inaccessibleOuterProp(x); ok {
+		return t
+	} else if c.headerInstance(x.Name, false) {
+		c.errorf(x.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+		// The property it resolves to, which isn't const in an
+		// annotation's argument either (see annotationElem).
+		x.Sym = c.memberProp(c.headerCls(), x.Name)
+	} else if t, ok := c.uninitParam(x); ok {
+		return t
+	} else if c.lookupTypeParam(x.Name) != nil {
+		if m := c.dotRecv; m != nil && m.X == syntax.Expr(x) {
+			// T.f(): K2 resolves nothing on a type parameter.
+			c.errorf(x.P, "TYPE_PARAMETER_ON_LHS_OF_DOT", "type parameter '%s' cannot have or inherit a companion object, so it cannot be on the left-hand side of a dot", x.Name)
+			c.errorf(m.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", m.Name)
+		} else {
+			c.errorf(x.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", x.Name)
+		}
+	} else if (c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x)) && c.packageName(x.Name) {
+		c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
+	} else if c.invisibleThisProp(x) || c.invisibleStarStatic(x) {
+		return types.InvalidType
+	} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongMemberExt(x.P, x.Name, false) && !(c.staticScope() && c.companionWrongRecv(x.P, x.Name, false)) && !c.wrongReceiverProp(x.P, x.Name, true) {
+		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
+	}
+	return types.InvalidType
+}
+
+// binaryExpr checks a binary expression with the operator, and for a
+// generic call's argument the call's system, its operands' context.
+func (c *Checker) binaryExpr(x *syntax.Binary, want types.Type, allowRange bool, sink *system) types.Type {
+	if x.Op != syntax.ELVIS && x.Op != syntax.AND && x.Op != syntax.OR {
+		// An elvis's and a condition's operands have the expected
+		// type of their own.
+		saved := c.operator
+		c.operator = x
+		defer func() { c.operator = saved }()
+	}
+	if sink != nil && binaryOpName(x.Op) != "" && x.Op != syntax.LT && x.Op != syntax.GT && x.Op != syntax.LE && x.Op != syntax.GE {
+		saved := c.opSink
+		c.opSink.x, c.opSink.s = x, sink
+		defer func() { c.opSink = saved }()
+	}
+	return c.binary(x, want, allowRange)
+}
+
+// callExpr checks a call, a collection or array literal too.
+func (c *Checker) callExpr(x *syntax.Call, want types.Type, sink *system) types.Type {
+	if (x.Literal || x.CL) && c.clOn() && !c.annotDefault && c.annotArgs == 0 {
+		return c.collectionLiteral(x, want, sink)
+	}
+	c.arrayLiteralOutsideAnnotation(x)
+	if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() &&
+		w.K != types.Invalid && w.K != types.TypeVar && !w.IsArray() && !(w.K == types.Class && types.IsUnsignedArray(w.C)) {
+		// [] as the default value of an annotation's parameter that
+		// isn't an array, val x: Int = []: resolved by its expected
+		// type, the literal resolves to nothing. Its elements are
+		// left unanalyzed, as kotlinc reports nothing of them.
+		n := len(c.errs)
+		for _, a := range x.Args {
+			c.value(a, noWant)
+		}
+		c.errs = c.errs[:n]
+		c.errorf(x.P, "UNRESOLVED_COLLECTION_LITERAL", "collection literal cannot be resolved: no operator 'of' in '%s', and 'List' is not its subtype", want)
+		x.T = want
+		return want
+	}
+	if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() && w.IsArray() && (clBadNestedLiteral(x, w) || slices.ContainsFunc(x.Args, isRefElem)) {
+		// [[]] as the default value of an Array<String>: resolved by
+		// the expected type, the elements are checked by its
+		// element type, and the inner [] resolves to nothing. So is
+		// [::skip], whose reference no function takes (see lambda).
+		et := types.VarargElem(w)
+		for _, a := range x.Args {
+			t := c.value(a, et)
+			if !isArrayLiteral(a) {
+				c.assignable(t, et, a.Pos(), "ARGUMENT_TYPE_MISMATCH")
+			}
+		}
+		x.T = want
+		return want
+	}
+	if w := want.Flex().NonNull(); x.Literal && w.K == types.Class && w.C.Array && w.C.Elem.IsPrimitive() {
+		// [1, 2] where an IntArray is expected: intArrayOf(1, 2).
+		name := strings.TrimPrefix(w.C.KotlinName, "kotlin/")
+		x.Fun.(*syntax.Ident).Name = strings.ToLower(name[:1]) + name[1:] + "Of"
+	} else if x.Literal && w.K == types.Class && types.IsUnsignedArray(w.C) {
+		// [1u, 2u] where a UIntArray is expected: uintArrayOf(1u, 2u).
+		name := strings.TrimPrefix(w.C.Name, "kotlin/")
+		x.Fun.(*syntax.Ident).Name = strings.ToLower(name[:2]) + name[2:] + "Of"
+	}
+	var t types.Type
+	if id, ok := x.Fun.(*syntax.Ident); ok && x.Literal && arrayFuns[id.Name] != nil {
+		// The literal calls the standard library's factory, as by
+		// its qualified name in kotlinc's array literal resolution:
+		// a declaration of the program named arrayOf doesn't take
+		// its place.
+		t = c.arrayCall(x, arrayFuns[id.Name], want, sink)
+	} else {
+		t = c.call(x, want, sink)
+	}
+	c.arrayNothingExpr(x, t)
+	return t
+}
+
+// notNullExpr checks x!!, which smart-casts x for the code after it.
+func (c *Checker) notNullExpr(x *syntax.NotNull, want types.Type, sink *system) types.Type {
+	// As kotlinc's checkNotNull(x: K?): K, x expects the expected
+	// type's nullable: findObject(key)!! infers T.
+	xw := noWant
+	if want.K != types.Invalid && want.K != types.Unit && !want.HasVars() {
+		xw = want.Nullable()
+	}
+	c.csrArgTail(x.X, true, true) // checkNotNull's argument
+	if _, call := x.X.(*syntax.Call); call && sink != nil {
+		// And a generic call's variables are the outer call's: x of
+		// String by list.getElement(0)!! infers its E.
+		n := len(sink.vars)
+		c.sink = sink
+		t := c.value(x.X, xw)
+		c.noteMaybeNull(x, t)
+		if len(sink.vars) > n {
+			sink.fixups = append(sink.fixups, func(s *system) { x.SetType(s.final(t).NonNull()) })
+		}
+		return t.NonNull()
+	}
+	t := c.declaredIfNull(x.X, c.value(x.X, xw))
+	c.noteMaybeNull(x, t)
+	if t.K == types.Invalid {
+		return t
+	}
+	if k, ok := c.narrowKeyOf(x.X); ok && types.MayBeNull(k.t) {
+		// x!! smart-casts x for the code after it.
+		k.t = k.t.NonNull()
+		c.scope.narrows = append(append(c.scope.narrows, k), c.impliedBy(k)...)
+	} else if sk, ok := c.shadowKeyOf(x.X); ok && types.MayBeNull(sk.t) {
+		sk.t = sk.t.NonNull() // see shadowKeyOf
+		c.scope.narrows = append(c.scope.narrows, sk)
+	}
+	c.scope.narrows = append(c.scope.narrows, c.notNullCast(x.X)...)
+	return t.NonNull()
+}
+
+// spreadExpr checks *x, an argument for a vararg parameter.
+func (c *Checker) spreadExpr(x *syntax.Spread, want types.Type, sink *system) types.Type {
+	// An argument for a vararg parameter: resolve checks where it goes.
+	var t types.Type
+	if _, call := x.X.(*syntax.Call); call && sink != nil {
+		// A generic call's variables are the outer call's, as
+		// unspread: T of Arrays.asList(*x.toArray(y)) for a
+		// List<String>.
+		n := len(sink.vars)
+		c.sink = sink
+		t = c.value(x.X, want)
+		if len(sink.vars) > n {
+			sink.fixups = append(sink.fixups, func(s *system) { x.SetType(s.final(t).Flex()) })
+		}
+	} else {
+		t = c.value(x.X, want)
+	}
+	switch {
+	case t.K == types.Invalid:
+	case !t.NonNull().IsArray() && !(t.K == types.Class && types.IsUnsignedArray(t.C)):
+		c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "the spread operator can only be applied to arrays, not to %s", t)
+		return types.InvalidType
+	case types.MayBeNull(t) && !t.P:
+		c.errorf(x.P, "SPREAD_OF_NULLABLE", "the spread operator cannot be applied to a nullable array: %s", t)
+		// The array is still passed, as in K2, which a Kotlin
+		// vararg's array doesn't take: bar(2, *args) for an
+		// Array<String>? args and bar(x: Int, vararg s: String).
+	}
+	return t.Flex()
 }
 
 // libraryCallable reports whether a simple name can call a function or

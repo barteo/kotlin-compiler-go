@@ -298,382 +298,409 @@ func (c *Checker) binary(x *syntax.Binary, want types.Type, allowRange bool) typ
 	}
 	switch x.Op {
 	case syntax.AND, syntax.OR:
-		c.value(x.X, types.BoolType)
-		c.wantBool(x.X)
-		whenTrue, whenFalse := c.narrowing(x.X)
+		return c.binaryLogic(x)
+	case syntax.ELVIS:
+		return c.elvisExpr(x, want)
+	case syntax.RANGE, syntax.RANGE_LT, syntax.UNTIL, syntax.DOWN_TO, syntax.STEP:
+		return c.binaryRange(x, want, allowRange)
+	case syntax.IN, syntax.NOT_IN:
+		return c.binaryIn(x)
+	case syntax.EQ, syntax.NE, syntax.EQ_EQ_EQ, syntax.NOT_EQ_EQ:
+		return c.binaryEquality(x)
+	}
+	return c.binaryOperator(x, want)
+}
+
+// binaryLogic checks a && b and a || b.
+func (c *Checker) binaryLogic(x *syntax.Binary) types.Type {
+	c.value(x.X, types.BoolType)
+	c.wantBool(x.X)
+	whenTrue, whenFalse := c.narrowing(x.X)
+	c.push()
+	if x.Op == syntax.AND {
+		c.scope.narrows = whenTrue
+	} else {
+		c.scope.narrows = whenFalse
+	}
+	base := len(c.scope.narrows)
+	yt := c.value(x.Y, types.BoolType)
+	added := slices.Clone(c.scope.narrows[min(base, len(c.scope.narrows)):])
+	c.pop()
+	// The right side may not run: what it assigns, as an in-place
+	// lambda's r = null in q || r.also { r = null }!!, ends the
+	// smart casts that don't hold of its values too.
+	n := len(c.scope.narrows)
+	c.scope.narrows = append(c.scope.narrows, added...)
+	c.mayNotRun(n, nil)
+	c.wantBool(x.Y)
+	if yt.K == types.Nothing {
+		// a && throw E(), a || return: the code after it sees a false,
+		// or true.
+		if x.Op == syntax.AND {
+			c.scope.narrows = append(c.scope.narrows, whenFalse...)
+		} else {
+			c.scope.narrows = append(c.scope.narrows, whenTrue...)
+		}
+	} else if x.Op == syntax.OR && endsFalse(x.Y) || x.Op == syntax.AND && endsTrue(x.Y) {
+		// a || (b && throw E()): the right side ends only false, so
+		// the code after it sees a true, or a false and b false.
 		c.push()
 		if x.Op == syntax.AND {
 			c.scope.narrows = whenTrue
 		} else {
 			c.scope.narrows = whenFalse
 		}
-		base := len(c.scope.narrows)
-		yt := c.value(x.Y, types.BoolType)
-		added := slices.Clone(c.scope.narrows[min(base, len(c.scope.narrows)):])
+		yTrue, yFalse := c.narrowing(x.Y)
 		c.pop()
-		// The right side may not run: what it assigns, as an in-place
-		// lambda's r = null in q || r.also { r = null }!!, ends the
-		// smart casts that don't hold of its values too.
-		n := len(c.scope.narrows)
-		c.scope.narrows = append(c.scope.narrows, added...)
-		c.mayNotRun(n, nil)
-		c.wantBool(x.Y)
-		if yt.K == types.Nothing {
-			// a && throw E(), a || return: the code after it sees a false,
-			// or true.
-			if x.Op == syntax.AND {
-				c.scope.narrows = append(c.scope.narrows, whenFalse...)
-			} else {
-				c.scope.narrows = append(c.scope.narrows, whenTrue...)
-			}
-		} else if x.Op == syntax.OR && endsFalse(x.Y) || x.Op == syntax.AND && endsTrue(x.Y) {
-			// a || (b && throw E()): the right side ends only false, so
-			// the code after it sees a true, or a false and b false.
-			c.push()
-			if x.Op == syntax.AND {
-				c.scope.narrows = whenTrue
-			} else {
-				c.scope.narrows = whenFalse
-			}
-			yTrue, yFalse := c.narrowing(x.Y)
-			c.pop()
-			if x.Op == syntax.AND {
-				c.scope.narrows = append(c.scope.narrows, c.eitherNarrows(whenFalse, whenTrue, yTrue)...)
-			} else {
-				c.scope.narrows = append(c.scope.narrows, c.eitherNarrows(whenTrue, whenFalse, yFalse)...)
-			}
-		}
-		return types.BoolType
-
-	case syntax.ELVIS:
-		// As kotlinc's elvis(x: K?, y: K): K, the left side expects the
-		// expected type's nullable: findObject(key) ?: default infers T.
-		xw := noWant
-		if want.K != types.Invalid && want.K != types.Unit {
-			xw = want.Nullable()
-		} else if u := c.u.ext.class("kotlin/Unit"); (want.K == types.Unit || c.unitElvisWant(x)) && u != nil {
-			xw = types.ClassType(u).Nullable()
-		}
-		c.sink = c.takeBranchSink()
-		sink, n := c.sink, len(c.errs)
-		if call, ok := x.X.(*syntax.Call); ok && x == c.elvisFull && xw.K == types.Invalid && sink == nil && hasLambda(call.Args) {
-			if yt, ok := c.elvisRightType(x.Y); ok {
-				c.elvisCall, c.elvisWant = call, starsBounded(yt).Nullable()
-			}
-		}
-		xt := c.safeUnit(x.X, c.value(x.X, xw)) // x?.f() ?: y for a Unit f
-		c.elvisCall = nil
-		if xw.K == types.Invalid && sink == nil && c.cannotInferSince(n) && (retryableCall(x.X) || retryableIndex(x.X)) {
-			// Nothing gives the left call's variables, but K2's K is fixed
-			// from the right side first, and the call's result is below it:
-			// V of fun <V : A> test(): V? is Nothing in test() ?: error("").
-			if lit := c.clArg(x.Y); lit != nil {
-				// A collection literal of the left side's class: T of
-				// nullableSet() ?: [1, 2] is setOf's Int.
-				c.clBranchPlan(lit, xt.NonNull())
-			}
-			if yt, ok := c.elvisRightFirst(x.Y); ok {
-				c.errs = c.errs[:n]
-				xt = c.safeUnit(x.X, c.value(x.X, starsBounded(yt).Nullable()))
-			}
-		}
-		nn, nonNull := len(c.scope.narrows), c.notNullOf(x.X) // the right side's casts may not run
-		c.noteMaybeNull(x, xt)
-		var yt types.Type
-		if lt := xt.Flex().NonNull(); intLitExpr(x.Y) && (lt == types.LongType || lt == types.ShortType || lt == types.ByteType) {
-			// An integer literal is of the left side's type: l ?: 0 is
-			// a Long for a Long? l, whatever is expected.
-			yt = c.value(x.Y, lt)
-		} else if want.K == types.Invalid && xt.K != types.Invalid {
-			// The right side expects the left's type, unless it can't be
-			// one: as kotlinc's K is a supertype of both, ktor's
-			// kotlinType?.let { serializer(it) } ?: type.serializer() is a
-			// KSerializer<Any?> or a KSerializer<T> for a T : Any.
-			// A call of a supertype's class expects that supertype:
-			// foo ?: listOf() for a MutableList<String>? foo is a
-			// List<String>.
-			// A mutable collection's is the read-only one, which the
-			// elvis's type is below: values ?: emptyList() for a
-			// MutableCollection.
-			yw := xt.NonNull()
-			if yw.K == types.Class && yw.C.ReadOnly != nil {
-				yw.C = yw.C.ReadOnly
-			}
-			if cls := c.peekClass(x.Y); cls != nil && yw.K == types.Class && yw.C != cls {
-				if sup, ok := c.asSuper(yw, cls); ok {
-					yw = sup
-				} else {
-					// Or the nearest supertype of both classes: x ?:
-					// emptySet() for a List<Int>? x expects a
-					// Collection<Int>, which infers emptySet's T.
-					for _, s := range c.supertypes(types.ClassType(cls))[1:] {
-						if sup, ok := c.asSuper(yw, s.C); ok && s.C.Name != "kotlin/Any" {
-							yw = sup
-							break
-						}
-					}
-				}
-			}
-			// The left's type is a hint, not a type expected of the
-			// right side: a lambda's nullable result there makes the
-			// elvis nullable, as in a ?: b.let { it.firstOrNull() }.
-			saved := c.operator
-			c.operator = x
-			if lit := c.clArg(x.Y); lit != nil && yw.Has(func(t types.Type) bool { return t.K == types.Invalid }) {
-				// A collection literal of the class of a left side whose
-				// call can't infer its variables: [] of
-				// myNullableList() ?: [] can't infer its own either.
-				c.clBranchPlan(lit, yw)
-				yt = c.value(x.Y, noWant)
-			} else {
-				yt = c.elvisRight(x.Y, yw, xt, true) // see expected.go
-			}
-			c.operator = saved
+		if x.Op == syntax.AND {
+			c.scope.narrows = append(c.scope.narrows, c.eitherNarrows(whenFalse, whenTrue, yTrue)...)
 		} else {
-			yt = c.elvisRight(x.Y, want, xt, false)
+			c.scope.narrows = append(c.scope.narrows, c.eitherNarrows(whenTrue, whenFalse, yFalse)...)
 		}
-		c.mayNotRun(nn, nonNull)
-		t, ok := c.join(xt.NonNull(), yt)
-		// As K2's call ELVIS(x: K?, y: K), whose K an error type
-		// doesn't bound where the other side's is another (see
-		// joinBranch): n ?: XYZ is an Int for an Int? n.
-		switch {
-		case yt.K == types.Invalid && !isDynamic(yt) && xt.K != types.Invalid:
-			t, ok = xt.NonNull(), true
-		case xt.K == types.Invalid && !isDynamic(xt) && yt.K != types.Invalid && yt.K != types.Nothing:
-			// But XYZ ?: return stays an error.
-			t, ok = yt, true
-		}
-		if !ok {
-			c.errorf(x.P, "", "type mismatch: incompatible types %s and %s", xt.NonNull(), yt)
-			return types.InvalidType
-		}
-		if yt.K == types.Unit && !yt.N && t.K == types.Class && t.C.Name == "kotlin/Unit" && !t.N {
-			// x?.f() ?: g() for Unit f and g is a Unit, as either call is.
-			t = types.UnitType
-		}
-		if c.u.rec != nil {
-			c.u.rec.Elvis(x, c.subtype(xt.NonNull(), yt))
-		}
-		if yt.K == types.Nothing || yt.K == types.Invalid && c.elselessJumps(x.Y) {
-			// x ?: return: the code after it sees x not null.
-			c.scope.narrows = append(c.scope.narrows, c.elvisNonNull(x.X)...)
-		}
-		if yt.P {
-			// a ?: javaCall() is of a platform type, as the Java value:
-			// null if both are, and unchecked where a T? is expected.
-			t = t.Platform()
-		}
-		if isRaw(t) && javaClass(t.C) {
-			// As K2's, whose elvis is a call, the raw type is lost: a
-			// raw Generic's ?: return is a Generic<Any!>, whose generic
-			// methods aren't erased.
-			t = rawLower(t)
-		}
-		return t
+	}
+	return types.BoolType
+}
 
-	case syntax.RANGE, syntax.RANGE_LT, syntax.UNTIL, syntax.DOWN_TO, syntax.STEP:
-		if xr, ok := x.X.(*syntax.Binary); x.Op == syntax.STEP && c.u.ext.kotlin && (!ok || !isRangeOp(xr.Op) || xr.Op == syntax.STEP) {
-			// A progression's step: the standard library's infix step, as
-			// in xs.indices step 2.
-			m := &syntax.Member{X: checked(x.X, c.value(x.X, noWant)), Name: "step"}
-			m.P = x.P
-			call := &syntax.Call{Fun: m, Args: []syntax.Expr{x.Y}, Infix: true}
-			call.P = x.P
-			x.Call = call
-			return c.expr(call, want)
+// elvisExpr checks a ?: b.
+func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
+	// As kotlinc's elvis(x: K?, y: K): K, the left side expects the
+	// expected type's nullable: findObject(key) ?: default infers T.
+	xw := noWant
+	if want.K != types.Invalid && want.K != types.Unit {
+		xw = want.Nullable()
+	} else if u := c.u.ext.class("kotlin/Unit"); (want.K == types.Unit || c.unitElvisWant(x)) && u != nil {
+		xw = types.ClassType(u).Nullable()
+	}
+	c.sink = c.takeBranchSink()
+	sink, n := c.sink, len(c.errs)
+	if call, ok := x.X.(*syntax.Call); ok && x == c.elvisFull && xw.K == types.Invalid && sink == nil && hasLambda(call.Args) {
+		if yt, ok := c.elvisRightType(x.Y); ok {
+			c.elvisCall, c.elvisWant = call, starsBounded(yt).Nullable()
 		}
-		var xt types.Type
-		if x.Op != syntax.STEP {
-			// a..b on other types than Int and Char: a.rangeTo(b), and the
-			// standard library's a until b and a downTo b for UInt.
-			xt = c.value(x.X, types.IntType)
-			x.X, xt = builtinBound(x.X, xt)
-			if xt.Flex().K == types.Nothing {
-				// (return) downTo 1u: the other bound's range.
-				yt := c.value(x.Y, noWant)
-				if x.Y = checked(x.Y, yt); !builtinOperand(yt) {
-					xt = yt
-				}
-			}
-			custom := false
-			if (x.Op == syntax.RANGE || x.Op == syntax.RANGE_LT) && c.u.ext.kotlin && xt.Flex().K != types.Nothing && integralBound(xt) {
-				// 1.."a": a rangeTo of the program's, Int.rangeTo(String).
-				if _, ok := x.Y.(*syntax.Checked); !ok {
-					w := types.IntType
-					if f := xt.Flex(); f == types.LongType || f == types.CharType {
-						w = f
+	}
+	xt := c.safeUnit(x.X, c.value(x.X, xw)) // x?.f() ?: y for a Unit f
+	c.elvisCall = nil
+	if xw.K == types.Invalid && sink == nil && c.cannotInferSince(n) && (retryableCall(x.X) || retryableIndex(x.X)) {
+		// Nothing gives the left call's variables, but K2's K is fixed
+		// from the right side first, and the call's result is below it:
+		// V of fun <V : A> test(): V? is Nothing in test() ?: error("").
+		if lit := c.clArg(x.Y); lit != nil {
+			// A collection literal of the left side's class: T of
+			// nullableSet() ?: [1, 2] is setOf's Int.
+			c.clBranchPlan(lit, xt.NonNull())
+		}
+		if yt, ok := c.elvisRightFirst(x.Y); ok {
+			c.errs = c.errs[:n]
+			xt = c.safeUnit(x.X, c.value(x.X, starsBounded(yt).Nullable()))
+		}
+	}
+	nn, nonNull := len(c.scope.narrows), c.notNullOf(x.X) // the right side's casts may not run
+	c.noteMaybeNull(x, xt)
+	var yt types.Type
+	if lt := xt.Flex().NonNull(); intLitExpr(x.Y) && (lt == types.LongType || lt == types.ShortType || lt == types.ByteType) {
+		// An integer literal is of the left side's type: l ?: 0 is
+		// a Long for a Long? l, whatever is expected.
+		yt = c.value(x.Y, lt)
+	} else if want.K == types.Invalid && xt.K != types.Invalid {
+		// The right side expects the left's type, unless it can't be
+		// one: as kotlinc's K is a supertype of both, ktor's
+		// kotlinType?.let { serializer(it) } ?: type.serializer() is a
+		// KSerializer<Any?> or a KSerializer<T> for a T : Any.
+		// A call of a supertype's class expects that supertype:
+		// foo ?: listOf() for a MutableList<String>? foo is a
+		// List<String>.
+		// A mutable collection's is the read-only one, which the
+		// elvis's type is below: values ?: emptyList() for a
+		// MutableCollection.
+		yw := xt.NonNull()
+		if yw.K == types.Class && yw.C.ReadOnly != nil {
+			yw.C = yw.C.ReadOnly
+		}
+		if cls := c.peekClass(x.Y); cls != nil && yw.K == types.Class && yw.C != cls {
+			if sup, ok := c.asSuper(yw, cls); ok {
+				yw = sup
+			} else {
+				// Or the nearest supertype of both classes: x ?:
+				// emptySet() for a List<Int>? x expects a
+				// Collection<Int>, which infers emptySet's T.
+				for _, s := range c.supertypes(types.ClassType(cls))[1:] {
+					if sup, ok := c.asSuper(yw, s.C); ok && s.C.Name != "kotlin/Any" {
+						yw = sup
+						break
 					}
-					yt := c.value(x.Y, w)
-					x.Y, custom = checked(x.Y, yt), !integralBound(yt)
 				}
 			}
-			if !builtinOperand(xt) || (x.Op == syntax.RANGE || x.Op == syntax.RANGE_LT) && (!integralBound(xt) || custom) {
-				if x.Op == syntax.UNTIL || x.Op == syntax.DOWN_TO {
-					m := &syntax.Member{X: checked(x.X, xt), Name: map[syntax.Kind]string{syntax.UNTIL: "until", syntax.DOWN_TO: "downTo"}[x.Op]}
-					m.P = x.P
-					call := &syntax.Call{Fun: m, Args: []syntax.Expr{x.Y}, Infix: true}
-					call.P = x.P
-					x.Call = call
-					return c.expr(call, want)
+		}
+		// The left's type is a hint, not a type expected of the
+		// right side: a lambda's nullable result there makes the
+		// elvis nullable, as in a ?: b.let { it.firstOrNull() }.
+		saved := c.operator
+		c.operator = x
+		if lit := c.clArg(x.Y); lit != nil && yw.Has(func(t types.Type) bool { return t.K == types.Invalid }) {
+			// A collection literal of the class of a left side whose
+			// call can't infer its variables: [] of
+			// myNullableList() ?: [] can't infer its own either.
+			c.clBranchPlan(lit, yw)
+			yt = c.value(x.Y, noWant)
+		} else {
+			yt = c.elvisRight(x.Y, yw, xt, true) // see expected.go
+		}
+		c.operator = saved
+	} else {
+		yt = c.elvisRight(x.Y, want, xt, false)
+	}
+	c.mayNotRun(nn, nonNull)
+	t, ok := c.join(xt.NonNull(), yt)
+	// As K2's call ELVIS(x: K?, y: K), whose K an error type
+	// doesn't bound where the other side's is another (see
+	// joinBranch): n ?: XYZ is an Int for an Int? n.
+	switch {
+	case yt.K == types.Invalid && !isDynamic(yt) && xt.K != types.Invalid:
+		t, ok = xt.NonNull(), true
+	case xt.K == types.Invalid && !isDynamic(xt) && yt.K != types.Invalid && yt.K != types.Nothing:
+		// But XYZ ?: return stays an error.
+		t, ok = yt, true
+	}
+	if !ok {
+		c.errorf(x.P, "", "type mismatch: incompatible types %s and %s", xt.NonNull(), yt)
+		return types.InvalidType
+	}
+	if yt.K == types.Unit && !yt.N && t.K == types.Class && t.C.Name == "kotlin/Unit" && !t.N {
+		// x?.f() ?: g() for Unit f and g is a Unit, as either call is.
+		t = types.UnitType
+	}
+	if c.u.rec != nil {
+		c.u.rec.Elvis(x, c.subtype(xt.NonNull(), yt))
+	}
+	if yt.K == types.Nothing || yt.K == types.Invalid && c.elselessJumps(x.Y) {
+		// x ?: return: the code after it sees x not null.
+		c.scope.narrows = append(c.scope.narrows, c.elvisNonNull(x.X)...)
+	}
+	if yt.P {
+		// a ?: javaCall() is of a platform type, as the Java value:
+		// null if both are, and unchecked where a T? is expected.
+		t = t.Platform()
+	}
+	if isRaw(t) && javaClass(t.C) {
+		// As K2's, whose elvis is a call, the raw type is lost: a
+		// raw Generic's ?: return is a Generic<Any!>, whose generic
+		// methods aren't erased.
+		t = rawLower(t)
+	}
+	return t
+}
+
+// binaryRange checks a range, a..b, a..<b, a until b, a downTo b or
+// r step n.
+func (c *Checker) binaryRange(x *syntax.Binary, want types.Type, allowRange bool) types.Type {
+	if xr, ok := x.X.(*syntax.Binary); x.Op == syntax.STEP && c.u.ext.kotlin && (!ok || !isRangeOp(xr.Op) || xr.Op == syntax.STEP) {
+		// A progression's step: the standard library's infix step, as
+		// in xs.indices step 2.
+		m := &syntax.Member{X: checked(x.X, c.value(x.X, noWant)), Name: "step"}
+		m.P = x.P
+		call := &syntax.Call{Fun: m, Args: []syntax.Expr{x.Y}, Infix: true}
+		call.P = x.P
+		x.Call = call
+		return c.expr(call, want)
+	}
+	var xt types.Type
+	if x.Op != syntax.STEP {
+		// a..b on other types than Int and Char: a.rangeTo(b), and the
+		// standard library's a until b and a downTo b for UInt.
+		xt = c.value(x.X, types.IntType)
+		x.X, xt = builtinBound(x.X, xt)
+		if xt.Flex().K == types.Nothing {
+			// (return) downTo 1u: the other bound's range.
+			yt := c.value(x.Y, noWant)
+			if x.Y = checked(x.Y, yt); !builtinOperand(yt) {
+				xt = yt
+			}
+		}
+		custom := false
+		if (x.Op == syntax.RANGE || x.Op == syntax.RANGE_LT) && c.u.ext.kotlin && xt.Flex().K != types.Nothing && integralBound(xt) {
+			// 1.."a": a rangeTo of the program's, Int.rangeTo(String).
+			if _, ok := x.Y.(*syntax.Checked); !ok {
+				w := types.IntType
+				if f := xt.Flex(); f == types.LongType || f == types.CharType {
+					w = f
 				}
-				name := map[syntax.Kind]string{syntax.RANGE: "rangeTo", syntax.RANGE_LT: "rangeUntil"}[x.Op]
-				call, t := c.opCall(x.P, checked(x.X, xt), name, []syntax.Expr{x.Y}, want)
-				x.Call = call
-				return t
+				yt := c.value(x.Y, w)
+				x.Y, custom = checked(x.Y, yt), !integralBound(yt)
 			}
-			x.X = checked(x.X, xt)
 		}
-		if !allowRange {
-			if c.u.ext.kotlin {
-				return c.rangeValue(x, want)
-			}
-			c.errorf(x.P, "", "ranges are only supported in 'for' loops and 'in' checks")
-		}
-		if x.Op == syntax.STEP {
-			if xr, ok := x.X.(*syntax.Binary); !ok || !isRangeOp(xr.Op) || xr.Op == syntax.STEP {
-				c.errorf(x.P, "", "'step' must follow a range")
-			}
-			rt := c.rangeExpr(x.X)
-			if rt.K != types.Range && rt.K != types.Invalid && c.u.ext.kotlin {
-				// A progression of the standard library's, as 1u..9u:
-				// its infix step.
-				m := &syntax.Member{X: checked(x.X, rt), Name: "step"}
+		if !builtinOperand(xt) || (x.Op == syntax.RANGE || x.Op == syntax.RANGE_LT) && (!integralBound(xt) || custom) {
+			if x.Op == syntax.UNTIL || x.Op == syntax.DOWN_TO {
+				m := &syntax.Member{X: checked(x.X, xt), Name: map[syntax.Kind]string{syntax.UNTIL: "until", syntax.DOWN_TO: "downTo"}[x.Op]}
 				m.P = x.P
 				call := &syntax.Call{Fun: m, Args: []syntax.Expr{x.Y}, Infix: true}
 				call.P = x.P
 				x.Call = call
 				return c.expr(call, want)
 			}
-			if rt.RangeElem() == types.LongType {
-				c.wantType(x.Y, c.value(x.Y, types.LongType), types.LongType)
-			} else {
-				c.wantInt(x.Y, c.value(x.Y, types.IntType))
-			}
-			if rt.K == types.Range {
-				return rt
-			}
-			return types.RangeType
+			name := map[syntax.Kind]string{syntax.RANGE: "rangeTo", syntax.RANGE_LT: "rangeUntil"}[x.Op]
+			call, t := c.opCall(x.P, checked(x.X, xt), name, []syntax.Expr{x.Y}, want)
+			x.Call = call
+			return t
 		}
-		// An Int, a Long or a Char range. One bound of a Long range may
-		// be an Int: 0 until size.
-		// Byte and Short bounds give an Int range, as their rangeTo does.
-		elem := types.IntType
-		switch xt := c.value(x.X, types.IntType).Flex(); {
-		case xt == types.CharType, xt == types.LongType:
-			elem = xt
-		case xt.K == types.Nothing:
-			if yt := x.Y.Type().Flex(); yt == types.CharType || yt == types.LongType {
-				elem = yt
-			}
-		case !isIntLike(xt):
-			c.wantInt(x.X, xt)
-		}
-		yt := c.value(x.Y, elem)
-		if ch, ok := x.Y.(*syntax.Checked); ok && ch.SAM == nil && ch.T == ch.X.Type() {
-			x.Y = ch.X // checked above, and still a constant: 1..100
-		}
-		switch {
-		case yt.Flex().K == types.Nothing:
-		case elem == types.IntType && yt.Flex() == types.LongType:
-			elem = types.LongType
-		case elem == types.LongType && isIntLike(yt), elem == types.IntType && isIntLike(yt):
-		default:
-			c.wantType(x.Y, yt, elem)
-		}
-		return types.RangeOf(elem)
-
-	case syntax.IN, syntax.NOT_IN:
-		if r, ok := x.Y.(*syntax.Binary); !ok || !isRangeOp(r.Op) {
-			return c.containsOp(x)
-		} else if r.Op == syntax.STEP {
-			if c.u.ext.kotlin {
-				// A progression of the standard library's, a value:
-				// y.contains(x), as kotlinc's x in 9 downTo 0 step 3.
-				return c.containsOp(x)
-			}
-			c.errorf(x.Y.Pos(), "", "'in' is only supported with ranges written in place, without 'step'")
-		}
-		rt := c.rangeExpr(x.Y)
-		if rt.K != types.Range && rt.K != types.Invalid {
-			// A range of another type, from rangeTo: y.contains(x).
-			x.Y = checked(x.Y, rt)
-			return c.containsOp(x)
-		}
-		elem := rt.RangeElem()
-		vt := c.value(x.X, elem)
-		x.X, vt = builtinBound(x.X, vt)
-		if c.programContains(vt, elem) {
-			// The program's contains, as ClosedRange<Int>.contains(Long),
-			// comes before the standard library's.
-			x.X, x.Y = checked(x.X, vt), c.rangeAsValue(x.Y.(*syntax.Binary))
-			return c.containsOp(x)
-		}
-		if c.nullableIn(vt, rt) {
-			// The standard library's inline IntRange.contains(Int?).
-			x.X, x.Y = checked(x.X, vt), c.rangeAsValue(x.Y.(*syntax.Binary))
-			return c.containsOp(x)
-		}
-		if !((isIntLike(vt) || vt.Flex() == types.LongType) && isIntOrLong(elem)) {
-			if f := vt.Flex(); f != elem && f.K != types.Invalid && c.u.ext.kotlin {
-				// Another contains of the range's: "s" in 0..1 with
-				// IntRange.contains(String).
-				x.X, x.Y = checked(x.X, vt), c.rangeAsValue(x.Y.(*syntax.Binary))
-				return c.containsOp(x)
-			}
-			c.wantType(x.X, vt, elem)
-		}
-		return types.BoolType
-
-	case syntax.EQ, syntax.NE, syntax.EQ_EQ_EQ, syntax.NOT_EQ_EQ:
-		xt := c.value(x.X, noWant)
-		yWant := xt
-		if l, ok := x.Y.(*syntax.Lambda); ok && l.Ref != nil {
-			// As in Kotlin, a reference compared is checked on its own,
-			// as equals' argument: ::top == Int::intExt.
-			yWant = noWant
-		}
-		if branching(x.Y) {
-			// As in Kotlin, an if or a when compared is resolved on its
-			// own, as equals' argument: s == if (c) 10 else "20".
-			yWant = noWant
-		}
-		if c.clArg(x.Y) != nil || c.clArg(x.X) != nil {
-			// So is a collection literal, as listOf's: list == ["!"].
-			// Nor does one on the left give its type to the right side:
-			// listOf() of [1, 2] == listOf() can't infer its T.
-			yWant = noWant
-		}
-		if call, ok := x.Y.(*syntax.Call); ok && !call.Literal && !call.CL && !c.plugin {
-			// And a call, as equals' argument, an Any?, whose type the
-			// left side's doesn't infer: list == listOf() can't infer
-			// its T, which child == child.transform() infers from its
-			// bound for <T : Base> Base.transform(): T. Not in a
-			// plugin's code, which compares a property with its default
-			// value, of the property's type: emptyMap() for a Map.
-			yWant = types.AnyType.Nullable()
-		}
-		if signedIntLit(x.Y) && !c.plugin {
-			// An integer literal compared is an Int, as on the left: x ==
-			// 3 for a Long x is an error, as 3 == x is. A plugin's code
-			// compares a property with its default value, a literal of
-			// the property's type.
-			yWant = noWant
-		}
-		yt := c.csrCompared(x.Y, yWant)
-		c.csrAmbiguity(x.Y, xt)
-		ne, nw := len(c.errs), len(c.warns)
-		x.OpType = c.castEquality(x, xt, yt)
-		if x.OpType.K != types.Invalid && len(c.errs) == ne && len(c.warns) == nw {
-			c.equalityBoundWarnings(x)
-		}
-		c.noteIdentTypes(x, xt, yt)
-		if len(c.pclaRuns) > 0 {
-			c.pclaFailedEquality(x)
-		}
-		return types.BoolType
+		x.X = checked(x.X, xt)
 	}
+	if !allowRange {
+		if c.u.ext.kotlin {
+			return c.rangeValue(x, want)
+		}
+		c.errorf(x.P, "", "ranges are only supported in 'for' loops and 'in' checks")
+	}
+	if x.Op == syntax.STEP {
+		if xr, ok := x.X.(*syntax.Binary); !ok || !isRangeOp(xr.Op) || xr.Op == syntax.STEP {
+			c.errorf(x.P, "", "'step' must follow a range")
+		}
+		rt := c.rangeExpr(x.X)
+		if rt.K != types.Range && rt.K != types.Invalid && c.u.ext.kotlin {
+			// A progression of the standard library's, as 1u..9u:
+			// its infix step.
+			m := &syntax.Member{X: checked(x.X, rt), Name: "step"}
+			m.P = x.P
+			call := &syntax.Call{Fun: m, Args: []syntax.Expr{x.Y}, Infix: true}
+			call.P = x.P
+			x.Call = call
+			return c.expr(call, want)
+		}
+		if rt.RangeElem() == types.LongType {
+			c.wantType(x.Y, c.value(x.Y, types.LongType), types.LongType)
+		} else {
+			c.wantInt(x.Y, c.value(x.Y, types.IntType))
+		}
+		if rt.K == types.Range {
+			return rt
+		}
+		return types.RangeType
+	}
+	// An Int, a Long or a Char range. One bound of a Long range may
+	// be an Int: 0 until size.
+	// Byte and Short bounds give an Int range, as their rangeTo does.
+	elem := types.IntType
+	switch xt := c.value(x.X, types.IntType).Flex(); {
+	case xt == types.CharType, xt == types.LongType:
+		elem = xt
+	case xt.K == types.Nothing:
+		if yt := x.Y.Type().Flex(); yt == types.CharType || yt == types.LongType {
+			elem = yt
+		}
+	case !isIntLike(xt):
+		c.wantInt(x.X, xt)
+	}
+	yt := c.value(x.Y, elem)
+	if ch, ok := x.Y.(*syntax.Checked); ok && ch.SAM == nil && ch.T == ch.X.Type() {
+		x.Y = ch.X // checked above, and still a constant: 1..100
+	}
+	switch {
+	case yt.Flex().K == types.Nothing:
+	case elem == types.IntType && yt.Flex() == types.LongType:
+		elem = types.LongType
+	case elem == types.LongType && isIntLike(yt), elem == types.IntType && isIntLike(yt):
+	default:
+		c.wantType(x.Y, yt, elem)
+	}
+	return types.RangeOf(elem)
+}
 
+// binaryIn checks a in b and a !in b.
+func (c *Checker) binaryIn(x *syntax.Binary) types.Type {
+	if r, ok := x.Y.(*syntax.Binary); !ok || !isRangeOp(r.Op) {
+		return c.containsOp(x)
+	} else if r.Op == syntax.STEP {
+		if c.u.ext.kotlin {
+			// A progression of the standard library's, a value:
+			// y.contains(x), as kotlinc's x in 9 downTo 0 step 3.
+			return c.containsOp(x)
+		}
+		c.errorf(x.Y.Pos(), "", "'in' is only supported with ranges written in place, without 'step'")
+	}
+	rt := c.rangeExpr(x.Y)
+	if rt.K != types.Range && rt.K != types.Invalid {
+		// A range of another type, from rangeTo: y.contains(x).
+		x.Y = checked(x.Y, rt)
+		return c.containsOp(x)
+	}
+	elem := rt.RangeElem()
+	vt := c.value(x.X, elem)
+	x.X, vt = builtinBound(x.X, vt)
+	if c.programContains(vt, elem) {
+		// The program's contains, as ClosedRange<Int>.contains(Long),
+		// comes before the standard library's.
+		x.X, x.Y = checked(x.X, vt), c.rangeAsValue(x.Y.(*syntax.Binary))
+		return c.containsOp(x)
+	}
+	if c.nullableIn(vt, rt) {
+		// The standard library's inline IntRange.contains(Int?).
+		x.X, x.Y = checked(x.X, vt), c.rangeAsValue(x.Y.(*syntax.Binary))
+		return c.containsOp(x)
+	}
+	if !((isIntLike(vt) || vt.Flex() == types.LongType) && isIntOrLong(elem)) {
+		if f := vt.Flex(); f != elem && f.K != types.Invalid && c.u.ext.kotlin {
+			// Another contains of the range's: "s" in 0..1 with
+			// IntRange.contains(String).
+			x.X, x.Y = checked(x.X, vt), c.rangeAsValue(x.Y.(*syntax.Binary))
+			return c.containsOp(x)
+		}
+		c.wantType(x.X, vt, elem)
+	}
+	return types.BoolType
+}
+
+// binaryEquality checks ==, !=, === and !==.
+func (c *Checker) binaryEquality(x *syntax.Binary) types.Type {
+	xt := c.value(x.X, noWant)
+	yWant := xt
+	if l, ok := x.Y.(*syntax.Lambda); ok && l.Ref != nil {
+		// As in Kotlin, a reference compared is checked on its own,
+		// as equals' argument: ::top == Int::intExt.
+		yWant = noWant
+	}
+	if branching(x.Y) {
+		// As in Kotlin, an if or a when compared is resolved on its
+		// own, as equals' argument: s == if (c) 10 else "20".
+		yWant = noWant
+	}
+	if c.clArg(x.Y) != nil || c.clArg(x.X) != nil {
+		// So is a collection literal, as listOf's: list == ["!"].
+		// Nor does one on the left give its type to the right side:
+		// listOf() of [1, 2] == listOf() can't infer its T.
+		yWant = noWant
+	}
+	if call, ok := x.Y.(*syntax.Call); ok && !call.Literal && !call.CL && !c.plugin {
+		// And a call, as equals' argument, an Any?, whose type the
+		// left side's doesn't infer: list == listOf() can't infer
+		// its T, which child == child.transform() infers from its
+		// bound for <T : Base> Base.transform(): T. Not in a
+		// plugin's code, which compares a property with its default
+		// value, of the property's type: emptyMap() for a Map.
+		yWant = types.AnyType.Nullable()
+	}
+	if signedIntLit(x.Y) && !c.plugin {
+		// An integer literal compared is an Int, as on the left: x ==
+		// 3 for a Long x is an error, as 3 == x is. A plugin's code
+		// compares a property with its default value, a literal of
+		// the property's type.
+		yWant = noWant
+	}
+	yt := c.csrCompared(x.Y, yWant)
+	c.csrAmbiguity(x.Y, xt)
+	ne, nw := len(c.errs), len(c.warns)
+	x.OpType = c.castEquality(x, xt, yt)
+	if x.OpType.K != types.Invalid && len(c.errs) == ne && len(c.warns) == nw {
+		c.equalityBoundWarnings(x)
+	}
+	c.noteIdentTypes(x, xt, yt)
+	if len(c.pclaRuns) > 0 {
+		c.pclaFailedEquality(x)
+	}
+	return types.BoolType
+}
+
+// binaryOperator checks the arithmetic and comparison operators, of
+// builtin types or by their operator functions.
+func (c *Checker) binaryOperator(x *syntax.Binary, want types.Type) types.Type {
 	opWant := noWant
 	if want.NonNull() == types.LongType && literalArith(x) {
 		// Arithmetic of integer literals is a Long where one is

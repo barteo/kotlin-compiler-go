@@ -57,39 +57,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	c.push() // the subject variable's scope
 	defer c.pop()
 	if x.Subject != nil {
-		if x.SubjVar != "" {
-			if x.SubjType != nil {
-				declared := c.resolveType(x.SubjType)
-				c.assignable(c.value(x.Subject, declared), declared, x.Subject.Pos(), "INITIALIZER_TYPE_MISMATCH")
-				st = declared
-			} else {
-				st = c.value(x.Subject, noWant)
-			}
-			// when (val y: Any), recovered: as kotlinc, y has no value.
-			x.SubjSym = &types.VarSym{Name: x.SubjVar, Type: st, Kind: types.Local, Deferred: syntax.IsInvalid(x.Subject)}
-			if x.SubjSym.Deferred {
-				c.deferred++
-			}
-			c.scope.declare(x.SubjSym)
-			c.bindValue(x.SubjSym, x.Subject, x.SubjType != nil)
-			subj, hasSubj = narrow{sym: x.SubjSym, t: st}, true
-		} else {
-			st = c.value(x.Subject, noWant)
-			x.SubjSym = &types.VarSym{Name: "<subject>", Type: st, Kind: types.Local}
-			subj, hasSubj = c.narrowKeyOf(x.Subject)
-			if sk, ok := c.shadowKeyOf(x.Subject); !hasSubj && ok {
-				// A property that isn't stable, whose smart casts only
-				// report its reads (see shadowKeyOf): ctx.doJob(2) in
-				// when (ctx) { is CtxImpl -> } of an open val ctx.
-				subj, hasSubj, unstableSubj = sk, true, true
-			}
-			if !hasSubj {
-				// Not a stable value, but the subject's own value, which the
-				// conditions test, is: not null after null -> in
-				// when (getDateOrNull()) { null -> 0; in a..b -> 1 }.
-				subj, hasSubj = narrow{sym: x.SubjSym, t: st}, true
-			}
-		}
+		st, subj, hasSubj, unstableSubj = c.whenSubject(x)
 	}
 	hasElse := false
 	var cov coverage
@@ -569,18 +537,8 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		return types.UnitType
 	}
 	if !hasElse {
-		// Exhaustive without else: falling through the branches can't
-		// happen, but the JVM needs code there.
-		x.NoMatch = "java/lang/IllegalStateException"
-		if c.u.ext.kotlin {
-			x.NoMatch = "kotlin/NoWhenBranchMatchedException"
-			// Kotlin 2.5 (NoWhenBranchMatchedExceptionWithMessage)
-			// passes the subject to the standard library's function,
-			// which names it in the message, from API version 2.5.
-			if x.Subject != nil && !c.newerThanAPI("2.5") {
-				x.NoMatch = noWhenBranchThrower
-			}
-		}
+		// Exhaustive without else: see setNoMatch.
+		c.setNoMatch(x)
 	}
 	if !valueUsed {
 		bodies := make([]*syntax.Block, len(x.Branches))
@@ -614,6 +572,63 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		c.noteBranchJoin(x, result)
 	}
 	return result
+}
+
+// whenSubject checks the subject of when (x) or when (val y = x) and
+// declares its variable. It returns the subject's type, the stable value
+// whose smart casts the conditions make, whether there is one, and
+// whether it is a property that isn't stable (see shadowKeyOf).
+func (c *Checker) whenSubject(x *syntax.When) (st types.Type, subj narrow, hasSubj, unstableSubj bool) {
+	if x.SubjVar != "" {
+		if x.SubjType != nil {
+			declared := c.resolveType(x.SubjType)
+			c.assignable(c.value(x.Subject, declared), declared, x.Subject.Pos(), "INITIALIZER_TYPE_MISMATCH")
+			st = declared
+		} else {
+			st = c.value(x.Subject, noWant)
+		}
+		// when (val y: Any), recovered: as kotlinc, y has no value.
+		x.SubjSym = &types.VarSym{Name: x.SubjVar, Type: st, Kind: types.Local, Deferred: syntax.IsInvalid(x.Subject)}
+		if x.SubjSym.Deferred {
+			c.deferred++
+		}
+		c.scope.declare(x.SubjSym)
+		c.bindValue(x.SubjSym, x.Subject, x.SubjType != nil)
+		subj, hasSubj = narrow{sym: x.SubjSym, t: st}, true
+	} else {
+		st = c.value(x.Subject, noWant)
+		x.SubjSym = &types.VarSym{Name: "<subject>", Type: st, Kind: types.Local}
+		subj, hasSubj = c.narrowKeyOf(x.Subject)
+		if sk, ok := c.shadowKeyOf(x.Subject); !hasSubj && ok {
+			// A property that isn't stable, whose smart casts only
+			// report its reads (see shadowKeyOf): ctx.doJob(2) in
+			// when (ctx) { is CtxImpl -> } of an open val ctx.
+			subj, hasSubj, unstableSubj = sk, true, true
+		}
+		if !hasSubj {
+			// Not a stable value, but the subject's own value, which the
+			// conditions test, is: not null after null -> in
+			// when (getDateOrNull()) { null -> 0; in a..b -> 1 }.
+			subj, hasSubj = narrow{sym: x.SubjSym, t: st}, true
+		}
+	}
+	return st, subj, hasSubj, unstableSubj
+}
+
+// setNoMatch sets what an exhaustive when without else throws if no
+// branch matches: falling through the branches can't happen, but the JVM
+// needs code there.
+func (c *Checker) setNoMatch(x *syntax.When) {
+	x.NoMatch = "java/lang/IllegalStateException"
+	if c.u.ext.kotlin {
+		x.NoMatch = "kotlin/NoWhenBranchMatchedException"
+		// Kotlin 2.5 (NoWhenBranchMatchedExceptionWithMessage)
+		// passes the subject to the standard library's function,
+		// which names it in the message, from API version 2.5.
+		if x.Subject != nil && !c.newerThanAPI("2.5") {
+			x.NoMatch = noWhenBranchThrower
+		}
+	}
 }
 
 // joinIs returns the common supertype of the types of a when branch's
