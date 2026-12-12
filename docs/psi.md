@@ -110,7 +110,7 @@ is the path that is to replace `syntax`: a reused `psi.Parser` in its
 compile mode, which builds a tree without trivia and parses blocks where
 they occur rather than collapsing and reparsing them (`TestEagerLazySame`
 checks that this gives the same tree), lowered without provenance by
-`lower.Compile`. The token parser is
+`lower.Compiler`. The token parser is
 removed only when both gates hold:
 
 - `psi-compile` is no slower than `syntax` in `BenchmarkFrontends`, and
@@ -340,6 +340,49 @@ allocations, with no single site above 10%.
   next `/` or `*` in one loop rather than one character per call of
   `next`: lexing coroutines, about half comments, goes from 12.7 to 6.8
   ms (testdata, with few comments, is unchanged at about 26 ms).
+
+- **Bottom-up lowering.** `Parser.ParseInto` gives the compile tree to
+  a `psimode.Sink` node by node, in post-order, as it is written, and
+  `lower.Compiler` lowers it as it comes (`internal/lower/bottomup.go`
+  and `bu_*.go`): each node's action builds its AST from its children's
+  values, on a stack. A node whose lowering depends on where it is (a
+  declaration, a type, a parameter list, modifiers) keeps its children
+  for the node around it, which lowers them with a port of the top-down
+  code. Annotations that psi puts on a statement's leftmost operand wait
+  until it is known whether a statement takes them; anonymous functions
+  are numbered in source order at the end. Whatever the bottom-up
+  lowering doesn't cover, and every error the top-down lowering would
+  report, declines: the parse is then written as events
+  (`Parser.WriteEvents`, without parsing again) and lowered top-down, so
+  the result is the same by construction. `TestCompileSame` and
+  `FuzzCompileSame` check `Compiler` against `File`, and
+  `FuzzBottomUpSame` mutates the test files and checks the bottom-up
+  lowering against the top-down one on the same tree (1.8M inputs, no
+  difference). No file of kotlinx-coroutines-core declines; 28 of the
+  1634 test files do, all but 8 with errors.
+
+  It gains less than projected: the sink costs about what writing the
+  tree did (5.5 ms for coroutines), and the actions about 15 ms, most of
+  it building the AST, so of the tree's 8 ms and the navigation's 4 ms,
+  little is left once deferred children are copied and the stack is
+  kept. Entries hold no pointers (values are in a side table), so the
+  stack and the chunks of deferred children, kept between files, take no
+  write barriers and no GC scanning. `BenchmarkFrontends` (minima of 4
+  to 5 alternating runs, on a machine whose timings vary by 10%) gives
+  `psi-compile` 42 to 49 ms for coroutines against `syntax`'s 25 to 29
+  and the top-down path's (`psi-topdown`) 45 to 50, and 199 to 237 ms
+  for testdata against 113 to 119 and 206 to 235: 1.7 and 2 times
+  `syntax`, with 113k and 507k allocations against 99k and 483k. G1 is
+  out of reach: psi's lexer and grammar alone take about as long as
+  `syntax`'s whole parse.
+
+  For `kc` on kotlinx-coroutines-core (`Compiler` in the driver, medians
+  of 10 runs, two rounds), the wall time is the same as with `syntax`
+  within the noise (707 and 706 ms, 726 and 732 ms at `-j 1`; 482 and
+  466, 492 and 496 ms at `-j 4`), but the `parse` phase is 14 to 20 ms
+  longer at `-j 1` (65 against 79 to 86 ms) and 16 to 21 ms at `-j 4`
+  (36 against 52 to 57 ms): 2 to 4% of the wall time, at or above the
+  2% budget. The class files are identical.
 
 ## analysis
 
