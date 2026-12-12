@@ -491,15 +491,15 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 `kc` agrees with `kotlinc` on every diagnostics test it runs.
 
 It reports 29,646 of the 29,660 expected errors (99.95%) on their
-lines, 28,950 of them (97.6%) under the names `kotlinc` gives them (the
+lines, 28,952 of them (97.6%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,591 of the 5,634 expected warnings (99.2%), with 5 warnings on
+and 5,592 of the 5,634 expected warnings (99.3%), with 5 warnings on
 lines that expect none: two of a JDK 17 test that `kc` runs on a later
 JDK, which deprecates more, one of the test infrastructure's mock JDK,
 whose `Object.finalize` isn't deprecated, and two where `kotlinc`
 resolves a call to another function (see
-[unsupported.md](unsupported.md)). It reports 112 errors on lines that
+[unsupported.md](unsupported.md)). It reports 91 errors on lines that
 expect none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 three of them where it rejects a union type in a signature, which
 `kotlinc`'s JVM backend fails on with no error on a line.
