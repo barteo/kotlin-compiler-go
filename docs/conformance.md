@@ -323,7 +323,14 @@ Four things differ from the test infrastructure:
   `LANGUAGE_FEATURE_TOGGLED_IDENTICAL`, the same markup for both), and
   skips the test when the features are mixed or one isn't a feature.
 - **The JDK.** A test with `JDK_KIND: FULL_JDK_21` runs as one with
-  `FULL_JDK`, since the harness runs on JDK 21; other JDK versions and
+  `FULL_JDK`, since the harness runs on JDK 21. One with an earlier JDK,
+  `FULL_JDK_11` or `FULL_JDK_17`, or in `tests/testsWithJava17/`, which
+  the test infrastructure compiles against JDK 17, runs against that
+  release's API with `-Xjdk-release`, as does a module with
+  `JDK_RELEASE`. The JDK's `ct.sym` has only the API, so a test of an
+  earlier JDK that uses its internals (it expects
+  `JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE`) is skipped, as is one whose
+  `JDK_RELEASE` is later than its JDK. A later JDK (`FULL_JDK_25`) and
   `MODIFIED_MOCK_JDK` are skipped.
 - **`ALLOW_KOTLIN_PACKAGE`.** A test with the directive runs with
   `-Xallow-kotlin-package`, as do those of `withAllowedKotlinPackage/`:
