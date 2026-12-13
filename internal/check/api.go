@@ -489,6 +489,9 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		}
 		c.wrappedLHSErrors()
 		c.inferredActualTypes()
+		if !opts.Signatures && opts.Warnings {
+			c.expectIgnorability()
+		}
 		c.returnValueChecks(!opts.Signatures && opts.Warnings)
 		c.checkNames(!opts.Signatures && opts.Warnings)
 		if !opts.Signatures && opts.Warnings {

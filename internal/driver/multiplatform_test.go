@@ -162,3 +162,58 @@ func TestExpectActualClassesInBeta(t *testing.T) {
 		}
 	}
 }
+
+// TestActualIgnorability checks that an actual declaration whose return
+// value status doesn't match its expect declaration's is warned of, as
+// kotlinc does: on the member, or on the class for an inherited one.
+func TestActualIgnorability(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(c, []byte(`@file:MustUseReturnValues
+expect class C() {
+    fun x(): String
+    fun u()
+}
+expect class D() {
+    fun y(): String
+}
+expect fun f(): String
+@IgnorableReturnValue expect fun g(): String
+`), 0o644)
+	os.WriteFile(p, []byte(`@MustUseReturnValues
+actual class C actual constructor() {
+    @IgnorableReturnValue actual fun x(): String = ""
+    @IgnorableReturnValue actual fun u() {}
+}
+@MustUseReturnValues
+open class Base {
+    @IgnorableReturnValue fun y(): String = ""
+}
+@MustUseReturnValues
+actual class D : Base()
+actual fun f(): String = ""
+actual fun g(): String = ""
+`), 0o644)
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+	var warns []*syntax.Error
+	if err := compile([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs, ExpectActualClasses: true, ReturnValues: check.ReturnValueCheck}, &warns); err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	var got []string
+	for _, w := range warns {
+		if w.Name == "ACTUAL_IGNORABILITY_NOT_MATCH_EXPECT" {
+			got = append(got, fmt.Sprintf("%s:%d:%d", filepath.Base(w.File), w.Pos.Line, w.Pos.Col))
+		}
+	}
+	slices.Sort(got)
+	// x is ignorable for a must-use expect, as is D's inherited y, and f
+	// is unspecified; u returns Unit, and g may be unspecified.
+	want := []string{"platform.kt:11:14", "platform.kt:12:12", "platform.kt:3:38"}
+	if !slices.Equal(got, want) {
+		t.Errorf("warnings at %v, want %v", got, want)
+	}
+}

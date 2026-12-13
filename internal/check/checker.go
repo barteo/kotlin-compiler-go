@@ -294,6 +294,9 @@ type contractInfo struct {
 	// inferredActuals are the expect and actual declarations whose types
 	// inferredActualTypes compares, once the actual one's is inferred.
 	inferredActuals []inferredActual
+	// expectPairs are the expect declarations and the actual ones of this
+	// file they match, which expectIgnorability compares.
+	expectPairs []expectPair
 	// contractCalls are, by body, the calls of the contract's builder
 	// functions, returns, implies, callsInPlace and the like, which are
 	// @ExperimentalContracts too.
