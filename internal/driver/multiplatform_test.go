@@ -319,3 +319,43 @@ expect annotation class B(val s: String) {
 		t.Errorf("an unknown annotation: error %v, want unresolved reference", err)
 	}
 }
+
+// TestHiddenActual checks that an actual function deprecated with level
+// HIDDEN, whose expect function isn't, is visible to common code, which
+// calls the expect function in K2, and not to the platform's.
+func TestHiddenActual(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(c, []byte("expect fun warn(): String\nexpect fun error(): String\nexpect fun hidden(): String\nfun common() = warn() + error() + hidden()\n"), 0o644)
+	actuals := `@Deprecated("", level = DeprecationLevel.WARNING)
+actual fun warn(): String = "O"
+@Deprecated("", level = DeprecationLevel.ERROR)
+actual fun error(): String = "K"
+@Deprecated("", level = DeprecationLevel.HIDDEN)
+actual fun hidden(): String = ""
+`
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+	for _, tc := range []struct{ platform, want string }{
+		{actuals + "fun box() = common()\n", ""},
+		{actuals + "fun box() = hidden()\n", "platform.kt:7:13: unresolved reference: hidden"},
+	} {
+		os.WriteFile(p, []byte(tc.platform), 0o644)
+		var warns []*syntax.Error
+		err := compile([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs}, &warns)
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("compile: %v", err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("error %v, want %q", err, tc.want)
+		}
+		for _, w := range warns {
+			if strings.HasPrefix(w.Name, "DEPRECATION") && filepath.Base(w.File) == "common.kt" {
+				t.Errorf("warning in common code: %v", w)
+			}
+		}
+	}
+}

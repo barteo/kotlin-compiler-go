@@ -571,8 +571,8 @@ own tests.
   - In a module with a syntax error, only that error and the checks of
     its own file are reported, without the expect/actual matching
     (`nestedTypeAliases/kmp.kt`).
-  - An actual declaration `@Deprecated(level = HIDDEN)` hides the
-    expect one from common code too
+  - An actual property or class `@Deprecated(level = HIDDEN)` hides the
+    expect one from common code too; an actual function doesn't
     (`deprecatedAnnotationOnlyOnActual_useInCommon`).
   - The experimental features `ExpectRefinement` and
     `DirectJavaActualization` can't be turned on.
