@@ -810,11 +810,17 @@ type FunDecl struct {
 	// return before its end: its body, if it has no restart group, runs
 	// in a replace group.
 	Group bool
+	// VirtualInline is set by the checker on an inline member that can be
+	// overridden, open or an interface's, whose DECLARATION_CANT_BE_INLINED
+	// a @Suppress silences: as kotlinc does, a call copies its body, the
+	// one the call resolves to, whatever the receiver's class.
+	VirtualInline bool
 }
 
 // SourceInline returns the declaration of f if a call of f copies its
 // body: an inline function of the program, top-level or a member that
-// can't be overridden: final, or private to an interface.
+// can't be overridden: final, or private to an interface; or a virtual
+// one whose error is suppressed (see FunDecl.VirtualInline).
 func SourceInline(f *types.FunSym) *FunDecl {
 	if f == nil {
 		return nil
@@ -823,7 +829,7 @@ func SourceInline(f *types.FunSym) *FunDecl {
 	if !ok || !d.Inline || d.Body == nil && d.ExprBody == nil || d.Inlinable == nil {
 		return nil
 	}
-	if f.Owner != nil && !f.Final && !(f.Owner.Interface && d.Visibility == Private) && !(f.Owner.Final && d.Override && !d.Open && !d.Abstract) {
+	if f.Owner != nil && !f.Final && !d.VirtualInline && !(f.Owner.Interface && d.Visibility == Private) && !(f.Owner.Final && d.Override && !d.Open && !d.Abstract) {
 		return nil
 	}
 	return d

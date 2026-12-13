@@ -740,6 +740,15 @@ Java classes directly for the rest. Also:
   function object, where `kotlinc` copies the lambda into theirs. A call
   of a suspend function in a lambda that `kotlinc` inlines into a suspend
   function or lambda and `kc` doesn't is reported as not supported.
+- Open and interface inline members, which `kotlinc` accepts with
+  `@Suppress("DECLARATION_CANT_BE_INLINED")`, are inlined from the
+  declaration a call resolves to, as with `kotlinc`, and stay virtual
+  methods. Their overrides are `ACCIDENTAL_OVERRIDE` errors, as
+  `kotlinc`'s JVM back end reports them. Calls of `abstract inline`
+  members, which `kotlinc`'s back end fails to inline, are reported as
+  not supported, and so are calls of a library interface's inline member
+  compiled without JVM default methods (`-jvm-default=disable`), whose
+  body is only in `DefaultImpls`.
 
 ## Coroutines
 
@@ -1306,10 +1315,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - An object expression in the program's inline function is one class for
   all copies, using a crossinline lambda as a function object; `kotlinc`
   copies the class per call.
-- A library interface's inline member is called as an ordinary method.
-  In the program, open and interface inline members are errors, even
-  with `@Suppress("DECLARATION_CANT_BE_INLINED")`, which `kotlinc`
-  accepts.
+- The `DefaultImpls` method of the program's interface inline member
+  (under `-jvm-default=enable`) calls the default method through a
+  synthetic `access$name$jd`; `kotlinc` copies the body there.
 
 **Coroutines**
 
