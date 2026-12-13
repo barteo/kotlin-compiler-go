@@ -342,6 +342,9 @@ type Options struct {
 	// as kotlinc's without -Xmulti-platform: the expect and actual
 	// modifiers are errors (NOT_A_MULTIPLATFORM_COMPILATION).
 	NotMultiplatform bool
+	// Fragments are the fragments of a multiplatform module, nil for a
+	// compilation of one: see Fragment.
+	Fragments []Fragment
 	// JvmExposeBoxed is kotlinc's -Xjvm-expose-boxed: every declaration
 	// that @JvmExposeBoxed could expose is exposed, as if its class had
 	// the annotation, and those it can't are left as they are.

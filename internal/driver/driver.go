@@ -126,6 +126,9 @@ type Options struct {
 	// MultiPlatform is kotlinc's -Xmulti-platform: the sources may have
 	// expect and actual declarations, which are otherwise errors.
 	MultiPlatform bool
+	// Fragments are the multiplatform module's fragments, as
+	// FragmentArgs.Fragments returns them: see check.Fragment.
+	Fragments []check.Fragment
 	// JvmExposeBoxed is kotlinc's -Xjvm-expose-boxed: see
 	// check.Options.
 	JvmExposeBoxed bool
@@ -565,7 +568,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	}
 	checked, _ := check.CheckOptions(context.Background(), files, r.lib, opts.Jobs, nil, check.Options{Warnings: !opts.NoWarn,
 		JVMTarget: major, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings,
-		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform, ReturnValues: opts.ReturnValues, JvmExposeBoxed: opts.JvmExposeBoxed, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features})
+		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform, Fragments: opts.Fragments, ReturnValues: opts.ReturnValues, JvmExposeBoxed: opts.JvmExposeBoxed, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features})
 	for _, e := range checked {
 		if e.IsWarning() {
 			*warnings = append(*warnings, e)

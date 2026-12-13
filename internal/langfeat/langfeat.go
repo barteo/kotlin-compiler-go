@@ -70,6 +70,10 @@ const (
 	// x|.f() (experimental, test-only: no flag but -XXLanguage).
 	RichErrors
 	ForbidParenthesizedLhsInAssignments
+	// MultiPlatformProjects: expect and actual declarations, and the
+	// fragments of a multiplatform module, as kotlinc's -Xmulti-platform
+	// (experimental).
+	MultiPlatformProjects
 	numFeatures
 )
 
@@ -89,6 +93,7 @@ var names = [numFeatures]string{
 	StrictEquals:                                             "StrictEquals",
 	RichErrors:                                               "RichErrors",
 	ForbidParenthesizedLhsInAssignments:                      "ForbidParenthesizedLhsInAssignments",
+	MultiPlatformProjects:                                    "MultiPlatformProjects",
 }
 
 // String is kotlinc's name of the feature.
@@ -185,6 +190,11 @@ func (a *Args) CompanionBlocksFlag() {
 // -Xcompanion-blocks-and-extensions.
 func (a *Args) CompanionBlocksAndExtensionsFlag() {
 	a.set = a.set.With(CompanionBlocks, true).With(CompanionExtensions, true)
+}
+
+// MultiPlatformFlag takes kotlinc's -Xmulti-platform.
+func (a *Args) MultiPlatformFlag() {
+	a.set = a.set.With(MultiPlatformProjects, true)
 }
 
 // CollectionLiteralsFlag takes kotlinc's -Xcollection-literals.

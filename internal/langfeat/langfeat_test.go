@@ -78,7 +78,7 @@ func TestArgsErrors(t *testing.T) {
 		{"-CompanionBlocks", 1, 0},     // off already
 		{"+StrictEquals", 1, 0},
 		{"+StrictEqualsForStructuralClasses", 1, 1},
-		{"+MultiPlatformProjects", 1, 1},
+		{"+ExpectRefinement", 1, 1},
 		{"-ContextParameters", 1, 1},
 	} {
 		var a Args

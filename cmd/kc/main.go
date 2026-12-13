@@ -172,7 +172,20 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	explicitAPI := flags.String("Xexplicit-api", "disable", "kotlinc's explicit API mode: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its visibility or its inferred type, or disable")
 	explicitReturnTypes := flags.String("XXexplicit-return-types", "disable", "as kotlinc's -XXexplicit-return-types: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its inferred type, or disable")
 	returnValues := flags.String("Xreturn-value-checker", "default", "kotlinc's return value checker: check (warn of the unused values of calls of must-use declarations, the default), full (also make the program's declarations must-use) or disable")
-	multiPlatform := flags.Bool("Xmulti-platform", false, "compile multiplatform sources' expect and actual declarations, as kotlinc's -Xmulti-platform, without which they are errors")
+	flags.BoolFunc("Xmulti-platform", "compile multiplatform sources' expect and actual declarations, as kotlinc's -Xmulti-platform, without which they are errors", func(v string) error {
+		if v != "false" {
+			langArgs.MultiPlatformFlag()
+		}
+		return nil
+	})
+	var fragmentArgs driver.FragmentArgs
+	flags.Func("Xfragments", "the fragments (source sets) of a multiplatform module, as kotlinc's -Xfragments: names separated by commas; implies -Xmulti-platform", func(v string) error {
+		langArgs.MultiPlatformFlag()
+		return fragmentArgs.Names(v)
+	})
+	flags.Func("Xfragment-sources", "the source files of the fragments, as kotlinc's -Xfragment-sources: fragment:path, separated by commas", fragmentArgs.Sources)
+	flags.Func("Xfragment-refines", "which fragments refine which, as kotlinc's -Xfragment-refines: fragment:refined, separated by commas", fragmentArgs.Refines)
+	flags.Func("Xcommon-sources", "the source files of the common fragment, as kotlinc's -Xcommon-sources: paths separated by commas; the others are the platform fragment's", fragmentArgs.Common)
 	apiVersion := flags.String("api-version", "", "the version of the Kotlin standard library's API the program may use, as kotlinc's -api-version: 2.2 to 2.5 (default 2.5, or the standard library's if older). Declarations of a later @SinceKotlin version are unavailable, and @DeprecatedSinceKotlin's versions are judged against it")
 	var jsr305 []string
 	flags.Func("Xjsr305", "the report level of JSR-305's nicknames and defaults, as kotlinc's -Xjsr305: ignore, warn (the default) or strict; under-migration:level for those annotated @UnderMigration; @fq.Name:level for one annotation class; may be repeated, or a list separated by commas", func(v string) error {
@@ -356,8 +369,12 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	}
 	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, StringConcat: *stringConcat, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, JDKRelease: releaseNum, ModuleName: *moduleName,
 		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", Parcelize: *parcelize, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: metroOptions, Debug: *debug, OptIns: optIns,
-		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, MultiPlatform: *multiPlatform, JvmExposeBoxed: *jvmExposeBoxed, AllowKotlinPackage: *allowKotlinPackage, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
+		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, MultiPlatform: languageFeatures.On(langfeat.MultiPlatformProjects), JvmExposeBoxed: *jvmExposeBoxed, AllowKotlinPackage: *allowKotlinPackage, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
 		Features: languageFeatures, NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
+	if opts.Fragments, err = fragmentArgs.Fragments(); err != nil {
+		fmt.Fprintln(stderr, "kc: error:", err)
+		return 2, nil
+	}
 	if classPath != "" {
 		opts.ClassPath = filepath.SplitList(classPath)
 	}
