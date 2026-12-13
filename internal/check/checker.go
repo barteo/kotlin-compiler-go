@@ -298,6 +298,9 @@ type contractInfo struct {
 	// file they match, which expectIgnorability, expectAnnotations and
 	// expectEqualityBounds compare.
 	expectPairs []expectPair
+	// annotName is the name of the annotation whose arguments
+	// annotationValues checks, as written.
+	annotName string
 	// inCommon is set on the checker of a file of a common fragment,
 	// one another refines.
 	inCommon bool

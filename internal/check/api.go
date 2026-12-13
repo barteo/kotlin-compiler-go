@@ -490,6 +490,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.wrappedLHSErrors()
 		c.inferredActualTypes()
 		c.expectEqualityBounds()
+		c.expectAnnotationDefaults()
 		if !opts.Signatures && opts.Warnings {
 			c.expectIgnorability()
 			c.expectAnnotations()

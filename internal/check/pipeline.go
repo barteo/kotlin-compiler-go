@@ -55,6 +55,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	}
 	unaliasAnnotations(files)
 	u.expectDefaults = inheritDefaults(files)
+	u.expectAnnotParams = expectAnnotationParams(files)
 	dropContracts(checkers)
 	if u.parcelize {
 		u.parcelSealed = parcelizeSealed(checkers)

@@ -3,7 +3,6 @@ package check
 import (
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 
@@ -721,13 +720,7 @@ func elemKey(el syntax.AnnotationElem) (string, bool) {
 		return "class:" + cl.Class.String(), cl.Class.K != types.Invalid
 	}
 	if v, ok := codegen.RequiredConstValue(el.X); ok {
-		switch v := v.(type) {
-		case float64:
-			return fmt.Sprintf("d:%x", math.Float64bits(v)), true
-		case float32:
-			return fmt.Sprintf("f:%x", math.Float32bits(v)), true
-		}
-		return fmt.Sprintf("%T:%#v", v, v), true
+		return constKey(v)
 	}
 	t := el.X.Type()
 	if t.K == types.Class && t.C != nil {
