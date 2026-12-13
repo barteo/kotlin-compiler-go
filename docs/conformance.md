@@ -504,7 +504,7 @@ there lacks), 4 are in code `kc`'s parser recovery leaves out, and 6 are
 differences [unsupported.md](unsupported.md) describes.
 
 It reports 29,912 of the 29,924 expected errors (99.96%) on their
-lines, 29,260 of them (97.8%) under the names `kotlinc` gives them (the
+lines, 29,272 of them (97.8%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 5,642 of the 5,667 expected warnings (99.6%), with 2 warnings on
