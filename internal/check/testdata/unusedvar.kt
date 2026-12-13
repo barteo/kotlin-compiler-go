@@ -642,3 +642,100 @@ fun whileTrueKillsThenBreaks(): Int {
     }
     return n
 }
+
+// kotlinc's CanBeValChecker doesn't see the writes of the local variables
+// of a class's initialization (classInitVars): its init blocks, property
+// initializers and secondary constructors, and what is in them, and its
+// companion object's initialization and its enum entries' bodies.
+class Ci1(val p: Int) {
+    init {
+        var a = 0 // CAN_BE_VAL
+        a++
+        var b = 0 // CAN_BE_VAL CAN_BE_VAL_DELAYED_INITIALIZATION
+        use(a + b)
+        var c: Int // CAN_BE_VAL_DELAYED_INITIALIZATION VARIABLE_NEVER_READ
+        c = 1 // ASSIGNED_VALUE_IS_NEVER_READ
+        c = 2 // ASSIGNED_VALUE_IS_NEVER_READ
+        lateinit var d: String // CAN_BE_VAL_LATEINIT
+        d = "" // ASSIGNED_VALUE_IS_NEVER_READ
+        d = "x"
+        use(d)
+        var (e, f) = 1 to 2 // CAN_BE_VAL
+        e++
+        use(e + f)
+        run {
+            var g = 0 // CAN_BE_VAL
+            g++
+            use(g)
+        }
+        class L {
+            fun h() {
+                var i = 0 // CAN_BE_VAL
+                i++
+                use(i)
+            }
+        }
+    }
+    val q = run2 {
+        var j = 0 // CAN_BE_VAL
+        j += 2
+        j
+    }
+    constructor() : this(1) {
+        var k = 0 // CAN_BE_VAL VARIABLE_INITIALIZER_IS_REDUNDANT
+        k = 2
+        use(k)
+    }
+    fun m() {
+        var n = 0
+        n++
+        use(n)
+    }
+    companion object {
+        init {
+            var o = 0 // CAN_BE_VAL_DELAYED_INITIALIZATION
+            o++
+            use(o)
+        }
+        fun r() {
+            var s = 0
+            s++
+            use(s)
+        }
+    }
+}
+object Ci2 {
+    init {
+        var a = 0
+        a++
+        use(a)
+    }
+    class N {
+        init {
+            var b = 0 // CAN_BE_VAL
+            b++
+            use(b)
+        }
+    }
+}
+enum class Ci3 {
+    A {
+        fun f() {
+            var a = 0 // CAN_BE_VAL_DELAYED_INITIALIZATION
+            a++
+            use(a)
+        }
+    };
+    init {
+        var b = 0 // CAN_BE_VAL
+        b++
+        use(b)
+    }
+}
+fun ci4() = object {
+    init {
+        var a = 0
+        a++
+        use(a)
+    }
+}

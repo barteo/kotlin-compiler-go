@@ -245,6 +245,7 @@ func (c *Checker) unusedVarWarnings() {
 		return v != nil && v.decl == vs && vs.Mutable && vs.Init != nil && !vs.Lateinit && vs.Delegate == nil && !v.annot && len(v.writes) == 0 && len(v.updates) == 0 && !v.incDec
 	}
 	canBeVal := map[syntax.Pos]bool{}
+	initVars := classInitVars(c.file.Decls)
 	for _, sym := range u.order {
 		v := u.vars[sym]
 		vs, _ := v.decl.(*syntax.VarStmt)
@@ -272,6 +273,28 @@ func (c *Checker) unusedVarWarnings() {
 				if vs.Lateinit {
 					c.warnf(vs.P, "CAN_BE_VAL_LATEINIT", "this 'lateinit var' property is not written to more than once, it can be declared as nullable 'val'")
 				} else {
+					c.warnf(vs.P, "CAN_BE_VAL_DELAYED_INITIALIZATION", "this 'var' property is not written to more than once, it can be declared as 'val'")
+				}
+			}
+		}
+		if k := initVars[vs]; vs != nil && k != notInInit && vs.Mutable && !delegated && !v.annot {
+			// kotlinc's graphs of a class's initialization don't see the
+			// writes (see classInitVars).
+			if d := u.destr[vs]; d != nil {
+				if k == inClassInit && (d.Form == nil || !d.Form.Full) && !canBeVal[d.P] {
+					canBeVal[d.P] = true
+					c.warnf(d.P, "CAN_BE_VAL", "this 'var' property is never written to, it can be declared as 'val'")
+				}
+			} else {
+				switch {
+				case vs.Lateinit:
+					c.warnf(vs.P, "CAN_BE_VAL_LATEINIT", "this 'lateinit var' property is not written to more than once, it can be declared as nullable 'val'")
+				case k == inClassInit && vs.Init != nil:
+					c.warnf(vs.P, "CAN_BE_VAL", "this 'var' property is never written to, it can be declared as 'val'")
+					if neverWritten(vs) {
+						c.warnf(vs.P, "CAN_BE_VAL_DELAYED_INITIALIZATION", "this 'var' property is not written to more than once, it can be declared as 'val'")
+					}
+				default:
 					c.warnf(vs.P, "CAN_BE_VAL_DELAYED_INITIALIZATION", "this 'var' property is not written to more than once, it can be declared as 'val'")
 				}
 			}
