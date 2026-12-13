@@ -359,3 +359,31 @@ actual fun hidden(): String = ""
 		}
 	}
 }
+
+// TestExpectSupertypeEquals checks that a == b doesn't smart cast b in
+// common code where a's class extends an expect class, whose actual class
+// may override equals, as K2 has it.
+func TestExpectSupertypeEquals(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(c, []byte(`expect open class A()
+class C : A() {
+    fun c() = Unit
+}
+fun test(a: C, x: Any?) {
+    if (a == x) {
+        x.c()
+    }
+}
+`), 0o644)
+	os.WriteFile(p, []byte("actual open class A actual constructor()\n"), 0o644)
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+	err := Compile([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs})
+	if want := "common.kt:7:11: unresolved reference: c"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error %v, want %q", err, want)
+	}
+}
