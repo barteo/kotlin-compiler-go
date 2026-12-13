@@ -198,3 +198,33 @@ func constKey(v any) (string, bool) {
 	}
 	return "", false
 }
+
+// actualDefaultArguments reports the default values written on the
+// parameters of the actual functions and constructors of c's file, which
+// only their expect declarations may give
+// (ACTUAL_FUNCTION_WITH_DEFAULT_ARGUMENTS); an actual annotation class's
+// constructor may.
+func (c *Checker) actualDefaultArguments() {
+	for _, p := range c.expectPairs {
+		if p.a == nil || !isActualDecl(p.a) || p.acls != nil && p.acls.Annotation {
+			continue
+		}
+		var ps []*syntax.Param
+		switch a := p.a.(type) {
+		case *syntax.FunDecl:
+			ps = a.Params
+		case *syntax.SecondaryCtor:
+			ps = a.Params
+		}
+		for _, q := range ps {
+			if q.Default == nil || c.u.expectDefaults[q.Default] {
+				continue
+			}
+			at := q.P
+			if len(q.Annotations) > 0 && q.Annotations[0].P.Before(at) {
+				at = q.Annotations[0].P
+			}
+			c.errorf(at, "ACTUAL_FUNCTION_WITH_DEFAULT_ARGUMENTS", "actual function cannot have default argument values, they should be declared in the expected function")
+		}
+	}
+}

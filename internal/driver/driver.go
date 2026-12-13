@@ -1353,7 +1353,10 @@ func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error,
 		syntaxLines[files[i].Path] = syntax.NewErrorLines(files[i], ps)
 	}
 	checked, _ := check.CheckOptions(context.Background(), files, lib, opts.Jobs, nil, check.Options{JVMTarget: major,
-		Warnings: true, Recovered: true, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings, ReturnValues: opts.ReturnValues, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features})
+		Warnings: true, Recovered: true, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings, ReturnValues: opts.ReturnValues, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features,
+		// Expect and actual classes aren't in Beta here unless the
+		// compilation is multiplatform and they are.
+		ExpectActualClasses: opts.ExpectActualClasses || !opts.MultiPlatform})
 	checkerLines := map[string]map[int]bool{}
 	for _, e := range checked {
 		if e.IsWarning() {

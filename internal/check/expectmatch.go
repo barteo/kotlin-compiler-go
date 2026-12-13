@@ -235,6 +235,9 @@ func matchExpects(checkers []*Checker, fragments []Fragment) []lateError {
 			if matched[e.d] || optionalExpectation(e.d) {
 				continue
 			}
+			if _, ok := e.d.(*syntax.TypeAliasDecl); ok {
+				continue // WRONG_MODIFIER_TARGET (checkExpect)
+			}
 			// Without fragments, the module is its own common one, as
 			// kotlinc's -Xmulti-platform has it.
 			i := slices.Index(checkers, e.c)
@@ -599,6 +602,12 @@ func (m *matcher) matchClass(c, ec *Checker, e, a *syntax.ClassDecl, inner bool,
 	missing := false
 	for k, ems := range es {
 		for _, em := range ems {
+			if _, ok := em.(*syntax.TypeAliasDecl); ok {
+				// An expect class's typealias, which nothing actualizes
+				// (EXPECTED_TYPEALIAS).
+				missing = true
+				continue
+			}
 			var found syntax.Decl
 			if k.kind == 'c' {
 				if len(as[k]) > 0 {
@@ -628,6 +637,10 @@ func (m *matcher) matchClass(c, ec *Checker, e, a *syntax.ClassDecl, inner bool,
 			}
 			matched[found] = true
 			if nested, ok := em.(*syntax.ClassDecl); ok {
+				if at, ok := found.(*syntax.TypeAliasDecl); ok && at.Actual {
+					c.errorf(declNamePos(at), "EXPECT_ACTUAL_INCOMPATIBLE_NESTED_TYPE_ALIAS", "actual typealias '%s' can't actualize the expected nested class: only a top-level actual typealias can", at.Name)
+					continue
+				}
 				if ac, ok := found.(*syntax.ClassDecl); ok {
 					m.pair(c, ec, nested, ac, a, actualPos(ac))
 					m.matchClass(c, ec, nested, ac, nested.Inner, tps, atps)
@@ -786,6 +799,22 @@ func (m *matcher) matchAlias(c, ec *Checker, e *syntax.ClassDecl, a *syntax.Type
 	target := a.Sym.Type.C
 	m.eclasses = append(m.eclasses, e)
 	defer func() { m.eclasses = m.eclasses[:len(m.eclasses)-1] }()
+	if d, ok := target.Decl.(*syntax.ClassDecl); ok {
+		ams := classMembers(d)
+		for k, ems := range classMembers(e) {
+			if k.kind != 'c' || k.scope != "" {
+				continue
+			}
+			if _, isClass := ems[0].(*syntax.ClassDecl); isClass && len(ams[k]) > 0 {
+				if _, isAlias := ams[k][0].(*syntax.TypeAliasDecl); isAlias {
+					// A nested class of the expect class, which the
+					// typealias's class has a typealias for.
+					c.errorf(declNamePos(a), "EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE", "actual typealias '%s' has a nested typealias for expected nested class '%s'", a.Name, k.name)
+					return
+				}
+			}
+		}
+	}
 	for k, ems := range classMembers(e) {
 		if k.scope != "" || k.kind == 'c' || k.kind == 'i' {
 			continue
