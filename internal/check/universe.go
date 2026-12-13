@@ -151,6 +151,8 @@ type config struct {
 	expectDefaults map[syntax.Expr]bool
 	// lenient is Options.Lenient.
 	lenient bool
+	// expectActualClasses is Options.ExpectActualClasses.
+	expectActualClasses bool
 	// matchExpects is Options.MatchExpects.
 	matchExpects bool
 	// jvmExposeBoxed is Options.JvmExposeBoxed.

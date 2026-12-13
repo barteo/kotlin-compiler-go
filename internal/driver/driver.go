@@ -131,6 +131,9 @@ type Options struct {
 	Fragments []check.Fragment
 	// Lenient is kotlinc's -XXlenient-mode: see check.Options.
 	Lenient bool
+	// ExpectActualClasses is kotlinc's -Xexpect-actual-classes: see
+	// check.Options.
+	ExpectActualClasses bool
 	// JvmExposeBoxed is kotlinc's -Xjvm-expose-boxed: see
 	// check.Options.
 	JvmExposeBoxed bool
@@ -570,7 +573,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	}
 	checkOpts := check.Options{Warnings: !opts.NoWarn,
 		JVMTarget: major, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings,
-		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform, Fragments: opts.Fragments, Lenient: opts.Lenient, MatchExpects: opts.MultiPlatform, ReturnValues: opts.ReturnValues, JvmExposeBoxed: opts.JvmExposeBoxed, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features}
+		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform, Fragments: opts.Fragments, Lenient: opts.Lenient, ExpectActualClasses: opts.ExpectActualClasses, MatchExpects: opts.MultiPlatform, ReturnValues: opts.ReturnValues, JvmExposeBoxed: opts.JvmExposeBoxed, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features}
 	// The common fragments of a multiplatform module are checked first,
 	// each on its own (fragmentViews): the check of the whole module, as
 	// the platform's fragment sees it, is the one code generation uses.

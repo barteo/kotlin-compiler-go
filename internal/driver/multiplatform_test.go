@@ -1,13 +1,16 @@
 package driver
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/barteo/kotlin-compiler-go/internal/check"
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 )
 
 // TestFragmentArgs checks how kotlinc's fragment flags make fragments.
@@ -120,6 +123,42 @@ actual fun k() = 1
 		err := compile(tc.common, tc.platform)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("platform:\n%s\nerror %v, want %q", tc.platform, err, tc.want)
+		}
+	}
+}
+
+// TestExpectActualClassesInBeta checks that each fragment's expect and
+// actual classes are warned of as in Beta, as kotlinc does, unless
+// -Xexpect-actual-classes is given.
+func TestExpectActualClassesInBeta(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(c, []byte("expect class C {\n    class Nested\n}\nexpect class A\nexpect fun f()\n"), 0o644)
+	os.WriteFile(p, []byte("actual class C {\n    actual class Nested\n}\nactual typealias A = Impl\nclass Impl\nactual fun f() {}\n"), 0o644)
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+	for _, stable := range []bool{false, true} {
+		var warns []*syntax.Error
+		err := compile([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs, ExpectActualClasses: stable}, &warns)
+		if err != nil {
+			t.Fatalf("compile: %v", err)
+		}
+		var got []string
+		for _, w := range warns {
+			if w.Name == "EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING" {
+				got = append(got, fmt.Sprintf("%s:%d:%d", filepath.Base(w.File), w.Pos.Line, w.Pos.Col))
+			}
+		}
+		slices.Sort(got)
+		want := []string{"common.kt:1:1", "common.kt:2:11", "common.kt:4:1", "platform.kt:1:1", "platform.kt:2:5", "platform.kt:4:1"}
+		if stable {
+			want = nil
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("-Xexpect-actual-classes %v: warnings at %v, want %v", stable, got, want)
 		}
 	}
 }
