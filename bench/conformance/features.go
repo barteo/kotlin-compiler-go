@@ -57,6 +57,8 @@ var kcFeatures = map[string]bool{
 	"StrictEquals":                                             true,
 	"RichErrors":                                               true,
 	"ForbidParenthesizedLhsInAssignments":                      true,
+	"MultiPlatformProjects":                                    true,
+	"FullValueClasses":                                         true,
 }
 
 // kcToggles reports whether kc can set the LANGUAGE directive's value f,

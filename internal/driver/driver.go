@@ -126,6 +126,11 @@ type Options struct {
 	// MultiPlatform is kotlinc's -Xmulti-platform: the sources may have
 	// expect and actual declarations, which are otherwise errors.
 	MultiPlatform bool
+	// Fragments are the multiplatform module's fragments, as
+	// FragmentArgs.Fragments returns them: see check.Fragment.
+	Fragments []check.Fragment
+	// Lenient is kotlinc's -XXlenient-mode: see check.Options.
+	Lenient bool
 	// JvmExposeBoxed is kotlinc's -Xjvm-expose-boxed: see
 	// check.Options.
 	JvmExposeBoxed bool
@@ -563,9 +568,22 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 		phase("metro")
 	}
-	checked, _ := check.CheckOptions(context.Background(), files, r.lib, opts.Jobs, nil, check.Options{Warnings: !opts.NoWarn,
+	checkOpts := check.Options{Warnings: !opts.NoWarn,
 		JVMTarget: major, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings,
-		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform, ReturnValues: opts.ReturnValues, JvmExposeBoxed: opts.JvmExposeBoxed, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features})
+		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform, Fragments: opts.Fragments, Lenient: opts.Lenient, MatchExpects: opts.MultiPlatform, ReturnValues: opts.ReturnValues, JvmExposeBoxed: opts.JvmExposeBoxed, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features}
+	// The common fragments of a multiplatform module are checked first,
+	// each on its own (fragmentViews): the check of the whole module, as
+	// the platform's fragment sees it, is the one code generation uses.
+	var views []*syntax.Error
+	var commonPaths map[string]bool
+	if opts.MultiPlatform && len(opts.Fragments) > 1 {
+		views, commonPaths = fragmentViews(frontend, paths, srcs, r.lib, opts.Jobs, checkOpts)
+	}
+	if opts.MultiPlatform {
+		check.ExpectView(files)
+	}
+	checked, _ := check.CheckOptions(context.Background(), files, r.lib, opts.Jobs, nil, checkOpts)
+	checked = mergeViews(checked, views, commonPaths)
 	for _, e := range checked {
 		if e.IsWarning() {
 			*warnings = append(*warnings, e)
@@ -596,6 +614,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 	}
 
+	check.DropExpects(files)
 	codegen.HostCompanionStatics(files)
 	if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {
 		return err
@@ -640,7 +659,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, StringConcat: opts.StringConcat, Cache: &codegen.Cache{},
 		APIVersion: opts.APIVersion, Program: codegen.ProgramClasses(files), ClassFile: cp.Load,
 		Inlines: codegen.InlineFiles(files), Lambdas: codegen.LambdaNames(files),
-		PreRelease: opts.Features.PreRelease()}
+		PreRelease: opts.Features.PreRelease(), AreEqual: opts.Features.On(langfeat.FullValueClasses)}
 	if opts.Compose {
 		genOpts.ShouldExecute = hasMethod(cp, "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z")
 	}
@@ -799,8 +818,17 @@ func javaRootClasses(f *javasrc.File, root string) {
 func addJavaSet(cp *classpath.Path, files []*javasrc.File, outside *javaOutside) *javasrc.Set {
 	set := javasrc.NewSet(files)
 	set.Outside = outside
+	// The named Java modules of the sources' module-info.java files.
+	modules := map[*javasrc.File]*classpath.Module{}
 	for _, name := range set.Names() {
-		cp.AddSource(name, sync.OnceValues(func() (*cf.Info, error) { return set.Info(name) }))
+		var module *classpath.Module
+		if f := set.Module(name); f != nil {
+			if module = modules[f]; module == nil {
+				module = classpath.NewSourceModule(func() (*cf.Info, error) { return set.ModuleInfo(f) })
+				modules[f] = module
+			}
+		}
+		cp.AddSource(name, sync.OnceValues(func() (*cf.Info, error) { return set.Info(name) }), module)
 	}
 	return set
 }

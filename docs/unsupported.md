@@ -31,10 +31,11 @@ own tests.
     compiled from the tree of `kotlinc`'s grammar instead, as is
     `(x)<Int>`, a call of `x`'s `invoke` that doesn't resolve, and a
     package name with type arguments, `kotlin<Int>.annotation`, which
-    is unresolved, as in `kotlinc`. In an annotation's argument that
-    parser has no such fallback: there, `@A(kotlin<Int>.x.Y)` is a
-    syntax error, as is an annotation's package qualifier with type
-    arguments, `@p<Int>.q.A`.
+    is unresolved, as in `kotlinc`. In an annotation's argument, which
+    that parser reads apart, it takes them, as `kotlinc`'s grammar
+    does: `@A(X<Int>)`, `@A(kotlin<Int>.x.Y)`, but not a list of more
+    than one, `@A(X<Int, Int>)`, which is a syntax error, as is an
+    annotation's package qualifier with type arguments, `@p<Int>.q.A`.
   - Of the diagnostics that are a `_WARNING` until a language version
     makes them an `_ERROR`, `kc` reports `IMPOSSIBLE_IS_CHECK_WARNING`,
     `IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_WARNING`,
@@ -406,7 +407,8 @@ own tests.
   `-XXLanguage:+ExplicitContextArguments`) and context-sensitive
   resolution by the expected type (`-Xcontext-sensitive-resolution`, or
   `-XXLanguage:+ContextSensitiveResolutionUsingExpectedType`),
-  strict equality (`-XXLanguage:+StrictEquals`), collection literals
+  strict equality (`-XXLanguage:+StrictEquals`), full value classes
+  (`-XXLanguage:+FullValueClasses`), collection literals
   (`-Xcollection-literals`, or `-XXLanguage:+CollectionLiterals` with
   `+CollectionLiteralsBasedAnnotationResolution`) and the error for
   wrapped assignment targets
@@ -417,9 +419,7 @@ own tests.
   feature as it is by default changes nothing; one that turns on any
   other experimental feature, or turns off one that is on, fails the
   compile (`language feature X is not supported`), so the Gradle
-  integration hands the module to `kotlinc`. The features `kc` can't
-  turn on, whose conformance tests the harness skips:
-  - multiplatform projects (MultiPlatformProjects, 370).
+  integration hands the module to `kotlinc`.
 
   Collection literals are checked and compiled as `kotlinc` 2.5 does:
   `[a, b]` calls the `operator fun of` of its expected type's class, in
@@ -503,6 +503,37 @@ own tests.
     original type exists reports `UNRESOLVED_REFERENCE` where `kotlinc`
     reports `UNRESOLVED_REFERENCE_WRONG_RECEIVER`.
 
+  Full value classes (`-XXLanguage:+FullValueClasses`) are checked and
+  compiled as `kotlinc` 2.5 does: a `value class` without `@JvmInline`
+  (and not `inline`) has any number of `val` properties in its primary
+  constructor, may be `abstract` or `sealed` (and extended by value
+  classes or ordinary ones, but extends only those), and `value object`
+  declares a value singleton. Neither is inlined: each compiles to an
+  ordinary class whose generated `equals`, `hashCode` and `toString`,
+  when it is final, compare and print its constructor's properties, as
+  a data class's do (without the `this === other` shortcut, and without
+  `componentN` or `copy`), and whose constructor stores its properties
+  before the superclass's runs, as `kotlinc`'s does. `==` of references
+  calls `Intrinsics.areEqual`, as `kotlinc`'s does, so that a value's
+  `equals` decides. The short destructuring form in parentheses,
+  `val (x, y) = p`, reads a full value class's properties by name. The
+  classes are marked value classes in their metadata, without an
+  underlying property, which `kc` reads from libraries, and pre-release.
+  The declaration checks are `kotlinc`'s (`VALUE_CLASS_OPEN`,
+  `VALUE_CLASS_CANNOT_EXTEND_IDENTITY_CLASSES`,
+  `ABSTRACT_VALUE_CLASS_CONSTRUCTOR_PROPERTY_PARAMETER`,
+  `VALUE_CLASS_EMPTY_CONSTRUCTOR`, recursion through other value
+  classes, and the rest), `===` on one is `FORBIDDEN_IDENTITY_EQUALS`,
+  and a final one may be a `@JvmRecord`. Without the flag, `kc` reports
+  `UNSUPPORTED_FEATURE` on a value class of more than one property, as
+  `kotlinc` does. The checks differ from `kotlinc`'s in these shapes:
+  - `JVM_RECORD_EXTENDS_CLASS` and `SUPERTYPE_NOT_INITIALIZED` of a
+    `@JvmRecord value class` that writes `Any` as its supertype aren't
+    reported (`VALUE_CLASS_CANNOT_EXTEND_IDENTITY_CLASSES` is).
+  - `-XXLanguage:-ForbidValueClassRecursionViaTypeParameters` can't be
+    turned off, so a full value class recursive through its type
+    parameters' bounds stays an error.
+
   Rich errors (`-XXLanguage:+RichErrors`; `kotlinc` 2.5 marks the
   feature test-only, has no `-X` flag for it, and takes the
   `-XXLanguage` only with `-Dkotlinc.test.allow.testonly.language.features=true`)
@@ -524,8 +555,32 @@ own tests.
   - A misplaced `error` in an expression (`val x = error object {}`)
     reports only the syntax error, without `kotlinc`'s
     `UNRESOLVED_REFERENCE` (`errorModifierApplicability`).
-  - `forbiddenNonErrorUsage`, the one conformance test that needs
-    multiplatform modules (`dependsOn`), isn't run.
+
+  Multiplatform compilation (`-Xmulti-platform`, `-Xfragments`,
+  `-Xfragment-sources`, `-Xfragment-refines`, `-Xcommon-sources` and
+  `-XXlenient-mode`) compiles a module's fragments together for the JVM,
+  matches expect declarations with actual ones by kind, name and shape,
+  and checks each common fragment's files again on their own, against
+  its expect declarations, as K2 does. It differs from `kotlinc`'s in
+  these shapes (the conformance tests' gaps are listed in
+  `bench/results/`):
+  - The warnings `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT`,
+    `ACTUAL_IGNORABILITY_NOT_MATCH_EXPECT` and
+    `EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING` aren't reported, nor
+    `ACTUAL_ANNOTATION_CONFLICTING_DEFAULT_ARGUMENT_VALUE`, the strict
+    equality checks of an actual class's scope
+    (`EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE`,
+    `EXPECT_ACTUAL_INCOMPATIBLE_EQUALITY_BOUNDS`) and
+    `noOverrideClashWithSignatureInMppCommon`'s clash.
+  - An `@OptionalExpectation` annotation class without an actual one is
+    left out of the class files, so another module's common code that
+    uses it through a regular dependency doesn't resolve it
+    (`optionalExpectation`, `removeExpectDeclarationsFromMetadata`).
+  - An actual declaration `@Deprecated(level = HIDDEN)` hides the
+    expect one from common code too
+    (`deprecatedAnnotationOnlyOnActual_useInCommon`).
+  - The experimental features `ExpectRefinement` and
+    `DirectJavaActualization` can't be turned on.
 
   Context-sensitive resolution differs from `kotlinc`'s in these
   shapes (the conformance tests' gaps are listed in `bench/results/`):
@@ -1166,8 +1221,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   javac writes it. A not-null one on a type parameter's bound, `T extends
   @NotNull Object`, makes the bound and the type parameter's uses in its
   class's or method's members non-null. jSpecify's `@NullMarked` and
-  `@NullUnmarked` are read on methods, classes, the classes they are in
-  and packages (`package-info`), but not on modules (`module-info`): in
+  `@NullUnmarked` are read on methods, classes, the classes they are in,
+  packages (`package-info`) and modules (`module-info`, of a jar or
+  directory of classes, or a `module-info.java` of the Java sources,
+  whose module has the sources in its directory and those in it); both
+  on one declaration are as neither, as K2 reads them: in
   null-marked code a type no annotation is on isn't a platform type, a
   bound, `Object` included, is non-null, a type parameter's use is as its
   argument is, and `@NullnessUnspecified` makes a type flexible again.

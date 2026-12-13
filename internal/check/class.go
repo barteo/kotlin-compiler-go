@@ -155,6 +155,10 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		return t
 	case t.K == types.Any:
 		manyClasses()
+		if cd.Sym != nil && cd.Sym.FullValue {
+			// Any, written, is an identity class to kotlinc.
+			c.errorf(st.Type.P, "VALUE_CLASS_CANNOT_EXTEND_IDENTITY_CLASSES", "value class cannot extend identity classes")
+		}
 		if cd.Interface {
 			c.errorf(st.Type.P, "INTERFACE_WITH_SUPERCLASS", "an interface cannot inherit from a class")
 			c.interfaceSuper(cd, c.u.ext.class("java/lang/Object"))
@@ -278,8 +282,11 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 // arguments, reports the call kotlinc resolves as missing them
 // (NO_VALUE_FOR_PARAMETER).
 func (c *Checker) superNotInitialized(cd *syntax.ClassDecl, st *syntax.SuperType, sc *types.ClassSym) {
-	if st.Call != nil || !cd.HasPrimary || sc.Super != nil && sc.Super.Name == "java/lang/Enum" {
+	if st.Call != nil || !cd.HasPrimary || cd.Expect || sc.Super != nil && sc.Super.Name == "java/lang/Enum" {
 		return
+	}
+	if d, ok := sc.Decl.(*syntax.ClassDecl); ok && d.Expect && !d.WrittenPrimary && len(d.Secondaries()) == 0 {
+		return // an expect class declares no constructor it doesn't write
 	}
 	if slices.ContainsFunc(cd.Supers, func(o *syntax.SuperType) bool { return o != st && o.Call != nil }) {
 		return // another class is called: MANY_CLASSES_IN_SUPERTYPE_LIST
@@ -1601,7 +1608,7 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 	// reported once, at its supertypes (checkMixedSuspendSupertypes), not
 	// again for its invoke overriding one of each kind.
 	mixed := mixesSuspendSupertypes(d)
-	if d.Value && !d.Interface && !d.Object && !d.Local {
+	if d.Value && !d.Interface && !d.Object && !d.Local && !cls.FullValue {
 		c.reservedValueMembers(d)
 	}
 	for _, m := range d.Members {
@@ -2038,6 +2045,11 @@ func descOf(t types.Type) string {
 // abstract inherits and doesn't implement, but those named in reported,
 // which checkInheritedFuns reported.
 func (c *Checker) checkImplemented(d *syntax.ClassDecl, reported map[string]bool) {
+	if d.Expect {
+		// Checked of its actual declaration: K2 checks an expect class
+		// only in the metadata compilation.
+		return
+	}
 	cls := d.Sym
 	this := cls.This()
 	// missing reports the abstract member name of supertype s, which
@@ -2156,7 +2168,7 @@ invisible:
 		// By name: the errors' order doesn't depend on the maps'.
 		for _, name := range slices.Sorted(maps.Keys(s.Methods)) {
 			fs := s.Methods[name]
-			if d.Data && anyMember[name] {
+			if (d.Data || cls.FullValue && cls.Final) && anyMember[name] {
 				continue // a data class generates them
 			}
 			for _, g := range fs {

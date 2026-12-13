@@ -166,9 +166,14 @@ turns `OPTIONAL_JVM_INLINE_ANNOTATION` into `@JvmInline` and
 a module's `JVM_DEFAULT_MODE` and `JVM_TARGET` (or the test's, before
 its first module) into `-jvm-default` and `-jvm-target`, removes
 diagnostic markup, and looks for `box()` in the class `kotlinc` puts it
-in. It skips tests for other backends, tests `kotlinc`'s JVM backend
+in. A multiplatform test's modules that others refine (`dependsOn`)
+are compiled as fragments of each platform module that refines them,
+with `-Xmulti-platform`, `-Xfragments`, `-Xfragment-refines` and
+`-Xfragment-sources` (each module's default file named
+`module_<module>_<test>.kt`, as the infrastructure names it), and a
+single-module one as one fragment. It skips tests for other backends, tests `kotlinc`'s JVM backend
 ignores, and tests that need `LANGUAGE` features, compiler arguments,
-or modules with `dependsOn`, and the one test that
+and the one test that
 compiles only against a JDK before 21 (`extensionFunctions/kt475`:
 there `array.last = "5"` assigns the synthetic `val` of JDK 21's
 `ArrayList.getLast()`, which `kotlinc` rejects too). A `LANGUAGE` that
@@ -185,7 +190,7 @@ name-based destructuring ones, `ExplicitContextArguments`,
 `ContextSensitiveResolutionUsingExpectedType`, `CompanionBlocks`,
 `CompanionExtensions`, `CollectionLiterals`,
 `CollectionLiteralsBasedAnnotationResolution`, `EagerLambdaAnalysis`,
-`InferThrowableTypeParameterToUpperBound`, `RichErrors` and `StrictEquals`) don't: the harness passes them as
+`InferThrowableTypeParameterToUpperBound`, `RichErrors`, `StrictEquals` and `FullValueClasses`) don't: the harness passes them as
 `-XXLanguage:+Feature` or `-Feature`, to `-kotlinc` too. The test infrastructure also gives
 some directories' tests a feature without a `LANGUAGE` line (its
 `forTestsMatching` blocks, see *Diagnostics tests*); no box test
@@ -300,9 +305,8 @@ Four things differ from the test infrastructure:
   features include those the infrastructure gives a directory's tests
   without a `LANGUAGE` line, `pathLanguage` in
   `bench/conformance/features.go` (from `BaseDiagnosticConfiguration.kt`'s
-  `forTestsMatching` blocks): `multiplatform/` (`+MultiPlatformProjects`)
-  is experimental in 2.5, so its tests are skipped (*LANGUAGE +Feature
-  (directory)*), while `contextSensitiveResolutionUsingExpectedType/`
+  `forTestsMatching` blocks): `multiplatform/` (`+MultiPlatformProjects`),
+  `contextSensitiveResolutionUsingExpectedType/`
   (`+ContextSensitiveResolutionUsingExpectedType`), `collectionLiterals/`
   (`+CollectionLiterals`), `richErrors/` (`+RichErrors`) and
   `strictEquals/enabled/` (`+StrictEquals`) run with the feature, which a
@@ -337,9 +341,16 @@ Four things differ from the test infrastructure:
   they declare classes of the `kotlin` package themselves, as the
   `richErrors/` tests do `kotlin.RichError`, or annotations that
   `kotlinc` knows by their names, as `@kotlin.test.Test`.
-- **Java modules.** A test with a `module-info.java` is skipped: `kc`
-  doesn't read a module's annotations, as jSpecify's `@NullMarked` on
-  one (`java11Tests/jspecify/moduleAnnotations/`).
+- **Java modules.** A test with a `module-info.java` compiles its
+  Java sources as the test infrastructure does: each `module-info.java`'s
+  directory is a Java source root, a named module, and a module's Java
+  sources that a later one depends on are compiled with javac as a
+  module, on the module path. java9-annotations, which they require
+  (`requires java9_annotations`), is compiled with its own
+  `module-info.java`. Of these, only those of `foreignAnnotationsTests/`
+  run, which test a module's annotations, as jSpecify's `@NullMarked` on
+  one (`java11Tests/jspecify/moduleAnnotations/`); the others test what
+  a module reads and exports, which `kc` doesn't check, and are skipped.
 - **Switched-off backend errors.** A test that switches off
   `CONFLICTING_JVM_DECLARATIONS`, `CONFLICTING_INHERITED_JVM_DECLARATIONS`
   or `ACCIDENTAL_OVERRIDE` with the `DIAGNOSTICS` directive still runs
@@ -481,15 +492,15 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,740) | 7,058 | |
-| pass | 7,058 | 100% |
+| run (of 7,740) | 7,097 | |
+| pass | 7,097 | 100% |
 | any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 10,508 | |
-| rejects invalid | 5,600 | 53.3% |
-| accepts valid | 4,908 | 46.7% |
+| run (of 11,608) | 10,531 | |
+| rejects invalid | 5,621 | 53.4% |
+| accepts valid | 4,910 | 46.6% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | accepts invalid | 0 | |
@@ -503,11 +514,11 @@ import only the minimal standard library or mock JDK `kotlinc` is given
 there lacks), 4 are in code `kc`'s parser recovery leaves out, and 6 are
 differences [unsupported.md](unsupported.md) describes.
 
-It reports 29,677 of the 29,689 expected errors (99.96%) on their
-lines, 29,028 of them (97.8%) under the names `kotlinc` gives them (the
+It reports 29,912 of the 29,924 expected errors (99.96%) on their
+lines, 29,272 of them (97.8%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,610 of the 5,635 expected warnings (99.6%), with 2 warnings on
+and 5,642 of the 5,667 expected warnings (99.6%), with 2 warnings on
 lines that expect none: one of the test infrastructure's mock JDK,
 whose `Object.finalize` isn't deprecated, and one where `kotlinc`
 resolves a call to another function (see
@@ -516,14 +527,15 @@ expect none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 three of them where it rejects a union type in a signature, which
 `kotlinc`'s JVM backend fails on with no error on a line.
 
-Every box test that runs passes. The tests of the features still
-experimental in Kotlin 2.5 that `kc` can't turn on aren't run: those
-that turn one on with `LANGUAGE`, and those of the directories the test
-infrastructure turns one on for (multiplatform projects), as well
-as `tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Those that turn
-on the name-based destructuring features, explicit context arguments,
-context-sensitive resolution, collection literals, rich errors or strict
-equality run with them (`kcFeatures`), as do all 150 diagnostics tests
+Every box test that runs passes, except three multiplatform ones (see
+multiplatform compilation in [unsupported.md](unsupported.md)). The tests of the
+features still experimental in Kotlin 2.5 that `kc` can't turn on aren't
+run: those that turn one on with `LANGUAGE`, as well as
+`tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Those that turn
+on multiplatform projects, the name-based destructuring features,
+explicit context arguments, context-sensitive resolution, collection
+literals, rich errors, strict equality or full value classes run with
+them (`kcFeatures`), as do all 150 diagnostics tests
 of `contextSensitiveResolutionUsingExpectedType/`, 244 of the
 249 of `collectionLiterals/` (the others need a JDK kind or an API
 version the harness doesn't give, or crash `kotlinc`) and the 11 box tests of

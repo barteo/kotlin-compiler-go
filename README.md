@@ -3,7 +3,7 @@
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
 it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
-suites ([Survey of real code](docs/survey.md)). It passes all 7,058
+suites ([Survey of real code](docs/survey.md)). It passes all 7,097
 `kotlinc` box tests that it runs, and agrees with `kotlinc` on every
 diagnostics test it runs ([Conformance](docs/conformance.md)).
 
@@ -179,6 +179,7 @@ Arguments can be files or directories. Flags:
 | `-Xexplicit-api` | explicit API mode, as in `kotlinc`: `strict` (errors) or `warning` where a public API declaration doesn't say its visibility or its inferred type; `-XXexplicit-return-types` requires only the types |
 | `-Xreturn-value-checker` | the return value checker, as in `kotlinc`: `check` warns of unused values of calls of must-use declarations (`@MustUseReturnValues`, and most of the standard library), `full` also takes every declaration of the module as must-use, and `disable` checks nothing; `default`, the default, is `check`; the statuses are written into the metadata as `kotlinc` writes them |
 | `-Xmulti-platform` | compile a multiplatform module's sources (`expect` and `actual` declarations, errors without it), as in `kotlinc` |
+| `-Xfragments`, `-Xfragment-sources`, `-Xfragment-refines`, `-Xcommon-sources`, `-XXlenient-mode` | a multiplatform module's fragments (source sets) and which refine which, compiled together with expect declarations matched with actual ones, as in `kotlinc` |
 | `-Xjvm-expose-boxed` | expose every declaration with value classes in its signature that `@JvmExposeBoxed` could expose, as in `kotlinc` |
 | `-api-version` | the version of the standard library's API the program may use, as in `kotlinc`: `2.2` to `2.5` (the default); declarations of a later `@SinceKotlin` version are unavailable |
 | `-Xjsr305` | the report level of JSR-305's nicknames and defaults (as Spring's `@Nullable` and `@NonNullApi`), as in `kotlinc`: `ignore`, `warn` (the default) or `strict`, `under-migration:level` and `@fq.Name:level`; may be repeated |
@@ -190,7 +191,7 @@ Arguments can be files or directories. Flags:
 | `-Xcompanion-blocks` | companion blocks, `companion { … }` members that are statics of their class, as in `kotlinc` (experimental) |
 | `-Xcompanion-blocks-and-extensions` | companion blocks and companion extensions, `companion fun C.f()`, as in `kotlinc` (experimental) |
 | `-Xcollection-literals` | collection literals, `[a, b]` calling the expected type's `operator fun of` (of its companion object or companion block) or the standard library's `listOf`, `setOf`, `arrayOf` and the like, as in `kotlinc` (experimental) |
-| `-XXLanguage:+Feature` | turn a language feature on, or off with `-Feature`, as in `kotlinc`: those of the flags above, `EagerLambdaAnalysis` (choose between overloads by their lambdas' results, checked first), `InferThrowableTypeParameterToUpperBound` (infer a Java method's `E extends Throwable` that only a SAM argument's interface has to its bound) `RichErrors` (`error class`, union types `T \| E` and `\|.`) and `StrictEquals` (`@EqualityBound` on an `equals` parameter, which `kotlinc` allows only in its own tests), all experimental; a feature as it is by default changes nothing, and any other fails the compile |
+| `-XXLanguage:+Feature` | turn a language feature on, or off with `-Feature`, as in `kotlinc`: those of the flags above, `EagerLambdaAnalysis` (choose between overloads by their lambdas' results, checked first), `InferThrowableTypeParameterToUpperBound` (infer a Java method's `E extends Throwable` that only a SAM argument's interface has to its bound) `RichErrors` (`error class`, union types `T \| E` and `\|.`), `FullValueClasses` (`value class` without `@JvmInline` of any number of properties, abstract and sealed value classes, `value object`) and `StrictEquals` (`@EqualityBound` on an `equals` parameter, which `kotlinc` allows only in its own tests), all experimental; a feature as it is by default changes nothing, and any other fails the compile |
 | `-Xallow-kotlin-package` | allow the program to declare the `kotlin` package and its subpackages, as in `kotlinc` |
 | `-j` | parallel workers (default: all CPUs) |
 | `-version` | print `kc`'s version and exit |
