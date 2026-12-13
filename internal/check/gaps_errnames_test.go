@@ -90,6 +90,21 @@ fun <R> f(vp: V<R>) {
     vp.foo4(arr())
 }
 `, Options{}, []string{"10:ARGUMENT_TYPE_MISMATCH", "10:CANNOT_INFER_PARAMETER_TYPE", "11:ARGUMENT_TYPE_MISMATCH", "11:CANNOT_INFER_PARAMETER_TYPE"}},
+		// A public declaration's inferred type that is a local class is
+		// its first supertype that isn't local, as in K2; a private one,
+		// or one of a class in an object expression, keeps it.
+		{"local class types approximated in public declarations", `
+open class Base
+fun <T> run(f: () -> T): T = f()
+fun f() = run { class L : Base() { val x = 1 }; L() }
+fun g() = f().x
+private fun p() = run { class L2 : Base() { val y = 1 }; L2() }
+fun q() = p().y
+fun r() = object {
+    inner class D { fun m() = run { class L3 : Base() { val z = 1 }; L3() } }
+    fun s() = D().m().z
+}
+`, Options{}, []string{"5:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
