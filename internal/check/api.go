@@ -491,6 +491,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.inferredActualTypes()
 		if !opts.Signatures && opts.Warnings {
 			c.expectIgnorability()
+			c.expectAnnotations()
 		}
 		c.returnValueChecks(!opts.Signatures && opts.Warnings)
 		c.checkNames(!opts.Signatures && opts.Warnings)

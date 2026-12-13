@@ -46,9 +46,10 @@ type matcher struct {
 	eclasses []*syntax.ClassDecl
 }
 
-// expectPair is an expect function, property or constructor and the
-// actual one it matches, which K2 compares further once their statuses
-// are known (expectIgnorability).
+// expectPair is an expect declaration and the actual one it matches,
+// which K2 compares further once their statuses and annotations are
+// known (expectIgnorability, expectAnnotations): a function, property or
+// constructor, or a class and an actual class or typealias.
 type expectPair struct {
 	ec *Checker    // the checker of e's file
 	e  syntax.Decl // the expect declaration
@@ -317,10 +318,12 @@ func (m *matcher) matchOne(c *Checker, a syntax.Decl, cands []syntax.Decl, tps [
 		if !ok {
 			return cands[0]
 		}
+		m.pair(c, m.owner[e], e, a, nil, actualPos(a))
 		m.matchClass(c, m.owner[e], e, a, false, nil, nil)
 		return e
 	case *syntax.TypeAliasDecl:
 		if e, ok := cands[0].(*syntax.ClassDecl); ok {
+			m.pair(c, m.owner[e], e, a, nil, actualPos(a))
 			m.matchAlias(c, m.owner[e], e, a)
 		}
 		return cands[0]
@@ -626,6 +629,7 @@ func (m *matcher) matchClass(c, ec *Checker, e, a *syntax.ClassDecl, inner bool,
 			matched[found] = true
 			if nested, ok := em.(*syntax.ClassDecl); ok {
 				if ac, ok := found.(*syntax.ClassDecl); ok {
+					m.pair(c, ec, nested, ac, a, actualPos(ac))
 					m.matchClass(c, ec, nested, ac, nested.Inner, tps, atps)
 				}
 			} else if isActualDecl(found) {

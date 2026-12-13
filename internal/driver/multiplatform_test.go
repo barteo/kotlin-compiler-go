@@ -217,3 +217,52 @@ actual fun g(): String = ""
 		t.Errorf("warnings at %v, want %v", got, want)
 	}
 }
+
+func TestActualAnnotationsNotMatchExpect(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(c, []byte(`annotation class Ann(val s: String = "")
+@Ann expect class Same
+@Ann expect class Missing
+@Ann("1" + "2") expect fun folded()
+@Ann("a") expect fun differs()
+expect class Members {
+    @Ann fun m()
+}
+@Ann expect class ViaAlias
+@Deprecated("x") expect fun skipped()
+expect fun param(@Ann x: Int)
+`), 0o644)
+	os.WriteFile(p, []byte(`@Ann actual class Same
+actual class Missing
+@Ann("12") actual fun folded() {}
+@Ann("b") actual fun differs() {}
+actual class Members {
+    actual fun m() {}
+}
+class Impl
+actual typealias ViaAlias = Impl
+actual fun skipped() {}
+actual fun param(x: Int) {}
+`), 0o644)
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+	var warns []*syntax.Error
+	if err := compile([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs, ExpectActualClasses: true}, &warns); err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	var got []string
+	for _, w := range warns {
+		if w.Name == "ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT" {
+			got = append(got, fmt.Sprintf("%s:%d:%d", filepath.Base(w.File), w.Pos.Line, w.Pos.Col))
+		}
+	}
+	slices.Sort(got)
+	want := []string{"platform.kt:11:1", "platform.kt:2:1", "platform.kt:4:11", "platform.kt:6:5", "platform.kt:9:1"}
+	if !slices.Equal(got, want) {
+		t.Errorf("warnings at %v, want %v", got, want)
+	}
+}

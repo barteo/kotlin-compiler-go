@@ -1047,7 +1047,7 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 					ok = len(c.errs) == n
 				}
 			}
-			nested := &syntax.Annotation{P: call.Pos(), Class: t.C, Values: values}
+			nested := &syntax.Annotation{P: call.Pos(), Class: t.C, Values: values, TypeArgs: call.TypeArgs}
 			if rec := c.u.rec; rec != nil {
 				rec.Annotation(c.file, nested, t.C)
 			}
