@@ -730,6 +730,14 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		c.warnf(fn.P, "IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT",
 			"the resolution result depends on the declaration order. This can lead to false-positive errors in the IDE. Specify the type of '%s' defined in '%s' explicitly", p.Name, p.Owner.DisplayName())
 	}
+	if _, lt, found := c.scope.lookup(fn.Name); !ok && found && lt.K == types.Invalid && !c.memberExtFirst(fn, x) {
+		// x.f() of a local whose type is an error, as a function type
+		// with an unresolved receiver, reported where it is written:
+		// K2 invokes it with x, without more errors.
+		c.value(fn.X, noWant)
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if (ok || c.extRefLocal(fn.Name)) && !fn.Safe && !c.memberExtFirst(fn, x) {
 		// x.f() calls a function value with a receiver: f(x).
 		if rt := ft.Flex().NonNull(); ok && rt.Contexts() > 0 && len(x.Args)+1 == rt.A.Len()-1 {

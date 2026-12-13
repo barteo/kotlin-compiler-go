@@ -54,6 +54,12 @@ fun f() {
     x..2
 }
 `, Options{}, []string{"5:ASSIGNMENT_TYPE_MISMATCH"}},
+		// x.f() of a function value whose receiver type is unresolved
+		// is invoked without more errors.
+		{"invoke of a function type with an unresolved receiver", `
+class Bar
+fun zbar(body: Unresolved.() -> Unit) = Bar().body()
+`, Options{}, []string{"3:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
