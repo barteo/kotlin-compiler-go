@@ -567,8 +567,9 @@ own tests.
   - `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT` doesn't compare the arguments
     of an annotation on a Java class that an actual typealias expands
     to (`typealiasToJavaWithAnnotationArgument`).
-  - In a module with a syntax error, only that error and the checks of
-    its own file are reported, without the expect/actual matching
+  - In a module with a syntax error, an expect class's member that
+    parsing recovered without, such as `expect typealias A` with no
+    type, isn't reported missing from the actual class
     (`nestedTypeAliases/kmp.kt`).
   - An actual property or class `@Deprecated(level = HIDDEN)` hides the
     expect one from common code too; an actual function doesn't

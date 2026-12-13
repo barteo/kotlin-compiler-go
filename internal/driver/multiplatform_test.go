@@ -439,3 +439,59 @@ func TestExpectGetOfCharSequence(t *testing.T) {
 		}
 	}
 }
+
+// TestNestedAliasesAndSyntaxErrors checks that an expect member's type
+// written as a nested typealias matches the actual's expanded type, and
+// that a module with a syntax error is still matched expect against
+// actual, as kotlinc does.
+func TestNestedAliasesAndSyntaxErrors(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, b, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "broken.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(c, []byte(`open class IBase {
+    typealias A = String
+    open fun foo(a: A) {}
+}
+expect class Base : IBase {
+    override fun foo(a: IBase.A)
+}
+expect class E {
+    class I
+}
+`), 0o644)
+	os.WriteFile(p, []byte(`actual class Base : IBase() {
+    actual override fun foo(a: String) {}
+}
+class K {
+    typealias I = Int
+}
+actual typealias E = K
+`), 0o644)
+	os.WriteFile(b, []byte("fun broken() {\n"), 0o644)
+	for _, tc := range []struct {
+		common []string
+		want   []string
+	}{
+		{[]string{c}, []string{"platform.kt:7:8: actual typealias 'E' has a nested typealias"}},
+		{[]string{c, b}, []string{"broken.kt:", "platform.kt:7:8: actual typealias 'E' has a nested typealias"}},
+	} {
+		fs := []check.Fragment{{Name: "common", Paths: tc.common}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+		err := Compile(append(tc.common, p), Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs})
+		if err == nil {
+			t.Errorf("%v: no error", tc.common)
+			continue
+		}
+		t.Logf("%v", err)
+		for _, w := range tc.want {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("error %v, want %q", err, w)
+			}
+		}
+		if strings.Count(err.Error(), "platform.kt") != 1 {
+			t.Errorf("error %v, want one error in platform.kt", err)
+		}
+	}
+}

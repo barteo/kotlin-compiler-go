@@ -1359,8 +1359,14 @@ func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error,
 		}
 		syntaxLines[files[i].Path] = syntax.NewErrorLines(files[i], ps)
 	}
+	// A multiplatform module's expect declarations are matched with the
+	// actual ones that recovery kept, as in the module's check.
+	if opts.MultiPlatform {
+		check.ExpectView(files)
+	}
 	checked, _ := check.CheckOptions(context.Background(), files, lib, opts.Jobs, nil, check.Options{JVMTarget: major,
 		Warnings: true, Recovered: true, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings, ReturnValues: opts.ReturnValues, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features,
+		NotMultiplatform: !opts.MultiPlatform, Fragments: opts.Fragments, Lenient: opts.Lenient, MatchExpects: opts.MultiPlatform,
 		// Expect and actual classes aren't in Beta here unless the
 		// compilation is multiplatform and they are.
 		ExpectActualClasses: opts.ExpectActualClasses || !opts.MultiPlatform})

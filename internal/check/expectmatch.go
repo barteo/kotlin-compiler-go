@@ -44,6 +44,11 @@ type matcher struct {
 	// eclasses are the expect classes whose members matchClass or
 	// matchAlias matches, outermost first.
 	eclasses []*syntax.ClassDecl
+	// nested are the program's typealiases nested in classes, without
+	// type parameters, by their class's and their own names, Outer.A: a
+	// type written so is what it expands to, as K2 compares types.
+	nested    map[string]*syntax.TypeRef
+	expanding int // the nested typealiases writeType is expanding
 	// renamed are the methods memberMatches last counted for an expect
 	// function, if one is a built-in member the JVM names otherwise: the
 	// Java class's own method of its name, and that one.
@@ -185,7 +190,7 @@ func matchExpects(checkers []*Checker, fragments []Fragment) []lateError {
 	if len(checkers) == 0 || checkers[0].u.notMultiplatform || !checkers[0].u.matchExpects {
 		return nil
 	}
-	m := &matcher{aliases: map[string]string{}, owner: map[syntax.Decl]*Checker{}}
+	m := &matcher{aliases: map[string]string{}, owner: map[syntax.Decl]*Checker{}, nested: nestedAliases(checkers)}
 	type at struct {
 		d syntax.Decl
 		c *Checker
@@ -455,6 +460,12 @@ func (m *matcher) writeType(b *strings.Builder, tps []*syntax.TypeParam, t *synt
 		if t.Nullable {
 			b.WriteByte('?')
 		}
+		return
+	}
+	if x := m.nestedAlias(t); x != nil && m.expanding < 8 {
+		m.expanding++
+		m.writeType(b, tps, x)
+		m.expanding--
 		return
 	}
 	name := lastPart(t.Name)
@@ -831,6 +842,63 @@ func renamedBuiltin(s *types.ClassSym, name string) string {
 		return "charAt"
 	}
 	return ""
+}
+
+// nestedAliases returns the typealiases nested in the classes of the
+// checkers' files, without type parameters, by their class's and their
+// own names (matcher.nested), nil for a name two of them have.
+func nestedAliases(checkers []*Checker) map[string]*syntax.TypeRef {
+	var out map[string]*syntax.TypeRef
+	var walk func(cd *syntax.ClassDecl)
+	walk = func(cd *syntax.ClassDecl) {
+		for _, d := range cd.Members {
+			switch d := d.(type) {
+			case *syntax.ClassDecl:
+				walk(d)
+			case *syntax.TypeAliasDecl:
+				if d.Type != nil && len(d.TypeParams) == 0 && !d.Expect && !d.Actual {
+					if out == nil {
+						out = map[string]*syntax.TypeRef{}
+					}
+					// Two classes of a name may both nest one: then
+					// neither expands (nil).
+					k := cd.Name + "." + d.Name
+					if _, ok := out[k]; ok {
+						out[k] = nil
+					} else {
+						out[k] = d.Type
+					}
+				}
+			}
+		}
+	}
+	for _, c := range checkers {
+		for _, d := range c.file.Decls {
+			if cd, ok := d.(*syntax.ClassDecl); ok {
+				walk(cd)
+			}
+		}
+	}
+	return out
+}
+
+// nestedAlias returns what written type t expands to if it names a
+// nested typealias (matcher.nested) by its class, Outer.A, or nil.
+func (m *matcher) nestedAlias(t *syntax.TypeRef) *syntax.TypeRef {
+	if len(m.nested) == 0 || t.Args != nil || !strings.Contains(t.Name, ".") {
+		return nil
+	}
+	parts := strings.Split(t.Name, ".")
+	x := m.nested[parts[len(parts)-2]+"."+parts[len(parts)-1]]
+	if x == nil || x == t || x.Ret == nil && x.Name == t.Name {
+		return nil
+	}
+	if t.Nullable && !x.Nullable {
+		y := *x
+		y.Nullable = true
+		x = &y
+	}
+	return x
 }
 
 // sameClass reports whether written type w, of a declaration with type
