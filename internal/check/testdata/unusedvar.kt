@@ -871,3 +871,16 @@ fun il17(xs: List<Int>) {
     var n = 0
     while (xs.any { n = it; true } && n > 0) { }
 }
+fun il18(xs: List<Int>, c: Boolean): Int {
+    var n = 0
+    xs.forEach lbl@{
+        if (c) {
+            run { n = it } // ASSIGNED_VALUE_IS_NEVER_READ
+            return 1
+        } else {
+            if (it > 0) return@lbl
+            use(n)
+        }
+    }
+    return 0
+}

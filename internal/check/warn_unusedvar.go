@@ -620,17 +620,16 @@ func (u *unusedVars) unreadAfter(sym *types.VarSym, v *localVar, loc stmtLoc) bo
 			return false
 		}
 	}
-	// A return@label to a lambda in v's scope that the statement is in
-	// may skip what follows it there.
+	// The lambdas in v's scope that the statement is in: a return@label to
+	// one of them after it skips what follows there.
+	var lams []*syntax.Lambda
 	for b := loc.block; b != v.block; {
 		p := u.blockParent[b]
 		if l, ok := p.(*syntax.Lambda); ok {
-			if returnsToLambda(l) {
-				return false
-			}
+			lams = append(lams, l)
 			ll, ok := u.lambdaLoc[l]
 			if !ok {
-				return false
+				break
 			}
 			b = ll.block
 			continue
@@ -654,6 +653,9 @@ scan:
 				}
 				b, i = l.block, l.index
 				continue scan
+			}
+			if len(lams) > 0 && returnsToAny(st, lams) {
+				return false
 			}
 			switch u.effect(st, sym) {
 			case kills:
@@ -719,7 +721,7 @@ scan:
 			// The end of a lambda that runs in place goes on in the
 			// statement that passes it, after it, or, unless a contract
 			// says it runs at most once, to its body again.
-			if !inPlace(p) || returnsToLambda(p) {
+			if !inPlace(p) {
 				return false
 			}
 			if !p.Once && !p.AtMostOnce && u.blockEffect(p.Body, sym) == reads {
@@ -744,12 +746,12 @@ scan:
 	}
 }
 
-// returnsToLambda reports whether lambda l's body has a return@label to l,
-// which ends it early.
-func returnsToLambda(l *syntax.Lambda) bool {
+// returnsToAny reports whether statement st has a return@label to one of
+// lambdas ls, which ends it early.
+func returnsToAny(st syntax.Stmt, ls []*syntax.Lambda) bool {
 	found := false
-	walkNode(l.Body, func(m any) bool {
-		if j, ok := m.(*syntax.Jump); ok && j.Kind == syntax.RETURN && j.Lambda == l {
+	walkNode(st, func(m any) bool {
+		if j, ok := m.(*syntax.Jump); ok && j.Kind == syntax.RETURN && j.Lambda != nil && slices.Contains(ls, j.Lambda) {
 			found = true
 		}
 		return !found
