@@ -1380,3 +1380,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   elements of a value class that it reads into a list to the class.
 - `Uuid` is written with an inlined `toLongs`, whose lambda's arguments
   `kc` boxes (see Inlining).
+- A reference to a composable converted to a fun interface whose method
+  is composable, outside composable code, is a `FunctionReferenceImpl`
+  wrapped in the interface's SAM wrapper (`$sam$P$0`), as in composable
+  code; `kotlinc` makes one class that implements the interface and
+  `FunctionAdapter` there.
