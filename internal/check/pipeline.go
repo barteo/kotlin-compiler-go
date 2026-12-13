@@ -47,6 +47,12 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 			lookupCaches: lookupCaches{classCache: map[string]classifier{}, starCache: map[string][]classifier{}, funCache: map[funKey][]*types.FunSym{},
 				levelCache: map[levelKey][][]*types.FunSym{}}}
 	}
+	if len(opts.Fragments) > 0 {
+		of, common := fragmentIndex(checkers, opts.Fragments)
+		for i, c := range checkers {
+			c.inCommon = of[i] >= 0 && common[of[i]]
+		}
+	}
 	unaliasAnnotations(files)
 	u.expectDefaults = inheritDefaults(files)
 	dropContracts(checkers)
