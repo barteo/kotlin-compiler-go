@@ -60,6 +60,20 @@ fun f() {
 class Bar
 fun zbar(body: Unresolved.() -> Unit) = Bar().body()
 `, Options{}, []string{"3:UNRESOLVED_REFERENCE"}},
+		// The arguments of a call with no candidate are resolved each
+		// without an expected type, as in K2: a lambda's parameter
+		// without a type, a reference to a generic function and an
+		// unresolved one are reported.
+		{"arguments of unresolved calls", `
+fun <T> consume(it: T) {}
+class C
+fun f(c: C) {
+    undefined({ x -> }, ::consume, ::nonexistent)
+    c.nope({ x -> })
+    nope.x.y(::consume)
+}
+`, Options{}, []string{"5:CANNOT_INFER_PARAMETER_TYPE", "5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:UNRESOLVED_REFERENCE", "5:UNRESOLVED_REFERENCE",
+			"6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "6:UNRESOLVED_REFERENCE", "7:CANNOT_INFER_PARAMETER_TYPE", "7:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

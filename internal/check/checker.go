@@ -1081,6 +1081,9 @@ type state struct {
 	// kpropLambda reports them of a bound reference.
 	shadowNotes *[]shadowNote
 	refShadow   *shadowNote
+	// indepArgs is set for the next args of a call with no callee,
+	// whose arguments K2 resolves each on its own (see unresolvedArgs).
+	indepArgs bool
 	// base is the number of lambdas outside the function being checked:
 	// in a local function, its frame and those around it, which return,
 	// break and continue can't leave.

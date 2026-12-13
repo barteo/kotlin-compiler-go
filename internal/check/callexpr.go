@@ -595,6 +595,7 @@ func (c *Checker) unresolvedCall(x *syntax.Call, fn *syntax.Ident, name string, 
 			c.hiddenMethodError(fn.P, h)
 		} else {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+			c.indepArgs = true
 		}
 	}
 	c.args(x, nil)
@@ -690,7 +691,7 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 	}
 	if pkg != nil {
 		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
-		c.args(x, nil)
+		c.unresolvedArgs(x)
 		return types.InvalidType
 	}
 	if k := c.builtinQualifier(fn.X); k != nil && len(c.companionExtsOf(k, fn.Name)) > 0 {
@@ -801,6 +802,11 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		if rt.K == types.Invalid && len(c.errs) == nerr {
 			c.errorRecvCall(x, fn)
 		}
+		// A call on a receiver as written whose type is an error has no
+		// candidate, as a collection literal's listOf without the
+		// standard library's package, but not one on an implicit
+		// receiver, whose call goes on to the next level of scope.
+		c.indepArgs = rt.K == types.Invalid && (fn.Written || x.CL)
 		c.args(x, nil)
 		if len(c.errs) == nerr+1 && c.errs[nerr].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" && c.errs[nerr].Pos == fn.P && rt.NonNull().K == types.TypeParam {
 			// Of the one candidate a value of a type parameter's

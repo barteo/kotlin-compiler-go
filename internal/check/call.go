@@ -681,6 +681,8 @@ type candidate struct {
 // expectation, after an error).
 func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 	ts := make([]types.Type, len(x.Args))
+	indep := c.indepArgs && cl == nil
+	c.indepArgs = false
 	plain := cl != nil && c.plainArgs(x)
 	was := c.argLambdaNarrows(x)
 	if len(was) > 0 {
@@ -752,7 +754,11 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 				lens[v] = len(c.nestedAssigns[v])
 			}
 		}
-		ts[i] = c.argValue(&x.Args[i], want, f)
+		if l, ok := x.Args[i].(*syntax.Lambda); ok && indep {
+			ts[i] = c.value(l, noWant)
+		} else {
+			ts[i] = c.argValue(&x.Args[i], want, f)
+		}
 		c.elaArg = savedArg
 		if holds != nil {
 			c.pop()
@@ -776,6 +782,16 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 	}
 	flush()
 	return ts
+}
+
+// unresolvedArgs checks the arguments of call x, whose callee is
+// unresolved, as K2 resolves them: each on its own, without an expected
+// type, so that a lambda's parameter without a type and a reference to a
+// generic function report that nothing infers them, and a reference's
+// name is resolved: undefined({ x -> }, ::listOf, ::nonexistent).
+func (c *Checker) unresolvedArgs(x *syntax.Call) {
+	c.indepArgs = true
+	c.args(x, nil)
 }
 
 // nestedAssign is the types a lambda argument assigns to var v, which
