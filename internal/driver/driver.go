@@ -617,6 +617,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 	}
 
+	optional := check.OptionalExpects(files)
 	check.DropExpects(files)
 	codegen.HostCompanionStatics(files)
 	if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {
@@ -700,7 +701,11 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 		w.write(opts.OutDir, c.Name, c.Bytes)
 	}
-	if err := errors.Join(w.wait(), writeModule(opts, files, hasFacade)); err != nil {
+	var optionalMeta []*kmeta.Class
+	for _, o := range optional {
+		optionalMeta = append(optionalMeta, codegen.OptionalAnnotationMeta(o.File, o.Decl, genOpts)...)
+	}
+	if err := errors.Join(w.wait(), writeModule(opts, files, hasFacade, optionalMeta)); err != nil {
 		return err
 	}
 	opts.Libraries.setOutputs(opts.OutDir, w.names)
@@ -720,7 +725,9 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 // writeModule writes META-INF/<module>.kotlin_module, which lists the
 // file facades of each package, as kotlinc does: Kotlin compilers and
 // reflection read it to find top-level declarations.
-func writeModule(opts Options, files []*syntax.File, hasFacade []bool) error {
+// optional are the metadata of the module's optional annotation classes
+// without actual ones (codegen.OptionalAnnotationMeta).
+func writeModule(opts Options, files []*syntax.File, hasFacade []bool, optional []*kmeta.Class) error {
 	facades := map[string][]kmeta.ModulePart{}
 	for i, f := range files {
 		if !hasFacade[i] {
@@ -746,7 +753,7 @@ func writeModule(opts Options, files []*syntax.File, hasFacade []bool) error {
 	}
 	// As kotlinc names it: a Gradle module name, root:project, has a ':'.
 	file := strings.ReplaceAll(module, ":", "_") + ".kotlin_module"
-	return os.WriteFile(filepath.Join(dir, file), kmeta.WriteModule(facades), 0o644)
+	return os.WriteFile(filepath.Join(dir, file), kmeta.WriteModule(facades, optional), 0o644)
 }
 
 // hasMethod reports whether class name on class path cp has method

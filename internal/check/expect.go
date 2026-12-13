@@ -425,3 +425,29 @@ func expectClass(s *types.ClassSym) bool {
 	d, ok := s.Decl.(*syntax.ClassDecl)
 	return ok && s != nil && d.Expect
 }
+
+// OptionalExpect is an annotation class marked @OptionalExpectation
+// without an actual class, of File.
+type OptionalExpect struct {
+	File *syntax.File
+	Decl *syntax.ClassDecl
+}
+
+// OptionalExpects returns the annotation classes of files marked
+// @OptionalExpectation that ExpectView made declarations of the program
+// for want of an actual class: kotlinc writes them in the module's
+// .kotlin_module file, from which other modules' common code sees them.
+func OptionalExpects(files []*syntax.File) []OptionalExpect {
+	var out []OptionalExpect
+	for _, f := range files {
+		if len(f.Expects) == 0 {
+			continue
+		}
+		for _, d := range f.Decls {
+			if cd, ok := d.(*syntax.ClassDecl); ok && isExpect(d) && optionalExpectation(d) {
+				out = append(out, OptionalExpect{f, cd})
+			}
+		}
+	}
+	return out
+}

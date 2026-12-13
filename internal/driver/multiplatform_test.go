@@ -266,3 +266,56 @@ actual fun param(x: Int) {}
 		t.Errorf("warnings at %v, want %v", got, want)
 	}
 }
+
+// TestOptionalExpectationAcrossModules compiles a multiplatform module
+// whose common code declares annotation classes marked
+// @OptionalExpectation, one without an actual class, and then a module
+// whose common code uses that one: kc writes it in the first module's
+// .kotlin_module file, as kotlinc does, and reads it from there.
+func TestOptionalExpectationAcrossModules(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	write := func(name, text string) string {
+		p := filepath.Join(tmp, name)
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	c := write("expected.kt", `package a
+
+@OptionalExpectation
+expect annotation class A(val x: Int)
+
+@OptionalExpectation
+expect annotation class B(val s: String) {
+    @OptionalExpectation
+    annotation class C(val a: Boolean)
+}
+`)
+	l := write("library.kt", "package a\n\nactual annotation class A(actual val x: Int)\n")
+	libOut := t.TempDir()
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{l}, Refines: []string{"common"}}}
+	if err := Compile([]string{c, l}, Options{OutDir: libOut, Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs,
+		ModuleName: "library", OptIns: []string{"kotlin.ExperimentalMultiplatform"}}); err != nil {
+		t.Fatalf("compile library: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(libOut, "a", "B.class")); err == nil {
+		t.Errorf("a/B.class written for an optional expectation without an actual class")
+	}
+	use := func(annotation string) error {
+		c2 := write("common2.kt", "package usage\n\nimport a.B\n\n"+annotation+"\nfun ok() = \"OK\"\n")
+		m := write("main.kt", "package usage\n\nimport a.A\n\n@A(42)\nfun box(): String = ok()\n")
+		fs := []check.Fragment{{Name: "common2", Paths: []string{c2}}, {Name: "main", Paths: []string{m}, Refines: []string{"common2"}}}
+		return Compile([]string{c2, m}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib, libOut}, MultiPlatform: true, Fragments: fs})
+	}
+	if err := use("@B(\"OK\")\n@B.C(true)"); err != nil {
+		t.Fatalf("compile the module that uses it: %v", err)
+	}
+	if err := use("@Unknown(\"OK\")"); err == nil || !strings.Contains(err.Error(), "unresolved reference: Unknown") {
+		t.Errorf("an unknown annotation: error %v, want unresolved reference", err)
+	}
+}
