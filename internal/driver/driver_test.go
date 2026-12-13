@@ -3116,9 +3116,9 @@ func TestCompose(t *testing.T) {
 		"implemented type": "abstract class C : @Composable () -> Unit",
 		// Lambdas converted to fun interfaces whose methods are
 		// composable, as objects of the interface, that declare a
-		// parameter's type a supertype of the method's, which kotlinc's
-		// plugin overrides with a bridge.
-		"supertype SAM param": "fun interface P { @Composable fun p(x: Pair<Int, Int>): Int }\nval p: P = { x: Any -> x.hashCode() }",
+		// parameter's type neither the method's nor a supertype of it,
+		// which kotlinc reports a mismatch of.
+		"unrelated SAM param": "fun interface P { @Composable fun p(x: Pair<Int, Int>): Int }\nval p: P = { x: String -> x.length }",
 		// And those whose type arguments, inferred from them, other
 		// arguments give otherwise, which kotlinc infers a common
 		// supertype of, that its plugin fails to compile.

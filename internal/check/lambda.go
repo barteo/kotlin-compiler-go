@@ -2684,8 +2684,11 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 // or m's receiver, for a method that is an extension, which this@label of
 // the lambda names too, and the names that the body doesn't declare are
 // the code around's, not P's members (see ownCls), as are super's (see
-// superTarget). It returns nil if kc doesn't compile it so: if a
-// parameter declares a type other than m's.
+// superTarget). A parameter that declares a supertype of m's parameter's
+// type, as x: Any for a String, is of that type, as kotlinc's plugin
+// compiles it: the method overrides m with a bridge (see
+// syntax.FunDecl.SAMOverride). It returns nil if kc doesn't compile it
+// so: if a parameter declares a type that isn't m's or a supertype.
 //
 // A destructured parameter, (a, b), is m's parameter whose components the
 // body declares first (see destructureParams), and one named _ is m's
@@ -2699,6 +2702,8 @@ func (c *Checker) composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.T
 		recv, ps = &ps[0], ps[1:]
 	}
 	names := []string{}
+	declared := slices.Clone(ps) // the types of the object's method's parameters
+	bridged := false
 	switch {
 	case !l.Arrow && len(ps) == 1:
 		names = append(names, "it")
@@ -2707,11 +2712,15 @@ func (c *Checker) composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.T
 	default:
 		for i, lp := range l.Params {
 			if lp.Type != nil && lp.Names == nil {
-				// x: T: only m's own type, which the object's method
-				// declares; kotlinc's plugin overrides m with a bridge
-				// to a method of the declared type, when it is a
-				// supertype.
-				if t := c.resolveType(lp.Type); t.K != types.Invalid && !c.sameType(t, ps[i]) {
+				// x: T: m's own type, or, as kotlinc's plugin compiles
+				// it, a supertype, which the object's method takes,
+				// overriding m with a bridge.
+				t := c.resolveType(lp.Type)
+				switch {
+				case t.K == types.Invalid || c.sameType(t, ps[i]):
+				case c.subtype(ps[i], t):
+					declared[i], bridged = t, true
+				default:
 					return nil
 				}
 			}
@@ -2788,7 +2797,10 @@ func (c *Checker) composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.T
 		fd.Recv = known(*recv)
 	}
 	for i, name := range names {
-		fd.Params = append(fd.Params, &syntax.Param{P: l.P, Name: name, Type: known(ps[i])})
+		fd.Params = append(fd.Params, &syntax.Param{P: l.P, Name: name, Type: known(declared[i])})
+	}
+	if bridged {
+		fd.SAMOverride = m
 	}
 	cd := &syntax.ClassDecl{P: l.P, Anonymous: true, HasPrimary: true, SAM: true,
 		Supers: []*syntax.SuperType{{Type: known(p.NonNull())}}, Members: []syntax.Decl{fd}}
@@ -2820,9 +2832,10 @@ func (c *Checker) composableFuncType(ft types.Type) types.Type {
 
 // unsupportedSAM reports lambda l, converted to a fun interface whose
 // method is composable, that composableSAM makes no object of: one that
-// declares a parameter type other than the method's.
+// declares a parameter's type neither the method's nor a supertype of
+// it, which kotlinc reports a mismatch of.
 func (c *Checker) unsupportedSAM(l *syntax.Lambda) {
-	c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that declare parameter types other than the function's are not supported")
+	c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that declare parameter types other than the function's or their supertypes are not supported")
 }
 
 // composableSAMLambda checks lambda l, expected to be of fun interface p,

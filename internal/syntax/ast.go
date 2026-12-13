@@ -815,6 +815,13 @@ type FunDecl struct {
 	// a @Suppress silences: as kotlinc does, a call copies its body, the
 	// one the call resolves to, whatever the receiver's class.
 	VirtualInline bool
+	// SAMOverride is the fun interface's method that this member
+	// overrides, of the object that the checker makes of a lambda
+	// converted to the interface whose method is composable, when the
+	// lambda declares a parameter's type a supertype of the method's:
+	// as kotlinc's plugin does, the member takes the declared types, and
+	// a bridge with the method's descriptor calls it.
+	SAMOverride *types.FunSym
 }
 
 // SourceInline returns the declaration of f if a call of f copies its

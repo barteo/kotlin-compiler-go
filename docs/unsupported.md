@@ -829,6 +829,18 @@ plugin finds no properties and crashes.
 
 ## Compose (`-compose`)
 
+Lambdas converted to fun interfaces with composable methods are, as
+`kotlinc`'s plugin compiles them, objects whose composable overrides of
+the method have their bodies, wherever they are: `val l: Labeler = {
+... }`, a function's result, an argument of a generic function, and with
+destructured parameters too. Names and `super` in their bodies are the
+code around's, as in the lambdas, not the objects', and the type
+arguments that they give their interfaces are inferred, as `P { 1 }` is
+a `P<Int>` of a `fun interface P<T>`. A lambda that declares a
+parameter's type a supertype of the method's, as `{ x: Any -> ... }`,
+overrides the method with one that takes the declared type, and a
+bridge.
+
 References to composables convert to fun interfaces with composable
 methods only as arguments, as `take(::Label)` for a `fun take(l:
 Labeler)`, which `kc` compiles as `kotlinc`'s plugin does, to the
@@ -840,24 +852,10 @@ aren't composable that generic functions infer, as `val l: List<(Int) ->
 Unit> = listOf(::Item)` does; of overloads that take a function type
 that isn't composable and one that is, it chooses the one that is.
 
-Not supported yet:
-
-- composable lambdas with more than 9 parameters (which `kotlinc`'s
-  plugin fails to compile);
-- lambdas converted to fun interfaces with composable methods that
-  declare a parameter's type a supertype of the method's, as `{ x: Any ->
-  ... }`, which `kotlinc`'s plugin overrides the method with a bridge
-  for (`kc` compiles the others as `kotlinc`'s plugin does, to objects
-  whose composable overrides of the method have their bodies, wherever
-  they are: `val l: Labeler = { ... }`, a function's result, an argument
-  of a generic function, and with destructured parameters too; names and
-  `super` in their bodies are the code around's, as in the lambdas, not
-  the objects', and the type arguments that they give their interfaces
-  are inferred, as `P { 1 }` is a `P<Int>` of a `fun interface P<T>`).
-
 Not supported, as `kotlinc`'s plugin fails to compile them or compiles
 them to code that leaves groups open or fails at run time:
 
+- composable lambdas with more than 9 parameters;
 - `key` with only spread arrays of keys, as a named `keys = ks` is (with
   other keys, the spread arrays are left out and not evaluated, as with
   `kotlinc`);
