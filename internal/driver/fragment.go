@@ -1,12 +1,14 @@
 package driver
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/check"
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 )
 
 // FragmentArgs collects kotlinc's flags of a multiplatform module's
@@ -105,6 +107,167 @@ func cleanPaths(ps []string) []string {
 	out := make([]string, len(ps))
 	for i, p := range ps {
 		out[i] = filepath.Clean(p)
+	}
+	return out
+}
+
+// fragmentOfPaths returns the index of the fragment of each of paths
+// among fragments, -1 for none, and which fragments are common: refined by
+// another.
+func fragmentOfPaths(fragments []check.Fragment, paths []string) ([]int, map[int]bool) {
+	byPath := map[string]int{}
+	rest := -1
+	common := map[int]bool{}
+	for k, f := range fragments {
+		for _, p := range f.Paths {
+			byPath[p] = k
+		}
+		if f.Rest {
+			rest = k
+		}
+		for _, r := range f.Refines {
+			if j := slices.IndexFunc(fragments, func(g check.Fragment) bool { return g.Name == r }); j >= 0 {
+				common[j] = true
+			}
+		}
+	}
+	of := make([]int, len(paths))
+	for i, p := range paths {
+		k, ok := byPath[filepath.Clean(p)]
+		if !ok {
+			if abs, err := filepath.Abs(p); err == nil {
+				k, ok = byPath[abs]
+			}
+		}
+		if !ok {
+			k = rest
+		}
+		of[i] = k
+	}
+	return of, common
+}
+
+// refinedClosure returns the fragments fragment k sees: itself and those
+// it refines, directly or not.
+func refinedClosure(fragments []check.Fragment, k int) map[int]bool {
+	seen := map[int]bool{k: true}
+	work := []int{k}
+	for len(work) > 0 {
+		f := fragments[work[len(work)-1]]
+		work = work[:len(work)-1]
+		for _, r := range f.Refines {
+			if j := slices.IndexFunc(fragments, func(g check.Fragment) bool { return g.Name == r }); j >= 0 && !seen[j] {
+				seen[j] = true
+				work = append(work, j)
+			}
+		}
+	}
+	return seen
+}
+
+// fragmentViews checks the files of each common fragment of a
+// multiplatform module as K2 checks them, in a session of the fragment's
+// own: with the files of the fragments it refines, and the expect
+// declarations of those files in place of the actual ones the platform's
+// fragment has (check.ExpectView). It returns the errors and warnings it
+// finds in the common fragments' files, and their paths: kotlinc reports
+// those files' diagnostics from those sessions, not from the platform's.
+// A view whose files don't parse is left out.
+func fragmentViews(frontend string, paths, srcs []string, lib *check.Library, jobs int, base check.Options) ([]*syntax.Error, map[string]bool) {
+	of, common := fragmentOfPaths(base.Fragments, paths)
+	if len(common) == 0 {
+		return nil, nil
+	}
+	var diags []*syntax.Error
+	commonPaths := map[string]bool{}
+	for k := range base.Fragments {
+		if !common[k] {
+			continue
+		}
+		sees := refinedClosure(base.Fragments, k)
+		var files []*syntax.File
+		only := map[*syntax.File]bool{}
+		ok := true
+		for i, p := range paths {
+			if of[i] < 0 || !sees[of[i]] {
+				continue
+			}
+			f, errs, soft := parse(frontend, p, srcs[i])
+			if f == nil || len(errs)+len(soft) > 0 {
+				ok = false
+				break
+			}
+			files = append(files, f)
+			if of[i] == k {
+				only[f] = true
+			}
+		}
+		if !ok || len(only) == 0 {
+			continue
+		}
+		for f := range only {
+			commonPaths[f.Path] = true
+		}
+		check.ExpectView(files)
+		opts := base
+		opts.Only = only
+		opts.Fragments = nil // matched in the platform's view
+		errs, err := check.CheckOptions(context.Background(), files, lib, jobs, nil, opts)
+		if err != nil {
+			continue
+		}
+		for _, e := range errs {
+			if !matchingDiagnostic(e.Name) {
+				diags = append(diags, e)
+			}
+		}
+	}
+	return diags, commonPaths
+}
+
+// matchingDiagnostic reports whether name is a diagnostic of matching
+// expect and actual declarations, which the platform's view reports, or
+// of the JVM backend, which compiles the module as one.
+func matchingDiagnostic(name string) bool {
+	for _, p := range []string{"ACTUAL_", "EXPECT_ACTUAL_", "NO_ACTUAL_", "AMBIGUOUS_ACTUALS", "AMBIGUOUS_EXPECTS", "CONFLICTING_JVM_DECLARATIONS",
+		"CONFLICTING_INHERITED_JVM_DECLARATIONS", "ACCIDENTAL_OVERRIDE"} {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeViews returns the platform view's diagnostics, checked, with the
+// warnings and deprecations of the common fragments' files replaced by
+// the fragment views' (fragmentViews), and the fragment views' errors
+// added. The platform view's other errors in those files stay: code
+// generation compiles that view, which can't do without what they lack.
+func mergeViews(checked, views []*syntax.Error, commonPaths map[string]bool) []*syntax.Error {
+	if len(commonPaths) == 0 {
+		return checked
+	}
+	type key struct {
+		file, name string
+		line, col  int
+		warn       bool
+	}
+	seen := map[key]bool{}
+	var out []*syntax.Error
+	add := func(e *syntax.Error) {
+		k := key{e.File, e.Name, e.Pos.Line, e.Pos.Col, e.IsWarning()}
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, e)
+		}
+	}
+	for _, e := range checked {
+		if !commonPaths[e.File] || !e.IsWarning() && !strings.HasPrefix(e.Name, "DEPRECATION") {
+			add(e)
+		}
+	}
+	for _, e := range views {
+		add(e)
 	}
 	return out
 }

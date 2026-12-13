@@ -178,6 +178,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		}
 		return nil
 	})
+	lenient := flags.Bool("XXlenient-mode", false, "as kotlinc's -XXlenient-mode: an expect declaration of a common fragment needs no actual declaration")
 	var fragmentArgs driver.FragmentArgs
 	flags.Func("Xfragments", "the fragments (source sets) of a multiplatform module, as kotlinc's -Xfragments: names separated by commas; implies -Xmulti-platform", func(v string) error {
 		langArgs.MultiPlatformFlag()
@@ -369,7 +370,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	}
 	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, StringConcat: *stringConcat, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, JDKRelease: releaseNum, ModuleName: *moduleName,
 		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", Parcelize: *parcelize, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: metroOptions, Debug: *debug, OptIns: optIns,
-		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, MultiPlatform: languageFeatures.On(langfeat.MultiPlatformProjects), JvmExposeBoxed: *jvmExposeBoxed, AllowKotlinPackage: *allowKotlinPackage, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
+		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, MultiPlatform: languageFeatures.On(langfeat.MultiPlatformProjects), Lenient: *lenient, JvmExposeBoxed: *jvmExposeBoxed, AllowKotlinPackage: *allowKotlinPackage, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
 		Features: languageFeatures, NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
 	if opts.Fragments, err = fragmentArgs.Fragments(); err != nil {
 		fmt.Fprintln(stderr, "kc: error:", err)

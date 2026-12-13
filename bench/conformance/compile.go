@@ -203,6 +203,9 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 				}
 			}
 			args = append(args, "-Xmulti-platform", "-Xfragments="+strings.Join(names, ","), "-Xfragment-refines="+strings.Join(refines, ","))
+			if t.has("LENIENT_MODE") {
+				args = append(args, "-XXlenient-mode")
+			}
 			if len(fragSources) > 0 {
 				args = append(args, "-Xfragment-sources="+strings.Join(fragSources, ","))
 			}
@@ -233,6 +236,21 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		}
 		args = append(args, explicitAPIFlags(t, m)...)
 		args = append(args, languageFlags(t, m)...)
+		if len(frags) == 1 && slices.Contains(args, "-XXLanguage:+MultiPlatformProjects") {
+			// A multiplatform test of one module: a fragment that no other
+			// refines, whose expect declarations need no actual ones, as
+			// in the test infrastructure.
+			var srcs []string
+			for _, p := range paths {
+				if !strings.HasSuffix(p, ".java") {
+					srcs = append(srcs, m.name+":"+p)
+				}
+			}
+			args = append(args, "-Xfragments="+m.name)
+			if len(srcs) > 0 {
+				args = append(args, "-Xfragment-sources="+strings.Join(srcs, ","))
+			}
+		}
 		if allowsKotlinPackage(t) {
 			args = append(args, "-Xallow-kotlin-package")
 		}
