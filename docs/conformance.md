@@ -592,3 +592,42 @@ members a test against the mock JDK, or JDK 17, expects to be
 unresolved, such as `Method.parameters`, and names of the standard
 library that aren't top-level, such as members a lambda's `it` of an
 unresolved call would have, stay *missing-check*.
+
+## Warnings on real code
+
+```sh
+bench/warnings.sh            # default warnings, about 2 minutes
+WEXTRA=1 bench/warnings.sh   # with -Wextra, kotlinc's extra checkers
+```
+
+The diagnostics tests mark the warnings of the shapes JetBrains wrote
+tests for, not how often each shape is in real code. `bench/warnings.sh`
+compiles real modules with both compilers and compares their warnings:
+kotlinpoet, kotlinx-coroutines-core and Ktor's `ktor-io`, `ktor-utils`
+and `ktor-http`, from the [survey](survey.md)'s clones, with the options
+and dependencies of the time scripts (`bench/kotlinpoet-time.sh`,
+`bench/coroutines-time.sh`, `bench/ktor-time.sh`). Each module is
+compiled once by each, with `-Xrender-internal-diagnostic-names`, which
+both take, so that each warning carries its name. Both get the same
+options but for the multiplatform fragments that Gradle passes `kotlinc`
+(`-Xfragments`, `-Xfragment-refines`, `-Xfragment-sources`), which `kc`
+doesn't take, and `kotlinc` runs at its default language version, as
+`kc` does. A warning matches if the other compiler reports one of its
+name in the same file on the same line.
+
+[warnings-real.md](../bench/results/warnings-real.md) and
+[warnings-real-wextra.md](../bench/results/warnings-real-wextra.md) count
+them by module and by name, and their `.tsv` files list each warning
+only one compiler reports. With kotlinc 2.5.0, the two agree on every
+warning of the 444 files: 54 with the default warnings, 730 with
+`-Wextra`. Matching the last of these took:
+
+- `CAN_BE_VAL` and `CAN_BE_VAL_DELAYED_INITIALIZATION` of the local
+  `var`s of a class's initialization (its `init` blocks, property
+  initializers and secondary constructors), which `kotlinc` reports
+  however they are assigned, because its graphs of the initialization
+  don't see their writes; `kc` reports them the same way.
+- `ASSIGNED_VALUE_IS_NEVER_READ` of writes before and in lambdas passed
+  to inline functions, which `kotlinc`'s graph runs in place.
+- `REDUNDANT_VISIBILITY_MODIFIER` and `REDUNDANT_RETURN_UNIT_TYPE` of
+  expect declarations, which `kc` leaves out of the program.
