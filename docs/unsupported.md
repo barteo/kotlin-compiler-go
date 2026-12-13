@@ -829,17 +829,19 @@ plugin finds no properties and crashes.
 
 ## Compose (`-compose`)
 
+References to composables convert to fun interfaces with composable
+methods only as arguments, as `take(::Label)` for a `fun take(l:
+Labeler)`, which `kc` compiles as `kotlinc`'s plugin does, to the
+remembered reference wrapped in an object of the interface. Elsewhere a
+reference is a `KComposableFunctionN`, as with `kotlinc`, which such an
+interface, a function type that isn't composable, or a `KFunctionN`
+mismatches (`val l: Labeler = ::Label`), as do the function types that
+aren't composable that generic functions infer, as `val l: List<(Int) ->
+Unit> = listOf(::Item)` does; of overloads that take a function type
+that isn't composable and one that is, it chooses the one that is.
+
 Not supported yet:
 
-- references to composables converted to fun interfaces with composable
-  methods, as `take(::Label)` for a `fun take(l: Labeler)`, which
-  `kotlinc`'s plugin compiles to objects that adapt the functions (a
-  reference is a `KComposableFunctionN` elsewhere, as with `kotlinc`,
-  which a function type that isn't composable, or a `KFunctionN`,
-  mismatches, as do the function types that aren't composable that
-  generic functions infer, as `val l: List<(Int) -> Unit> =
-  listOf(::Item)` does; of overloads that take a function type that
-  isn't composable and one that is, it chooses the one that is);
 - composable lambdas with more than 9 parameters (which `kotlinc`'s
   plugin fails to compile);
 - lambdas converted to fun interfaces with composable methods that

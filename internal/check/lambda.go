@@ -296,13 +296,16 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		c.assignable(t, want, x.P, c.lambdaMismatch(x))
 		return types.InvalidType
 	}
-	if x.Ref != nil && c.u.ext.kotlin && (want.K == types.Invalid || want.NonNull().K == types.Any) && t.K == types.Class && len(ps) <= types.MaxArity {
+	if x.Ref != nil && c.u.ext.kotlin && (want.K == types.Invalid || want.NonNull().K == types.Any || proper && x.Composable && c.composableSAMWant(want)) && t.K == types.Class && len(ps) <= types.MaxArity {
 		// Without an expected function type, a reference to a function
 		// is a KFunctionN, a kotlin.reflect object, as with kotlinc:
 		// ::f as T, or val r = ::f. A suspend function's is a
 		// KSuspendFunctionN, and a composable function's a
 		// KComposableFunctionN, which its object implements the
-		// composable function type of (see Lambda.ComposableRef).
+		// composable function type of (see Lambda.ComposableRef). So is
+		// a composable's expected to be a fun interface whose method is
+		// composable, which it converts to only as an argument (see
+		// argValue): as kotlinc, val l: Labeler = ::Label is a mismatch.
 		call := kfunCall(x)
 		if call == nil {
 			call = builtinKFunCall(x)
@@ -2634,6 +2637,16 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but ComposableFunction%d<%s> was expected", t, len(ps), strings.Join(args, ", "))
 				return types.InvalidType
 			}
+			if m.Composable && l.Ref != nil {
+				// As kotlinc's plugin compiles it: the reference, of the
+				// method's composable function type, which the caller
+				// remembers, wrapped in the interface's SAM wrapper.
+				if t := c.value(l, c.composableFuncType(ft)); t.K == types.Invalid {
+					return t
+				}
+				*arg = c.samConverted(l, m, p)
+				return p
+			}
 			if m.Composable {
 				obj := c.composableSAM(l, m, ft, p)
 				if obj == nil {
@@ -2680,9 +2693,6 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 // and "<unusedN>", which codegen names $destruct$ and $unused$var$ in
 // the checks that they aren't null, as kotlinc does.
 func (c *Checker) composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) *syntax.ObjectExpr {
-	if l.Ref != nil {
-		return nil // see unsupportedSAM
-	}
 	ps, r, _ := funcParts(ft)
 	var recv *types.Type
 	if ft.E {
@@ -2787,16 +2797,31 @@ func (c *Checker) composableSAM(l *syntax.Lambda, m *types.FunSym, ft, p types.T
 	return x
 }
 
-// unsupportedSAM reports lambda l, converted to a fun interface whose
-// method is composable, that composableSAM makes no object of: a
-// reference, which kotlinc's plugin compiles to an object that adapts
-// the function, or a lambda that declares a parameter type other than the
-// method's.
-func (c *Checker) unsupportedSAM(l *syntax.Lambda) {
-	if l.Ref != nil {
-		c.unsupported(l.P, "compose", "references converted to fun interfaces with composable functions are not supported")
-		return
+// composableSAMWant reports whether want is a fun interface whose method
+// is composable.
+func (c *Checker) composableSAMWant(want types.Type) bool {
+	if want.K == types.Invalid || !samInterface(want.Flex().NonNull()) {
+		return false
 	}
+	m, _ := c.samTarget(want.Flex().NonNull())
+	return m != nil && m.Composable
+}
+
+// composableFuncType returns function type ft, of a fun interface's
+// composable method, as a composable function type.
+func (c *Checker) composableFuncType(ft types.Type) types.Type {
+	ps, r, _ := funcParts(ft)
+	t := c.u.ext.funcs.ComposableType(ps, r)
+	if ft.E {
+		t = t.WithReceiver()
+	}
+	return t.WithContexts(ft.Contexts())
+}
+
+// unsupportedSAM reports lambda l, converted to a fun interface whose
+// method is composable, that composableSAM makes no object of: one that
+// declares a parameter type other than the method's.
+func (c *Checker) unsupportedSAM(l *syntax.Lambda) {
 	c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions that declare parameter types other than the function's are not supported")
 }
 
@@ -2819,12 +2844,33 @@ func (c *Checker) composableSAMLambda(l *syntax.Lambda, m *types.FunSym, ft, p t
 	}
 	c.value(obj, p)
 	l.Body = &syntax.Block{P: l.Body.P}
-	if c.samObjs == nil {
-		c.samObjs = map[*syntax.Lambda]*syntax.ObjectExpr{}
-	}
-	c.samObjs[l] = obj
+	c.placeSAM(l, obj)
 	l.T = p
 	return p
+}
+
+// composableSAMRef checks reference l, passed to a generic function for
+// a parameter of fun interface type p, whose method m, of function type
+// ft, is composable: as argValue's, it is a composable reference, which
+// samConverted wraps in the interface's SAM wrapper, kept in c.samObjs
+// until placeSAMObjects puts it in l's place in the tree.
+func (c *Checker) composableSAMRef(l *syntax.Lambda, m *types.FunSym, ft, p types.Type) {
+	if _, ok := c.samObjs[l]; ok {
+		return
+	}
+	if t := c.value(l, c.composableFuncType(ft)); t.K == types.Invalid {
+		return
+	}
+	c.placeSAM(l, c.samConverted(l, m, p))
+}
+
+// placeSAM keeps x, the object or conversion that lambda l is, in
+// c.samObjs, for placeSAMObjects to put in l's place in the tree.
+func (c *Checker) placeSAM(l *syntax.Lambda, x syntax.Expr) {
+	if c.samObjs == nil {
+		c.samObjs = map[*syntax.Lambda]syntax.Expr{}
+	}
+	c.samObjs[l] = x
 }
 
 // samTrial infers the type arguments of fun interface p, whose method is
@@ -4776,6 +4822,10 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		m, f := c.samTarget(q)
 		if q.HasVars() || m == nil {
 			c.unsupported(l.P, "compose", "lambdas converted to fun interfaces with composable functions whose type arguments other arguments give otherwise are not supported")
+			return
+		}
+		if l.Ref != nil {
+			c.composableSAMRef(l, m, f, q)
 			return
 		}
 		l.T = c.composableSAMLambda(l, m, f, q)
