@@ -1,0 +1,64 @@
+package check
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
+)
+
+// TestGapErrorNames checks code from the diagnostics conformance gaps,
+// where kc reported errors kotlinc 2.5.0 doesn't, or under another name,
+// or missed one, against kotlinc's errors.
+func TestGapErrorNames(t *testing.T) {
+	cl := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)}
+	for _, tc := range []struct {
+		name, src string
+		opts      Options
+		want      []string
+	}{
+		// A cast in a collection literal passed to overloads smart casts
+		// the arguments after it, as kotlinc's data flow follows the
+		// code's order.
+		{"cast in a collection literal argument", `
+fun <T> foo(s: Set<T>, x: Int) { }
+fun <T> foo(s: Sequence<T>, x: String) { }
+fun <T> bar(t: T, x: Int) { }
+fun <T> bar(t: T, x: String) { }
+fun test(x: Any, y: Any) {
+    foo([x as String], x)
+    bar([y as String], y)
+}
+`, cl, nil},
+		// After an assignment of a value that doesn't fit, a var is the
+		// intersection of its type and the value's, as in K2: its
+		// members and the built-in operators of either resolve.
+		{"var after a mismatched assignment", `
+fun f() {
+    var x: Int? = 1
+    x = "a"
+    x.length
+    x.inc()
+    x..2
+    x in 1..2
+    x === "1"
+}
+`, Options{}, []string{"4:ASSIGNMENT_TYPE_MISMATCH", "9:FORBIDDEN_IDENTITY_EQUALS"}},
+		// x += 1 of an x known to be null is x = x + 1, null's
+		// String?.plus, a String that x: Int? doesn't take.
+		{"+= on a var known to be null", `
+fun f() {
+    var x: Int? = 1
+    x = null
+    x += 1
+    x..2
+}
+`, Options{}, []string{"5:ASSIGNMENT_TYPE_MISMATCH"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
+				t.Errorf("got  %v\nwant %v", got, tc.want)
+			}
+		})
+	}
+}
