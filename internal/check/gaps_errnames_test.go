@@ -74,6 +74,22 @@ fun f(c: C) {
 }
 `, Options{}, []string{"5:CANNOT_INFER_PARAMETER_TYPE", "5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:UNRESOLVED_REFERENCE", "5:UNRESOLVED_REFERENCE",
 			"6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "6:UNRESOLVED_REFERENCE", "7:CANNOT_INFER_PARAMETER_TYPE", "7:UNRESOLVED_REFERENCE"}},
+		// A generic call's argument whose K? can't be the type that
+		// isn't null its parameter has there: K isn't inferred, and the
+		// argument doesn't fit, as K2's error type stays nullable.
+		{"uninferred nullable variable in an argument", `
+class A<T1, T2>
+class V<R> {
+    fun foo2(x: A<String?, R & Any>) {}
+    fun foo4(x: Array<out R & Any>) {}
+}
+fun <K> g(): A<String?, K?> = null!!
+fun <K> arr(): Array<K?> = null!!
+fun <R> f(vp: V<R>) {
+    vp.foo2(g())
+    vp.foo4(arr())
+}
+`, Options{}, []string{"10:ARGUMENT_TYPE_MISMATCH", "10:CANNOT_INFER_PARAMETER_TYPE", "11:ARGUMENT_TYPE_MISMATCH", "11:CANNOT_INFER_PARAMETER_TYPE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
