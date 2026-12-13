@@ -26,7 +26,6 @@ func expectActual(checkers []*Checker) {
 				c.notMultiplatform(d)
 			}
 		}
-		return
 	}
 	for _, c := range checkers {
 		for _, d := range c.file.Expects {

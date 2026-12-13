@@ -118,7 +118,7 @@ func isExpect(d syntax.Decl) bool {
 // declarations in common fragments that no actual declaration matches,
 // for missingActuals.
 func matchExpects(checkers []*Checker, fragments []Fragment) []lateError {
-	if len(checkers) == 0 || checkers[0].u.notMultiplatform {
+	if len(checkers) == 0 || checkers[0].u.notMultiplatform || !checkers[0].u.matchExpects {
 		return nil
 	}
 	m := &matcher{aliases: map[string]string{}, owner: map[syntax.Decl]*Checker{}}
@@ -430,6 +430,11 @@ func (m *matcher) compatible(c *Checker, e, a syntax.Decl, eouter, aouter []*syn
 	default:
 		return
 	}
+	if et != nil && at == nil && len(etps) == 0 && len(eouter) == 0 {
+		if ec := m.owner[e]; ec != nil {
+			c.inferredActuals = append(c.inferredActuals, inferredActual{ec, e, et, a}) // see inferredActualTypes
+		}
+	}
 	if et != nil && at != nil && m.typeString(append(slices.Clip(eouter), etps...), et) != m.typeString(append(slices.Clip(aouter), atps...), at) {
 		c.errorf(declNamePos(a), "EXPECT_ACTUAL_INCOMPATIBLE_RETURN_TYPE", "the return type of %s is different from its expected declaration's", declDesc(a))
 		return
@@ -712,6 +717,39 @@ func (m *matcher) matchAlias(c, ec *Checker, e *syntax.ClassDecl, a *syntax.Type
 // once it actualizes the IR (matchExpects): NO_ACTUAL_FOR_EXPECT for the
 // expect declarations of common fragments without an actual one, and
 // AMBIGUOUS_ACTUALS, if the program has no other error.
+// inferredActualTypes reports EXPECT_ACTUAL_INCOMPATIBLE_RETURN_TYPE on
+// the actual declarations of c's file whose types are inferred from their
+// bodies, which compatible can't compare as written, once they are.
+func (c *Checker) inferredActualTypes() {
+	for _, ia := range c.inferredActuals {
+		var at types.Type
+		switch a := ia.a.(type) {
+		case *syntax.FunDecl:
+			if a.Sym != nil {
+				at = a.Sym.Ret
+			}
+		case *syntax.PropDecl:
+			if a.Sym != nil {
+				at = a.Sym.Type
+			}
+		}
+		et := ia.ec.resolveTypeRef(ia.et)
+		if et.K == types.Invalid || at.K == types.Invalid || et.HasParams() || at.HasParams() || c.sameType(et, at) {
+			continue
+		}
+		c.errorf(declNamePos(ia.a), "EXPECT_ACTUAL_INCOMPATIBLE_RETURN_TYPE", "the return type of %s is different from its expected declaration's", declDesc(ia.a))
+	}
+}
+
+// inferredActual is an actual declaration a whose type is inferred, and
+// the expect declaration e it matches, of ec's file, whose type is et.
+type inferredActual struct {
+	ec *Checker
+	e  syntax.Decl
+	et *syntax.TypeRef
+	a  syntax.Decl
+}
+
 func missingActuals(late []lateError, errs []*syntax.Error) []*syntax.Error {
 	if len(errs) > 0 {
 		return errs
