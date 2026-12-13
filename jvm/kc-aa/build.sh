@@ -422,7 +422,8 @@ javac -d "$out/loaders-classes" "$here/test/Loaders.java"
 moshirun=("$out/runksp-classes:$out/kc-aa.jar:$deps$moshiprocs" "$here/test/moshi/src")
 moshilibs=$lib/kotlin-stdlib-${kotlin_version}.jar:$out/m2/moshi-1.15.2.jar:$out/m2/okio-jvm-3.7.0.jar
 LD_PRELOAD=$java_home/lib/libjsig.so java -Dksp.backend=kc -Dkc.lib="$libkc" -Didea.home.path="$out" \
-	-Djava.awt.headless=true -XX:SoftRefLRUPolicyMSPerMB=0 -cp "$out/loaders-classes" Loaders "$out/kc-aa.jar" \
+	-Djava.awt.headless=true -XX:SoftRefLRUPolicyMSPerMB=0 -cp "$out/loaders-classes" Loaders \
+	"$out/kc-aa.jar:$lib/kotlin-stdlib-${kotlin_version}.jar" \
 	"${moshirun[@]}" "$out/loaders/moshi" "$moshilibs" \
 	"$out/runksp-classes$procs:$out/kc-aa.jar:$deps" "$here/test/dagger/src" "$out/loaders/dagger" \
 	"$lib/kotlin-stdlib-${kotlin_version}.jar:$out/m2/dagger-2.59.2.jar:$out/m2/javax.inject-1.jar:$out/m2/jakarta.inject-api-2.0.1.jar" \
