@@ -387,3 +387,55 @@ fun test(a: C, x: Any?) {
 		t.Errorf("error %v, want %q", err, want)
 	}
 }
+
+// TestExpectGetOfCharSequence checks the matching of an expect function
+// get(index: Int): Char with an actual class that inherits a Java class's
+// own get(int) and charAt(int), CharSequence's get: AMBIGUOUS_ACTUALS, or
+// for an override ACCIDENTAL_OVERRIDE_CLASH_BY_JVM_SIGNATURE, as kotlinc
+// reports; and with one that inherits only charAt, or a Kotlin override
+// of get, which match.
+func TestExpectGetOfCharSequence(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	write := func(name, text string) string {
+		p := filepath.Join(tmp, name)
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	a := write("A.java", `abstract public class A implements CharSequence {
+    public final int length() { return 0; }
+    public char charAt(int index) { return ' '; }
+    public char get(int index) { return 'X'; }
+}
+`)
+	j := write("J.java", `abstract public class J implements CharSequence {
+    public final int length() { return 0; }
+    public char charAt(int index) { return ' '; }
+}
+`)
+	for _, tc := range []struct{ common, platform, want string }{
+		{"expect abstract class B() {\n    fun get(index: Int): Char\n}\n", "actual abstract class B : A()\n",
+			"common.kt:2:9: 'get' has several compatible actual declarations"},
+		{"expect abstract class B() {\n    open fun get(index: Int): Char\n}\nexpect abstract class KA : B {\n    override fun get(index: Int): Char\n}\n",
+			"actual abstract class B : A()\nactual abstract class KA : B()\n",
+			"common.kt:5:18: this function accidentally overrides both 'get' defined in 'A' and a renamed function 'charAt' defined in 'A'"},
+		{"expect abstract class B() {\n    fun get(index: Int): Char\n}\n", "actual abstract class B : J()\n", ""},
+		{"expect abstract class B() {\n    fun get(index: Int): Char\n}\n",
+			"abstract class K : CharSequence {\n    override fun get(index: Int): Char = ' '\n}\nactual abstract class B : K()\n", ""},
+	} {
+		c, p := write("common.kt", tc.common), write("platform.kt", tc.platform)
+		fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+		err := Compile([]string{c, p, a, j}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs})
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("platform:\n%s\ncompile: %v", tc.platform, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("platform:\n%s\nerror %v, want %q", tc.platform, err, tc.want)
+		}
+	}
+}

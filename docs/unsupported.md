@@ -567,7 +567,6 @@ own tests.
   - `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT` doesn't compare the arguments
     of an annotation on a Java class that an actual typealias expands
     to (`typealiasToJavaWithAnnotationArgument`).
-  - `noOverrideClashWithSignatureInMppCommon`'s clash isn't reported.
   - In a module with a syntax error, only that error and the checks of
     its own file are reported, without the expect/actual matching
     (`nestedTypeAliases/kmp.kt`).
