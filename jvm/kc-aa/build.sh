@@ -112,9 +112,11 @@ java -cp "$out/gen:$runtime:$aa:$lib/caffeine-2.9.3.jar" GenStubsKt "$out/Stubs.
 classes=$out/classes
 rm -rf "$classes"
 mkdir -p "$classes"
+# The JNI bridge's KcBridge is Java, as it must name no class outside the
+# JDK (jvm/libkc/compile.sh); the rest of it is compiled with the backend.
 javac --release 17 -d "$classes" $(find "$here/../libkc/src" -name '*.java')
 kotlinc -cp "$deps:$classes" -d "$classes" -module-name kc-aa -jvm-target 17 -jvm-default=enable $optins \
-	-nowarn "$out/Stubs.kt" $(find "$here/src" -name '*.kt')
+	-nowarn "$out/Stubs.kt" $(find "$here/src" "$here/../libkc/src" -name '*.kt')
 cp -R "$here/src/META-INF" "$classes/"
 cp "$root/psi/kinds.txt" "$classes/io/github/barteo/kc/aa/kinds.txt"
 # The manifest names kc-aa's version: KC_VERSION, as the release names it
