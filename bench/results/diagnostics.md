@@ -219,9 +219,9 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5873 of the 5896 warnings the tests expect (99.6%) on their lines, and 5 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5874 of the 5896 warnings the tests expect (99.6%) on their lines, and 5 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 172 warnings kc reports, 153 are on every line the tests expect them and nowhere else; the table lists the other 19.
+Of the 172 warnings kc reports, 154 are on every line the tests expect them and nowhere else; the table lists the other 18.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
@@ -241,7 +241,6 @@ Of the 172 warnings kc reports, 153 are on every line the tests expect them and 
 | `REDUNDANT_CALL_OF_CONVERSION_METHOD` | 28 | 28 | 1 |
 | `REDUNDANT_MODALITY_MODIFIER` | 18 | 18 | 1 |
 | `EQUALITY_NOT_APPLICABLE_WARNING` | 16 | 15 | 0 |
-| `ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING` | 13 | 12 | 0 |
 | `FORBIDDEN_IDENTITY_EQUALS_WARNING` | 8 | 7 | 0 |
 | `UNNECESSARY_LATEINIT` | 7 | 6 | 0 |
 
