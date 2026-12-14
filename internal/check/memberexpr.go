@@ -641,7 +641,7 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 				return types.InvalidType // @A p1.p2
 			}
 			c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
-			return types.InvalidType
+			return c.qualifierAsValue(x)
 		}
 	}
 	if t, ok := c.typedMember(x); ok {
@@ -656,12 +656,16 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 			if cls := c.classRef(x); cls != nil && !cls.Object {
 				// A.B, of a class B without a companion, as K2 has it.
 				e.Name, e.Msg = "NO_COMPANION_OBJECT", "class '"+cls.DisplayName()+"' cannot be used as a value"
+				if c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x) {
+					return c.qualifierAsValue(x)
+				}
 			}
 		} else if e.Name == "UNRESOLVED_REFERENCE" && e.Pos == rootPos(x) && strings.HasPrefix(e.Msg, "unresolved reference: ") {
 			if cls := c.classRef(x); cls != nil && objectOf(cls) == nil && (c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x)) {
 				// a.b.C, of a class path class C without a companion,
 				// whose package a.b isn't a value.
 				e.Pos, e.Name, e.Msg = x.P, "NO_COMPANION_OBJECT", "class '"+cls.DisplayName()+"' cannot be used as a value"
+				return c.qualifierAsValue(x)
 			}
 		}
 	}
@@ -1130,4 +1134,16 @@ func (c *Checker) invokable(t types.Type) bool {
 		return len(c.extCallees("invoke", t)) > 0
 	}
 	return len(c.javaMethods(t.C, "invoke")) > 0 || len(c.extCallees("invoke", t)) > 0
+}
+
+// qualifierAsValue is the type of x, a package or a class without a
+// companion object used as a value, which K2 types as Unit: f(a.B) for
+// a KClass<*> is a mismatch of its argument. No warning judges it by
+// that type (see classValues).
+func (c *Checker) qualifierAsValue(x syntax.Expr) types.Type {
+	if c.classValues == nil {
+		c.classValues = map[syntax.Expr]bool{}
+	}
+	c.classValues[x] = true
+	return types.UnitType
 }

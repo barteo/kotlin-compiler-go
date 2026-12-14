@@ -487,6 +487,7 @@ func (c *Checker) unresolvedIdent(x *syntax.Ident, want types.Type) types.Type {
 		}
 	} else if (c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x)) && c.packageName(x.Name) {
 		c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
+		return c.qualifierAsValue(x)
 	} else if c.invisibleThisProp(x) || c.invisibleStarStatic(x) {
 		return types.InvalidType
 	} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongMemberExt(x.P, x.Name, false) && !(c.staticScope() && c.companionWrongRecv(x.P, x.Name, false)) && !c.wrongReceiverProp(x.P, x.Name, true) {
