@@ -2023,6 +2023,17 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		// a + b is a.plus(b) for a function plus, not a property's
 		// value invoked.
 		c.errorf(x.P, "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", m.Name)
+		if (m.Name == "inc" || m.Name == "dec") && len(x.Args) == 0 && !ft.IsFunc() {
+			// a++ of a val A.inc: I with an I.invoke(): E is still that
+			// invoke's E, which K2 assigns back: RESULT_TYPE_MISMATCH.
+			n := len(c.errs)
+			probe := &syntax.Call{Fun: checked(m, ft)}
+			probe.P = x.P
+			if t, ok := c.invokeOp(probe, ft, noWant, sink); ok && len(c.errs) == n {
+				return t
+			}
+			c.errs = c.errs[:n]
+		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
