@@ -292,7 +292,7 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 			// of a String? s, for an Int.foo().
 			return t, nil, false
 		}
-		if nn := t.NonNull(); !c.namedOnNonNull(t, fn.Name) || call != nil && (nn.IsPrimitive() || nn == types.StringType) && !c.builtinNamed(nn, fn.Name) {
+		if nn := t.NonNull(); !c.namedOnNonNull(t, fn.Name) && !(call != nil && c.innerOf(nn, fn.Name)) || call != nil && (nn.IsPrimitive() || nn == types.StringType) && !c.builtinNamed(nn, fn.Name) {
 			// kotlinc reports the unsafe call of a function it resolves
 			// on the non-null receiver, and an unresolved one otherwise:
 			// x.inc() of an Any? x, -s of a String? s.

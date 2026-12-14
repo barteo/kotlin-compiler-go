@@ -1522,7 +1522,15 @@ func (c *Checker) refWrongArity(r *syntax.CallableRef, n int) {
 		return
 	}
 	cls := c.lookupClass(ref.Name)
-	if cls == nil || ensured(cls).Inner && ref.Outer == nil {
+	if cls == nil {
+		return
+	}
+	if ensured(cls).Inner && ref.Outer == nil {
+		if ref.Nullable && counts && strings.Contains(ref.Name, ".") && (c.hasCallable(cls, r.Name) || c.hasInner(cls, r.Name)) {
+			// B.C<Int>?::foo for B<Y>: K2 goes on with B<*>, whose
+			// C<Int>? is nullable, as B<String>.C<Int>?::foo.
+			c.errorf(r.NameP, "UNSAFE_CALLABLE_REFERENCE", "bound callable reference cannot be created on nullable receiver of type '%s?'", cls.DisplayName())
+		}
 		return
 	}
 	args := make([]types.Arg, len(cls.TypeParams))
