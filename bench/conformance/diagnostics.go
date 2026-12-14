@@ -14,6 +14,7 @@ import (
 
 	"github.com/barteo/kotlin-compiler-go/internal/check"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+	"github.com/barteo/kotlin-compiler-go/psi"
 )
 
 // The categories of a diagnostics test's result, besides skip, crash and
@@ -1018,7 +1019,7 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 			r.category, r.keys, r.key = catUnsupported, keys, keys[0]
 			return r, dt
 		}
-		dt.kc = dropHelperNames(t, dropOffBackendErrors(t, cr.diags))
+		dt.kc = dropHelperNames(t, dropOffBackendErrors(t, dropSyntaxErrorAnchors(t, cr.diags)))
 		// A backend error the test switches off doesn't make it invalid,
 		// but kotlinc reports it: where the test is invalid without an
 		// error marked, as with two delegated members of one signature
@@ -1158,6 +1159,62 @@ var backendMessages = map[string]string{
 	"ACCIDENTAL_OVERRIDE":                                    "accidental override",
 	"DUPLICATE_CLASS_NAMES":                                  "duplicate JVM class name",
 	"PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR": "private type '",
+}
+
+// anchoredErrors are the errors kotlinc reports on a declaration or
+// supertype entry, by the kinds of psi node they are reported on.
+var anchoredErrors = map[string][]psi.Kind{
+	"ABSTRACT_MEMBER_NOT_IMPLEMENTED":       {psi.KindCLASS, psi.KindOBJECT_DECLARATION},
+	"ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED": {psi.KindCLASS, psi.KindOBJECT_DECLARATION},
+	"NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY": {psi.KindFUN, psi.KindPROPERTY_ACCESSOR},
+	"FINAL_SUPERTYPE":                       {psi.KindSUPER_TYPE_ENTRY, psi.KindSUPER_TYPE_CALL_ENTRY, psi.KindDELEGATED_SUPER_TYPE_ENTRY},
+	"SUPERTYPE_NOT_INITIALIZED":             {psi.KindSUPER_TYPE_ENTRY, psi.KindSUPER_TYPE_CALL_ENTRY, psi.KindDELEGATED_SUPER_TYPE_ENTRY},
+}
+
+// dropSyntaxErrorAnchors returns kc's errors without those of
+// anchoredErrors whose declaration or supertype entry, the innermost of
+// its kinds around the error's line, ends in a syntax error
+// (psi.HasSyntaxErrors). The test infrastructure doesn't report them
+// (their positioning strategy's isValid), though kotlinc does: in a
+// class whose body ends in a syntax error, a member it doesn't implement.
+func dropSyntaxErrorAnchors(t *test, ds []diag) []diag {
+	trees := map[string]*psi.Snapshot{}
+	tree := func(file string) *psi.Snapshot {
+		s, ok := trees[file]
+		if !ok {
+			for _, f := range t.files() {
+				if f.name == file {
+					s = psi.Parse(f.name, f.text)
+				}
+			}
+			trees[file] = s
+		}
+		return s
+	}
+	return slices.DeleteFunc(slices.Clone(ds), func(d diag) bool {
+		kinds := anchoredErrors[d.name]
+		if kinds == nil {
+			return false
+		}
+		s := tree(d.file)
+		if s == nil || len(s.Diagnostics()) == 0 {
+			return false
+		}
+		var in psi.NodeRef
+		psi.WalkNodes(s.RootNode(), func(n psi.NodeRef) bool {
+			if !slices.Contains(kinds, n.NumericKind()) {
+				return true
+			}
+			r := n.Range()
+			from, _, err1 := s.Position(r.Start)
+			to, _, err2 := s.Position(max(r.End-1, r.Start))
+			if err1 == nil && err2 == nil && from <= d.line && d.line <= to {
+				in = n // preorder: the last one is the innermost
+			}
+			return true
+		})
+		return in.Valid() && psi.HasSyntaxErrors(in)
+	})
 }
 
 // dropOffBackendErrors returns kc's errors without those of the JVM

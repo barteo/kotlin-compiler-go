@@ -363,6 +363,16 @@ Four things differ from the test infrastructure:
   They still reject a test that is invalid without an error marked, as
   `problems/kt34064.kt`'s two delegated members of one signature:
   that error is the one `kotlinc` rejects it for.
+- **Errors on code that ends in a syntax error.** The test
+  infrastructure leaves out a diagnostic whose element ends in a syntax
+  error (its positioning strategy's `isValid`, kotlinc's
+  `hasSyntaxErrors`: the element is an error element, or its last child
+  that isn't a token is, at any depth), which `kotlinc` reports. The
+  harness drops `kc`'s errors of the same, for those it reports on a
+  declaration or supertype entry (`anchoredErrors`): an unimplemented
+  abstract member of a class whose body ends in a syntax error, a missing
+  return of a function whose last statement does, or a final supertype
+  whose entry does (`A<`).
 
 `kotlinc`'s extra and experimental checkers report only with `-Wextra`
 and `-Xuse-fir-experimental-checkers`. The infrastructure runs the extra
@@ -521,7 +531,7 @@ rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 5,873 of the 5,896 expected warnings (99.6%), with 5 warnings on
 lines that expect none (see [unsupported.md](unsupported.md)). It
-reports 50 errors on lines that expect none
+reports 46 errors on lines that expect none
 ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)).
 Those don't count kc's errors that stand for a failure of `kotlinc`'s
 after its frontend, in a test that is invalid without an error its

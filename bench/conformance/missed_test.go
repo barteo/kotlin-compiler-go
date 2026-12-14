@@ -219,3 +219,35 @@ func TestStrayBackendStandIns(t *testing.T) {
 		}
 	}
 }
+
+// TestDropSyntaxErrorAnchors checks that kc's errors anchored on a
+// declaration that ends in a syntax error are dropped, as the test
+// infrastructure drops them, and those of one that doesn't are kept.
+func TestDropSyntaxErrorAnchors(t *testing.T) {
+	src := "interface I { fun f() }\n" +
+		"class B : I {\n" + // 2
+		"}\n" +
+		"fun sum(): Int {\n" + // 4
+		"    for (e in 1..2)\n" +
+		"        e +=\n" +
+		"}\n" + // 7: ends in the for's syntax error
+		"fun two(): Int {\n" +
+		"}\n" + // 9
+		"class A : I {\n" + // 10: ends in a syntax error
+		"    fun g() = 1 +\n"
+	tst := &test{modules: []*module{{files: []*srcFile{{name: "a.kt", text: src}}}}}
+	ds := []diag{
+		{file: "a.kt", line: 2, name: "ABSTRACT_MEMBER_NOT_IMPLEMENTED"},
+		{file: "a.kt", line: 10, name: "ABSTRACT_MEMBER_NOT_IMPLEMENTED"},
+		{file: "a.kt", line: 7, name: "NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY"},
+		{file: "a.kt", line: 9, name: "NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY"},
+		{file: "a.kt", line: 6, name: "UNRESOLVED_REFERENCE"},
+	}
+	var got []int
+	for _, d := range dropSyntaxErrorAnchors(tst, ds) {
+		got = append(got, d.line)
+	}
+	if want := []int{2, 9, 6}; !slices.Equal(got, want) {
+		t.Errorf("kept lines %v, want %v", got, want)
+	}
+}
