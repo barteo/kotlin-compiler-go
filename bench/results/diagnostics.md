@@ -6,8 +6,8 @@ Of 11608 test files, 749 are skipped and 10859 run.
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| rejects invalid | 5691 | 52.4% |
-| accepts valid | 5168 | 47.6% |
+| rejects invalid | 5690 | 52.4% |
+| accepts valid | 5169 | 47.6% |
 | accepts invalid | 0 | 0.0% |
 | rejects valid | 0 | 0.0% |
 | parse/unsupported | 0 | 0.0% |
@@ -15,7 +15,7 @@ Of 11608 test files, 749 are skipped and 10859 run.
 
 *Rejects invalid* and *accepts valid* agree with kotlinc. *Accepts invalid* is code kotlinc rejects that kc compiles; *rejects valid*, code kotlinc compiles that kc's checker rejects. Both are bugs. A *parse/unsupported* test uses a feature kc doesn't support, which says nothing about its checks.
 
-Of the 5691 tests both reject, kc reports an error on the line of an expected one in 5669.
+Of the 5690 tests both reject, kc reports an error on the line of an expected one in 5669.
 
 A test is invalid if it stops before the backend or marks an error: one that runs to it (`CODEGEN`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, 269 stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, or have a `RUN_PIPELINE_TILL` the test infrastructure doesn't check (`LANGUAGE_FEATURE_TOGGLED`), and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. 136 run to the backend and mark one. 9 marked names have no declared severity (debug information, for one), and count as neither.
 
@@ -194,8 +194,8 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 |:---|---:|
 | `CANNOT_INFER_PARAMETER_TYPE` | 16 |
 | `ARGUMENT_TYPE_MISMATCH` | 8 |
-| `OVERLOAD_RESOLUTION_AMBIGUITY` | 5 |
 | `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 4 |
+| `OVERLOAD_RESOLUTION_AMBIGUITY` | 4 |
 | `UNRESOLVED_REFERENCE` | 3 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 2 |
 | `CONFLICTING_JVM_DECLARATIONS` | 2 |
@@ -213,7 +213,6 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `SMARTCAST_IMPOSSIBLE` | 1 |
 | `SUPERTYPE_NOT_INITIALIZED` | 1 |
 | `SYNTAX` | 1 |
-| `TYPE_INTERSECTION_AS_REIFIED_ERROR` | 1 |
 | `UNRESOLVED_COLLECTION_LITERAL` | 1 |
 | `UNRESOLVED_IMPORT` | 1 |
 | `UNSUPPORTED` | 1 |
@@ -232,25 +231,22 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5857 of the 5896 warnings the tests expect (99.3%) on their lines, and 5 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5873 of the 5896 warnings the tests expect (99.6%) on their lines, and 5 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 172 warnings kc reports, 147 are on every line the tests expect them and nowhere else; the table lists the other 25.
+Of the 172 warnings kc reports, 153 are on every line the tests expect them and nowhere else; the table lists the other 19.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
 | `RETURN_VALUE_NOT_USED` | 442 | 441 | 0 |
 | `DEPRECATION` | 218 | 217 | 0 |
-| `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 218 | 217 | 0 |
 | `UNREACHABLE_CODE` | 162 | 161 | 0 |
 | `UNNECESSARY_SAFE_CALL` | 159 | 156 | 0 |
-| `ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY` | 134 | 130 | 0 |
-| `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 114 | 110 | 0 |
+| `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 114 | 111 | 0 |
 | `UNCHECKED_CAST` | 108 | 107 | 0 |
 | `USELESS_CAST` | 95 | 94 | 0 |
 | `FINAL_UPPER_BOUND` | 81 | 81 | 1 |
-| `ATOMIC_REF_WITHOUT_CONSISTENT_IDENTITY` | 61 | 59 | 0 |
 | `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT` | 60 | 59 | 0 |
-| `WRONG_TYPE_FOR_JAVA_OVERRIDE` | 39 | 35 | 0 |
+| `WRONG_TYPE_FOR_JAVA_OVERRIDE` | 39 | 38 | 0 |
 | `NO_REFLECTION_IN_CLASS_PATH` | 37 | 36 | 0 |
 | `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` | 34 | 30 | 1 |
 | `OVERRIDE_DEPRECATION` | 30 | 30 | 1 |
@@ -258,11 +254,8 @@ Of the 172 warnings kc reports, 147 are on every line the tests expect them and 
 | `REDUNDANT_MODALITY_MODIFIER` | 18 | 18 | 1 |
 | `EQUALITY_NOT_APPLICABLE_WARNING` | 16 | 15 | 0 |
 | `ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING` | 13 | 12 | 0 |
-| `REDUNDANT_MODIFIER` | 11 | 8 | 0 |
-| `CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING` | 10 | 9 | 0 |
 | `FORBIDDEN_IDENTITY_EQUALS_WARNING` | 8 | 7 | 0 |
 | `UNNECESSARY_LATEINIT` | 7 | 6 | 0 |
-| `OVERLOADS_WITHOUT_DEFAULT_ARGUMENTS` | 3 | 2 | 0 |
 
 The warnings the tests expect that kc doesn't report, as a backlog.
 

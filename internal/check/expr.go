@@ -444,8 +444,14 @@ func (c *Checker) unresolvedIdent(x *syntax.Ident, want types.Type) types.Type {
 			return t
 		}
 	}
-	if len(c.topFuns(x.Name)) > 0 {
+	if fs := c.topFuns(x.Name); len(fs) > 0 {
 		c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected; use ::%s for a reference", x.Name, x.Name)
+		if len(fs) == 1 {
+			if c.callExpected == nil {
+				c.callExpected = map[*syntax.Ident]*types.FunSym{}
+			}
+			c.callExpected[x] = fs[0]
+		}
 	} else if cls != nil {
 		c.errorf(x.P, "NO_COMPANION_OBJECT", "class '%s' cannot be used as a value", x.Name)
 		if c.classValues == nil {

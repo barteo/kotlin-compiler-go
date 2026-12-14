@@ -1112,13 +1112,16 @@ func (c *diagConfig) pipelineUnchecked(t *test) bool {
 // which gets no version overload (KT-87505), calls whose arguments
 // context-sensitive resolution resolves, by their bounds, and a context
 // property chosen over an extension property of a lambda receiver with
-// EagerLambdaAnalysis, a call that context-sensitive resolution resolves
+// EagerLambdaAnalysis, an overload taking a fun interface whose method
+// returns Unit chosen for a lambda that ends in an endless loop, with
+// EagerLambdaAnalysis too, a call that context-sensitive resolution resolves
 // past an extension that a star import brings in (KT-89822), and a
 // @JvmRecord class with a companion block, whose statics are no fields of
 // the record (KT-89457), and a stdlib interface declared again from
 // source with -Xallow-kotlin-package (KT-82772).
 var staleFrontend = map[string]bool{
 	"tests/callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver.kt":                                                  true,
+	"tests/callResolution/eagerLambdaAnalysis/samAndLambda.kt":                                                                        true,
 	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/boundsFromShallowDependencies.kt":              true,
 	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/typeVariableExpectedType.kt":                   true,
 	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/bound.kt":                                                 true,
