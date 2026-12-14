@@ -877,8 +877,14 @@ func (p *parser) parseFile() *File {
 				for _, a := range m.Annotations {
 					p.errorLater(a.P, "annotations are not applicable to a package directive")
 				}
+				var seen []string
 				for _, w := range m.Written {
-					p.errorLater(w.P, "modifier '%s' is not applicable to 'package directive'", w.Name)
+					if o := IncompatibleModifier(w.Name, seen); o != "" {
+						p.errorLater(w.P, "modifier '%s' is incompatible with '%s'", w.Name, o)
+					} else {
+						p.errorLater(w.P, "modifier '%s' is not applicable to 'package directive'", w.Name)
+					}
+					seen = append(seen, w.Name)
 				}
 			}
 			p.next()

@@ -176,7 +176,12 @@ func (c *Checker) resolveBounds(decls []*syntax.TypeParam) {
 					}
 					continue
 				}
+				switch d.Sym.Owner.(type) {
+				case *types.FunSym, *types.VarSym:
+					c.boundsRef = ref // not a class's or an object expression's
+				}
 				c.checkBounds(b.NonNull(), ref)
+				c.boundsRef = nil
 			}
 		}
 	}

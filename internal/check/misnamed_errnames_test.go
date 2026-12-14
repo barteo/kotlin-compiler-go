@@ -152,6 +152,45 @@ enum class E { E1, E2 }
 class Foo<T>
 typealias Alias<reified R> = Foo<R>
 `, Options{}, []string{"3:REIFIED_TYPE_PARAMETER_ON_ALIAS_ERROR"}},
+		// A const val's initializer that is a call with errors is no
+		// constant; an unresolved property read is only unresolved.
+		{"const val initializer with errors", `
+const val a: Int = undeclared
+const val b: Int = 60 * undeclared
+const val c: String = "abc".foo()
+const val d: Int = -undeclared
+`, Options{}, []string{"2:UNRESOLVED_REFERENCE", "3:CONST_VAL_WITH_NON_CONST_INITIALIZER", "3:UNRESOLVED_REFERENCE",
+			"4:CONST_VAL_WITH_NON_CONST_INITIALIZER", "4:UNRESOLVED_REFERENCE", "5:CONST_VAL_WITH_NON_CONST_INITIALIZER", "5:UNRESOLVED_REFERENCE"}},
+		// Modifiers none of which applies to a package directive: one
+		// incompatible with one before it is reported so.
+		{"incompatible modifiers on a package directive", `
+override const package p
+`, Options{}, []string{"2:INCOMPATIBLE_MODIFIERS", "2:WRONG_MODIFIER_TARGET"}},
+		{"inline member property with a backing field", `
+class A {
+    inline val z1 = 1
+    inline lateinit var z2: String
+}
+inline val t = 1
+`, Options{}, []string{"3:INLINE_PROPERTY_WITH_BACKING_FIELD", "3:WRONG_MODIFIER_TARGET", "4:INLINE_PROPERTY_WITH_BACKING_FIELD", "4:WRONG_MODIFIER_TARGET", "6:INLINE_PROPERTY_WITH_BACKING_FIELD"}},
+		// Out of bounds in a cast's or an is check's type, or a
+		// function's type parameter's bound, but not a class's.
+		{"upper bound violated in a type operator or a parameter bound", `
+interface Consumer<T : Consumer<T>>
+class Impl : Consumer<Impl>
+fun main() { val e = Impl() as Consumer<Any> }
+interface MyI
+fun <T : Enum<out MyI>> f(arg: T) {}
+class C<T : Enum<out MyI>>(val arg: T)
+`, Options{}, []string{"4:UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR",
+			"6:UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR", "7:UPPER_BOUND_VIOLATED"}},
+		{"expect written on an expect class's members", `
+expect class E {
+    expect fun f()
+    expect val x: Int
+}
+`, Options{NotMultiplatform: true}, []string{"2:NOT_A_MULTIPLATFORM_COMPILATION", "3:NOT_A_MULTIPLATFORM_COMPILATION", "3:WRONG_MODIFIER_TARGET",
+			"4:NOT_A_MULTIPLATFORM_COMPILATION", "4:WRONG_MODIFIER_TARGET"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
