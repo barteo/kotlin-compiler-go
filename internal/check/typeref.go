@@ -282,8 +282,14 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 	ps := make([]types.Type, len(ref.Params))
 	for i, p := range ref.Params {
 		// A placeholder, (_) -> T, is reported and keeps the function
-		// type, its error type as the parameter's, as in FIR.
-		if ps[i] = c.resolveType(p); ps[i].K == types.Invalid && !p.Placeholder {
+		// type, its error type as the parameter's, as in FIR; and so
+		// does an unresolved type, (unresolved) -> T, whose lambda's
+		// parameter K2 can't infer.
+		ps[i] = c.resolveType(p)
+		if ps[i] == errorNotNull && p.Ret == nil && len(p.Args) == 0 && !p.Nullable {
+			ps[i] = placeholderType
+		}
+		if ps[i].K == types.Invalid && !p.Placeholder && !isPlaceholder(ps[i]) {
 			return types.InvalidType
 		}
 	}

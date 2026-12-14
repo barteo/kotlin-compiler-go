@@ -50,9 +50,15 @@ func (c *Checker) resolveSupertypes() {
 		seen := map[*types.ClassSym]bool{}
 		classSeen := false
 		for _, st := range cd.Supers {
+			ifaceDelegate := false
 			if st.Delegate != nil && cd.Interface {
 				c.errorf(st.Type.P, "DELEGATION_IN_INTERFACE", "delegation cannot be used in interfaces")
-				st.Delegate = nil
+				if id, ok := st.Delegate.(*syntax.Ident); ok && declaresProp(cd, id.Name) {
+					// interface B : A by a { val a: A }: as K2, the
+					// header can't read the instance's property.
+					c.errorf(id.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+				}
+				ifaceDelegate = true // kept for supertype's check, then dropped
 			}
 			if st.Delegate != nil && !cd.HasPrimary {
 				// The delegate is a field the primary constructor sets.
@@ -60,6 +66,9 @@ func (c *Checker) resolveSupertypes() {
 				st.Delegate = nil
 			}
 			t := c.supertype(cd, st, seen, &classSeen)
+			if ifaceDelegate {
+				st.Delegate = nil
+			}
 			if t.E || t.X > 0 {
 				c.errorf(st.Type.P, "SUPERTYPE_IS_EXTENSION_OR_CONTEXT_FUNCTION_TYPE", "extension function type or function type with context parameters is not allowed as supertype")
 			}
@@ -3731,4 +3740,13 @@ func invisibleSuperMember(cls *types.ClassSym, key string) bool {
 		}
 	}
 	return false
+}
+
+// declaresProp reports whether class cd declares a property named name in
+// its body.
+func declaresProp(cd *syntax.ClassDecl, name string) bool {
+	return slices.ContainsFunc(cd.Members, func(m syntax.Decl) bool {
+		p, ok := m.(*syntax.PropDecl)
+		return ok && p.Name == name
+	})
 }

@@ -713,7 +713,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 					}
 					ok = false
 				}
-			case w.known && i < len(params):
+			case w.known && i < len(params) && !isPlaceholder(params[i]):
 				t = params[i]
 				if t == cyclicParamType && !w.recover && ok && len(c.errs) == errs0 {
 					c.errorf(p.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
@@ -738,7 +738,11 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				// lambda, which K2 completes as it returns it. Not where
 				// the expected type is still unknown otherwise, which K2
 				// may yet infer from elsewhere.
-				if w.known || pclaResult {
+				if w.known && i < len(params) && isPlaceholder(params[i]) {
+					// A placeholder, of (unresolved) -> Float, as the
+					// implicit it's: its members are unresolved.
+					t = params[i]
+				} else if w.known || pclaResult {
 					t = errorNotNull
 				}
 			}
