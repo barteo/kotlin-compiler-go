@@ -477,6 +477,11 @@ func (c *Checker) unresolvedIdent(x *syntax.Ident, want types.Type) types.Type {
 			// T.f(): K2 resolves nothing on a type parameter.
 			c.errorf(x.P, "TYPE_PARAMETER_ON_LHS_OF_DOT", "type parameter '%s' cannot have or inherit a companion object, so it cannot be on the left-hand side of a dot", x.Name)
 			c.errorf(m.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", m.Name)
+		} else if n := countTypeParams(c.tparams, x.Name); n > 1 {
+			// T of a fun <T> in a class C<T>, or of a fun <T, T>: K2's
+			// candidates are each type parameter of the name, none of
+			// which is an expression.
+			c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' is applicable: type parameter '%s' is not an expression", n, x.Name, x.Name)
 		} else {
 			c.errorf(x.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", x.Name)
 		}
@@ -1214,6 +1219,18 @@ func (c *Checker) clDefaultElemMismatch(x *syntax.Call, w types.Type) bool {
 		}
 	}
 	return false
+}
+
+// countTypeParams returns the number of type parameters of tps named
+// name.
+func countTypeParams(tps []*types.TypeParamSym, name string) int {
+	n := 0
+	for _, tp := range tps {
+		if tp.Name == name {
+			n++
+		}
+	}
+	return n
 }
 
 // invalidCharLit reports whether x is a character literal that is a

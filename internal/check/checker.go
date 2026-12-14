@@ -559,6 +559,9 @@ type lambdaNotes struct {
 	// (returnValue): an if or when without else there, for a Unit
 	// result, coerces its branches to Unit, as K2's return does.
 	returned syntax.Expr
+	// refNoFunc is the callable reference being checked where a value of
+	// a final type is expected, which no function is (see refTarget).
+	refNoFunc *syntax.Lambda
 	// recvParamLambdas are the lambdas that may take an expected receiver
 	// as their first parameter, as K2's postponed arguments: the values of
 	// branches of an if or when, initializers of a declared type, and

@@ -188,6 +188,15 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 	if wantsKProp(x, want) {
 		return c.kpropRef(x, want)
 	}
+	if w := want.Flex().NonNull(); x.Ref != nil && c.annotArgs == 0 && !c.annotDefault && (w.K >= types.Bool && w.K <= types.String || w.K == types.Class && w.C.Final && !w.C.Func && !w.HasVars()) {
+		// A primitive, a String or a final class's value is no
+		// function: ::f can't be one, of a generic f too, which then
+		// isn't inferred (see refTarget). Not in an annotation, whose
+		// element's reference K2 infers first.
+		saved := c.refNoFunc
+		c.refNoFunc = x
+		defer func() { c.refNoFunc = saved }()
+	}
 	proper := !want.HasVars() || c.onlyStubs(want)
 	delete(c.composableRefs, x) // as an earlier check, against another type, found
 	if _, _, ok := funcParts(want); ok && x.Ref != nil && proper && !isComposableFunc(want) {

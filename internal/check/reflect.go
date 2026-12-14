@@ -1415,6 +1415,13 @@ func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.
 	case (len(fs[0].TypeParams) > 0 && !c.recvTypeArgsOK(fs[0], recvType, r, bound) && !c.implicitRecvTypeArgsOK(fs[0], r, recvType, bound) || fs[0].Owner != nil && len(fs[0].Owner.TypeParams) > outerParams(fs[0].Owner) && fs[0].Name == "<init>") && c.pclaRefVars(p, r, fs[0], recvType, bound):
 		return fs[0], true
 	case len(fs[0].TypeParams) > 0 && !c.recvTypeArgsOK(fs[0], recvType, r, bound) && !c.implicitRecvTypeArgsOK(fs[0], r, recvType, bound) || fs[0].Owner != nil && len(fs[0].Owner.TypeParams) > outerParams(fs[0].Owner) && fs[0].Name == "<init>":
+		if x := c.refNoFunc; x != nil && x.Ref == r && c.refMismatch(x) == "INAPPLICABLE_CANDIDATE" {
+			// A lambda's result or an argument where a value of a
+			// final type is expected: as K2, the reference's candidate
+			// doesn't fit, before its type arguments are inferred.
+			c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s, where a value of a final type is expected", refString(r))
+			return nil, false
+		}
 		c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "not enough information to infer type arguments of %s: specify the expected function type", refString(r))
 		return nil, false
 	}
