@@ -4345,6 +4345,21 @@ func (c *Checker) companionInvokes(comp *types.ClassSym, x *syntax.Call) bool {
 	return false
 }
 
+// companionMapsOnly reports whether an invoke operator member of
+// companion comp takes as many arguments as call x has, with their names,
+// and none of constructors ctors does: K2's invoke is then the more
+// applicable candidate, whose errors it reports, C(null) of a C() and a
+// Companion.invoke(x: Any).
+func (c *Checker) companionMapsOnly(comp *types.ClassSym, ctors []*types.FunSym, x *syntax.Call) bool {
+	if len(ctors) == 0 || len(x.TypeArgs) > 0 {
+		return false
+	}
+	maps := func(f *types.FunSym) bool { _, ok := mapArgs(f, x); return ok }
+	return !slices.ContainsFunc(ctors, maps) && slices.ContainsFunc(c.javaMethods(comp, "invoke"), func(f *types.FunSym) bool {
+		return f.Operator && len(f.TypeParams) == 0 && maps(f)
+	})
+}
+
 // ctorBeatsFuns reports whether a constructor of cls that may take call x
 // is more specific than each of the functions fs that may, as in Kotlin,
 // where a class and functions of its name at one level of scope are
@@ -4642,7 +4657,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			c.args(x, nil)
 			return types.InvalidType
 		}
-		if comp := cls.Companion; comp != nil && !hidden && !c.hiddenObject(comp) && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
+		if comp := cls.Companion; comp != nil && !hidden && !c.hiddenObject(comp) && (c.companionInvokes(comp, x) || c.companionMapsOnly(comp, ctors, x)) && !c.ctorsTakeArgs(ctors, x) {
 			c.recordInvokeAlias(x, alias)
 			// The companion's invoke operator, as kotlinc calls it when
 			// no constructor it sees takes the arguments: A(x) is
