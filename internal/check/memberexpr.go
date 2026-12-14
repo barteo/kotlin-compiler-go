@@ -977,22 +977,19 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 			}
 			if c.assignTarget != x && c.nameBasedRead != x && c.hasFun(rt, x.Name, &syntax.Call{P: x.P, Fun: x}) {
 				// K2 resolves x.f as the call x.f() of a function f, but
-				// for the read of a name-based destructuring's entry.
+				// for the read of a name-based destructuring's entry,
+				// whose errors it reports: K.e of a fun <T> e().
+				if x.Written {
+					c.callWithoutArgs(x)
+					return types.InvalidType
+				}
 				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
 				return types.InvalidType
 			}
 			if c.assignTarget != x && x.Written && c.hasNamedFun(rt, x.Name) {
 				// And of one that takes arguments, with the errors of
 				// the call without them: f.bar of a bar(i: Int).
-				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
-				call := &syntax.Call{Fun: &syntax.Member{X: x.X, Name: x.Name, Safe: x.Safe}}
-				call.P = x.P
-				call.Fun.(*syntax.Member).P = x.P
-				t := c.expr(call, noWant)
-				if t.K == types.Invalid {
-					c.noArgsCall = x
-				}
-				return t
+				return c.callWithoutArgs(x)
 			}
 			if k := c.classRef(x.X); k != nil && !k.Object && c.companionWrongRecv(x.P, x.Name, false) {
 				return types.InvalidType // D.p on D's companion, for a companion extension of C
@@ -1018,6 +1015,22 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 		x.SelNonNull = !types.MayBeNull(t)
 		x.SafeT = t
 		t = t.Nullable()
+	}
+	return t
+}
+
+// callWithoutArgs reports FUNCTION_CALL_EXPECTED of x, a function's name
+// read as a property, and checks x as the call without arguments that K2
+// resolves it to, reporting that call's errors: f.bar of a bar(i: Int),
+// Collections.emptyList, whose T is not inferred.
+func (c *Checker) callWithoutArgs(x *syntax.Member) types.Type {
+	c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
+	call := &syntax.Call{Fun: &syntax.Member{X: x.X, Name: x.Name, Safe: x.Safe}, TypeArgs: c.file.PropTypeArgLists[x]}
+	call.P = x.P
+	call.Fun.(*syntax.Member).P = x.P
+	t := c.expr(call, noWant)
+	if t.K == types.Invalid {
+		c.noArgsCall = x
 	}
 	return t
 }

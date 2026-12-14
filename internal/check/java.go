@@ -5352,6 +5352,11 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 			c.errorf(x.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", x.Name, cls.DisplayName())
 			return types.InvalidType
 		}
+		if c.assignTarget != x && x.Written && len(javaStatics(cls, x.Name)) > 0 {
+			// Collections.emptyList: K2 resolves it as the call
+			// Collections.emptyList(), whose errors it reports.
+			return c.callWithoutArgs(x)
+		}
 		if !c.companionWrongRecv(x.P, x.Name, false) {
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		}
