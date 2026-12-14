@@ -1226,6 +1226,9 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 		if call != nil && i > 0 {
 			c.componentMissing(s, vs, component, n)
 		}
+		if call != nil && i > 0 && call.Sym == nil {
+			c.componentNoOperator(s, component, n)
+		}
 		if call == nil || i == 0 || call.Sym == nil {
 			continue
 		}
@@ -1320,6 +1323,24 @@ func (c *Checker) componentOperator(s *syntax.Destructure, vs *syntax.VarStmt, c
 		c.errorf(vs.P, "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", component)
 	} else if !call.Sym.Operator {
 		c.errorf(s.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", call.Sym.Name)
+	}
+}
+
+// componentNoOperator reports, as K2 does, the one member componentN of
+// the value s destructures that its call, whose errors start at the
+// n-th, can't call for want of arguments, if it isn't an operator
+// either: fun component1(i: Int) is OPERATOR_MODIFIER_REQUIRED as well
+// as NO_VALUE_FOR_PARAMETER.
+func (c *Checker) componentNoOperator(s *syntax.Destructure, component string, n int) {
+	if len(s.Stmts) == 0 || s.Stmts[0].Sym == nil || !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "NO_VALUE_FOR_PARAMETER" }) {
+		return
+	}
+	cls := c.classOf(s.Stmts[0].Sym.Type.NonNull())
+	if cls == nil {
+		return
+	}
+	if fs := c.javaMethods(cls, component); len(fs) == 1 && !fs[0].Operator {
+		c.errorf(s.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", component)
 	}
 }
 
