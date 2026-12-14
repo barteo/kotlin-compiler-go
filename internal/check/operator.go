@@ -754,13 +754,17 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 		// plusAssign call's.
 		fits = false
 	}
+	// K2 resolves both x.plusAssign(v) and x.plus(v), and takes
+	// x = x.plus(v) where only plus applies, of a val x too, whose
+	// reassignment it reports: l += 1 of an ArrayList<String>.
+	onlyOp := !fits && hasAssign && hasOp && c.onlyOpApplies(s.P, recv, assignName, opName, s.Value)
 	switch {
 	case fits:
 		c.errorf(s.P, "ASSIGN_OPERATOR_AMBIGUITY", "assignment operators ambiguity: '%s' and '%s' both apply", assignName, opName)
 		s.Ambiguous = true
 		c.ambiguousOpArg(s.Value)
 		return false
-	case hasAssign:
+	case hasAssign && !onlyOp:
 		call, t := c.opCall(s.P, recv, assignName, []syntax.Expr{s.Value}, noWant)
 		c.wantUnit(s.P, assignName, t)
 		s.Stmts = []syntax.Stmt{&syntax.ExprStmt{X: call}}
@@ -819,6 +823,35 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 		c.unresolvedCompoundSet(s.P, opNames[s.Op], b, n)
 	}
 	return false
+}
+
+// onlyOpApplies reports whether recv.opName(v) resolves without errors
+// and recv.assignName(v) doesn't, both checked quietly. A v with a lambda
+// or an object, which are checked once, or with a simple name that only
+// an expected type resolves (see csrAtomArg), is taken as fitting both.
+func (c *Checker) onlyOpApplies(p syntax.Pos, recv syntax.Expr, assignName, opName string, v syntax.Expr) bool {
+	once := false
+	syntax.Inspect(v, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Lambda, *syntax.ObjectExpr, *syntax.Jump, *syntax.Assign:
+			once = true
+		case *syntax.Ident:
+			_, once = c.csrAtomArg(n)
+		}
+		return !once
+	})
+	if once {
+		return false
+	}
+	fails := func(name string) (failed bool) {
+		c.quietly(func() {
+			n := len(c.errs)
+			c.opCall(p, recv, name, []syntax.Expr{v}, noWant)
+			failed = len(c.errs) > n
+		})
+		return failed
+	}
+	return fails(assignName) && !fails(opName)
 }
 
 // incDecOp checks x++ or x-- on a target of type t that isn't a number or
