@@ -202,10 +202,17 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		c.errorf(st.Type.P, "SINGLETON_IN_SUPERTYPE", "this type is final, so it cannot be inherited from")
 	} else if class && (sc.Final || anno) {
 		c.errorf(st.Type.P, "FINAL_SUPERTYPE", "this type is final, so it cannot be inherited from")
-	} else if class && st.Call != nil && sc.Entries != nil && !enclosedBy(cd.Sym, sc) {
-		// An enum class that a misplaced modality modifier leaves open:
-		// its constructor is private to it.
-		c.errorf(st.Type.P, "INVISIBLE_REFERENCE", "cannot access 'constructor()': it is private in '%s'", sc.DisplayName())
+	}
+	if class && !sc.Object && st.Call != nil && isEnumClass(sc) && !enclosedBy(cd.Sym, sc) {
+		// An enum class's constructor is private to it, which K2 also
+		// reports of the call, final or not (open by a misplaced
+		// modifier); a Java enum's, which Kotlin doesn't see, is
+		// unresolved.
+		if isJavaClass(sc) {
+			c.errorf(st.Type.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", sc.DisplayName())
+		} else {
+			c.errorf(st.Type.P, "INVISIBLE_REFERENCE", "cannot access 'constructor()': it is private in '%s'", sc.DisplayName())
+		}
 	}
 	switch {
 	case twice:
@@ -276,6 +283,15 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		return t
 	}
 	return types.InvalidType
+}
+
+// isEnumClass reports whether sc is an enum class, also one of the
+// program's whose supertypes aren't resolved yet.
+func isEnumClass(sc *types.ClassSym) bool {
+	if d, ok := sc.Decl.(*syntax.ClassDecl); ok {
+		return d.Enum
+	}
+	return sc.Entries != nil || sc.Super != nil && sc.Super.Name == "java/lang/Enum"
 }
 
 // superNotInitialized reports superclass sc, which cd's supertype st

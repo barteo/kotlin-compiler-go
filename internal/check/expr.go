@@ -37,6 +37,8 @@ func (c *Checker) safeUnit(x syntax.Expr, t types.Type) types.Type {
 // safe call of a Unit function, x?.f(), is a Unit? there, which kotlinc
 // doesn't coerce to a Unit return type: fun f(): Unit = c?.close().
 func (c *Checker) returnValue(x syntax.Expr, want types.Type) types.Type {
+	defer func(r syntax.Expr) { c.returned = r }(c.returned)
+	c.returned = x
 	t := c.value(x, want)
 	c.unitResultReturn(x, want)
 	if want.K == types.Unit && !want.N {

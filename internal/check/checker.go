@@ -555,6 +555,10 @@ type lambdaNotes struct {
 	// tailIfs are ifs without else that end a branch of the if a lambda
 	// ends with: statements, not values (see markTailIfs).
 	tailIfs map[*syntax.If]bool
+	// returned is the value a function or a return is checked for
+	// (returnValue): an if or when without else there, for a Unit
+	// result, coerces its branches to Unit, as K2's return does.
+	returned syntax.Expr
 	// recvParamLambdas are the lambdas that may take an expected receiver
 	// as their first parameter, as K2's postponed arguments: the values of
 	// branches of an if or when, initializers of a declared type, and
