@@ -575,10 +575,6 @@ own tests.
   - `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT` doesn't compare the arguments
     of an annotation on a Java class that an actual typealias expands
     to (`typealiasToJavaWithAnnotationArgument`).
-  - In a module with a syntax error, an expect class's member that
-    parsing recovered without, such as `expect typealias A` with no
-    type, isn't reported missing from the actual class
-    (`nestedTypeAliases/kmp.kt`).
   - An actual property or class `@Deprecated(level = HIDDEN)` hides the
     expect one from common code too; an actual function doesn't
     (`deprecatedAnnotationOnlyOnActual_useInCommon`).
@@ -760,8 +756,12 @@ Without `kotlin-stdlib` on the class path, only these of it are
 available, built in: `println`, `print`, the array factories
 (`arrayOf`, `emptyArray`, `arrayOfNulls`), `Char(code)`,
 `String(chars)`, the `Char` functions that are `java.lang.Character`
-methods, and `require`, `check`, `error` and `TODO` (which throws an
-`UnsupportedOperationException`). Collection factories and types
+methods, and `require`, `check`, `requireNotNull`, `checkNotNull`,
+`error` and `TODO` (which throws an `UnsupportedOperationException`).
+A library with the standard library's `kotlin.StandardKt` but not its
+`kotlin.PreconditionsKt` (as `kotlinc`'s minimal one for its tests) is
+taken for a standard library without them: there only `TODO` is built
+in. Collection factories and types
 (`listOf`, `mutableListOf`, `MutableList`), `map[key] = value`,
 `toTypedArray()` and `String.trim()` need the standard library. Use the
 Java classes directly for the rest. Also:
