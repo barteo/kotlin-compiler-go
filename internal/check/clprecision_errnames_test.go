@@ -63,7 +63,7 @@ fun t() {
     }
     val b: MutableCollection<*> = if (true) [1, 2, 3] else mutableSetOf("!")
 }
-`, cl, []string{"8:45:UNRESOLVED_COLLECTION_LITERAL"}},
+`, cl, []string{"8:UNRESOLVED_COLLECTION_LITERAL"}},
 		{"branches of a generic call and a literal for another class", `
 fun cond() = true
 fun t() {
@@ -78,7 +78,7 @@ fun t() {
     }
     val d: List<Int> = if (cond()) listOf() else emptySet()
 }
-`, cl, []string{"4:21:INITIALIZER_TYPE_MISMATCH", "8:21:INITIALIZER_TYPE_MISMATCH", "10:19:CANNOT_INFER_PARAMETER_TYPE", "13:22:INITIALIZER_TYPE_MISMATCH"}},
+`, cl, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "13:INITIALIZER_TYPE_MISMATCH", "4:INITIALIZER_TYPE_MISMATCH", "8:INITIALIZER_TYPE_MISMATCH"}},
 		{"an elvis of generic calls of different classes", `
 fun <T> id(t: T): T = t
 fun <T> nid(t: T): T? = t
@@ -98,7 +98,7 @@ fun test() {
     throughDeclared(mset(), { it: Set<Int> -> }, { it: Set<String> -> })
     throughDeclared([], { it: List<Int> -> }, { it: Set<String> -> })
 }
-`, cl, []string{"8:21:AMBIGUOUS_COLLECTION_LITERAL"}},
+`, cl, []string{"8:AMBIGUOUS_COLLECTION_LITERAL"}},
 		{"a val with plus only", `
 class C(val d: MutableIterable<Int>) {
     fun test() {

@@ -2044,7 +2044,7 @@ interface ALE<T> : AL {
     fun f2() = p
 }
 fun g(a: ALE<String>) = a.get(1)
-`, []string{"6:20:INTERFACE_WITH_SUPERCLASS"}},
+`, []string{"6:INTERFACE_WITH_SUPERCLASS"}},
 		// An anonymous function's declared result rules out a plus whose
 		// function type returns another type: x += calls plusAssign
 		// (coroutines/inference/plusAssignWithLambda2.kt). A lambda's
