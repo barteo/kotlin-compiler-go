@@ -190,8 +190,9 @@ name-based destructuring ones, `ExplicitContextArguments`,
 `ContextSensitiveResolutionUsingExpectedType`, `CompanionBlocks`,
 `CompanionExtensions`, `CollectionLiterals`,
 `CollectionLiteralsBasedAnnotationResolution`, `EagerLambdaAnalysis`,
-`InferThrowableTypeParameterToUpperBound`, `RichErrors`, `StrictEquals`, `FullValueClasses`
-and `CallableReferencesToContextual`) don't: the harness passes them as
+`InferThrowableTypeParameterToUpperBound`, `RichErrors`, `StrictEquals`, `FullValueClasses`,
+`CallableReferencesToContextual` and
+`ProhibitGenericQualifiersOnConstructorCalls`) don't: the harness passes them as
 `-XXLanguage:+Feature` or `-Feature`, to `-kotlinc` too. The test infrastructure also gives
 some directories' tests a feature without a `LANGUAGE` line (its
 `forTestsMatching` blocks, see *Diagnostics tests*); no box test

@@ -399,6 +399,18 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 		return types.InvalidType
 	}
 	if cls.Ensure(); !cls.Inner {
+		if !c.refLHS && !c.classLitLHS {
+			// Generic<_>.Nested: K2 reports the placeholder all the same.
+			for o := ref.Outer; o != nil; o = o.Outer {
+				for _, a := range o.Args {
+					if a.Type != nil && a.Type.Placeholder {
+						c.errorf(a.Type.P, "PLACEHOLDER_PROJECTION_IN_TYPEREF", "type arguments are inferred only in calls, not in type references")
+					}
+				}
+			}
+		}
+		// Last: the count of the nested class's own arguments replaces it
+		// (below).
 		c.errorf(ref.P, "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "type arguments are only allowed on an outer class of an inner class: %s", ref.Name)
 		if ref.Outer == nil {
 			return types.InvalidType
