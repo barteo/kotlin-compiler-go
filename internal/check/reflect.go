@@ -1100,7 +1100,11 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 					c.errs = append(c.errs[:n], propErrs...)
 				}
 				c.inapplicableRef(n, p, r.Bound)
-				if k := len(c.refFuns(r, recvType, static, recv != nil)); k > 1 {
+				k := len(c.refFuns(r, recvType, static, recv != nil))
+				if r.X == nil && r.Type == nil && recv == nil && recvType.K == types.Invalid {
+					k = c.unqualifiedRefCands(r, k)
+				}
+				if k > 1 {
 					c.noneApplicableRef(n, p, r, k)
 				}
 				if oneCtx {
@@ -1166,6 +1170,37 @@ func (c *Checker) inapplicableRef(n int, p syntax.Pos, bound *types.VarSym) {
 // the type expected of it, one NONE_APPLICABLE for its inapplicable
 // candidate or its result's mismatch. takeF1(::over) for a
 // (String) -> String and over() and over(x: Int).
+// unqualifiedRefCands returns the number of candidates of ::name, k of
+// which refFuns finds on the first scope level that has any, on all of
+// its levels: K2 goes on to the next level when none of a level's fits
+// the expected type, and reports those of every level (NONE_APPLICABLE),
+// ::foo for an (A) -> Unit in A's code, of a member foo() and a
+// top-level foo().
+func (c *Checker) unqualifiedRefCands(r *syntax.CallableRef, k int) int {
+	seen := map[*types.FunSym]bool{}
+	add := func(fs []*types.FunSym) {
+		for _, f := range fs {
+			if !f.Hidden && !deprecatedHidden(f) {
+				seen[f] = true
+			}
+		}
+	}
+	if c.scope != nil {
+		fs, _ := c.scope.findFuns(r.Name)
+		add(fs)
+	}
+	add(c.topFuns(r.Name))
+	for i := range c.recvs {
+		if cls := c.classOf(c.scope.narrowed(c.recvs[i].sym).NonNull()); cls != nil {
+			add(c.accessible(cls, c.javaMethods(cls, r.Name)))
+		}
+	}
+	if c.ownCls() != nil {
+		add(c.accessible(c.cls, c.javaMethods(c.cls, r.Name)))
+	}
+	return max(k, len(seen))
+}
+
 func (c *Checker) noneApplicableRef(n int, p syntax.Pos, r *syntax.CallableRef, k int) {
 	errs, seen := c.errs[:n], false
 	for _, e := range c.errs[n:] {

@@ -213,12 +213,14 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 				// backticks, though not _ alone: List<_>.
 				c.errorf(ref.P, "UNDERSCORE_USAGE_WITHOUT_BACKTICKS", "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")
 			}
-			c.u.typeUses.Store(ref, cls)
 			if c.hiddenOnly(ref.Name, cls) {
-				// As in K2, which finds no applicable classifier, the
-				// members of a value of the type are unresolved.
+				// As in K2, which finds no applicable classifier
+				// (NONE_APPLICABLE, not its deprecation), the members of
+				// a value of the type are unresolved.
+				c.errorf(ref.P, "NONE_APPLICABLE", "none of the following candidates is applicable: every classifier named %s is deprecated with level HIDDEN", ref.Name)
 				return errorNotNull
 			}
+			c.u.typeUses.Store(ref, cls)
 			if kept := c.keptJavaClass(ref, cls); kept != nil {
 				cls = kept
 			}
