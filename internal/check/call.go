@@ -2011,6 +2011,16 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			c.clOuterFailed(x, cs, clArgs)
 			uninferred := c.clBranchFallback(x, clBranches)
+			if c.finishUninformedPartials(partials) {
+				// As K2, which doesn't report a call none or several of
+				// whose candidates fit when an argument's type is an
+				// error, that of a generic call nothing infers:
+				// foo(emptyList()) of foo(Int) and foo(String).
+				if len(match) > 0 {
+					c.ambiguousLambdas(x)
+				}
+				return types.InvalidType
+			}
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), name, strings.Join(names, ", "))
 			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
