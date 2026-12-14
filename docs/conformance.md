@@ -275,9 +275,12 @@ Four things differ from the test infrastructure:
   `contextOf`, `enumEntries`), and no unsigned types. The harness gives
   `kc` a stand-in, `minimal-stdlib.jar` in its work directory, which it
   builds from `kotlin-stdlib.jar` at startup: every class but the
-  unsigned types and the file facades (and multifile parts) that declare
-  a public top-level function or property the minimal library doesn't
-  have. A test can still resolve what it expects not to through what the
+  unsigned types, those of packages the minimal library doesn't have
+  (such as `kotlin.math` and `kotlin.properties`, but the runtime's
+  `internal` ones), and the file facades (and multifile parts) that
+  declare a public top-level function or property the minimal library
+  doesn't have, with a module file that lists only the parts it keeps,
+  so an import of another package is unresolved. A test can still resolve what it expects not to through what the
   two differ by. The most common such call, `x.hashCode()` or
   `x.toString()` on a nullable `x` that the markup expects to be an
   `UNSAFE_CALL` (or that it can't be smart cast, a
@@ -506,14 +509,14 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 `kc` agrees with `kotlinc` on every diagnostics test it runs: none
 that `kotlinc` rejects compiles, and none that it compiles is
-rejected. It misses 11 expected errors on their lines
+rejected. It misses 9 expected errors on their lines
 ([diagnostics-missed.tsv](../bench/results/diagnostics-missed.tsv)),
 most in tests it rejects. The others are of the test environment, in
 code `kc`'s parser recovery leaves out, or differences
 [unsupported.md](unsupported.md) describes.
 
-It reports 30,083 of the 30,094 expected errors (100.0%) on their
-lines, 29,441 of them (97.8%) under the names `kotlinc` gives them (the
+It reports 30,085 of the 30,094 expected errors (100.0%) on their
+lines, 29,443 of them (97.8%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 5,873 of the 5,896 expected warnings (99.6%), with 5 warnings on

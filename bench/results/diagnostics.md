@@ -55,16 +55,16 @@ Tests kotlinc compiles that kc's checker rejects, by kc's first error, with name
 
 For each expected error of the tests kc checked (not unsupported), whether kc reported an error on its line. Sorted by the errors kc missed.
 
-kc reports 30083 of 30094 expected errors (100.0%) on their lines. Of the 716 diagnostics expected, kc reports every one of 709 on its line; the table lists the other 7.
+kc reports 30085 of 30094 expected errors (100.0%) on their lines. Of the 716 diagnostics expected, kc reports every one of 709 on its line; the table lists the other 7.
 
 | Diagnostic | Expected | Reported | Missed |
 |:---|---:|---:|---:|
-| `UNRESOLVED_IMPORT` | 58 | 55 | 3 |
 | `UNRESOLVED_REFERENCE` | 3434 | 3431 | 3 |
 | `ARGUMENT_TYPE_MISMATCH` | 2038 | 2037 | 1 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 1105 | 1104 | 1 |
 | `RETURN_NOT_ALLOWED` | 72 | 71 | 1 |
 | `RETURN_TYPE_MISMATCH` | 473 | 472 | 1 |
+| `UNRESOLVED_IMPORT` | 58 | 57 | 1 |
 | `UNSAFE_CALL` | 939 | 938 | 1 |
 
 ### Missed errors by cause
@@ -74,15 +74,15 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 | Cause | Missed | Share | Most missed |
 |:---|---:|---:|:---|
 | accepted | 0 | 0.0% |  |
-| environment | 4 | 36.4% | `UNRESOLVED_IMPORT` 3, `UNRESOLVED_REFERENCE` 1 |
-| syntax-error | 4 | 36.4% | `UNRESOLVED_REFERENCE` 2, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
+| environment | 2 | 22.2% | `UNRESOLVED_IMPORT` 1, `UNRESOLVED_REFERENCE` 1 |
+| syntax-error | 4 | 44.4% | `UNRESOLVED_REFERENCE` 2, `RETURN_NOT_ALLOWED` 1, `RETURN_TYPE_MISMATCH` 1 |
 | module-not-compiled | 0 | 0.0% |  |
-| nearby | 1 | 9.1% | `CANNOT_INFER_PARAMETER_TYPE` 1 |
-| missing-check | 2 | 18.2% | `ARGUMENT_TYPE_MISMATCH` 1, `UNSAFE_CALL` 1 |
+| nearby | 1 | 11.1% | `CANNOT_INFER_PARAMETER_TYPE` 1 |
+| missing-check | 2 | 22.2% | `ARGUMENT_TYPE_MISMATCH` 1, `UNSAFE_CALL` 1 |
 
 ### Errors by name
 
-kc reports 29441 of the 30094 expected errors (97.8%) on their lines under kotlinc's names, and 642 (2.1% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 29443 of the 30094 expected errors (97.8%) on their lines under kotlinc's names, and 642 (2.1% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 Of those, 331 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 262 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 49 are *mixed*.
 
