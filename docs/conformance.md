@@ -443,7 +443,10 @@ constructor gets no version overload, only `constructor-impl` and its
 `$default`. So does
 `callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver`:
 `kotlinc` 2.5.0 compiles it, choosing a context property over an
-extension property of a lambda's receiver. So do
+extension property of a lambda's receiver, and
+`callResolution/eagerLambdaAnalysis/samAndLambda`, which it compiles
+choosing, for a lambda that ends in an endless loop, the overload that
+takes a fun interface whose method returns `Unit`. So do
 `callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport`
 (KT-89822) and `jvmRecord/companionBlockMembers` (KT-89457), which
 `kotlinc` 2.5.0 compiles, the record class running as `kc`'s. The
@@ -463,18 +466,6 @@ as valid too (`backendCrash`):
 have at least one overridden descriptor"), which is why they stop at
 `FIR2IR`: no error rejects them. `kc` compiles them, and they run as
 Kotlin says.
-
-Some *accepts invalid* tests are out of `kc`'s reach, and stay so:
-
-- **A directive `kc` doesn't model**: `PROGRESSIVE_MODE`
-  (`dataClassInternalConstructorUsageWillBecomeInaccessible`).
-- **A compilation `kotlinc` doesn't do**: under
-  `SEPARATE_KMP_COMPILATION`, the test framework compiles each common
-  module to metadata on its own, without its dependencies' dependencies,
-  and reports `MISSING_DEPENDENCY_SUPERCLASS` there
-  (`missingSupertypeOfDependencyClassKmpSeparateCompilation`). Compiled
-  for the JVM, with `-Xmulti-platform` or without, `kotlinc` accepts the
-  code too.
 
 ## Checking the harness
 
@@ -507,32 +498,35 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 |:---|---:|---:|
 | run (of 11,608) | 10,859 | |
 | rejects invalid | 5,690 | 52.4% |
-| accepts valid | 5,168 | 47.6% |
+| accepts valid | 5,169 | 47.6% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
-| accepts invalid | 1 | |
+| accepts invalid | 0 | |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on every diagnostics test it runs except one
-multiplatform test that it accepts: a missing superclass of a dependency's
-class in a common module compiled on its own
-(`missingSupertypeOfDependencyClassKmpSeparateCompilation`, see above).
-It misses 20 expected errors on their lines
+`kc` agrees with `kotlinc` on every diagnostics test it runs: none
+that `kotlinc` rejects compiles, and none that it compiles is
+rejected. It misses 11 expected errors on their lines
 ([diagnostics-missed.tsv](../bench/results/diagnostics-missed.tsv)),
 most in tests it rejects. The others are of the test environment, in
 code `kc`'s parser recovery leaves out, or differences
 [unsupported.md](unsupported.md) describes.
 
-It reports 30,074 of the 30,094 expected errors (99.9%) on their
-lines, 29,430 of them (97.8%) under the names `kotlinc` gives them (the
+It reports 30,083 of the 30,094 expected errors (100.0%) on their
+lines, 29,441 of them (97.8%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,857 of the 5,896 expected warnings (99.3%), with 5 warnings on
+and 5,873 of the 5,896 expected warnings (99.6%), with 5 warnings on
 lines that expect none (see [unsupported.md](unsupported.md)). It
-reports 70 errors on lines that expect none
-([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-three of them where it rejects a union type in a signature, which
-`kotlinc`'s JVM backend fails on with no error on a line.
+reports 50 errors on lines that expect none
+([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)).
+Those don't count kc's errors that stand for a failure of `kotlinc`'s
+after its frontend, in a test that is invalid without an error its
+frontend reports (its `RUN_PIPELINE_TILL` stops before the backend):
+`kc`'s unnamed errors, such as a union type in a signature or an inline
+function's inherited functional default value (KT-49722), which
+`kotlinc`'s JVM backend fails on with no error on a line, and the JVM
+backend's own errors, such as a platform declaration clash.
 
 Every box test that runs passes. The tests of the
 features still experimental in Kotlin 2.5 that `kc` can't turn on aren't

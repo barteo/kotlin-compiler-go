@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -182,6 +183,39 @@ func TestSwitchedOff(t *testing.T) {
 			if off[n] {
 				t.Errorf("%d: %s: %s is off, want on", i, tt.path, n)
 			}
+		}
+	}
+}
+
+// TestStrayBackendStandIns checks that kc's errors that stand for a
+// failure of kotlinc's after its frontend, in a test invalid without an
+// error mark, aren't stray: unnamed ones and the JVM backend's. Others
+// are, as are all in a test that marks an error.
+func TestStrayBackendStandIns(t *testing.T) {
+	kc := []diag{
+		{file: "a.kt", line: 1, msg: "the JVM back end can't write a union type in the signature of function 'f'"},
+		{file: "a.kt", line: 2, name: "CONFLICTING_JVM_DECLARATIONS", msg: "platform declaration clash: the following declarations have the same JVM signature (f()V)"},
+		{file: "a.kt", line: 3, name: "UNRESOLVED_REFERENCE", msg: "unresolved reference: x"},
+	}
+	lines := func(ds []diag) []int {
+		var out []int
+		for _, d := range ds {
+			out = append(out, d.line)
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name string
+		dt   diagTest
+		want []int
+	}{
+		{"frontend, no error marks", diagTest{pipeline: "FRONTEND", rejects: true, kc: kc}, []int{3}},
+		{"FIR2IR, no error marks", diagTest{pipeline: "FIR2IR", kc: kc}, []int{3}},
+		{"valid", diagTest{pipeline: "CODEGEN", kc: kc}, []int{1, 2, 3}},
+		{"error marks", diagTest{pipeline: "FRONTEND", rejects: true, kc: kc, errors: []mark{{"a.kt", expected{name: "X", line: 9}}}, marks: []mark{{"a.kt", expected{name: "X", line: 9}}}}, []int{1, 2, 3}},
+	} {
+		if got := lines(tc.dt.stray()); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: stray lines %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

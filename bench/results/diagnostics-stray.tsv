@@ -23,7 +23,6 @@ tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:8
 tests/collectionLiterals/stdlibTypes/withTry.kt	rejects invalid	withTry.kt:40	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'MutableCollection<*>', and 'List' is not its subtype
 tests/collectionLiterals/userTypes/intersectionExpectedTypes.kt	rejects invalid	intersectionExpectedTypes.kt:52	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is A but B? was expected
 tests/collectionLiterals/withPcla/getOrPut.kt	rejects invalid	getOrPut.kt:29	UNRESOLVED_REFERENCE	unresolved reference: add
-tests/defaultArguments/inheritedDefaultValueWithIntersectionOverride.kt	rejects invalid	inheritedDefaultValueWithIntersectionOverride.kt:13	-	functional parameters with inherited default values are not yet supported in inline functions
 tests/delegation/covariantOverrides/kt13952.kt	rejects invalid	kt13952.kt:17	RETURN_TYPE_MISMATCH_ON_OVERRIDE	return type of 'foo' is not a subtype of the return type of the overridden member 'foo' defined in 'IB'
 tests/generics/innerClasses/innerClassGenericBounds.kt	rejects invalid	kt35566.kt:9	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is M but L? was expected
 tests/incompleteCode/incompleteAssignment.kt	rejects invalid	incompleteAssignment.kt:12	NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY	missing return statement in function 'sum'
@@ -42,11 +41,6 @@ tests/multiplatform/delegationWithTypeParametersAndJavaActualization.kt	rejects 
 tests/multiplatform/delegationWithTypeParametersAndJavaActualization.kt	rejects invalid	platform.kt:22	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/problems/invalidCode.kt	rejects invalid	e.kt:9	FINAL_SUPERTYPE	this type is final, so it cannot be inherited from
 tests/problems/invalidCode.kt	rejects invalid	e.kt:9	SUPERTYPE_NOT_INITIALIZED	this type has a constructor, and thus must be initialized here
-tests/richErrors/errorSafeCallResolution.kt	rejects invalid	test.kt:5	-	the JVM back end can't write a union type in the signature of function 'memberFun'
-tests/richErrors/samConversionToUnionType.kt	rejects invalid	test.kt:7	-	the JVM back end can't write a union type in the signature of function 'foo'
-tests/richErrors/typealiasToRichError.kt	rejects invalid	test.kt:5	-	the JVM back end can't write a union type in the signature of function 'test'
-tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	A.kt:2	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (getScope()Ljava/lang/String;)
-tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	A.kt:7	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (getScope()Ljava/lang/String;)
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:6	UNRESOLVED_REFERENCE	unresolved reference: undefined
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:13	UNRESOLVED_REFERENCE	unresolved reference: undefined
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited

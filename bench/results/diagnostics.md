@@ -197,7 +197,6 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 4 |
 | `UNRESOLVED_REFERENCE` | 3 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 2 |
-| `CONFLICTING_JVM_DECLARATIONS` | 2 |
 | `MULTIPLE_VARARG_PARAMETERS` | 2 |
 | `NONE_APPLICABLE` | 2 |
 | `AMBIGUOUS_COLLECTION_LITERAL` | 1 |
@@ -213,10 +212,6 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `SUPERTYPE_NOT_INITIALIZED` | 1 |
 | `UNRESOLVED_COLLECTION_LITERAL` | 1 |
 | `UNSUPPORTED` | 1 |
-| `functional parameters with inherited default values are not yet supported in inline functions` | 1 |
-| `the JVM back end can'_'foo'` | 1 |
-| `the JVM back end can'_'memberFun'` | 1 |
-| `the JVM back end can'_'test'` | 1 |
 
 ## Unsupported features
 

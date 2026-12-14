@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 
 	"github.com/barteo/kotlin-compiler-go/internal/check"
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 )
 
 // The categories of a diagnostics test's result, besides skip, crash and
@@ -834,15 +835,18 @@ func strayLine(r *result, d diag) string {
 }
 
 // stray returns kc's errors on lines without an expected diagnostic.
-// Not kc's unnamed errors in a test that kotlinc's backend rejects
-// (FIR2IR or LOWERINGS) without an error its frontend reports: those
-// stand for that failure, as the Java cycles kotlinc's backend overflows
-// its stack on, which has no line of its own.
+// Not those that stand for a failure of kotlinc's after its frontend, in
+// a test that is invalid without an error its frontend reports (its
+// RUN_PIPELINE_TILL stops before the backend): kc's unnamed errors, as
+// the Java cycles kotlinc's backend overflows its stack on, which has no
+// line of its own, or a union type in a signature, and the errors of
+// kotlinc's JVM backend (check.IsBackendError), as a platform
+// declaration clash.
 func (dt *diagTest) stray() []diag {
-	backend := (dt.pipeline == "FIR2IR" || dt.pipeline == "LOWERINGS") && len(dt.errors) == 0
+	backend := (dt.rejects || dt.pipeline == "FIR2IR" || dt.pipeline == "LOWERINGS") && len(dt.errors) == 0
 	var ds []diag
 	for _, d := range dt.kc {
-		if backend && d.name == "" {
+		if backend && (d.name == "" || check.IsBackendError(&syntax.Error{Msg: d.msg})) {
 			continue
 		}
 		if !slices.ContainsFunc(dt.marks, func(m mark) bool { return m.file == d.file && m.line == d.line }) && !dt.switchedOff(d) {
