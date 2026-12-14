@@ -4616,6 +4616,10 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			if !qualified && c.cls == nil && c.staticCls != nil && !c.inStaticMember && c.staticCls.IsSubclassOf(cls.Outer) {
 				// Inner() in the outer class's header, before its instance.
 				c.errorf(p, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+			} else if id, ok := x.Fun.(*syntax.Ident); ok && x.FromRef {
+				// ::Inner without an outer instance in scope: K2's
+				// reference finds no constructor it can bind.
+				c.errorf(x.RefNameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", id.Name)
 			} else if !qualified && c.outerInaccessible(cls.Outer) {
 				c.errorf(p, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", cls.Outer.DisplayName())
 			} else if rt := c.innermostRecv(); !qualified && c.aliasCtors[x] != nil && rt.K != types.Invalid {
