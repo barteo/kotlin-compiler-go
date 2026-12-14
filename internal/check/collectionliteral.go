@@ -1142,9 +1142,16 @@ func (c *Checker) clTryPlan(x *syntax.Call, want types.Type, ts ...types.Type) {
 
 // clFits reports whether collection literal x resolves, without errors
 // but in its lambdas, for parameter type p, which has no variables.
-func (c *Checker) clFits(x *syntax.Call, p types.Type) bool {
-	n, sink := len(c.errs), c.sink
-	defer func() { c.errs, c.sink = c.errs[:n], sink }()
+func (c *Checker) clFits(x *syntax.Call, p types.Type) (fits bool) {
+	n, sink, flow := len(c.errs), c.sink, c.markFlow()
+	defer func() {
+		c.errs, c.sink = c.errs[:n], sink
+		if !fits {
+			// The assignments of the lambdas of a literal that isn't
+			// a p: those of the one that is are its check's.
+			c.resetFlow(flow)
+		}
+	}()
 	r := c.clArgFor(x, p)
 	spans := lambdaSpans(x)
 	for _, e := range c.errs[n:] {

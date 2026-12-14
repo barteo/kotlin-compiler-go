@@ -516,16 +516,9 @@ func (c *Checker) paramsEqualityWarning(x *syntax.Binary, xt, yt types.Type) {
 		bs := t.Flex().NonNull().Param().Bounds
 		for _, b := range bs {
 			if b = b.Flex().NonNull(); b.K != types.Invalid && !b.IsParam() && (len(bs) == 1 || b.K != types.Class || !b.C.Interface) {
-				if b.K == types.Class && b.A.Len() > 0 {
-					// Judged by its class: Comparable<T> and String can
-					// be compared.
-					args := make([]types.Arg, b.A.Len())
-					for i := range args {
-						args[i] = types.Arg{V: types.Star}
-					}
-					b = types.GenericType(b.C, args)
-				}
-				return b
+				// Judged by its class: Comparable<T> and String can be
+				// compared.
+				return allStars(b)
 			}
 		}
 		return types.InvalidType
