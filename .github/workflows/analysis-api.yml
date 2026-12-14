@@ -65,7 +65,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: jvm/ksp/build
-          key: kc-ksp-v2-${{ hashFiles('jvm/aa-api/build.sh', 'jvm/ksp/build.sh') }}
+          key: kc-ksp-${{ hashFiles('jvm/aa-api/build.sh', 'jvm/ksp/build.sh') }}
       # Only "stock" downloads them.
       - name: Cache the processors and stock KSP
         if: matrix.check.mode == 'stock'
@@ -115,7 +115,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: jvm/ksp/build
-          key: kc-ksp-v2-${{ hashFiles('jvm/aa-api/build.sh', 'jvm/ksp/build.sh') }}
+          key: kc-ksp-${{ hashFiles('jvm/aa-api/build.sh', 'jvm/ksp/build.sh') }}
       - name: Cache detekt's dependencies
         uses: actions/cache@v6
         with:
@@ -156,7 +156,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: jvm/ksp/build
-          key: kc-ksp-v2-${{ hashFiles('jvm/aa-api/build.sh', 'jvm/ksp/build.sh') }}
+          key: kc-ksp-${{ hashFiles('jvm/aa-api/build.sh', 'jvm/ksp/build.sh') }}
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.14.3'
