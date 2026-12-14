@@ -1073,6 +1073,19 @@ func (c *Checker) underscoresPast(args []*syntax.TypeArg, n int) {
 	}
 }
 
+// unresolvedTypeArgs reports the type arguments of an unresolved call
+// that K2 checks all the same: projections, ggetT<*>()
+// (PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT), and underscores (see
+// underscoresPast).
+func (c *Checker) unresolvedTypeArgs(args []*syntax.TypeArg) {
+	for _, a := range args {
+		if a.Variance != types.Inv {
+			c.errorf(a.P, "PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT", "projections are not allowed on type arguments of functions and properties")
+		}
+	}
+	c.underscoresPast(args, 0)
+}
+
 // typeArgs resolves a call's explicit type arguments. Those written _,
 // which the call infers, are left invalid: see resolve1.
 func (c *Checker) typeArgs(x *syntax.Call) []types.Type {

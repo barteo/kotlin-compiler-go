@@ -599,7 +599,7 @@ func (c *Checker) unresolvedCall(x *syntax.Call, fn *syntax.Ident, name string, 
 		} else {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
 			c.indepArgs = true
-			c.underscoresPast(x.TypeArgs, 0)
+			c.unresolvedTypeArgs(x.TypeArgs)
 		}
 	}
 	c.args(x, nil)

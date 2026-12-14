@@ -458,7 +458,13 @@ func (c *Checker) inaccessibleOuterProp(x *syntax.Ident) (types.Type, bool) {
 		if p == nil {
 			continue
 		}
-		c.errorf(x.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", o.DisplayName())
+		if ip := c.privateOfThis(x.Name); ip != nil {
+			// x in a nested class Nested : A() of A's private x: K2
+			// finds it on this first, where it is invisible.
+			c.errorf(x.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is private in '%s'", x.Name, ip.Owner.DisplayName())
+		} else {
+			c.errorf(x.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", o.DisplayName())
+		}
 		// The property it resolves to, which isn't const in an
 		// annotation's argument either (see annotationElem).
 		x.Sym = p
@@ -468,6 +474,15 @@ func (c *Checker) inaccessibleOuterProp(x *syntax.Ident) (types.Type, bool) {
 		return p.Type, true
 	}
 	return types.InvalidType, false
+}
+
+// privateOfThis returns the private property named name of a superclass
+// of the class whose code this is, which its instances don't have.
+func (c *Checker) privateOfThis(name string) *types.VarSym {
+	if c.cls == nil {
+		return nil
+	}
+	return c.inheritedPrivate(c.cls, name)
 }
 
 // nullableImplicit returns the type of the innermost implicit receiver
