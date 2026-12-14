@@ -228,6 +228,12 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		if !class && st.Call != nil {
 			c.errorf(st.Call.P, "NO_CONSTRUCTOR", "this type has no constructor, and thus must not be called")
 		}
+		if !class && st.Delegate != nil {
+			if c.delegatedTwice == nil {
+				c.delegatedTwice = map[*syntax.SuperType]types.Type{}
+			}
+			c.delegatedTwice[st] = t
+		}
 	case cd.Enum && class:
 		c.errorf(st.Type.P, "CLASS_IN_SUPERTYPE_FOR_ENUM", "an enum class cannot inherit from a class")
 	case sc.Name == "java/lang/Enum" && !cd.Interface:

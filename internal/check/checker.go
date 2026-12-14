@@ -273,6 +273,10 @@ type classShape struct {
 	// delegate to (DELEGATION_NOT_TO_INTERFACE), which aren't supertypes
 	// but in which findCycles finds cycles as kotlinc does.
 	delegatedClasses map[*syntax.SuperType]types.Type
+	// delegatedTwice are the interfaces that supertypes appearing twice
+	// (SUPERTYPE_APPEARS_TWICE) delegate to, against which K2 still
+	// checks the delegates: TYPE_MISMATCH of I by a, I by b.
+	delegatedTwice map[*syntax.SuperType]types.Type
 	// cyclicKeep are, for a class of cyclic, its supertypes that don't
 	// lead back to it, which it keeps, as in FIR: only the supertypes in
 	// the cycle are left out.
