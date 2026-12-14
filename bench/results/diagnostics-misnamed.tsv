@@ -1,5 +1,4 @@
 path	file:line	name	kc
-foreignAnnotationsTests/java8Tests/jsr305/overrideWithTypeUseInClasspathWithArray.kt	main.kt:3	UNSAFE_CALL	missed
 foreignAnnotationsTests/java8Tests/misc/annotatedPrimitiveArray.kt	main.kt:1	UNSAFE_CALL	UNRESOLVED_REFERENCE_WRONG_RECEIVER
 foreignAnnotationsTests/java8Tests/misc/returnType.kt	main.kt:22	CANNOT_INFER_PARAMETER_TYPE	ARGUMENT_TYPE_MISMATCH
 foreignAnnotationsTests/java8Tests/misc/returnType.kt	main.kt:27	CANNOT_INFER_PARAMETER_TYPE	ARGUMENT_TYPE_MISMATCH

@@ -1246,13 +1246,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   K2 rejects `n2<String>(null)` for a `<T extends @Nullable Object> void
   n2(T)`, and `val h: HC<String> = HC(null)` for a class `HC<T extends
   @Nullable Object>` whose constructor takes a `T`, which `kc` compiles.
-  An annotation of a Java source is its Java class, also where a Kotlin
-  source of the program redeclares the class (an error): K2 may resolve
-  it to the Kotlin one and read it by that one's targets, so that a
-  `@NotNull` method of a Java class, whose Kotlin redeclaration is a
-  type annotation, annotates its result array's element, and the array
-  is nullable as in the method it overrides
-  (`jsr305/overrideWithTypeUseInClasspathWithArray.kt`).
 - Of Java members, only those of the program's Java sources count
   toward an inherited member that must be overridden because it has
   several implementations; a class-path Java class's do not.
