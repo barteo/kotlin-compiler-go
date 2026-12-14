@@ -2094,6 +2094,10 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 	if x.Recv && c.wrongFunRecv(x, rt, x.Fun.Pos()) {
 		return types.InvalidType
 	}
+	if c.contextInvokeErr(x, rt.Flex()) {
+		// As K2, which resolves the call to invoke all the same.
+		return rt.A.Get(rt.A.Len() - 1).T
+	}
 	if m, ok := x.Fun.(*syntax.Member); ok && m.Written && !x.Recv {
 		// A property of an explicit receiver, a.foo() for a foo: B.() ->
 		// Unit, is invoked with its receiver passed: a.foo(b), not the
