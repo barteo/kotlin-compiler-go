@@ -2032,6 +2032,23 @@ class F : C() {
     override fun foo(): String = ""
 }
 `, []string{"11:RETURN_TYPE_MISMATCH_BY_DELEGATION", "16:RETURN_TYPE_MISMATCH_ON_OVERRIDE", "19:RETURN_TYPE_MISMATCH_ON_OVERRIDE"}},
+		// An anonymous function's declared result rules out a plus whose
+		// function type returns another type: x += calls plusAssign
+		// (coroutines/inference/plusAssignWithLambda2.kt). A lambda's
+		// declared parameter doesn't, as in K2.
+		{"plusAssign chosen by an anonymous function's result", `
+open class A
+operator fun <T> T.plus(x: (T) -> Int) = A()
+operator fun <T> T.plusAssign(x: (Int) -> T) {}
+fun <T> id(x: T) = x
+fun main() {
+    var v = A()
+    v += id(fun(total): A { return A() })
+    v += fun(total): A { return A() }
+    v += id { total: Int -> A() }
+    v += id(fun(total) = A())
+}
+`, []string{"10:ASSIGN_OPERATOR_AMBIGUITY", "11:ASSIGN_OPERATOR_AMBIGUITY"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

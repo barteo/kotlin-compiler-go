@@ -19,6 +19,3 @@ tests/inference/incorporation/insideOtherConstraintsWithFlexibleTypes.kt	rejects
 tests/inference/pcla/issues/kt59426.kt	rejects invalid	kt59426.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Buildee<DifferentType> but Buildee<TargetType> was expected
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:6	UNRESOLVED_REFERENCE	unresolved reference: undefined
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:13	UNRESOLVED_REFERENCE	unresolved reference: undefined
-testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	ASSIGN_OPERATOR_AMBIGUITY	assignment operators ambiguity: 'plusAssign' and 'plus' both apply
-testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	CANNOT_INFER_VALUE_PARAMETER_TYPE	the parameters of an anonymous function need types
