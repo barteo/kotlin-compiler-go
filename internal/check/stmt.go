@@ -1355,6 +1355,28 @@ func (c *Checker) assignsDeferred(v *types.VarSym) bool {
 	return v.Kind == types.Prop && c.state.init && v.Owner == c.state.cls
 }
 
+// valReassigned reports the assignment of val x.Prop, which can't be
+// assigned here. In the init blocks and property initializers of an
+// object expression or a local class declared in the constructor's code
+// of the val's class, which kotlinc treats as a lambda that runs there,
+// it reports it as the assignment of a captured member: one that must be
+// inlined, of an object, which runs once, or one that may be repeated, of
+// a local class.
+func (c *Checker) valReassigned(x *syntax.Member) {
+	v := x.Prop
+	if _, ok := x.X.(*syntax.This); ok && v.Kind == types.Prop && v.Deferred && c.init && c.cls != nil {
+		if ctx := c.anon[c.cls]; ctx != nil && ctx.initOf != nil && ctx.initOf == v.Owner {
+			if c.cls.Anonymous {
+				c.errorf(x.P, "NON_INLINE_MEMBER_VAL_INITIALIZATION", "initialization of captured member values must be inlined")
+			} else {
+				c.errorf(x.P, "CAPTURED_MEMBER_VAL_INITIALIZATION", "initialization of captured member values is prohibited because of possible reassignments")
+			}
+			return
+		}
+	}
+	c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
+}
+
 // castThisAssign checks the assignment of a val of the class, in its
 // constructor's code, to target, of p, while this is smart cast to a
 // subclass that sees p with another type: this as Derived in Base<T>,
@@ -1567,7 +1589,7 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			}
 		}
 		if !x.Prop.Mutable && !(ownThis(x.X) && c.assignsDeferred(x.Prop)) {
-			c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
+			c.valReassigned(x)
 			return t, false
 		}
 		if c.propVisible(x.Prop) && !c.setterVisible(x.Prop) ||
@@ -1920,7 +1942,10 @@ func (c *Checker) thisJavaTarget(x syntax.Expr) syntax.Expr {
 	m := &syntax.Member{X: this, Name: id.Name}
 	m.P = id.P
 	probe := *m
-	if _, found := c.javaProperty(&probe, c.cls.This()); found && probe.Setter != nil {
+	if _, found := c.javaProperty(&probe, c.cls.This()); found && (probe.Setter != nil || probe.Getter != nil && !probe.Getter.Ext) {
+		// A property of a supertype on the class path, its setter
+		// visible or not: x = v is this.x = v, whose errors K2 reports
+		// (INVISIBLE_SETTER, VAL_REASSIGNMENT).
 		return m
 	}
 	t := c.cls.This()

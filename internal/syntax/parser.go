@@ -2505,7 +2505,7 @@ func (p *parser) annotation() Annotation {
 		// as it does _ in a type.
 		a.Placeholder = true
 	} else if strings.Trim(last.Text, "_") == "" && !last.Quoted {
-		p.errorLater(last.Pos, "names _, __, ___, ... are reserved in Kotlin")
+		p.errorLater(last.Pos, "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")
 	}
 	if p.at(LT) {
 		a.TypeArgs = p.parseTypeArgs()

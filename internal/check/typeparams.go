@@ -49,7 +49,8 @@ func (c *Checker) declareTypeParams(decls []*syntax.TypeParam, owner any, allowV
 			}
 		}
 		if d.Reified {
-			if _, fn := owner.(*types.FunSym); !fn {
+			_, fn := owner.(*types.FunSym)
+			if _, alias := owner.(*types.AliasSym); !fn && !alias { // an alias's: see declareAlias
 				c.errorf(d.P, "REIFIED_TYPE_PARAMETER_NO_INLINE", "only type parameters of inline functions can be reified")
 			}
 		}

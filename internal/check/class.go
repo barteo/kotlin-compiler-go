@@ -3135,7 +3135,8 @@ func (c *Checker) superCall(x *syntax.Call, fn *syntax.Member, s *syntax.Super, 
 	t := c.resolve(x, c.memberCallees(c.superImpls(st.C, ms), st), want, sink)
 	if x.Sym != nil && x.Sym.Abstract {
 		c.errorf(fn.P, "ABSTRACT_SUPER_CALL", "abstract member cannot be accessed directly")
-	} else if x.Sym != nil && usesDefaults(x) {
+	}
+	if x.Sym != nil && usesDefaults(x) {
 		// The super call would need the supertype's foo$default, which
 		// dispatches virtually.
 		c.errorf(fn.P, "SUPER_CALL_WITH_DEFAULT_PARAMETERS", "super calls with default arguments are not allowed, specify all arguments of 'super.%s' explicitly", fn.Name)

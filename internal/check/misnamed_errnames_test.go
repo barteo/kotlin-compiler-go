@@ -87,6 +87,71 @@ fun f(y: Any?) {
     y as Outer.Inner
 }
 `, Options{}, []string{"4:NO_TYPE_ARGUMENTS_ON_RHS"}},
+		// A deferred val of the class assigned in the code of an object
+		// or a local class declared in its constructor's code: the
+		// object's runs there, once, but isn't inlined; the local
+		// class's may run again. In a function, it's reassigned.
+		{"captured member val initialization", `
+class Test {
+    val h: String
+    val i: String
+    init {
+        object {
+            init { h = "x" }
+            fun f() { h = "z" }
+        }
+        class Local {
+            init { i = "y" }
+        }
+    }
+}
+`, Options{}, []string{"11:CAPTURED_MEMBER_VAL_INITIALIZATION", "4:MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "7:NON_INLINE_MEMBER_VAL_INITIALIZATION", "8:VAL_REASSIGNMENT"}},
+		// An infix call on a nullable receiver of a member that isn't
+		// infix: both errors, the unsafe call an infix one of an
+		// operator K2 resolves on the non-null type.
+		{"infix call of a non-infix member on a nullable receiver", `
+class B { fun foo(i: Int) = i; infix fun bar(i: Int) = i }
+fun g(y: Int?, b: B?) {
+    y plus 1
+    b foo 1
+    b bar 1
+}
+`, Options{}, []string{"4:INFIX_MODIFIER_REQUIRED", "4:UNSAFE_INFIX_CALL", "5:INFIX_MODIFIER_REQUIRED", "5:UNSAFE_CALL", "6:UNSAFE_INFIX_CALL"}},
+		{"abstract super call with default arguments", `
+abstract class A { abstract fun foo(a: String = "") }
+abstract class B : A() { fun test() { super.foo() } }
+`, Options{}, []string{"3:ABSTRACT_SUPER_CALL", "3:SUPER_CALL_WITH_DEFAULT_PARAMETERS"}},
+		{"sealed class constructor call in its code", `
+sealed class Base {
+    fun foo() = Base()
+}
+`, Options{}, []string{"3:SEALED_CLASS_CONSTRUCTOR_CALL"}},
+		{"lateinit property without a type", `
+class A { lateinit var x }
+`, Options{}, []string{"2:LATEINIT_PROPERTY_WITHOUT_TYPE"}},
+		{"JvmStatic accessor of an override in an object", `
+interface I { val p: Int }
+object O : I {
+    override val p: Int = 0
+        @JvmStatic get
+}
+`, Options{}, []string{"5:OVERRIDE_CANNOT_BE_STATIC"}},
+		// A property and classifiers of one name: the classifiers are
+		// classifier redeclarations of each other.
+		{"property and classifiers of one name", `
+val Test4 = null
+class Test4
+interface Test4
+`, Options{}, []string{"2:REDECLARATION", "3:CLASSIFIER_REDECLARATION", "4:CLASSIFIER_REDECLARATION"}},
+		{"star import of an enum entry", `
+package a
+import a.E.E2.*
+enum class E { E1, E2 }
+`, Options{}, []string{"3:CANNOT_ALL_UNDER_IMPORT_FROM_SINGLETON"}},
+		{"reified type parameter of a type alias", `
+class Foo<T>
+typealias Alias<reified R> = Foo<R>
+`, Options{}, []string{"3:REIFIED_TYPE_PARAMETER_ON_ALIAS_ERROR"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
