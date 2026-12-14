@@ -204,12 +204,13 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5888 of the 5896 warnings the tests expect (99.9%) on their lines, and 2 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5887 of the 5896 warnings the tests expect (99.8%) on their lines, and 2 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 173 warnings kc reports, 168 are on every line the tests expect them and nowhere else; the table lists the other 5.
+Of the 173 warnings kc reports, 167 are on every line the tests expect them and nowhere else; the table lists the other 6.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
+| `UNREACHABLE_CODE` | 162 | 161 | 0 |
 | `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` | 114 | 111 | 0 |
 | `USELESS_CAST` | 95 | 94 | 0 |
 | `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT` | 60 | 59 | 0 |

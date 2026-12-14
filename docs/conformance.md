@@ -528,7 +528,7 @@ It reports 30,091 of the 30,094 expected errors (100.0%) on their
 lines, 29,518 of them (98.1%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,888 of the 5,896 expected warnings (99.9%), with 2 warnings on
+and 5,887 of the 5,896 expected warnings (99.8%), with 2 warnings on
 lines that expect none (see [unsupported.md](unsupported.md)). It
 reports 10 errors on lines that expect none
 ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)), all
