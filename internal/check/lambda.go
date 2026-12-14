@@ -2079,6 +2079,12 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			return c.call(x, want, sink)
 		}
 		c.unsafeInvoke(x.Fun, ft)
+		if len(x.TypeArgs) > 0 && ft.NonNull().IsFunc() {
+			// As K2, which still resolves the function type's invoke,
+			// and the type arguments.
+			c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for 'invoke'")
+			c.typeArgs(x)
+		}
 		c.args(x, nil)
 		return types.InvalidType
 	}

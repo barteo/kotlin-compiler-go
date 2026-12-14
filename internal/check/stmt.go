@@ -2559,7 +2559,16 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 	}
 	c.noteWrittenTarget(u, u.X)
 	c.rewrite(&u.X, c.objectTarget(c.staticTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(u.X))))))
+	n := len(c.errs)
 	t, mutable := c.lvalue(u.X)
+	if th, ok := u.X.(*syntax.This); ok && t.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "VARIABLE_EXPECTED" {
+		// this++: as K2, which still resolves this.inc(), whose
+		// absence it reports too.
+		if tt := c.value(th, noWant); tt.K != types.Invalid && !builtinIncDec(tt) && !c.hasFun(tt.NonNull(), opNames[u.Op], &syntax.Call{}) {
+			c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, tt)
+		}
+		return types.InvalidType
+	}
 	if f, _ := contextAccessor(u.X, false); !builtinIncDec(t) || f != nil {
 		// Also a property with context parameters', whose accessors
 		// take them: x = x.inc().

@@ -358,6 +358,17 @@ func (c *Checker) containsOp(x *syntax.Binary) types.Type {
 	}
 	call, t := c.opCall(x.P, checked(x.Y, yt), "contains", []syntax.Expr{x.X}, types.BoolType)
 	x.Call = call
+	if x.Op == syntax.NOT_IN && t.K == types.Invalid && c.objectOperator(x.Y, c.classOf(yt), "contains") {
+		// contains, an object, NOT_FUNCTION_AS_OPERATOR, is still
+		// invoked: as K2, x !in y negates its result, which has no not
+		// unless it is a Boolean.
+		n := c.nestedOf(c.classOf(yt), "contains")
+		if !slices.ContainsFunc(c.javaMethods(n, "invoke"), func(f *types.FunSym) bool {
+			return f.Operator && ensuredRet(f).Flex().NonNull() == types.BoolType
+		}) {
+			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: not")
+		}
+	}
 	if t.K != types.Invalid && t.Flex() != types.BoolType {
 		c.errorf(x.P, "RESULT_TYPE_MISMATCH", "'contains' must return Boolean, not %s", t)
 	}
@@ -511,10 +522,11 @@ func (c *Checker) indexCompound(p syntax.Pos, ix *syntax.Index, assignOp string,
 }
 
 // setCallErrors are the errors of a set call that doesn't take its
-// arguments.
+// arguments, or isn't an operator.
 var setCallErrors = map[string]bool{
 	"ARGUMENT_TYPE_MISMATCH": true, "NO_VALUE_FOR_PARAMETER": true, "TOO_MANY_ARGUMENTS": true,
 	"NONE_APPLICABLE": true, "INAPPLICABLE_CANDIDATE": true, "TYPE_MISMATCH": true, "ASSIGNMENT_TYPE_MISMATCH": true,
+	"OPERATOR_MODIFIER_REQUIRED": true,
 }
 
 // unresolvedCompoundSet reports x[i] op= v, whose x.set(i, x.get(i) op v)
