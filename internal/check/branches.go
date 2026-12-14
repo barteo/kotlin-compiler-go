@@ -60,6 +60,11 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	}
 	var exits []*branchExit
 	defer func() { c.merge(vars, exits) }()
+	// A generic call that can't be of want's class makes the branches
+	// inferred together without it (see contradictingBranch).
+	if valueUsed && sink == nil && x.Else != nil && (c.contradictingBranch(x.Then, want) || c.contradictingBranch(x.Else, want)) {
+		want = types.InvalidType
+	}
 	var pending []pendingBranch
 	// A collection literal without an expected type takes its class from
 	// the other branch's type, which is checked first, and from those of
@@ -696,4 +701,61 @@ func (c *Checker) openLast(pending []pendingBranch) {
 		}
 		return -1
 	})
+}
+
+// contradictingBranch reports whether branch b's value is a call of a
+// generic function whose result's class can't be a subtype of want's,
+// a class type: mutableListOf() for an expected Set<*>. K2's synthetic
+// call of the if or when then has a contradiction, so its branches are
+// inferred together as without the expected type, and only the
+// declaration reports the mismatch: of
+// val _: Set<*> = when { c -> mutableListOf(); else -> [42] }
+// mutableListOf's T is Int (trickyCases/upperAndLower.kt).
+func (c *Checker) contradictingBranch(b *syntax.Block, want types.Type) bool {
+	if b == nil || len(b.Stmts) == 0 {
+		return false
+	}
+	es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	call, ok := es.X.(*syntax.Call)
+	if !ok || call.Literal || len(call.TypeArgs) > 0 {
+		return false
+	}
+	id, ok := call.Fun.(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	w := want.Flex().NonNull()
+	if w.K != types.Class || w.C == nil {
+		return false
+	}
+	if c.lookupClass(id.Name) != nil || c.cls != nil && c.hasCallable(c.cls, id.Name) || c.topVar(id.Name) != nil {
+		return false
+	}
+	if _, _, ok := c.scope.lookup(id.Name); ok {
+		return false
+	}
+	fs, _ := c.scope.findFuns(id.Name)
+	if len(fs) == 0 {
+		fs = c.topFuns(id.Name)
+	}
+	if len(fs) == 0 {
+		fs = c.kotlinFuns(id.Name, false)
+	}
+	if len(fs) == 0 {
+		return false
+	}
+	for _, f := range fs {
+		peekFun(f)
+		r := f.Ret.Flex().NonNull()
+		if f.Ext || len(f.Contexts) > 0 || len(f.TypeParams) == 0 || r.K != types.Class || r.C == nil || !r.HasParams() {
+			return false
+		}
+		if c.subtype(starProjected(r.C), starProjected(w.C)) {
+			return false
+		}
+	}
+	return true
 }

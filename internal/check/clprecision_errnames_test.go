@@ -64,6 +64,20 @@ fun t() {
     val b: MutableCollection<*> = if (true) [1, 2, 3] else mutableSetOf("!")
 }
 `, cl, []string{"8:45:UNRESOLVED_COLLECTION_LITERAL"}},
+		{"branches of a generic call and a literal for another class", `
+fun cond() = true
+fun t() {
+    val a: Set<*> = when {
+        cond() -> mutableListOf()
+        else -> [42]
+    }
+    val b: Set<*> = if (cond()) mutableListOf() else [42]
+    val c: Set<*> = when {
+        cond() -> setOf()
+        else -> [42]
+    }
+}
+`, cl, []string{"4:21:INITIALIZER_TYPE_MISMATCH", "8:21:INITIALIZER_TYPE_MISMATCH", "10:19:CANNOT_INFER_PARAMETER_TYPE"}},
 		{"a val with plus only", `
 class C(val d: MutableIterable<Int>) {
     fun test() {

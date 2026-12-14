@@ -188,7 +188,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `CANNOT_INFER_PARAMETER_TYPE` | 5 |
+| `CANNOT_INFER_PARAMETER_TYPE` | 4 |
 | `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 4 |
 | `UNRESOLVED_REFERENCE` | 2 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 1 |

@@ -32,6 +32,10 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	sink := c.takeBranchSink()
 	outer := c.takeCLOuter()
 	defer c.sinkLambdas(sink != nil && c.branchArg)()
+	if valueUsed && sink == nil && slices.ContainsFunc(x.Branches, func(b *syntax.WhenBranch) bool { return c.contradictingBranch(b.Body, want) }) {
+		// As an if's (see contradictingBranch).
+		want = types.InvalidType
+	}
 	var pending []pendingBranch
 	softFail := false
 	// As after an if, the vars the branches assign have the join of their
