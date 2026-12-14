@@ -5779,6 +5779,13 @@ func (c *Checker) anonModifiers(mods []syntax.Mod) {
 		case "suspend":
 			c.errorf(m.P, "ANONYMOUS_SUSPEND_FUNCTION", "anonymous suspend functions are prohibited")
 		default:
+			if m.Name == "expect" {
+				// An anonymous function always has a body.
+				c.errorf(m.P, "EXPECTED_DECLARATION_WITH_BODY", "'expect' declaration cannot have a body")
+			}
+			if (m.Name == "expect" || m.Name == "actual") && c.u.notMultiplatform {
+				c.errorf(m.P, "NOT_A_MULTIPLATFORM_COMPILATION", "'expect' and 'actual' declarations can be used only in multiplatform projects (-Xmulti-platform)")
+			}
 			c.errorf(m.P, "WRONG_MODIFIER_TARGET", "modifier '%s' is not applicable to 'anonymous function'", m.Name)
 		}
 	}

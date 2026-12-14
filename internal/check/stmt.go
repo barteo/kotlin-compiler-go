@@ -1641,6 +1641,22 @@ func (c *Checker) extSetterProjectedOut(x *syntax.Member) bool {
 	return false
 }
 
+// setterProjectedOut names the mismatch after the first n errors of an
+// assignment to x, an extension property whose setter its receiver's
+// projection makes take Nothing, as K2 does: SETTER_PROJECTED_OUT, at
+// the property, y.proxyT = 5 of a Y<out Number> and var <T> Y<T>.proxyT.
+func (c *Checker) setterProjectedOut(x *syntax.Member, n int) {
+	if x.Getter == nil || x.X == nil || x.X.Type().K == types.Invalid || !c.extSetterProjectedOut(x) {
+		return
+	}
+	for _, e := range c.errs[n:] {
+		if e.Name == "ASSIGNMENT_TYPE_MISMATCH" {
+			e.Name, e.Pos = "SETTER_PROJECTED_OUT", x.P
+			e.Msg = fmt.Sprintf("setter for '%s' is removed by type projection", x.Name)
+		}
+	}
+}
+
 // starWrite reports value type vt that property target can't be set to
 // through a star projected receiver: an invariant argument of the
 // property's type that is the star's capture is one only Nothing fits,
@@ -2001,6 +2017,9 @@ func (c *Checker) objectTarget(x syntax.Expr) syntax.Expr {
 }
 
 func (c *Checker) assign(s *syntax.Assign) {
+	if m, ok := s.Target.(*syntax.Member); ok && s.Op == syntax.ASSIGN {
+		defer c.setterProjectedOut(m, len(c.errs))
+	}
 	if recv, build, ok := safeTarget(s.Target); ok {
 		c.safeAssign(s, recv, build)
 		return
