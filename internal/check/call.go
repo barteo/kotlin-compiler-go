@@ -1061,6 +1061,18 @@ func hasLambda(args []syntax.Expr) bool {
 	return false
 }
 
+// underscoresPast reports the type arguments written _ from the n-th on,
+// which no type parameter of the call's candidate infers: those of an
+// unresolved call, or past the parameters of one given too many. K2
+// leaves them without a type, an error it has no name for (OTHER_ERROR).
+func (c *Checker) underscoresPast(args []*syntax.TypeArg, n int) {
+	for _, a := range args[min(n, len(args)):] {
+		if a.Underscore && !a.Padded {
+			c.errorf(a.P, "OTHER_ERROR", "unknown error")
+		}
+	}
+}
+
 // typeArgs resolves a call's explicit type arguments. Those written _,
 // which the call infers, are left invalid: see resolve1.
 func (c *Checker) typeArgs(x *syntax.Call) []types.Type {
@@ -1571,6 +1583,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		if len(ok) == 0 {
 			cl := byArity[0]
 			c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s%s'", countArgs(len(cl.tparams)), name, types.TypeParamsString(cl.tparams))
+			c.underscoresPast(x.TypeArgs, len(cl.tparams))
 			c.args(x, nil)
 			if c.u.partial && sameRetClass(byArity) {
 				// The candidates' type, with error type arguments, as

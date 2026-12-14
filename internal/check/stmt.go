@@ -2466,6 +2466,11 @@ func arithOf(k syntax.Kind) syntax.Kind {
 // after it.
 func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 	u.T = types.UnitType
+	if value && !u.Prefix {
+		// The value of x++ is x's old value, the error for a cycle if
+		// x's initializer reads x so.
+		defer c.recursiveRead(u.X, len(c.errs))
+	}
 	if recv, build, ok := safeTarget(u.X); ok {
 		return c.safeIncDec(u, recv, build, value)
 	}

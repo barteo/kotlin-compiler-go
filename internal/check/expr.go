@@ -1099,6 +1099,7 @@ func (c *Checker) propTypeArgs(x syntax.Expr, p syntax.Pos, nerrs int) bool {
 	}
 	for _, e := range c.errs[nerrs:] {
 		if e.Name == "UNRESOLVED_REFERENCE" && e.Pos == x.Pos() {
+			c.underscoresPast(c.file.PropTypeArgLists[x], 0)
 			return false
 		}
 	}
