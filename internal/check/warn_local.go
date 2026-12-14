@@ -138,6 +138,14 @@ func (c *Checker) localWarnings() {
 				c.emptyIntersectionWarningAt(n.Get, syntax.StartPos(n.Delegate))
 			}
 		case *syntax.Call:
+			if n.Safe && n.Stmts != nil {
+				// r?.(f)(b): the receiver is the temporary's value.
+				if vs, ok := n.Stmts[0].(*syntax.VarStmt); ok && vs.Sym != nil {
+					if t := vs.Sym.Type; definitelyNonNull(t) || t.K == types.Nothing && !t.N {
+						c.warnf(n.SafeDot, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a receiver of non-null type '%s'", nonNullShown(t))
+					}
+				}
+			}
 			c.platformArgWarning(n)
 			c.valueTypeCall(n)
 			if _, ok := c.inferredBounds[n]; !ok {
