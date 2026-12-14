@@ -396,13 +396,30 @@ func (c *Checker) unaryOp(x *syntax.Unary, xt types.Type, want types.Type) types
 func (c *Checker) invokeOp(x *syntax.Call, ft, want types.Type, sink *system) (types.Type, bool) {
 	// Built-in types take invoke extensions too: "a"(12) for a
 	// String.invoke(i: Int).
-	if ft.K == types.Class && ft.C.Func || !c.hasFun(ft, "invoke", x) {
+	if ft.K == types.Class && ft.C.Func || !c.hasFun(ft, "invoke", x) && !c.hasMemberInvoke(ft) {
 		return types.InvalidType, false
 	}
 	m := &syntax.Member{X: checked(x.Fun, ft), Name: "invoke"}
 	m.P = x.Fun.Pos()
 	x.Fun, x.Operator = m, true
 	return c.call(x, want, sink), true
+}
+
+// hasMemberInvoke reports whether the class of t has a member function
+// invoke that the call doesn't fit: K2 reports that function's errors,
+// as NO_VALUE_FOR_PARAMETER for f(p0 = "") of a class implementing
+// (String) -> Unit by invoke(myParamName: String), not the name
+// unresolved.
+func (c *Checker) hasMemberInvoke(t types.Type) bool {
+	cls := c.classOf(t.Flex())
+	if cls == nil || types.MayBeNull(t.Flex()) {
+		return false
+	}
+	if _, ok := c.contextFuncSuper(t); ok {
+		return false // its invoke takes the context's arguments
+	}
+	cls.Ensure()
+	return !cls.Missing && len(c.accessible(cls, c.javaMethods(cls, "invoke"))) > 0
 }
 
 // temp declares a temporary local holding a checked expression x of type
