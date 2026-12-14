@@ -2,12 +2,6 @@ tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:6	EXTEN
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:54	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'ab' take (<error>)
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:54	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:54	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::materializeNumber: specify the expected function type
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'bc' take (<error>)
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::materializeNumber: specify the expected function type
 tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:23	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	upperAndLower.kt:76	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:80	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.

@@ -33,6 +33,27 @@ fun test() {
     x += ["string"]
 }
 `, cl, []string{"11:ASSIGN_OPERATOR_AMBIGUITY", "12:ARGUMENT_TYPE_MISMATCH"}},
+		// A generic reference whose type parameter's bound no fun
+		// interface's result but one's meets chooses that one's class
+		// (multipleOverloads/callableReferenceInCLSamConverted.kt).
+		{"a generic reference in literals of overloads", `
+class A {
+    fun interface Sam { fun foo(): String }
+    companion object { operator fun of(vararg sams: Sam): A = A() }
+}
+class B {
+    fun interface Sam { fun foo(): Int }
+    companion object { operator fun of(vararg sams: Sam): B = B() }
+}
+fun ab(a: A) = 1
+fun ab(b: B) = "A"
+fun <T : Number> materializeNumber(): T = null!!
+fun <T> materialize(): T = null!!
+fun t() {
+    val a3: String = ab([::materializeNumber])
+    val a4: Int = ab([::materialize])
+}
+`, cl, []string{"16:CANNOT_INFER_PARAMETER_TYPE", "16:CANNOT_INFER_PARAMETER_TYPE", "16:OVERLOAD_RESOLUTION_AMBIGUITY"}},
 		{"a val with plus only", `
 class C(val d: MutableIterable<Int>) {
     fun test() {

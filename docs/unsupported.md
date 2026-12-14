@@ -447,11 +447,8 @@ own tests.
     literal, `if (c) { val q = 1; [q] } else [3]` passed to overloads,
     is a `List` that no candidate takes (`NONE_APPLICABLE`), where
     `kotlinc` reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
-  - A callable reference in a literal whose element is a fun interface,
-    passed to overloads of different `of`s, isn't resolved against each:
-    a generic one, `ab([::materializeNumber])` for `A.Sam` and `B.Sam`,
-    is ambiguous. One for a type variable bounded by a fun interface
-    isn't resolved by that bound.
+  - A callable reference in a literal for a type variable bounded by a
+    fun interface isn't resolved by that bound.
   - A literal whose class only the bounds of other variables give, where
     those are two different instances of one class,
     `throughDeclared([], { it: MutableSet<Int> -> }, { it:

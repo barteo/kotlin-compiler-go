@@ -619,6 +619,21 @@ func (c *Checker) clArgFor1(x *syntax.Call, p types.Type) clArgRes {
 // errors are taken back: the chosen one's literals are checked again
 // (see clRecheck).
 func (c *Checker) clCandidates(x *syntax.Call, cs []*candidate, args []int, probe bool) {
+	// The candidates whose literals infer a variable into an empty
+	// intersection, which K2 resolves with a warning: of several, it
+	// calls one that resolves without, as ab([::materializeNumber]) of
+	// ab(A) and ab(B), whose literals' fun interfaces return a String and
+	// an Int, for fun <T : Number> materializeNumber(): T
+	// (multipleOverloads/callableReferenceInCLSamConverted.kt).
+	var emptyIntersection map[*candidate]bool
+	defer func() {
+		if len(emptyIntersection) == 0 || !slices.ContainsFunc(cs, func(cd *candidate) bool { return !cd.clFailed && !emptyIntersection[cd] }) {
+			return
+		}
+		for cd := range emptyIntersection {
+			cd.clFailed = true
+		}
+	}()
 	for _, cd := range cs {
 		for _, i := range args {
 			p := cd.params[i]
@@ -628,6 +643,12 @@ func (c *Checker) clCandidates(x *syntax.Call, cs []*candidate, args []int, prob
 			n := len(c.errs)
 			lit := x.Args[i].(*syntax.Call)
 			r := c.clArgFor(lit, p)
+			if probe && c.clRefsMiss(lit, p) {
+				if emptyIntersection == nil {
+					emptyIntersection = map[*candidate]bool{}
+				}
+				emptyIntersection[cd] = true
+			}
 			if probe && len(c.errs) == n && !p.HasVars() && r.t.K != types.Invalid && slices.ContainsFunc(lit.Args, isLambdaElem) && c.clFitsButLambdas(lit, p) {
 				// Of a literal whose lambdas don't fit p, the call is
 				// applicable all the same: kotlinc doesn't analyze them
@@ -674,6 +695,24 @@ func (c *Checker) clCandidates(x *syntax.Call, cs []*candidate, args []int, prob
 			cd.cl[i] = r
 		}
 	}
+}
+
+// clRefsMiss reports whether an element of literal x that is a callable
+// reference to generic functions can't return what its element type for
+// parameter type p wants (see genericRefMisses).
+func (c *Checker) clRefsMiss(x *syntax.Call, p types.Type) bool {
+	if p.HasVars() || !slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { l, ok := a.(*syntax.Lambda); return ok && l.Ref != nil }) {
+		return false
+	}
+	n := len(c.errs)
+	pts, _ := c.clElementTypes(x, p)
+	c.errs = c.errs[:n]
+	for j, a := range x.Args {
+		if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil && j < len(pts) && c.genericRefMisses(nil, l, pts[j]) {
+			return true
+		}
+	}
+	return false
 }
 
 // clOutOfBounds reports whether literal r, passed for p, puts a

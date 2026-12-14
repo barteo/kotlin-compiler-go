@@ -2049,6 +2049,20 @@ fun main() {
     v += id(fun(total) = A())
 }
 `, []string{"10:ASSIGN_OPERATOR_AMBIGUITY", "11:ASSIGN_OPERATOR_AMBIGUITY"}},
+		// A generic reference for overloads taking fun interfaces: the one
+		// whose result the type parameter's bound meets, as K2, which
+		// infers an empty intersection for the other.
+		{"a generic reference for overloads of fun interfaces", `
+fun interface ISam { fun foo(): Int }
+fun interface SSam { fun foo(): String }
+fun <T : Number> materializeNumber(): T = null!!
+fun ab(s: ISam) = 1
+fun ab(s: SSam) = ""
+fun t() {
+    val x: Int = ab(::materializeNumber)
+    val y: String = ab(::materializeNumber)
+}
+`, []string{"9:INITIALIZER_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)
