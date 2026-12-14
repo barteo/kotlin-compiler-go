@@ -1,6 +1,9 @@
 package driver
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -40,6 +43,27 @@ func TestOnlySpaceBetween(t *testing.T) {
 	} {
 		if got := onlySpaceBetween(src, tc.a, tc.b); got != tc.want {
 			t.Errorf("onlySpaceBetween(%v, %v) = %v, want %v", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
+
+// TestSalvageAnnotationArguments checks that the arguments of an
+// annotation that recovery leaves out are checked, as kotlinc's FIR
+// resolves them: names that a named argument's = and an error
+// element's = don't keep from being salvaged.
+func TestSalvageAnnotationArguments(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.kt")
+	src := "fun f() {\n    @Suppress(names = missingA.class)\n    missingB(1) { return 0 }\n}\nfun g() = 1 +\n"
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := Compile([]string{path}, Options{OutDir: t.TempDir(), Jobs: 1})
+	if err == nil {
+		t.Fatal("compiled, want errors")
+	}
+	for _, w := range []string{"a.kt:2:23: unresolved reference: missingA", "a.kt:3:19: 'return' is not allowed here"} {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("errors %q, want %q", err, w)
 		}
 	}
 }
