@@ -542,7 +542,7 @@ func (c *Checker) callExpr(x *syntax.Call, want types.Type, sink *system) types.
 		x.T = want
 		return want
 	}
-	if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() && w.IsArray() && (clBadNestedLiteral(x, w) || slices.ContainsFunc(x.Args, isRefElem)) {
+	if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() && w.IsArray() && (clBadNestedLiteral(x, w) || slices.ContainsFunc(x.Args, isRefElem) || c.clDefaultElemMismatch(x, w)) {
 		// [[]] as the default value of an Array<String>: resolved by
 		// the expected type, the elements are checked by its
 		// element type, and the inner [] resolves to nothing. So is
@@ -550,7 +550,7 @@ func (c *Checker) callExpr(x *syntax.Call, want types.Type, sink *system) types.
 		et := types.VarargElem(w)
 		for _, a := range x.Args {
 			t := c.value(a, et)
-			if !isArrayLiteral(a) {
+			if !isArrayLiteral(a) && !invalidCharLit(a) {
 				c.assignable(t, et, a.Pos(), "ARGUMENT_TYPE_MISMATCH")
 			}
 		}
@@ -1158,6 +1158,72 @@ func (c *Checker) uninitParam(x *syntax.Ident) (types.Type, bool) {
 }
 
 // isRefElem reports whether x is a callable reference.
+// clDefaultElemMismatch reports whether an element of x, the array
+// literal default of an annotation's parameter of type w, an Array,
+// doesn't fit w's element type, as kotlinc checks each one when it
+// resolves the literal by its expected type: a value, checked quietly,
+// or an anonymous function with a block body and no result type, whose
+// result is Unit. Or whether one is a character literal that is a syntax
+// error, which fits, as kotlinc's error expression: an empty one among
+// the Strings of an Array<String>. The elements of a primitive array's literal are its
+// factory's arguments, checked so already.
+func (c *Checker) clDefaultElemMismatch(x *syntax.Call, w types.Type) bool {
+	if w.K == types.Class && w.C.Array && w.C.Elem.IsPrimitive() {
+		return false
+	}
+	et := types.VarargElem(w)
+	if et.K == types.Invalid || et.HasVars() {
+		return false
+	}
+	for _, a := range x.Args {
+		if l, ok := a.(*syntax.Lambda); ok {
+			if f := et.Flex().NonNull(); l.Anon && l.AnonUnit && f.IsFunc() && !f.IsSuspendFunc() {
+				if r := f.A.Get(f.A.Len() - 1).T; r.K != types.Invalid && r.K != types.Unit && !r.HasVars() && !c.subtype(types.UnitType, r) {
+					return true
+				}
+			}
+			continue
+		}
+		simple := true
+		syntax.Inspect(a, func(n any) bool {
+			switch n := n.(type) {
+			case *syntax.Lambda, *syntax.ObjectExpr, *syntax.Jump, *syntax.Assign:
+				simple = false
+			case *syntax.Call:
+				simple = simple && !n.Literal
+			}
+			return simple
+		})
+		if invalidCharLit(a) {
+			return true
+		}
+		if !simple {
+			continue
+		}
+		mismatch := false
+		c.quietly(func() {
+			n := len(c.errs)
+			t := c.value(a, et)
+			if len(c.errs) == n {
+				c.assignable(t, et, a.Pos(), "ARGUMENT_TYPE_MISMATCH")
+				mismatch = len(c.errs) > n
+			}
+		})
+		if mismatch {
+			return true
+		}
+	}
+	return false
+}
+
+// invalidCharLit reports whether x is a character literal that is a
+// syntax error, an empty one: kotlinc's is an error expression, which
+// fits any type.
+func invalidCharLit(x syntax.Expr) bool {
+	l, ok := x.(*syntax.CharLit)
+	return ok && l.Invalid
+}
+
 func isRefElem(x syntax.Expr) bool {
 	l, ok := x.(*syntax.Lambda)
 	return ok && l.Ref != nil
