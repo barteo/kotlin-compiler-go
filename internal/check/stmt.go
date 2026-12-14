@@ -1452,13 +1452,16 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			case c.packageName(x.Name):
 				c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+				return c.qualifierTarget(nil), false
 			case cls != nil && (objectOf(cls) != nil || c.plainAssign):
 				// An object, AAA++, or a class assigned: neither is a
 				// variable. A class's operator, C += v, is unresolved.
-				if objectOf(cls) == nil {
+				obj := objectOf(cls)
+				if obj == nil {
 					c.errorf(x.P, "NO_COMPANION_OBJECT", "class '%s' cannot be used as a value", x.Name)
 				}
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+				return c.qualifierTarget(obj), false
 			default:
 				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			}
@@ -1502,6 +1505,7 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 		}
 		return t, t.K != types.Invalid
 	case *syntax.Member:
+		n := len(c.errs)
 		if x.Safe && (x.Paren || syntax.InParens(x)) {
 			// (a?.b) = v, (a?.b)++: a parenthesized safe call is a
 			// value, not a variable, as kotlinc says.
@@ -1580,6 +1584,12 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 		if x.Prop == nil {
 			if t.K != types.Invalid {
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+				return c.qualifierTarget(namesObject(x)), false
+			}
+			if len(c.errs) == n+1 && c.errs[n].Pos == x.P && (c.errs[n].Name == "NO_COMPANION_OBJECT" || c.errs[n].Name == "EXPRESSION_EXPECTED_PACKAGE_FOUND") {
+				// p.C = v, a class without a companion or a package.
+				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+				return c.qualifierTarget(nil), false
 			}
 			return types.InvalidType, false
 		}
@@ -1609,6 +1619,20 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 	}
 	c.errorf(x.Pos(), "VARIABLE_EXPECTED", "variable expected")
 	return types.InvalidType, false
+}
+
+// qualifierTarget is the type K2 checks the value of a plain assignment
+// to a qualifier against, which isn't a variable: obj's, for an object,
+// or Unit, a package's or a class's without a companion, so that null
+// doesn't fit either. Invalid, for any other target.
+func (c *Checker) qualifierTarget(obj *types.ClassSym) types.Type {
+	switch {
+	case !c.plainAssign:
+		return types.InvalidType
+	case obj != nil:
+		return obj.This()
+	}
+	return types.UnitType
 }
 
 // kotlinGetter reports whether g, the getter of a synthetic property, is
@@ -2076,7 +2100,9 @@ func (c *Checker) assign(s *syntax.Assign) {
 			tt = c.expr(s.Target, noWant)
 			break
 		}
+		c.plainAssign = s.Op == syntax.ASSIGN
 		tt, mutable = c.lvalue(s.Target)
+		c.plainAssign = false
 		if s.Op != syntax.ASSIGN {
 			tt = c.projectedAssignOp(s, t, tt)
 		}

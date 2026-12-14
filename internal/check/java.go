@@ -558,6 +558,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 		// Protected members are for subclasses, which can be Kotlin classes.
 		pkgPrivate := samePkg && packagePrivate(m.Access)
 		hidden := m.Access&(classfile.AccPublic|classfile.AccProtected) == 0 && !pkgPrivate
+		if hidden && m.Name == "<init>" && m.Access&classfile.AccPrivate != 0 {
+			cls.PrivateCtors = true
+		}
 		if hidden && !source {
 			continue
 		}
@@ -4797,6 +4800,12 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	}
 	if len(cands) == 0 && pkgPrivate {
 		c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is package-private in '%s'", cls.DisplayName())
+		c.args(x, nil)
+		return types.InvalidType
+	}
+	if len(cands) == 0 && len(prot) == 0 && !cls.Interface && !cls.Abstract && cls.PrivateCtors {
+		// Only private constructors, System(): K2 resolves to them.
+		c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is private in '%s'", cls.DisplayName())
 		c.args(x, nil)
 		return types.InvalidType
 	}
