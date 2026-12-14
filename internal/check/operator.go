@@ -838,14 +838,17 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 }
 
 // onlyOpApplies reports whether recv.opName(v) resolves without errors
-// and recv.assignName(v) doesn't, both checked quietly. A v with a lambda
-// or an object, which are checked once, or with a simple name that only
-// an expected type resolves (see csrAtomArg), is taken as fitting both.
+// and recv.assignName(v) doesn't, both checked quietly. A v with a call,
+// a lambda or an object, which are checked once, or with a simple name
+// that only an expected type resolves (see csrAtomArg), is taken as
+// fitting both.
 func (c *Checker) onlyOpApplies(p syntax.Pos, recv syntax.Expr, assignName, opName string, v syntax.Expr) bool {
 	once := false
 	syntax.Inspect(v, func(n any) bool {
 		switch n := n.(type) {
-		case *syntax.Lambda, *syntax.ObjectExpr, *syntax.Jump, *syntax.Assign:
+		case *syntax.Lambda, *syntax.ObjectExpr, *syntax.Jump, *syntax.Assign, *syntax.Call:
+			// Checked once only: a call's resolution stays in the tree,
+			// an inner class's constructor's type arguments.
 			once = true
 		case *syntax.Ident:
 			_, once = c.csrAtomArg(n)
