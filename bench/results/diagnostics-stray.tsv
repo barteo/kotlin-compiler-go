@@ -23,7 +23,6 @@ tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:8
 tests/collectionLiterals/stdlibTypes/withTry.kt	rejects invalid	withTry.kt:40	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'MutableCollection<*>', and 'List' is not its subtype
 tests/collectionLiterals/userTypes/intersectionExpectedTypes.kt	rejects invalid	intersectionExpectedTypes.kt:52	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is A but B? was expected
 tests/collectionLiterals/withPcla/getOrPut.kt	rejects invalid	getOrPut.kt:29	UNRESOLVED_REFERENCE	unresolved reference: add
-tests/delegation/covariantOverrides/kt13952.kt	rejects invalid	kt13952.kt:17	RETURN_TYPE_MISMATCH_ON_OVERRIDE	return type of 'foo' is not a subtype of the return type of the overridden member 'foo' defined in 'IB'
 tests/generics/innerClasses/innerClassGenericBounds.kt	rejects invalid	kt35566.kt:9	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is M but L? was expected
 tests/inference/coercionToUnit/coercionToUnitWithNothingType.kt	rejects invalid	test.kt:35	UNSUPPORTED	unsupported [dynamic type]
 tests/inference/commonSystem/cstWithTypeContainingNonFixedVariable.kt	rejects invalid	cstWithTypeContainingNonFixedVariable.kt:39	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Inv<Inv<<error>>> but Inv<SubInv<Int>> was expected

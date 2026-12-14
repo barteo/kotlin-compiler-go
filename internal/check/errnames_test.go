@@ -2007,6 +2007,31 @@ class D : B() { override fun f() = return 1 }
 			"19:IMPLICIT_NOTHING_RETURN_TYPE", "19:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "19:RETURN_TYPE_MISMATCH",
 			"20:IMPLICIT_NOTHING_PROPERTY_TYPE", "20:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "20:RETURN_TYPE_MISMATCH",
 			"22:RETURN_IN_FUNCTION_WITH_EXPRESSION_BODY_AND_IMPLICIT_TYPE", "22:RETURN_TYPE_MISMATCH"}},
+		// A member delegation implements is what a subclass's override
+		// overrides, as K2's direct overridden member, not the members
+		// of the interfaces it overrides: D's foo may return a Double,
+		// not E's, whose IB is a direct supertype.
+		{"override of a member delegation implements", `
+interface IA {
+    fun foo(): Number
+}
+interface IB : IA {
+    override fun foo(): Int
+}
+object AImpl : IA {
+    override fun foo() = 42
+}
+abstract class C : IA by AImpl, IB
+class D : C() {
+    override fun foo(): Double = 3.14
+}
+class E : C(), IB {
+    override fun foo(): Double = 3.14
+}
+class F : C() {
+    override fun foo(): String = ""
+}
+`, []string{"11:RETURN_TYPE_MISMATCH_BY_DELEGATION", "16:RETURN_TYPE_MISMATCH_ON_OVERRIDE", "19:RETURN_TYPE_MISMATCH_ON_OVERRIDE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

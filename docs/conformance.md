@@ -531,7 +531,7 @@ rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 5,873 of the 5,896 expected warnings (99.6%), with 5 warnings on
 lines that expect none (see [unsupported.md](unsupported.md)). It
-reports 46 errors on lines that expect none
+reports 45 errors on lines that expect none
 ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)).
 Those don't count kc's errors that stand for a failure of `kotlinc`'s
 after its frontend, in a test that is invalid without an error its
