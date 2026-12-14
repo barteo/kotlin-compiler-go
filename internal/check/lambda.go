@@ -241,6 +241,7 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		wantRet = w.ret
 	}
 	if x.Anon && !c.anonWant(x, &w) {
+		c.ownAnonBody(x)
 		return types.InvalidType
 	}
 	if c.varTailAnons[x] {
@@ -751,8 +752,9 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			c.errorf(x.P, "CANNOT_INFER_VALUE_PARAMETER_TYPE", "cannot infer type for value parameter 'it'. Specify it explicitly.")
 		}
 	case w.known && len(params) > 1:
+		// As in K2, the lambda has no implicit parameter: it in its body
+		// is unresolved.
 		c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but 0 were declared", paramsString(params))
-		x.It = &types.VarSym{Name: "it", Type: types.InvalidType, Kind: types.Param}
 		ok, shape = false, true
 	}
 	if w.known && !x.Anon && ok && len(c.errs) == errs0 && isPlaceholder(w.ret) && c.initExpr != syntax.Expr(x) {
@@ -5518,6 +5520,27 @@ func (c *Checker) checkedValue(x syntax.Expr, name string, check func() types.Ty
 	c.valueExpr, c.valueName = x, name
 	defer func() { c.valueExpr, c.valueName = prevX, prevName }()
 	return check()
+}
+
+// ownAnonBody checks the body of anonymous function x that doesn't fit
+// the function type expected of it, reported, with the types it
+// declares, as K2 does: length in fun () = length for a String.() -> Int
+// is unresolved.
+func (c *Checker) ownAnonBody(x *syntax.Lambda) {
+	if x.AnonRecv == nil && len(x.AnonCtx) == 0 {
+		// A receiver or context parameters the function lacks.
+	} else {
+		return
+	}
+	for _, p := range x.Params {
+		if p.Type == nil {
+			return
+		}
+	}
+	var w lambdaWant
+	if c.anonWant(x, &w) {
+		c.checkLambda(x, w)
+	}
 }
 
 // anonWant gives an anonymous function's types to what is expected of it:

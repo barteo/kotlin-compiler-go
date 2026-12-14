@@ -2560,7 +2560,13 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		return types.InvalidType
 	}
 	if t.K != types.Invalid && !t.Flex().IsNumeric() && t.Flex() != types.CharType {
-		if !c.intersectionWrongRecv(u.P, opNames[u.Op], t, false) {
+		if c.numericStub(t) {
+			// x++ of a builder's variable whose type isn't inferred yet,
+			// though its constraints make it a number: K2's candidates
+			// are the numbers' inc, none of which takes it. Of another
+			// type, it has none.
+			c.errorf(u.P, "NONE_APPLICABLE", "operator '%s' cannot be applied to %s", u.Op, t)
+		} else if !c.intersectionWrongRecv(u.P, opNames[u.Op], t, false) {
 			c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, t)
 		}
 		return types.InvalidType
@@ -2775,4 +2781,15 @@ func (c *Checker) assignOpCall(s *syntax.Assign, x syntax.Expr) {
 		c.errorf(s.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
 		c.unresolvedArg(s.Value)
 	}
+}
+
+// numericStub reports whether t is a variable that stubInference is
+// inferring, which the constraints so far would fix to a number or Char.
+func (c *Checker) numericStub(t types.Type) bool {
+	r := c.stub(t.Flex())
+	if r == nil {
+		return false
+	}
+	val, ok := r.semiFix(t.Flex().Param())
+	return ok && (val.NonNull().IsNumeric() || val.NonNull() == types.CharType)
 }
