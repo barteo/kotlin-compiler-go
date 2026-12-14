@@ -2057,6 +2057,10 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			// and the invoke of variables: one with no invoke is
 			// unresolved. a.p() is FUNCTION_EXPECTED.
 			c.errorf(id.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s (of type %s, which cannot be invoked as a function)", id.Name, ft)
+		} else if p, ok := invokeReceiver(x.Fun); ok {
+			// K2 resolves the call of an expression that is not a name
+			// or a constant to its invoke, unresolved.
+			c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference 'invoke' on receiver of type '%s'", ft)
 		} else {
 			c.errorf(x.Fun.Pos(), "FUNCTION_EXPECTED", "expression of type %s cannot be invoked as a function", ft)
 		}
@@ -5980,4 +5984,30 @@ func nestedRecv(params []types.Type, k types.Kind) bool {
 	r := params[0].Param()
 	is := func(u types.Type) bool { return u.K == k && u.Param() == r }
 	return slices.ContainsFunc(params[1:], func(t types.Type) bool { return !is(t) && t.Has(is) })
+}
+
+// invokeReceiver reports whether K2 reports the call of fun, of a type
+// with no invoke, as an unresolved invoke on it, at the position it
+// returns: String::class(x), f()(x), a[i](x), this(x), s!!(x), "$s"(x).
+// A property, a.p(x), and a constant, "s"(x), are FUNCTION_EXPECTED.
+func invokeReceiver(fun syntax.Expr) (syntax.Pos, bool) {
+	switch f := fun.(type) {
+	case *syntax.ClassLit:
+		if f.Ref != nil {
+			return f.Ref.P, true
+		}
+		if f.X != nil {
+			return syntax.StartPos(f.X), true
+		}
+		return f.P, true
+	case *syntax.Call, *syntax.Index, *syntax.This, *syntax.NotNull:
+		return syntax.StartPos(fun), true
+	case *syntax.StringLit:
+		for _, p := range f.Parts {
+			if p.X != nil {
+				return f.P, true
+			}
+		}
+	}
+	return syntax.Pos{}, false
 }

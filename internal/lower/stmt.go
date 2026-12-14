@@ -76,6 +76,7 @@ func (l *lowerer) stmts(n psi.NodeRef) (out []syntax.Stmt, lostJump bool) {
 			st = l.stmt(c)
 		}) {
 			out = append(out, st)
+			out = append(out, l.refCallArgs(c)...)
 			continue
 		}
 		// An error about a node that is missing is at the end of the
@@ -139,6 +140,29 @@ func (l *lowerer) salvage(n psi.NodeRef) []syntax.Stmt {
 			} else {
 				walk(k)
 			}
+		}
+	}
+	walk(n)
+	return out
+}
+
+// refCallArgs returns, for statement n, the arguments of the calls of
+// callable references without parentheses in it, ::foo(x), as
+// statements: kotlinc's parser takes them for an error in the reference,
+// which lowering leaves out (refError), and FIR resolves them all the
+// same.
+func (l *lowerer) refCallArgs(n psi.NodeRef) []syntax.Stmt {
+	var out []syntax.Stmt
+	var walk func(n psi.NodeRef)
+	walk = func(n psi.NodeRef) {
+		for _, k := range kids(n) {
+			if k.NumericKind() == psi.KindERROR_ELEMENT && refError(k) {
+				if args := child(k, psi.KindVALUE_ARGUMENT_LIST); args.Valid() {
+					out = append(out, l.salvage(args)...)
+				}
+				continue
+			}
+			walk(k)
 		}
 	}
 	walk(n)
