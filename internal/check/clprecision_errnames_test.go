@@ -78,6 +78,16 @@ fun t() {
     }
 }
 `, cl, []string{"4:21:INITIALIZER_TYPE_MISMATCH", "8:21:INITIALIZER_TYPE_MISMATCH", "10:19:CANNOT_INFER_PARAMETER_TYPE"}},
+		{"an elvis of generic calls of different classes", `
+fun <T> id(t: T): T = t
+fun <T> nid(t: T): T? = t
+fun <T> nullableSet(): Set<T>? = null
+fun t() {
+    val a = id(nullableSet()) ?: nid(["!"])
+    val b = id(nullableSet()) ?: listOf("!")
+    val c = nullableSet() ?: nid(listOf("!"))
+}
+`, cl, nil},
 		{"a val with plus only", `
 class C(val d: MutableIterable<Int>) {
     fun test() {

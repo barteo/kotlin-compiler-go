@@ -455,9 +455,6 @@ own tests.
     MutableSet<String> -> })` of `<K1 : K2, K2, K3 : K2>`, reports
     `CANNOT_INFER_PARAMETER_TYPE`, where `kotlinc` takes `MutableSet`
     from their common supertype (`trickyCases/indirectUpperBound.kt`).
-  - An elvis of two generic calls whose right one takes a literal,
-    `id(nullableSet()) ?: nid(["!"])`, can't infer their variables,
-    which `kotlinc` infers in one system (`withElvis.kt`).
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
