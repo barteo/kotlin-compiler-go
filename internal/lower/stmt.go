@@ -403,19 +403,7 @@ func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
 		if !l.recovering {
 			l.fail(n, "unexpected typealias")
 		}
-		// As kotlinc, without LocalTypeAliases, which kc doesn't support,
-		// a local typealias is reported and declares nothing. With it,
-		// as kotlinc's tests assume, one in an inline function is still
-		// unsupported.
-		if inInlineFun(n) {
-			l.errorLater(l.pos(n), "unsupported [local type aliases in inline functions]")
-		} else {
-			l.errorLater(l.pos(n), "%s", `the feature "local type aliases" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xlocal-type-aliases', but note that no stability guarantees are provided`)
-		}
-		if t := child(n, psi.KindTYPE_REFERENCE); t.Valid() && l.typeParamOfOuter(n, t) {
-			l.errorLater(l.pos(t), "typealias should expand to a class, an interface or an object, not a type parameter")
-		}
-		return &syntax.ExprStmt{X: syntax.Invalid(l.pos(n))}
+		return &syntax.ExprStmt{X: l.localTypeAlias(n)}
 	}
 
 	as := l.hoist(n)
@@ -635,7 +623,11 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 		vs.Delegate = l.expr(exprAfter(d, psi.KindBY_KEYWORD))
 	case has(n, psi.KindEQ):
 		vs.EqP = l.pos(child(n, psi.KindEQ))
-		vs.Init = l.expr(exprAfter(n, psi.KindEQ))
+		init := exprAfter(n, psi.KindEQ)
+		if d := next(child(n, psi.KindEQ)); !init.Valid() && l.recovering && declOperand(d) {
+			init = d // val b = typealias B = A: see declOperand
+		}
+		vs.Init = l.expr(init)
 	case vs.Type == nil:
 		l.errorLater(l.pos(name), "this variable must either have an explicit type or be initialized")
 		vs.Type = &syntax.TypeRef{P: l.pos(name), Known: &types.InvalidType}
@@ -696,4 +688,22 @@ func inInlineFun(n psi.NodeRef) bool {
 		}
 	}
 	return false
+}
+
+// localTypeAlias reports local typealias n, recovering, and returns the
+// expression of no type that stands for it.
+func (l *lowerer) localTypeAlias(n psi.NodeRef) syntax.Expr {
+	// As kotlinc, without LocalTypeAliases, which kc doesn't support,
+	// a local typealias is reported and declares nothing. With it,
+	// as kotlinc's tests assume, one in an inline function is still
+	// unsupported.
+	if inInlineFun(n) {
+		l.errorLater(l.pos(n), "unsupported [local type aliases in inline functions]")
+	} else {
+		l.errorLater(l.pos(n), "%s", `the feature "local type aliases" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xlocal-type-aliases', but note that no stability guarantees are provided`)
+	}
+	if t := child(n, psi.KindTYPE_REFERENCE); t.Valid() && l.typeParamOfOuter(n, t) {
+		l.errorLater(l.pos(t), "typealias should expand to a class, an interface or an object, not a type parameter")
+	}
+	return syntax.Invalid(l.pos(n))
 }
