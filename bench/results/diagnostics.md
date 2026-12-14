@@ -192,8 +192,8 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 
 | Error | Count |
 |:---|---:|
-| `CANNOT_INFER_PARAMETER_TYPE` | 16 |
-| `ARGUMENT_TYPE_MISMATCH` | 8 |
+| `CANNOT_INFER_PARAMETER_TYPE` | 15 |
+| `ARGUMENT_TYPE_MISMATCH` | 5 |
 | `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 4 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | 4 |
 | `UNRESOLVED_REFERENCE` | 3 |
@@ -212,9 +212,7 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `RETURN_TYPE_MISMATCH_ON_OVERRIDE` | 1 |
 | `SMARTCAST_IMPOSSIBLE` | 1 |
 | `SUPERTYPE_NOT_INITIALIZED` | 1 |
-| `SYNTAX` | 1 |
 | `UNRESOLVED_COLLECTION_LITERAL` | 1 |
-| `UNRESOLVED_IMPORT` | 1 |
 | `UNSUPPORTED` | 1 |
 | `functional parameters with inherited default values are not yet supported in inline functions` | 1 |
 | `the JVM back end can'_'foo'` | 1 |

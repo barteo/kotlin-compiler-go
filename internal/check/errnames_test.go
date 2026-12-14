@@ -1332,7 +1332,8 @@ fun test(m: Mapper.Impl<String, *>, out: Out<*>, s: Out<String>) {
 `, []string{"11:ARGUMENT_TYPE_MISMATCH"}},
 		// K2 captures a stable receiver's projections once, also where
 		// a member's type holds the capture as an inner class's outer
-		// argument: outer.set(outer.bar()) of an Outer<out String>.
+		// argument: outer.set(outer.bar()) of an Outer<out String>, and
+		// outer.set(outer.Inner()).
 		{"inner class value read from the same projected receiver", `
 class Outer<E> {
     inner class Inner
@@ -1343,8 +1344,10 @@ fun f(outer: Outer<out String>, other: Outer<out String>, x: Outer<String>.Inner
     outer.set(outer.bar())
     outer.set(other.bar())
     outer.set(x)
+    outer.set(outer.Inner())
+    outer.set(other.Inner())
 }
-`, []string{"9:ARGUMENT_TYPE_MISMATCH", "10:ARGUMENT_TYPE_MISMATCH"}},
+`, []string{"9:ARGUMENT_TYPE_MISMATCH", "10:ARGUMENT_TYPE_MISMATCH", "12:ARGUMENT_TYPE_MISMATCH"}},
 		// An if or a when that is a branch's value is K2's nested
 		// synthetic call, which a star of the expected type doesn't
 		// bound: its generic calls take the other branches' types.

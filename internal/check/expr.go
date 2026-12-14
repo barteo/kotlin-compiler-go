@@ -665,6 +665,18 @@ func (c *Checker) notNullExpr(x *syntax.NotNull, want types.Type, sink *system) 
 func (c *Checker) spreadExpr(x *syntax.Spread, want types.Type, sink *system) types.Type {
 	// An argument for a vararg parameter: resolve checks where it goes.
 	var t types.Type
+	if lit := c.clArg(x.X); lit != nil && (want.K == types.Invalid || want.HasVars()) {
+		// A collection literal spread for a vararg parameter whose type
+		// the call infers is resolved by the parameter's class, Array,
+		// as kotlinc's: arrayOf("a") of takeTs(*["a"]) for a
+		// fun <T> takeTs(vararg ts: T).
+		by := want
+		if by.K == types.Invalid {
+			by = types.VarargArray(types.AnyType.Nullable())
+		}
+		c.clPlan = &clPlan{x: lit, by: by}
+		want = noWant
+	}
 	if _, call := x.X.(*syntax.Call); call && sink != nil {
 		// A generic call's variables are the outer call's, as
 		// unspread: T of Arrays.asList(*x.toArray(y)) for a
