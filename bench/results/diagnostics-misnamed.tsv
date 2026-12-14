@@ -189,8 +189,7 @@ tests/invalidAnnotation.kt	invalidAnnotation.kt:10	UNRESOLVED_REFERENCE	SYNTAX
 tests/invalidAnnotation.kt	invalidAnnotation.kt:10	UNRESOLVED_REFERENCE	SYNTAX
 tests/invalidAnnotation.kt	invalidAnnotation.kt:14	ANONYMOUS_FUNCTION_WITH_NAME	SYNTAX
 tests/invalidAnnotation.kt	invalidAnnotation.kt:14	WRONG_MODIFIER_TARGET	SYNTAX
-tests/j+k/deprecations/javaWithHiddenDeprecation.kt	main.kt:5	UNRESOLVED_REFERENCE	DEPRECATION_ERROR
-tests/j+k/deprecations/javaWithHiddenDeprecation.kt	main.kt:5	VARIABLE_EXPECTED	DEPRECATION_ERROR
+tests/j+k/deprecations/javaWithHiddenDeprecation.kt	main.kt:5	VARIABLE_EXPECTED	UNRESOLVED_REFERENCE
 tests/j+k/purelyImplementedSupertype.kt	main.kt:33	LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR	EXPOSED_TYPE_PARAMETER_BOUND,INVISIBLE_REFERENCE
 tests/j+k/purelyImplementedSupertype.kt	main.kt:41	LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR	EXPOSED_TYPE_PARAMETER_BOUND,INVISIBLE_REFERENCE
 tests/j+k/sam/referenceToSamFunctionAgainstExpectedType.kt	test.kt:3	CANNOT_INFER_PARAMETER_TYPE	INAPPLICABLE_CANDIDATE

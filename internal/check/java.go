@@ -747,6 +747,12 @@ func (t *classTable) load(cls *types.ClassSym) {
 			}
 			continue
 		}
+		if d, hidden := t.memberDeprecation(&fd); source && (hidden || d != nil && d.Level == "HIDDEN") {
+			// A static field of the program's Java sources deprecated
+			// with level HIDDEN, which isn't a candidate: J.field is
+			// unresolved, as its static methods are.
+			continue
+		}
 		ft, ok := t.fieldType(fd.Desc)
 		if fd.Sig != "" {
 			ft, ok = t.fieldSignature(fd.Sig, nil, classMarked)
