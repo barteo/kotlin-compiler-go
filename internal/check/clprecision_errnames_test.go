@@ -54,6 +54,16 @@ fun t() {
     val a4: Int = ab([::materialize])
 }
 `, cl, []string{"16:CANNOT_INFER_PARAMETER_TYPE", "16:CANNOT_INFER_PARAMETER_TYPE", "16:OVERLOAD_RESOLUTION_AMBIGUITY"}},
+		{"a literal that ends a try block", `
+fun t() {
+    val a: MutableCollection<*> = try {
+        [1, 2, 3]
+    } catch (e: Throwable) {
+        mutableSetOf("!")
+    }
+    val b: MutableCollection<*> = if (true) [1, 2, 3] else mutableSetOf("!")
+}
+`, cl, []string{"8:45:UNRESOLVED_COLLECTION_LITERAL"}},
 		{"a val with plus only", `
 class C(val d: MutableIterable<Int>) {
     fun test() {

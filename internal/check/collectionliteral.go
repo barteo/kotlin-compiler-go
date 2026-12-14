@@ -1170,13 +1170,35 @@ func pendingType(pending []pendingBranch, b *syntax.Block, t types.Type) types.T
 	return t
 }
 
-// clTryPlan sets how collection literal x, a catch block of a try
-// expecting want whose other blocks are of types ts, resolves: kotlinc
-// checks a try's blocks without their expected type, as the arguments
-// of a synthetic call whose variable want bounds from above, so that the
-// classes of ts and want's, if it declares an operator of, make the
-// literal's, as MutableSet's of try { mutableSetOf() } catch (e: E) { [] }
-// expecting a MutableCollection<Int>, and a Set<Int> makes it ambiguous.
+// clResolvesBy reports whether a collection literal resolves by expected
+// type want alone: its class has an operator of or a factory, or a List
+// fits it, or it is Unit.
+func (c *Checker) clResolvesBy(want types.Type) bool {
+	w := want
+	if w.P {
+		w = w.NonNull()
+	}
+	if w.K == types.Unit && !w.N || c.clListOfNothing(w) || want.P && c.clListOfNothing(want) {
+		return true
+	}
+	cls := c.clClass(w)
+	if cls == nil {
+		return false
+	}
+	if comp, _ := c.clCompanion(cls); comp != nil {
+		return true
+	}
+	return clFactory(cls) != ""
+}
+
+// clTryPlan sets how collection literal x, a catch block of a try, or
+// its try block where want alone can't resolve it, expecting want, whose
+// other blocks are of types ts, resolves: kotlinc checks a try's blocks
+// without their expected type, as the arguments of a synthetic call
+// whose variable want bounds from above, so that the classes of ts and
+// want's, if it declares an operator of, make the literal's, as
+// MutableSet's of try { mutableSetOf() } catch (e: E) { [] } expecting a
+// MutableCollection<Int>, and a Set<Int> makes it ambiguous.
 func (c *Checker) clTryPlan(x *syntax.Call, want types.Type, ts ...types.Type) {
 	c.clBranchPlan(x, ts...)
 	plan := c.clPlan

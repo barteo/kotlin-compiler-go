@@ -193,7 +193,6 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | `UNRESOLVED_REFERENCE` | 2 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 1 |
 | `ARGUMENT_TYPE_MISMATCH` | 1 |
-| `UNRESOLVED_COLLECTION_LITERAL` | 1 |
 | `UNSUPPORTED` | 1 |
 
 ## Unsupported features

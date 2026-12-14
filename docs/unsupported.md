@@ -464,11 +464,6 @@ own tests.
   - An elvis of two generic calls whose right one takes a literal,
     `id(nullableSet()) ?: nid(["!"])`, can't infer their variables,
     which `kotlinc` infers in one system (`withElvis.kt`).
-  - A literal that ends a `try` block takes its class from its expected
-    type alone, not from the catch blocks, which `kc` checks after it:
-    `try { [1, 2, 3] } catch (e: Throwable) { mutableSetOf("!") }` as a
-    `MutableCollection<*>` is `UNRESOLVED_COLLECTION_LITERAL`, where
-    `kotlinc` takes `MutableSet` (`withTry.kt`).
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
