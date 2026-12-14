@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -262,7 +263,11 @@ func (c *Checker) memberModifiers(m syntax.Modifiers, owner *types.ClassSym, p s
 	case owner == nil && (m.Open || m.Abstract || m.Override):
 		c.errorf(p, "WRONG_MODIFIER_TARGET", "modifiers open, abstract and override are only allowed on members of classes")
 	case owner != nil && m.Abstract && !owner.Abstract:
-		c.errorf(p, "ABSTRACT_PROPERTY_IN_NON_ABSTRACT_CLASS", "abstract %s in non-abstract class '%s'", what, owner.DisplayName())
+		name := "ABSTRACT_PROPERTY_IN_NON_ABSTRACT_CLASS"
+		if strings.HasPrefix(what, "function ") {
+			name = "ABSTRACT_FUNCTION_IN_NON_ABSTRACT_CLASS"
+		}
+		c.errorf(p, name, "abstract %s in non-abstract class '%s'", what, owner.DisplayName())
 	}
 }
 
@@ -428,7 +433,9 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		sym.StaticGetter = d.Find("get", "JvmStatic") != nil
 		sym.StaticSetter = d.Mutable && d.Find("set", "JvmStatic") != nil
 	}
-	if d.Const && (d.Getter != nil || d.AccessorP.Line != 0) {
+	if d.Const && d.Field != nil && d.Field.DelegateOf == d && d.AccessorP.Line == 0 && d.Field.Init != nil {
+		c.errorf(d.Field.Init.Pos(), "CONST_VAL_WITH_DELEGATE", "const 'val' should not have a delegate")
+	} else if d.Const && (d.Getter != nil || d.AccessorP.Line != 0) {
 		p := d.AccessorP
 		if p.Line == 0 {
 			p = d.Getter.P

@@ -1800,17 +1800,34 @@ func (c *Checker) forCalls(s *syntax.For) types.Type {
 		c.errorf(p, "ITERATOR_MISSING", "for-loop range must have an 'iterator()' method")
 		return types.InvalidType
 	}
+	n := len(c.errs)
 	iter, it := c.opCall(p, checked(s.Range, t), "iterator", nil, noWant)
 	if it.K == types.Invalid {
 		return it
 	}
+	if slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "CANNOT_INFER_PARAMETER_TYPE" }) {
+		// As K2, an iterator() whose type arguments aren't inferred
+		// isn't the loop's: it has none.
+		c.errorf(p, "ITERATOR_MISSING", "for-loop range must have an 'iterator()' method")
+		return types.InvalidType
+	}
 	iv := c.temp(p, "iterator", iter, it)
 	if !c.hasFun(it, "hasNext", none) || !c.hasFun(it, "next", none) {
-		name := "HAS_NEXT_MISSING"
-		if c.hasFun(it, "hasNext", none) {
-			name = "NEXT_MISSING"
+		// As K2, each of the two that the iterator lacks: missing, or,
+		// where a member of its non-null type or an extension of the
+		// name doesn't take it, none applicable.
+		for _, f := range [...]struct{ name, missing, none string }{
+			{"hasNext", "HAS_NEXT_MISSING", "HAS_NEXT_FUNCTION_NONE_APPLICABLE"},
+			{"next", "NEXT_MISSING", "NEXT_NONE_APPLICABLE"},
+		} {
+			switch {
+			case c.hasFun(it, f.name, none):
+			case types.MayBeNull(it) && c.hasFun(it.NonNull(), f.name, none) || len(c.wrongRecvFuns(f.name)) > 0:
+				c.errorf(p, f.none, "none of the '%s()' functions of the for-loop range's iterator is applicable", f.name)
+			default:
+				c.errorf(p, f.missing, "the iterator of the for-loop range has no '%s()' method", f.name)
+			}
 		}
-		c.errorf(p, name, "the iterator of the for-loop range has no 'hasNext()' or 'next()' method")
 		return types.InvalidType
 	}
 	hasNext, ht := c.opCall(p, tempRef(iv, p), "hasNext", nil, noWant)
