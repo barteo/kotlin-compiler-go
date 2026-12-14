@@ -189,10 +189,10 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 | Error | Count |
 |:---|---:|
 | `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 4 |
-| `CANNOT_INFER_PARAMETER_TYPE` | 2 |
 | `UNRESOLVED_REFERENCE` | 2 |
 | `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 1 |
 | `ARGUMENT_TYPE_MISMATCH` | 1 |
+| `CANNOT_INFER_PARAMETER_TYPE` | 1 |
 | `UNSUPPORTED` | 1 |
 
 ## Unsupported features

@@ -88,6 +88,16 @@ fun t() {
     val c = nullableSet() ?: nid(listOf("!"))
 }
 `, cl, nil},
+		{"a literal below variables bounded by two instances of one class", `
+fun <K1 : K2, K2, K3 : K2> throughDeclared(k: K1, vararg lam: (K3) -> Unit) { }
+fun <T> mset(): MutableSet<T> = mutableSetOf()
+fun test() {
+    throughDeclared([], { it: MutableSet<Int> -> }, { it: MutableSet<String> -> })
+    throughDeclared([], { it: Set<Int> -> }, { it: Set<String> -> })
+    throughDeclared(mset(), { it: Set<Int> -> }, { it: Set<String> -> })
+    throughDeclared([], { it: List<Int> -> }, { it: Set<String> -> })
+}
+`, cl, []string{"8:21:AMBIGUOUS_COLLECTION_LITERAL"}},
 		{"a val with plus only", `
 class C(val d: MutableIterable<Int>) {
     fun test() {

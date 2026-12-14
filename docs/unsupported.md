@@ -449,12 +449,6 @@ own tests.
     `kotlinc` reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
   - A callable reference in a literal for a type variable bounded by a
     fun interface isn't resolved by that bound.
-  - A literal whose class only the bounds of other variables give, where
-    those are two different instances of one class,
-    `throughDeclared([], { it: MutableSet<Int> -> }, { it:
-    MutableSet<String> -> })` of `<K1 : K2, K2, K3 : K2>`, reports
-    `CANNOT_INFER_PARAMETER_TYPE`, where `kotlinc` takes `MutableSet`
-    from their common supertype (`trickyCases/indirectUpperBound.kt`).
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
