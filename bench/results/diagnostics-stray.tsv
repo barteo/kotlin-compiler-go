@@ -34,8 +34,6 @@ tests/inference/forks/overloadResolutionByLambdaReturnTypeAndExpectedType.kt	rej
 tests/inference/incorporation/insideOtherConstraintsWithFlexibleTypes.kt	rejects invalid	main.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'E1'. Specify it explicitly.
 tests/inference/pcla/issues/kt59426.kt	rejects invalid	kt59426.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Buildee<DifferentType> but Buildee<TargetType> was expected
 tests/multiplatform/delegationWithTypeParametersAndInheritance.kt	rejects invalid	platform.kt:21	CONFLICTING_INHERITED_JVM_DECLARATIONS	inherited platform declarations clash: the following declarations have the same JVM signature (foo(Ljava/lang/Object;)Ljava/lang/Object;)
-tests/multiplatform/delegationWithTypeParametersAndJavaActualization.kt	rejects invalid	platform.kt:22	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/multiplatform/delegationWithTypeParametersAndJavaActualization.kt	rejects invalid	platform.kt:22	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:6	UNRESOLVED_REFERENCE	unresolved reference: undefined
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:13	UNRESOLVED_REFERENCE	unresolved reference: undefined
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
