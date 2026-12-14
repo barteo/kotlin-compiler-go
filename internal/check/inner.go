@@ -409,7 +409,16 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 		}
 		return types.InvalidType
 	}
-	if cls.Ensure(); !cls.Inner {
+	if cls.Ensure(); cls.External && cls.Private && !cls.PackagePrivate && !c.file.SuppressInvisible {
+		// JGeneric<T>.PrivateInner, a Java class's private inner class:
+		// as K2, reported, and the type kept, which a typealias exposes.
+		p := ref.P
+		if len(ref.Parts) > 0 {
+			p = ref.Parts[len(ref.Parts)-1]
+		}
+		c.errorf(p, "INVISIBLE_REFERENCE", "class %s is not public", cls.DisplayName())
+	}
+	if !cls.Inner {
 		if !c.refLHS && !c.classLitLHS {
 			// Generic<_>.Nested: K2 reports the placeholder all the same.
 			for o := ref.Outer; o != nil; o = o.Outer {
