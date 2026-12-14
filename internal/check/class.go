@@ -3089,6 +3089,11 @@ func (c *Checker) superHasImpl(cls *types.ClassSym, name string, call bool) bool
 
 // superCall checks super.f(args).
 func (c *Checker) superCall(x *syntax.Call, fn *syntax.Member, s *syntax.Super, want types.Type, sink *system) types.Type {
+	if s.BadIface {
+		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	st, ok := c.superTarget(s, fn.Name, true)
 	if !ok {
 		c.args(x, nil)
@@ -3197,6 +3202,10 @@ func (c *Checker) superImpls(cls *types.ClassSym, ms []*types.FunSym) []*types.F
 
 // superMember checks super.p: a property of a supertype.
 func (c *Checker) superMember(x *syntax.Member, s *syntax.Super) types.Type {
+	if s.BadIface {
+		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
+		return types.InvalidType
+	}
 	st, ok := c.superTarget(s, x.Name, false)
 	if !ok {
 		return types.InvalidType
