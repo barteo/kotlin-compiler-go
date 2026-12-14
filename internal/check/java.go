@@ -2266,6 +2266,11 @@ func calleeFuns(cs []callee) []*types.FunSym {
 // T.use(block). If no level's can, the first level's are returned, for
 // their errors.
 func (c *Checker) extCalleesFor(name string, rt types.Type, x *syntax.Call) []callee {
+	if cl := c.clOfCall; cl != nil && (x == nil || x == cl) && name == "of" && rt.K == types.Class && c.clOfComp == rt.C {
+		// A collection literal's of is its companion's member: K2 looks
+		// no further (an extension imported as of isn't one).
+		return nil
+	}
 	var unfit []callee
 	fits := func(fs []*types.FunSym) []callee {
 		var out []callee

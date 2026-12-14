@@ -1058,9 +1058,11 @@ type state struct {
 	plugin      bool
 	scope       *scope
 	cls         *types.ClassSym
-	this        *types.VarSym // what smart casts of this narrow; nil outside classes
-	fn          *types.FunSym // nil in property initializers and init blocks
-	plainAssign bool          // lvalue checks the target of a plain assignment, x = v
+	this        *types.VarSym   // what smart casts of this narrow; nil outside classes
+	fn          *types.FunSym   // nil in property initializers and init blocks
+	clOfCall    *syntax.Call    // the call of a collection literal's of being resolved, which takes no extension
+	clOfComp    *types.ClassSym // the companion clOfCall calls of on
+	plainAssign bool            // lvalue checks the target of a plain assignment, x = v
 	retType     types.Type
 	retAllowed  bool
 	exprRets    *[]exprRet // see exprBodyReturn
