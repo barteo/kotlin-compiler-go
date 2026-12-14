@@ -1310,6 +1310,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   - `OVERRIDE_DEPRECATION` on an override of `Object.finalize`, which
     the real JDK deprecates and the tests' mock JDK doesn't
     (`TraitOverrideObjectMethods.kt`).
+  - `UNREACHABLE_CODE` once, at the first of its ranges, as the
+    command line shows it: the tests also mark its second range, the
+    arguments after one that always jumps, which can be on a later
+    line (`deadCode/commentsInDeadCode.kt`).
 
 **Classes and members**
 

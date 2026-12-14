@@ -237,30 +237,6 @@ func (c *Checker) partlyDead(s syntax.Stmt) {
 		}
 		c.markSelectors(s)
 		c.unreachable(s, p)
-		if es, ok := s.(*syntax.ExprStmt); ok {
-			c.deadArgsAfterJump(es.X)
-		}
-	}
-}
-
-// deadArgsAfterJump reports the arguments of call e after one that
-// always jumps, as kotlinc marks them: a second range, from the first of
-// them, besides the call's own (bar(11, todo(), "") marks bar( and "")).
-func (c *Checker) deadArgsAfterJump(e syntax.Expr) {
-	x, ok := unchecked(e).(*syntax.Call)
-	if !ok || !c.u.extraWarnings {
-		return
-	}
-	for i, a := range x.Args {
-		if a == nil || !c.cfgJumps(a, false) {
-			continue
-		}
-		if i+1 < len(x.Args) && x.Args[i+1] != nil {
-			if p := syntax.StartPos(x.Args[i+1]); p.Line > 0 {
-				c.warnf(p, "UNREACHABLE_CODE", "unreachable code")
-			}
-		}
-		return
 	}
 }
 

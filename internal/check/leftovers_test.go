@@ -11,7 +11,6 @@ import (
 // "line:error" per error.
 func TestLeftoverWarnings(t *testing.T) {
 	w := Options{Warnings: true}
-	extra := Options{Warnings: true, ExtraWarnings: true}
 	for _, tc := range []struct {
 		name, src string
 		opts      Options
@@ -47,19 +46,6 @@ class B {
     }
 }
 `, w, []string{"3:UNNECESSARY_LATEINIT", "3:error"}},
-		// The arguments after one that jumps are dead from where they
-		// start, kotlinc's second range, also after a comment.
-		{"dead arguments after a jump", `
-fun test1() {
-    bar(
-        11,
-        todo(),//comment1
-        ""//comment2
-    )
-}
-fun todo(): Nothing = throw Exception()
-fun bar(i: Int, s: String, a: Any) {}
-`, extra, []string{"3:UNREACHABLE_CODE", "6:UNREACHABLE_CODE"}},
 		// A named anonymous function, an erroneous argument of
 		// @Deprecated, is still checked: foo, which the annotation
 		// deprecates, is deprecated in it.
