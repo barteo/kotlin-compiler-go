@@ -1463,28 +1463,47 @@ func (c *Checker) refWrongReceiver(r *syntax.CallableRef, rt types.Type) bool {
 // number of type arguments, of which the errors since the n-th are the
 // only ones: as K2, which resolves the right side on the class with error
 // arguments, NG<*>::foo is unresolved where NG has no member foo, and
-// extensions of other receivers make it a wrong receiver.
+// extensions of other receivers make it a wrong receiver. So with outer
+// classes written, where the outer class's misplaced arguments are
+// reported too, Outer<Int>.Middle<String>.Inner<Char>::foo: K2's inner
+// class then has arguments that no extension of a particular Inner takes.
 func (c *Checker) refWrongArity(r *syntax.CallableRef, n int) {
 	ref := r.Type
-	if ref.Outer != nil || len(c.errs) == n {
+	if len(c.errs) == n {
 		return
 	}
+	misplaced, counts := false, false
 	for _, e := range c.errs[n:] {
-		if e.Name != "WRONG_NUMBER_OF_TYPE_ARGUMENTS" {
+		switch e.Name {
+		case "WRONG_NUMBER_OF_TYPE_ARGUMENTS":
+			counts = true
+		case "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED":
+			misplaced = true
+		default:
 			return
 		}
 	}
+	if ref.Outer != nil && !(misplaced && counts) || ref.Outer == nil && misplaced {
+		return
+	}
 	cls := c.lookupClass(ref.Name)
-	if cls == nil || ensured(cls).Inner {
+	if cls == nil || ensured(cls).Inner && ref.Outer == nil {
 		return
 	}
 	args := make([]types.Arg, len(cls.TypeParams))
 	for i := range args {
 		args[i] = types.Arg{T: types.InvalidType}
+		if ref.Outer != nil {
+			args[i] = types.Arg{V: types.Star}
+		}
 	}
 	t := types.GenericType(cls, args)
 	if ref.Nullable {
 		t = t.Nullable()
+	}
+	if ref.Outer != nil {
+		c.refMisplacedArgs(r, cls, t)
+		return
 	}
 	if len(c.refFuns(r, t, nil, false)) > 0 || c.hasCallable(cls, r.Name) || c.hasInner(cls, r.Name) || c.hasExtProp(r.Name, t) {
 		return
@@ -1493,6 +1512,34 @@ func (c *Checker) refWrongArity(r *syntax.CallableRef, n int) {
 		return
 	}
 	c.errorf(r.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
+}
+
+// refMisplacedArgs is refWrongArity of a left side with outer classes, of
+// class cls, as t with star arguments: a member or an extension whose
+// receiver t is a subtype of, or a generic one, resolves; other extensions
+// of the name are of a wrong receiver.
+func (c *Checker) refMisplacedArgs(r *syntax.CallableRef, cls *types.ClassSym, t types.Type) {
+	if c.hasCallable(cls, r.Name) || c.hasInner(cls, r.Name) {
+		return
+	}
+	if _, ok := builtinRefParams(t, r.Name); ok {
+		return
+	}
+	var fs []*types.FunSym
+	for _, f := range append(c.wrongRecvFuns(r.Name), c.wrongRecvProps(r.Name)...) {
+		if len(f.TypeParams) > 0 || f.Recv.K == types.Invalid || c.subtype(t, f.Recv) {
+			return
+		}
+		fs = append(fs, f)
+	}
+	switch len(fs) {
+	case 0:
+		c.errorf(r.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
+	case 1:
+		c.errorf(r.NameP, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", r.Name, fs[0].Recv)
+	default:
+		c.errorf(r.NameP, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes the receiver", len(fs), r.Name)
+	}
 }
 
 // refVarargOf is refVararg for any reference: the place of the vararg's
