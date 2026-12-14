@@ -686,7 +686,7 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 	plain := cl != nil && c.plainArgs(x)
 	was := c.argLambdaNarrows(x)
 	if len(was) > 0 {
-		defer c.endUnstable(was)
+		defer c.endUnstable(x, was)
 	}
 	var assigned []*types.VarSym
 	defer func() { c.unmarkArgAssigned(assigned) }()
@@ -1712,7 +1712,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	var lambdas, atoms, clArgs, clBranches []int
 	was := c.argLambdaNarrows(x)
 	if len(was) > 0 {
-		defer c.endUnstable(was)
+		defer c.endUnstable(x, was)
 	}
 	savedArg := c.elaArg
 	defer func() { c.elaArg = savedArg }()
@@ -3929,10 +3929,20 @@ func (c *Checker) unmarkArgAssigned(assigned []*types.VarSym) {
 
 // endUnstable ends, past a call, which has run its lambdas, the unstable
 // smart casts of the vars of was its arguments' lambdas assign: x of
-// f(g { x = null }, 1); x.length is a String?.
-func (c *Checker) endUnstable(was map[*types.VarSym]types.Type) {
+// f(g { x = null }, 1); x.length is a String?. Not those a lambda
+// argument that may run at any time assigns, whose smart casts stay
+// unstable (see checkLambda1): z of run3({ z = null }, {}); z.plus(1).
+func (c *Checker) endUnstable(x *syntax.Call, was map[*types.VarSym]types.Type) {
+	escaping := map[*types.VarSym]bool{}
+	for _, a := range x.Args {
+		if l, ok := a.(*syntax.Lambda); ok && !l.InPlace && (!l.Inline || l.Crossinline) {
+			for _, v := range c.watchedVars(l.Body) {
+				escaping[v] = true
+			}
+		}
+	}
 	for v := range was {
-		if c.scope.narrowedUnstable(v).K != types.Invalid {
+		if c.scope.narrowedUnstable(v).K != types.Invalid && !escaping[v] {
 			c.scope.narrows = append(c.scope.narrows, narrow{sym: v, t: v.Type})
 		}
 	}
