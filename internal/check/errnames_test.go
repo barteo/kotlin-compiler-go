@@ -2032,6 +2032,19 @@ class F : C() {
     override fun foo(): String = ""
 }
 `, []string{"11:RETURN_TYPE_MISMATCH_BY_DELEGATION", "16:RETURN_TYPE_MISMATCH_ON_OVERRIDE", "19:RETURN_TYPE_MISMATCH_ON_OVERRIDE"}},
+		// The class an interface lists, INTERFACE_WITH_SUPERCLASS, is a
+		// supertype whose members are found, as in K2 (regressions/kt307.kt).
+		{"members of an interface's superclass", `
+open class AL {
+    fun get(i: Int): Any? = i
+    val p: Int = 1
+}
+interface ALE<T> : AL {
+    fun f1(index: Int) = get(index)
+    fun f2() = p
+}
+fun g(a: ALE<String>) = a.get(1)
+`, []string{"6:20:INTERFACE_WITH_SUPERCLASS"}},
 		// An anonymous function's declared result rules out a plus whose
 		// function type returns another type: x += calls plusAssign
 		// (coroutines/inference/plusAssignWithLambda2.kt). A lambda's

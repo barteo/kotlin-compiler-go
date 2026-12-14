@@ -77,7 +77,10 @@ func (c *Checker) resolveSupertypes() {
 			seen[t.C] = true
 			cls.Supers = append(cls.Supers, t)
 			if cd.Interface && !t.C.Interface {
-				continue // INTERFACE_WITH_SUPERCLASS: a supertype, no superclass
+				// INTERFACE_WITH_SUPERCLASS: a supertype, no superclass,
+				// whose members K2 finds: get(index) of kt307.kt.
+				cls.ErrorSupers = append(cls.ErrorSupers, t.C)
+				continue
 			}
 			if t.C.Interface {
 				cls.Interfaces = append(cls.Interfaces, t.C)
