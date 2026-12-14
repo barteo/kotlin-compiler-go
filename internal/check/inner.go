@@ -92,6 +92,17 @@ func (c *Checker) implicitOuter(outer *types.ClassSym, p syntax.Pos) (syntax.Exp
 	return nil, types.InvalidType
 }
 
+// hasImplicitOuter reports whether implicitOuter finds an instance of
+// outer, without checking it.
+func (c *Checker) hasImplicitOuter(outer *types.ClassSym) bool {
+	for i := len(c.recvs) - 1; i >= 0; i-- {
+		if t := c.recvs[i].sym.Type.NonNull(); t.K == types.Class && t.C.IsSubclassOf(outer) {
+			return true
+		}
+	}
+	return c.cls != nil && c.cls.IsSubclassOf(outer)
+}
+
 // outerRecv returns the receiver this@label refers to around the code of
 // an inner class, a local class or an object expression, if it is an
 // outer class's this; or nil.
