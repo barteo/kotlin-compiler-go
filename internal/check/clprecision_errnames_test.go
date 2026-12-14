@@ -76,8 +76,9 @@ fun t() {
         cond() -> setOf()
         else -> [42]
     }
+    val d: List<Int> = if (cond()) listOf() else emptySet()
 }
-`, cl, []string{"4:21:INITIALIZER_TYPE_MISMATCH", "8:21:INITIALIZER_TYPE_MISMATCH", "10:19:CANNOT_INFER_PARAMETER_TYPE"}},
+`, cl, []string{"4:21:INITIALIZER_TYPE_MISMATCH", "8:21:INITIALIZER_TYPE_MISMATCH", "10:19:CANNOT_INFER_PARAMETER_TYPE", "13:22:INITIALIZER_TYPE_MISMATCH"}},
 		{"an elvis of generic calls of different classes", `
 fun <T> id(t: T): T = t
 fun <T> nid(t: T): T? = t
