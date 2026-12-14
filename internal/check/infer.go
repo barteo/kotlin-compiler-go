@@ -1444,6 +1444,25 @@ func (s *system) fix(tv *tvar) {
 			// and E is then X. A platform type, (Mutable)List<X>!,
 			// takes a List<E> as it is.
 			l = s.apply(l)
+			if l.HasVars() && l.K == types.Class && l.C != nil && !s.c.onlyStubs(l) && val.IsIntersection() && !val.P {
+				// Of an intersection, through its one component of
+				// the class: MutableSet<String> & Set<Int>, of a T
+				// with those upper bounds, and Set<E> give Set<String>.
+				var sups []types.Type
+				for _, comp := range val.Param().Bounds {
+					if sup, ok := c.asSuper(comp.NonNull(), l.C); ok {
+						sups = append(sups, sup)
+					}
+				}
+				if len(sups) == 1 {
+					sup := s.stubArgs(sups[0], l)
+					if types.MayBeNull(val) {
+						sup = sup.Nullable()
+					}
+					val = sup
+				}
+				continue
+			}
 			if !l.HasVars() || l.K != types.Class || l.C == nil || s.c.onlyStubs(l) || val.K != types.Class || val.C == nil || val.C == l.C || val.P {
 				continue
 			}
