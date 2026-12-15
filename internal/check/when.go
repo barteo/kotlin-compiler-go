@@ -553,8 +553,8 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		c.completeBranches(pending, result, want, true, anyJump)
 		pending = nil
 	}
-	if c.u.rec != nil {
-		c.u.rec.When(x, covered, valueUsed)
+	if c.recorder() != nil {
+		c.recorder().When(x, covered, valueUsed)
 	}
 	if c.coveredWhens == nil {
 		c.coveredWhens = map[*syntax.When]bool{}

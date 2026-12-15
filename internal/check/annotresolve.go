@@ -29,7 +29,7 @@ func (c *Checker) annotationClassOf(a *syntax.Annotation, owner *types.ClassSym,
 		c.lookupCls = annotationScope(owner, c.lookupCls, site)
 	}
 	cls := c.lookupClass(a.Name)
-	if r, ok := c.u.rec.(AnnotationAliasRecorder); ok && cls != nil {
+	if r, ok := c.recorder().(AnnotationAliasRecorder); ok && cls != nil {
 		if al := c.lookupAlias(a.Name); al != nil && c.aliasClass(al) == cls {
 			r.AnnotationAlias(c.file, a, al)
 		}

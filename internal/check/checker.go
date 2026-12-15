@@ -33,6 +33,9 @@ type loopCtx struct {
 
 // Checker checks one file. Only one goroutine uses a Checker at a time.
 type Checker struct {
+	// quiet counts the quietly calls under way, in which the checker
+	// records nothing (see recorder).
+	quiet int
 	// frontSuspends are the suspend calls in lambdas that kotlinc's
 	// frontend takes for inlined and kc's backend doesn't inline (see
 	// inlineJumps.frontOnly), which the code around them can suspend:
@@ -1272,3 +1275,12 @@ type workerPanic struct {
 }
 
 func (p *workerPanic) String() string { return fmt.Sprintf("%v\n\nworker stack:\n%s", p.v, p.stack) }
+
+// recorder returns the universe's recorder, or nil while the checker
+// checks code quietly, whose facts it doesn't keep.
+func (c *Checker) recorder() Recorder {
+	if c.quiet > 0 {
+		return nil
+	}
+	return c.u.rec
+}

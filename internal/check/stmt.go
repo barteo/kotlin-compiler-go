@@ -74,7 +74,7 @@ func (c *Checker) stmts(b *syntax.Block, want types.Type, valueUsed bool) types.
 			}
 			c.tailBlock = nil
 		}
-		if rec := c.u.rec; rec != nil {
+		if rec := c.recorder(); rec != nil {
 			if nothing {
 				rec.Unreachable(s)
 			}
@@ -739,8 +739,8 @@ func (c *Checker) exprStmt(x syntax.Expr) types.Type {
 	}
 	switch x.(type) {
 	case *syntax.If, *syntax.When, *syntax.Try:
-		if c.u.rec != nil && t.K != types.Invalid {
-			c.u.rec.StmtType(x, t)
+		if c.recorder() != nil && t.K != types.Invalid {
+			c.recorder().StmtType(x, t)
 		}
 	}
 	if t.K == types.Range {
