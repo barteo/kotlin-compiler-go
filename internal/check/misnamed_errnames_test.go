@@ -495,6 +495,32 @@ expect class E {
 }
 `, Options{NotMultiplatform: true}, []string{"2:NOT_A_MULTIPLATFORM_COMPILATION", "3:NOT_A_MULTIPLATFORM_COMPILATION", "3:WRONG_MODIFIER_TARGET",
 			"4:NOT_A_MULTIPLATFORM_COMPILATION", "4:WRONG_MODIFIER_TARGET"}},
+		// An extension on the builder's receiver whose invariant type
+		// argument contradicts the other calls': the call is reported,
+		// and the builder's call is inferred with the receiver's type,
+		// as in K2 (pcla/issues/kt59426.kt), also through this; the
+		// call before it keeps its own.
+		{"builder variable tied by the receiver of an extension", `
+fun test() {
+    val buildee = build {
+        setTypeVariable(DifferentType())
+        consumeBuildeeReceiver()
+    }
+    val exact: Buildee<TargetType> = buildee
+    val other = build {
+        setTypeVariable(DifferentType())
+        this.consumeBuildeeReceiver()
+    }
+    val exact2: Buildee<TargetType> = other
+}
+class TargetType
+class DifferentType
+class Buildee<TV> {
+    fun setTypeVariable(value: TV) {}
+}
+fun Buildee<TargetType>.consumeBuildeeReceiver() {}
+fun <PTV> build(instructions: Buildee<PTV>.() -> Unit): Buildee<PTV> = Buildee<PTV>().apply(instructions)
+`, Options{}, []string{"10:ARGUMENT_TYPE_MISMATCH", "10:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "5:ARGUMENT_TYPE_MISMATCH", "5:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

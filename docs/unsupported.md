@@ -721,9 +721,10 @@ own tests.
     contradicts the builder's variable's equality constraint,
     `consumeBuildeeReceiver()` of a `Buildee<TargetType>` after
     `setTypeVariable(DifferentType())`, is reported at the call as a
-    wrong receiver and leaves the variable `DifferentType`, where K2
-    infers it as `TargetType` from the receiver and also reports
-    `ARGUMENT_TYPE_MISMATCH` twice at the call (KT-59426).
+    wrong receiver, with one `ARGUMENT_TYPE_MISMATCH` where K2 reports
+    it twice, and the builder's call is inferred with the receiver's
+    type, `TargetType`, as in K2 (KT-59426); the lambda's own tree keeps
+    the type the other calls gave it.
   - A builder's variable whose only bound is a top-level `Any?`, as of
     `consumeNullableAny(getTypeVariable())`, isn't inferred, where K2
     infers `Any?` (but not after `this as DerivedBuildee<*>`,
