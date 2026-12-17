@@ -222,6 +222,23 @@ fun u() = C() f
     override fun close() {}
 }
 `, []string{"2:UNRESOLVED_REFERENCE", "2:UNRESOLVED_REFERENCE", "6:WRONG_MODIFIER_TARGET", "6:ANNOTATION_ARGUMENT_MUST_BE_CONST", "6:ANONYMOUS_FUNCTION_WITH_NAME"}},
+		// some.< before type arguments keeps the receiver, and $x<out
+		// Any> is an access of no type with its type arguments checked,
+		// whose members are reported (nullCalleeExpression.kt).
+		{"type arguments of a broken name", `val unwrapped = some.<cabc$Wrapper<out Any>::unwrap
+`, []string{"1:UNRESOLVED_REFERENCE", "1:PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT", "1:UNRESOLVED_REFERENCE"}},
+		// (*a) in a when's condition: empty parentheses times a, the
+		// stray ) skipped and the next entry's empty condition of no
+		// type: the function is kept (deprecatedSyntaxInConditions_after.kt,
+		// whose times, without the standard library's operator
+		// extensions, is unresolved).
+		{"empty parentheses in a when condition", `fun t(a: Array<Any>) {
+    when (a) {
+        (*a) -> {}
+    }
+    val x: Int = ""
+}
+`, []string{"5:INITIALIZER_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "a.kt")

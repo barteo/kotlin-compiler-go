@@ -2098,6 +2098,26 @@ fun d() {}
 @Suppress("a", names = ["b"])
 fun e() {}
 `, []string{"3:ARGUMENT_PASSED_TWICE", "5:ARGUMENT_PASSED_TWICE", "7:ARGUMENT_PASSED_TWICE"}},
+		// A top-level function's name as a value: K2's call of it
+		// without arguments, whose errors are reported too.
+		{"a function's name as a value", `
+fun <K, T> foo(x: (K) -> T): Pair<K, T> = TODO()
+fun bar(x: Int) = 1
+fun baz() = 1
+fun test() {
+    val y = foo
+    val w = bar
+    val v = baz
+}
+`, []string{"6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_PARAMETER_TYPE", "6:FUNCTION_CALL_EXPECTED", "6:NO_VALUE_FOR_PARAMETER",
+			"7:FUNCTION_CALL_EXPECTED", "7:NO_VALUE_FOR_PARAMETER", "8:FUNCTION_CALL_EXPECTED"}},
+		// An operator's or an infix call's arguments are resolved on
+		// their own on a receiver that doesn't resolve.
+		{"references after an operator of an unresolved receiver", `
+val q = undefinedX > ::unwrap
+val r = undefinedX + ::unwrap
+val s = undefinedX cabc ::unwrap
+`, []string{"2:UNRESOLVED_REFERENCE", "2:UNRESOLVED_REFERENCE", "3:UNRESOLVED_REFERENCE", "3:UNRESOLVED_REFERENCE", "4:UNRESOLVED_REFERENCE", "4:UNRESOLVED_REFERENCE"}},
 		// An infix call of a function that isn't infix and takes no
 		// arguments: its one candidate's errors, as K2.
 		{"an infix call of a generic function without parameters", `
