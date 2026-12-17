@@ -5705,11 +5705,19 @@ func (c *Checker) recvFirstMismatch(x *syntax.Call, best *candidate, ts []types.
 		pt types.Type
 	}
 	var bad []mismatch
+	var badRefs []*syntax.CallableRef
 	for i, t := range ts {
-		if i >= len(x.Args) || t.K == types.Invalid {
+		if i >= len(x.Args) {
 			continue
 		}
 		pt := sub.Apply(best.argType(i, x.Args))
+		if l, ok := x.Args[i].(*syntax.Lambda); ok && l.Ref != nil && c.refRecvRuledOut(l.Ref, sys.apply(pt)) {
+			badRefs = append(badRefs, l.Ref)
+			continue
+		}
+		if t.K == types.Invalid {
+			continue
+		}
 		if pt.HasVars() && sys.apply(pt).HasVars() {
 			if _, lambda := x.Args[i].(*syntax.Lambda); lambda {
 				continue
@@ -5726,7 +5734,40 @@ func (c *Checker) recvFirstMismatch(x *syntax.Call, best *candidate, ts []types.
 	for _, m := range bad {
 		c.assignableExpr(ts[m.i], m.pt, x.Args[m.i], syntax.StartPos(x.Args[m.i]), "ARGUMENT_TYPE_MISMATCH")
 	}
-	return len(bad) > 0
+	for _, r := range badRefs {
+		c.errorf(r.NameP, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s, whose receiver isn't the one the call's receiver gives", refString(r))
+	}
+	return len(bad) > 0 || len(badRefs) > 0
+}
+
+// refRecvRuledOut reports whether unbound callable reference r, C::x of a
+// class C, can't be of type pt, a reflection or function type whose first
+// type argument, the receiver it takes, is known and not a C: foo(C::bla)
+// for a KProperty1<R, V> with R the call's receiver gives, R : A.
+func (c *Checker) refRecvRuledOut(r *syntax.CallableRef, pt types.Type) bool {
+	if r.Bound != nil || r.X == nil || pt.K != types.Class || pt.A == nil || len(pt.A.List) < 2 {
+		return false
+	}
+	switch name := pt.C.Name; {
+	case name == "kotlin/reflect/KProperty1", name == "kotlin/reflect/KMutableProperty1", isKFunction(pt.C), pt.C.Func:
+	default:
+		return false
+	}
+	name, ok := c.typeName(r.X)
+	if !ok {
+		return false
+	}
+	cls := c.lookupClass(name)
+	a := pt.A.List[0]
+	recv := a.T
+	if cls == nil || len(cls.TypeParams) > 0 || a.V == types.Star || recv.HasVars() || recv.K == types.Invalid {
+		return false
+	}
+	if a.V == types.Out {
+		// KProperty1<out R, V>: a property of a subtype of R.
+		return !c.subtype(types.ClassType(cls), recv)
+	}
+	return !c.subtype(recv, types.ClassType(cls))
 }
 
 // uninferredDNNArgs reports the arguments of call x of best, of types ts,

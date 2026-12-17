@@ -513,6 +513,20 @@ fun test() {
     f<Int>(1)
 }
 `, Options{}, []string{"6:NONE_APPLICABLE", "7:INAPPLICABLE_CANDIDATE", "7:UPPER_BOUND_VIOLATED"}},
+		// A reference argument that the type the receiver gives the
+		// call's variables rules out is K2's inapplicable candidate.
+		{"reference ruled out by the call's receiver", `
+import kotlin.reflect.KProperty1
+interface A { val bla: CharSequence get() = "" }
+class B<T>(val x: T)
+fun <K, V> B<K>.foo(p: KProperty1<K, V>) {}
+fun <K, V> B<K>.baz(p: KProperty1<out K, V>) {}
+class C : A
+fun <R : A> B<R>.test() {
+    foo(C::bla)
+    baz(A::bla)
+}
+`, Options{}, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "10:INAPPLICABLE_CANDIDATE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:INAPPLICABLE_CANDIDATE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
