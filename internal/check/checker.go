@@ -574,6 +574,11 @@ type lambdaNotes struct {
 	// refNoFunc is the callable reference being checked where a value of
 	// a final type is expected, which no function is (see refTarget).
 	refNoFunc *syntax.Lambda
+	// argRef is the callable reference being checked as a call's
+	// argument, whose function or property, if its type is being
+	// inferred, is the reference's inapplicable candidate (see
+	// recursiveRef).
+	argRef *syntax.Lambda
 	// recvParamLambdas are the lambdas that may take an expected receiver
 	// as their first parameter, as K2's postponed arguments: the values of
 	// branches of an if or when, initializers of a declared type, and

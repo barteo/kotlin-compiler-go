@@ -4811,6 +4811,10 @@ func declaredIn(l *syntax.Lambda) map[string]bool {
 // With noSAM it isn't converted to a fun interface p is. varRet is set
 // when its result is the callee's type parameter.
 func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noSAM, varRet, exactRet bool) {
+	if l.Ref != nil {
+		defer func(saved *syntax.Lambda) { c.argRef = saved }(c.argRef)
+		c.argRef = l
+	}
 	pt := s.apply(p)
 	if wantsKProp(l, pt) {
 		// Its type doesn't depend on the parameter's.
@@ -4940,6 +4944,11 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			s.sub(lt, pt)
 		} else if c.projectedLambdas[l] {
 			c.assignable(lt, pt, l.P, "MEMBER_PROJECTED_OUT")
+		} else if l.Ref != nil && lt.K != types.Invalid {
+			// A reference of a type the parameter's doesn't take, as
+			// one of a call that isn't generic: as K2, its candidate
+			// doesn't fit, takeIt(1, ::f) for a SubFunction.
+			c.assignable(lt, pt, l.Ref.NameP, c.refMismatch(l))
 		} else {
 			c.assignable(lt, pt, l.P, "ARGUMENT_TYPE_MISMATCH")
 		}

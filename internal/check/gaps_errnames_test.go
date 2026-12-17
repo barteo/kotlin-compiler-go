@@ -356,6 +356,31 @@ interface E
 fun B.f(e: E) { 1.ext(); e.ext() }
 fun g(b: B) { b.run { 1.ext() } }
 `, Options{}, []string{"4:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "4:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "5:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		// A callable reference passed for a parameter of a type that
+		// doesn't take it is its candidate's inapplicability, in a
+		// generic call as in one that isn't.
+		{"reference for a parameter of a type it isn't", `
+abstract class SubFunction : kotlin.Function0<Unit>
+fun takeIt(f: SubFunction) {}
+fun <T> takeG(x: T, f: SubFunction) {}
+fun <T> takeF(x: T, f: () -> String) {}
+fun cr() {}
+fun test() {
+    takeIt(::cr)
+    takeG(1, ::cr)
+    takeF(1, ::cr)
+}
+`, Options{}, []string{"10:INAPPLICABLE_CANDIDATE", "8:INAPPLICABLE_CANDIDATE", "9:INAPPLICABLE_CANDIDATE"}},
+		// A reference passed to a call, of a function or property whose
+		// type is being inferred, is its candidate's inapplicability;
+		// elsewhere, the recursion.
+		{"reference argument to a declaration being inferred", `
+fun g() = run { ::g }
+fun h(x: Int) = listOf(1).map(::h)
+val a = listOf(1).map(::b)
+fun b(x: Int) = a.size + x
+`, Options{}, []string{"2:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "3:CANNOT_INFER_PARAMETER_TYPE", "3:INAPPLICABLE_CANDIDATE",
+			"4:CANNOT_INFER_PARAMETER_TYPE", "4:INAPPLICABLE_CANDIDATE", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
