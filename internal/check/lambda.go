@@ -685,7 +685,9 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	case x.Arrow:
 		count := !w.known || len(x.Params) == len(params)
 		if !count {
-			c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but %d were declared", paramsString(params), len(x.Params))
+			if !x.NoArrow {
+				c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but %d were declared", paramsString(params), len(x.Params))
+			}
 			ok, shape = false, true
 		}
 		for i, p := range x.Params {
@@ -728,7 +730,16 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				// (see markRecvParam): x of takeLambda1 { x -> "x" } for a
 				// String.() -> String.
 				name := c.untypedParamName(x, w.known)
-				c.errorf(p.P, name, "cannot infer a type for this parameter. Please specify it explicitly.")
+				if name == "CANNOT_INFER_VALUE_PARAMETER_TYPE" && p.Names != nil {
+					// { (c, d) -> }: K2's destructured parameter has no
+					// name of its own, which it reports as an implicit it.
+					name = "CANNOT_INFER_IT_PARAMETER_TYPE"
+				}
+				msg := "cannot infer a type for this parameter. Please specify it explicitly."
+				if name == "CANNOT_INFER_IT_PARAMETER_TYPE" {
+					msg = "cannot infer type for implicit value parameter 'it'. Specify it explicitly."
+				}
+				c.errorf(p.P, name, "%s", msg)
 				pclaResult := name == "VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE" && c.pclaRun() != nil && c.initExpr != syntax.Expr(x) && resultRootsAt(x, p.Name)
 				if pclaResult && !c.hasErrorAt(x.P, "cannot infer type for lambda parameter") {
 					c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for lambda parameter. Specify it explicitly.")

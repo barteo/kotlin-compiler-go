@@ -78,6 +78,27 @@ fun f() {
     { x -> x }!!
 }
 `, []string{"3:CANNOT_INFER_VALUE_PARAMETER_TYPE"}},
+		// ++"a": as K2, inc() is resolved on the value, which isn't a
+		// variable either.
+		{"increment of a literal", `
+fun f() {
+    ++"a"
+}
+`, []string{"3:UNRESOLVED_REFERENCE", "3:VARIABLE_EXPECTED"}},
+		// A destructured lambda parameter that can't be inferred is K2's
+		// implicit it.
+		{"destructured lambda parameter", `
+fun f() {
+    val x = run { (c, d) -> }
+}
+`, []string{"3:ARGUMENT_TYPE_MISMATCH", "3:CANNOT_INFER_IT_PARAMETER_TYPE", "3:COMPONENT_FUNCTION_AMBIGUITY", "3:COMPONENT_FUNCTION_AMBIGUITY"}},
+		// A function type supertype is kept with an unresolved part, and
+		// one that is called too: its invoke is to be implemented.
+		{"function type supertypes", `
+class A : () -> Unit()
+class C : (Int) -> Unknown
+class D : (Int) -> Unknown()
+`, []string{"2:ABSTRACT_MEMBER_NOT_IMPLEMENTED", "2:NO_CONSTRUCTOR", "3:ABSTRACT_MEMBER_NOT_IMPLEMENTED", "3:UNRESOLVED_REFERENCE", "4:ABSTRACT_MEMBER_NOT_IMPLEMENTED", "4:NO_CONSTRUCTOR", "4:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(tc.want, " ") {
