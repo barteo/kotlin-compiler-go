@@ -651,7 +651,10 @@ own tests.
   analyzed after the call's other arguments, as in K2, so what it
   assigns leaves the smart casts of the arguments after it as they are
   (`foo(x.length, { x = "" }, x.length)`), but not those of the lambdas
-  after it, which may run before it.
+  after it, which may run before it. A smart cast made in a lambda or
+  local function, of a var of the code around it that the code after it
+  assigns, or of a property of such a var, is unstable too (`s as
+  String; s.length` in `invokeLater { }` before `s = null`).
 - Two classes of one name on the class path, from different modules,
   are one class, the first, as in K2. A type in the other module's class
   files with another number of type arguments is a type of neither, so
