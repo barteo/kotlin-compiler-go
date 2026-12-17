@@ -314,6 +314,20 @@ annotation class A() {
     val baz get() = Unit
 }
 `, Options{}, []string{"3:ANNOTATION_CLASS_MEMBER", "3:MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "4:ANNOTATION_CLASS_MEMBER"}},
+		// A function of a class's name that takes the arguments' number
+		// but not their types, beside a class none of whose
+		// constructors takes their number: the function's mismatch.
+		{"function past a constructor the arguments don't map to", `
+class A private constructor(x: Boolean, y: Int)
+fun A(y: Int) {}
+class B(x: Boolean, y: Int)
+fun B(y: Int) {}
+fun test() {
+    A("1")
+    B("1")
+    B(true, 1)
+}
+`, Options{}, []string{"7:ARGUMENT_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

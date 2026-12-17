@@ -228,6 +228,17 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 				return c.resolve(x, methodCallees(fs, nil), want, sink)
 			}
 		}
+		// Nor do they give way to a class of the program none of whose
+		// constructors, visible or not, the arguments map to, where
+		// theirs map: K2 ranks such a candidate's mapping error below
+		// their mismatch, at the same level of scope. A("1") of fun
+		// A(y: Int) and class A private constructor(x: Boolean, y: Int)
+		// is fun A's ARGUMENT_TYPE_MISMATCH.
+		maps := func(f *types.FunSym) bool { _, ok := mapArgs(f, x); return ok }
+		if cls := c.findClass(name); cls != nil && !cls.External && constructible(cls) && !cls.Interface && !cls.Object &&
+			slices.ContainsFunc(fs, maps) && !slices.ContainsFunc(userCtors(cls), maps) {
+			return c.resolve(x, methodCallees(fs, nil), want, sink)
+		}
 	}
 	if v := c.topVar(name); v != nil && !(c.libraryVar(v) && len(c.kotlinFuns(name, false)) > 0) && !c.importedCtorFirst(name, x) && !c.uninvokable(v, name) {
 		// A property of function type, invoked; a library's function
