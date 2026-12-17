@@ -381,6 +381,17 @@ val a = listOf(1).map(::b)
 fun b(x: Int) = a.size + x
 `, Options{}, []string{"2:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "3:CANNOT_INFER_PARAMETER_TYPE", "3:INAPPLICABLE_CANDIDATE",
 			"4:CANNOT_INFER_PARAMETER_TYPE", "4:INAPPLICABLE_CANDIDATE", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM"}},
+		// A single value for a vararg named in an annotation is one
+		// mismatch, and in a nested annotation, a call's error.
+		{"single value for a named vararg", `
+annotation class Ann(vararg val xs: String)
+annotation class Outer(val a: Ann)
+@Ann(xs = 123) fun a() {}
+@Outer(Ann(xs = 123)) fun d() {}
+@Deprecated("", ReplaceWith("newFun()", imports = "a")) fun f() {}
+`, Options{}, []string{"4:ARGUMENT_TYPE_MISMATCH", "4:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_ANNOTATION_ERROR",
+			"5:ARGUMENT_TYPE_MISMATCH", "5:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR",
+			"6:ARGUMENT_TYPE_MISMATCH", "6:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
