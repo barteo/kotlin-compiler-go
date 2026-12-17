@@ -1473,6 +1473,10 @@ func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.
 		// Int::plus or 1::plus, of a builtin type's overloaded operator.
 		c.errorf(p, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity for %s: specify the expected function type", refString(r))
 		return nil, false
+	case len(fs) == 0 && !bound && static != nil && slices.Contains(static.Entries, r.Name):
+		// E::V of an enum entry: as K2, no reference to one.
+		c.errorf(p, "UNSUPPORTED", "references to enum entries aren't supported")
+		return nil, false
 	case len(fs) == 0:
 		return nil, true
 	case len(fs) > 1:

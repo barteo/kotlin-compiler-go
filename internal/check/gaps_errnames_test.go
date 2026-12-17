@@ -295,6 +295,25 @@ fun test(l: List<Int>) {
 }
 operator fun <T> Set<T>.plusAssign(x: T) {}
 `, Options{Features: langfeat.Set(0).With(langfeat.ForbidParenthesizedLhsInAssignments, true)}, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "3:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		// A class whose only constructor is internal to another module:
+		// its candidate's argument errors first, else invisible.
+		{"internal constructor of another module", `
+val a = UInt()
+val b = UInt(1)
+`, Options{}, []string{"2:NO_VALUE_FOR_PARAMETER", "3:INVISIBLE_REFERENCE"}},
+		// A reference to an enum entry.
+		{"reference to an enum entry", `
+enum class My { V }
+val r = My::V
+`, Options{}, []string{"3:UNSUPPORTED"}},
+		// A property of an annotation class without a value: a class's
+		// member to K2, not an interface's.
+		{"annotation class property without a value", `
+annotation class A() {
+    val bar: Nothing?
+    val baz get() = Unit
+}
+`, Options{}, []string{"3:ANNOTATION_CLASS_MEMBER", "3:MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "4:ANNOTATION_CLASS_MEMBER"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

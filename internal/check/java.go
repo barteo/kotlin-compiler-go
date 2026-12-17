@@ -4824,6 +4824,22 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	if len(cands) == 0 && len(prot) == 0 && !cls.Interface && !cls.Abstract && len(cls.InternalCtors) > 0 {
+		// Only another module's internal constructors, UInt(): K2
+		// resolves to them, and reports the arguments they don't take,
+		// or else that it can't see them.
+		var ic []callee
+		for _, f := range cls.InternalCtors {
+			ic = append(ic, callee{f: f, tparams: append(cls.TypeParams[:len(cls.TypeParams)-cls.OuterParams:len(cls.TypeParams)-cls.OuterParams], f.TypeParams...), recv: c.outerSubst})
+		}
+		n := len(c.errs)
+		c.resolve(x, ic, want, sink)
+		if len(c.errs) == n {
+			c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is internal in '%s'", cls.DisplayName())
+		}
+		x.Ctor = nil
+		return types.InvalidType
+	}
 	if len(cands) == 0 && len(prot) == 0 && !cls.Interface && !cls.Abstract && cls.PrivateCtors {
 		// Only private constructors, System(): K2 resolves to them.
 		c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is private in '%s'", cls.DisplayName())
