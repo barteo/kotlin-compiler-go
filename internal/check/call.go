@@ -3483,11 +3483,20 @@ func soleResult(cands []callee) types.Type {
 		}
 		only = &cands[i]
 	}
-	if only == nil || len(only.tparams) > 0 {
+	if only == nil {
 		return types.InvalidType
 	}
+	// A generic one's too, if its result doesn't depend on them: h(1) of
+	// fun <T> h() is a Unit.
 	f := only.f
-	if ensureFun(f); !f.Resolved {
+	if len(only.tparams) > 0 {
+		// Not of one whose type is being inferred, which only a call that
+		// resolves to it is a recursive problem of.
+		peekFun(f)
+	} else {
+		ensureFun(f)
+	}
+	if !f.Resolved {
 		return types.InvalidType
 	}
 	t := f.Ret
@@ -3570,9 +3579,27 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 		c.errorf(x.Args[excess].Pos(), "VARARG_OUTSIDE_PARENTHESES", "passing value as a vararg is only allowed inside a parenthesized argument list")
 	default:
 		for _, a := range x.Args[excess:] {
-			report(a.Pos(), "TOO_MANY_ARGUMENTS") // as K2, each of them
+			p := a.Pos()
+			if x.Infix && syntax.IsInvalid(a) {
+				// C() f with its operand missing: as K2, at the call,
+				// whose error expression has no place of its own.
+				p = syntax.StartPos(x)
+			}
+			report(p, "TOO_MANY_ARGUMENTS") // as K2, each of them
 		}
 		f := cands[0].f
+		// As K2, which resolves the call to its one candidate all the same:
+		// C() f 1 of a fun <T> f() needs it infix, and infers no T.
+		if fn, ok := x.Fun.(*syntax.Member); ok && x.Infix && !f.Infix {
+			c.errorf(fn.P, "INFIX_MODIFIER_REQUIRED", "'infix' modifier is required on '%s'", fn.Name)
+		}
+		if cl := cands[0]; cl.given == nil {
+			skip := map[int]bool{}
+			for i := excess; i < len(x.Args); i++ {
+				skip[i] = true
+			}
+			c.missingArgsUninferred(x, f, cl.tparams, want.K != types.Invalid, skip)
+		}
 		if _, ok := c.contextArgs(&cands[0], x); !ok {
 			// As kotlinc, which resolves the call to its one candidate
 			// all the same: test(A()) of context(c: A) fun test().
@@ -3663,6 +3690,9 @@ func (c *Checker) missingArgsUninferred(x *syntax.Call, f *types.FunSym, tparams
 			}
 		}
 		if j < 0 {
+			if skip[i] {
+				continue // an argument too many, which has no parameter
+			}
 			return
 		}
 		if !skip[i] {

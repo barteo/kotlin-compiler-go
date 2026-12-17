@@ -2076,6 +2076,40 @@ fun t() {
     val y: String = ab(::materializeNumber)
 }
 `, []string{"9:INITIALIZER_TYPE_MISMATCH"}},
+		// A library's SOURCE-retention annotation has its arguments
+		// checked, as kotlinc resolves them (and Nope::class, as any
+		// class literal that doesn't resolve, isn't constant).
+		{"arguments of library source annotations", `
+@Throws(Nope::class)
+fun f() {}
+@Suppress(x = 1)
+fun g() {}
+@Suppress(1)
+fun h() {}
+`, []string{"2:UNRESOLVED_REFERENCE", "2:ANNOTATION_ARGUMENT_MUST_BE_CONST", "4:NAMED_PARAMETER_NOT_FOUND", "6:ARGUMENT_TYPE_MISMATCH"}},
+		// An annotation's parameter given twice, by position and then by
+		// name, or by name twice.
+		{"annotation arguments passed twice", `
+annotation class B(val x: Int, val y: Int)
+@B(1, x = 2, y = 3)
+fun c() {}
+@B(x = 1, x = 2, y = 3)
+fun d() {}
+@Suppress("a", names = ["b"])
+fun e() {}
+`, []string{"3:ARGUMENT_PASSED_TWICE", "5:ARGUMENT_PASSED_TWICE", "7:ARGUMENT_PASSED_TWICE"}},
+		// An infix call of a function that isn't infix and takes no
+		// arguments: its one candidate's errors, as K2.
+		{"an infix call of a generic function without parameters", `
+class C { fun <T> f() {} }
+fun u() = C() f 1
+`, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "3:INFIX_MODIFIER_REQUIRED", "3:TOO_MANY_ARGUMENTS"}},
+		// One generic candidate given too many arguments: its result
+		// doesn't depend on its type parameters, and is checked.
+		{"too many arguments for a generic function", `
+fun <T> h() {}
+val x: String = h(1)
+`, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "3:INITIALIZER_TYPE_MISMATCH", "3:TOO_MANY_ARGUMENTS"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

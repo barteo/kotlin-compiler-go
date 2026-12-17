@@ -655,7 +655,9 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 		case *syntax.Ident:
 			v.Grouped = false
 		case *syntax.Member:
-			v.Grouped = false
+			// As written after the dot: "".(C().f) reads f of C() as
+			// C().f does, a call without arguments.
+			v.Grouped, v.Written, v.Paren = false, true, false
 		}
 		return v
 	}

@@ -1295,9 +1295,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   without `@Target` or from Java sources, nor whether they repeat on a
   property or with a use-site target, nor, for any annotation, for
   use-site targets on expressions other than `@all:`, nor across a typealias's expansion
-  (`@A T` where `typealias T = @A Int`). The arguments of a
-  library's `SOURCE` annotation aren't checked, so they need not be
-  constants.
+  (`@A T` where `typealias T = @A Int`).
 - A class that inherits a member from a Java interface written first
   and from a Kotlin class, `class X : Base, Derived()`, has the Java
   method's parameter types, as in `kotlinc`, so `x.delete(s)` takes a
