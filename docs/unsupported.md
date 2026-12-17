@@ -1278,12 +1278,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `HIDDEN`, several of them, of a cast to such a type, or of an inner
   class constructed without an outer instance, are reported, but not
   `Any`'s.)
-- A generic extension called on a value of an error type, whose type
-  parameters K2 doesn't infer as the error type makes the call
-  inapplicable, is reported as K2 does at the call, but its explicit
-  type arguments are not: `x checkType { _<Int>() }` reports `_`'s
-  receiver, and K2 also reports `CANNOT_INFER_PARAMETER_TYPE` at
-  `<Int>`.
 - The calls in a contract's lambda (`contract { callsInPlace(f) }`)
   are read as its description: only a statement that doesn't describe
   an effect, `ERROR_IN_CONTRACT_DESCRIPTION`, is resolved as code too,

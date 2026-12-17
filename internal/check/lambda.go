@@ -2022,6 +2022,13 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	if l, ok := x.Fun.(*syntax.Lambda); ok && l.AnonNamed {
+		// (fun f() {})(): K2's error expression, whose invoke is
+		// unresolved, unlike that of a value whose type didn't resolve.
+		c.errorf(l.P, "UNRESOLVED_REFERENCE", "unresolved reference 'invoke'")
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if ft.K == types.Invalid {
 		c.args(x, nil)
 		return ft
@@ -2090,9 +2097,9 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			// An invoke extension that the class whose header the code
 			// is in declares, whose instance doesn't exist yet, as K2.
 			c.errorf(x.Fun.Pos(), "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
-		} else if id, ok := x.Fun.(*syntax.Ident); ok && c.wrongInvokeReceiver(id.P, ft) {
+		} else if id, ok := x.Fun.(*syntax.Ident); ok && c.wrongInvokeReceiver(x, id.P, ft) {
 			// Only invoke functions of other receivers.
-		} else if constLit(x.Fun) && c.wrongInvokeReceiver(x.Fun.Pos(), ft) {
+		} else if constLit(x.Fun) && c.wrongInvokeReceiver(x, x.Fun.Pos(), ft) {
 			// 1(1) with a String.invoke(Int), as K2, which resolves the
 			// call of a constant to its invoke as it does a name's.
 		} else if ok {

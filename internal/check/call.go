@@ -2285,6 +2285,15 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			n := len(c.errs)
 			if errorArgRecv(best.ext, f.Recv, f) {
 				c.errorf(x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "candidate '%s' is inapplicable because of a receiver type mismatch. Actual receiver type is '%s'.", f.Name, best.ext)
+				// K2's variables of the receiver's type parameters,
+				// constrained by the error type, aren't inferred: one
+				// given explicitly is reported at its type argument,
+				// <Int> of _<Int>().
+				for i, ta := range x.TypeArgs {
+					if i < len(f.TypeParams) && !ta.Underscore && !ta.Padded && f.Recv.Has(func(u types.Type) bool { return u.K == types.TypeParam && u.Param() == f.TypeParams[i] }) {
+						c.errorf(ta.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", f.TypeParams[i].Name)
+					}
+				}
 				return
 			}
 			if c.recvOutReported(x, best, s) {
