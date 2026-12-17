@@ -734,8 +734,8 @@ own tests.
   - A fork of the constraint system over a builder's variables waits
     for its lambda's constraints. A call's variable that captures an
     `out` projection of a builder's variable is reported as uninferred,
-    as K2 reports it, but kc infers its other captures of builders'
-    variables, which K2 may not.
+    and its argument as a mismatch, as K2 reports them, but kc infers
+    its other captures of builders' variables, which K2 may not.
   - An `if` or `when` whose branches mention a builder's variable joins
     them into its inference. A branch's generic call that only the
     builder's variable, not yet bounded, gives a type to, as

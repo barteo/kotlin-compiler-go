@@ -160,3 +160,30 @@ fun t4() { buildList { add(1); val x = listOf(this) } }
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestBuilderOutCaptureArg checks a call whose variable captures an out
+// projection of a builder's variable: as K2, the variable can't be
+// inferred and the argument doesn't fit its parameter
+// (pcla/stubTypes/capturedTypes.kt, capturedTypesId.kt).
+func TestBuilderOutCaptureArg(t *testing.T) {
+	got := checkErrorNames(t, `class Inv<T>
+interface TI<R> { fun emit(r: R); fun getOut(): Inv<out R> }
+fun <R> build(block: TI<R>.() -> Unit): R = TODO()
+fun <K> capture(x: Inv<K>): K = TODO()
+fun <I> id(x: I): I = x
+fun t() {
+    build { emit(""); capture(getOut()); Unit }
+    build { emit(""); capture(id(getOut())); Unit }
+    build<String> { emit(""); capture(id(getOut())); Unit }
+}
+`)
+	want := []string{
+		"7:ARGUMENT_TYPE_MISMATCH",
+		"7:CANNOT_INFER_PARAMETER_TYPE",
+		"8:ARGUMENT_TYPE_MISMATCH",
+		"8:CANNOT_INFER_PARAMETER_TYPE",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
