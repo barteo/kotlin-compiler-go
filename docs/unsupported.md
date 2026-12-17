@@ -1278,6 +1278,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   type arguments are not: `x checkType { _<Int>() }` reports `_`'s
   receiver, and K2 also reports `CANNOT_INFER_PARAMETER_TYPE` at
   `<Int>`.
+- The calls in a contract's lambda (`contract { callsInPlace(f) }`)
+  are read as its description, not resolved: one that doesn't describe
+  an effect is `ERROR_IN_CONTRACT_DESCRIPTION`, where K2 also reports
+  the call's own errors, a missing argument (`NO_VALUE_FOR_PARAMETER`),
+  its type parameters uninferred, an opt-in it needs or a name that
+  doesn't resolve
+  (`contracts/dsl/errors/missingArgumentsInEffectDeclarations.kt`).
 - An instance of a Java annotation of the program's Java sources,
   `J(x)`, must be given the arguments of the elements with default
   values: `kc` doesn't evaluate a Java source's default values. Nor can

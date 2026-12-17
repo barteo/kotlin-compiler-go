@@ -118,6 +118,16 @@ package p
 
 class A
 `, []string{"1:UNRESOLVED_REFERENCE", "1:WRONG_MODIFIER_TARGET"}},
+		// Of an annotation class that can't annotate a file, the target
+		// check, as without the syntax error; one with a use-site target
+		// is no syntax error, and its target is checked.
+		{"file annotation without file: of a known class", `@Deprecated("x")
+package p
+`, []string{"1:WRONG_ANNOTATION_TARGET"}},
+		{"use-site target before the package directive", `@get:Deprecated("x")
+package p
+fun f() = 1 +
+`, []string{"1:INAPPLICABLE_TARGET_ON_PROPERTY", "1:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "a.kt")

@@ -588,6 +588,13 @@ func (c *Checker) unresolvedCall(x *syntax.Call, fn *syntax.Ident, name string, 
 		if c.namedRecvCall(x, fn) {
 			return c.call(x, want, sink)
 		}
+		if own := c.ownCls(); own != nil && c.hasExtProp(name, own.This()) {
+			// An extension property of this, invoked: foo(1) in a
+			// class's code is this.foo(1), for a val Bar.foo whose
+			// value has an invoke operator.
+			retarget(x, classThis(fn.P), name, fn.P)
+			return c.call(x, want, sink)
+		}
 		if c.wrongMemberExt(fn.P, name, true) || c.staticScope() && c.companionWrongRecv(fn.P, name, true) {
 			c.args(x, nil)
 			return types.InvalidType

@@ -2884,12 +2884,27 @@ func (c *Checker) assignOpCall(s *syntax.Assign, x syntax.Expr) {
 	case types.MayBeNull(tt) && c.hasFun(tt.NonNull(), name, probe):
 		c.errorf(s.P, "UNSAFE_OPERATOR_CALL", "unsafe operator call on receiver of nullable type '%s'. Consider using a safe call '?.' or non-null asserted call '!!.'", tt)
 		c.unresolvedArg(s.Value)
-	case c.wrongReceiver(s.P, name, false):
+	case c.opWrongReceiver(s.P, x, name):
 		c.unresolvedArg(s.Value)
 	default:
 		c.errorf(s.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
 		c.unresolvedArg(s.Value)
 	}
+}
+
+// opWrongReceiver is wrongReceiver for operator name's call at p on x, as
+// the call x.name(v) reports it: of one generic function, also the type
+// parameters that its receiver doesn't infer, (l) += 1 of a List l and a
+// <T> Set<T>.plusAssign(x: T).
+func (c *Checker) opWrongReceiver(p syntax.Pos, x syntax.Expr, name string) bool {
+	m := &syntax.Member{X: x, Name: name}
+	m.P = p
+	call := &syntax.Call{Fun: m}
+	call.P = p
+	saved := c.wrongRecvCall
+	c.wrongRecvCall = call
+	defer func() { c.wrongRecvCall = saved }()
+	return c.wrongReceiver(p, name, false)
 }
 
 // numericStub reports whether t is a variable that stubInference is

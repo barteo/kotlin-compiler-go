@@ -1435,6 +1435,16 @@ func (c *Checker) refFunsToo(r *syntax.CallableRef, recvType types.Type, static 
 	return false
 }
 
+// builtinOverloaded reports whether name is an overloaded member function
+// of builtin type rt, String or a primitive, as Int's plus.
+func builtinOverloaded(rt types.Type, name string) bool {
+	if !rt.IsPrimitive() && rt != types.StringType {
+		return false
+	}
+	_, one := builtinRefParams(rt, name)
+	return !one && (builtinFun(rt, name, 1) || builtinFun(rt, name, 2))
+}
+
 // refTarget finds the only function a reference without an expected type
 // can name, nil if it names none (it may name a property), and reports
 // an error and false if it names several.
@@ -1458,6 +1468,10 @@ func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.
 		// Outer::TA of a typealias TA = Inner.InnerInner.
 		return nil, false
 	case len(fs) == 0 && recvType.K != types.Invalid && !bound && c.refWrongReceiver(r, recvType):
+		return nil, false
+	case len(fs) == 0 && (builtinOverloaded(recvType, r.Name) || bound && r.Bound != nil && builtinOverloaded(r.Bound.Type, r.Name)):
+		// Int::plus or 1::plus, of a builtin type's overloaded operator.
+		c.errorf(p, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity for %s: specify the expected function type", refString(r))
 		return nil, false
 	case len(fs) == 0:
 		return nil, true

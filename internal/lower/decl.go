@@ -17,12 +17,11 @@ func (l *lowerer) file(root psi.NodeRef) *syntax.File {
 			for _, e := range kids(c) {
 				l.decl(e, func() {
 					var as []syntax.Annotation
+					untargeted := false // @A before package, without file:
 					switch e.NumericKind() {
 					case psi.KindANNOTATION_ENTRY:
 						a := l.annotation(e)
-						if l.recovering && a.Target == "" && missingFileTarget(child(e, psi.KindERROR_ELEMENT)) {
-							a.Target = "file"
-						}
+						untargeted = l.recovering && a.Target == "" && missingFileTarget(child(e, psi.KindERROR_ELEMENT))
 						as = []syntax.Annotation{a}
 					case psi.KindANNOTATION:
 						as = l.bracketAnnotations(e)
@@ -35,7 +34,9 @@ func (l *lowerer) file(root psi.NodeRef) *syntax.File {
 								f.JvmName = s
 							}
 						}
-						if a.Target == "file" && a.Name != "" {
+						if (a.Target != "" || untargeted) && a.Name != "" {
+							// As K2, the file's, whatever their target,
+							// which the checker reports if it isn't file:.
 							f.Annotations = append(f.Annotations, a)
 						}
 					}
