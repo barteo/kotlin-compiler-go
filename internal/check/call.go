@@ -1336,6 +1336,9 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 		// inapplicable, foo<Foo>() isn't.
 		violated, why = true, "a type argument is an error"
 	}
+	if violated && why == "a type argument is an error" && c.hasErrorAt(x.Fun.Pos(), "candidate '") {
+		return // reported at the receiver
+	}
 	if violated && len(x.Args) > 0 {
 		// K2 doesn't apply the candidate to the arguments either.
 		p := x.Fun.Pos()
@@ -2330,6 +2333,17 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 						c.errorf(ta.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", f.TypeParams[i].Name)
 					}
 				}
+				return
+			}
+			if len(x.TypeArgs) > 0 && (errorInvArg(best.ext, want) || c.malformedTypeArg(x, targs) && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
+				_, lambda := a.(*syntax.Lambda)
+				return !lambda
+			})) {
+				// _<Unresolved>() on an Inv<Int>: as K2, of the error
+				// type an explicit type argument gives, a mismatch; and
+				// of one that makes the candidate inapplicable (see
+				// typeArgBounds), the receiver K2 checks first.
+				c.errorf(x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "candidate '%s' is inapplicable because of a receiver type mismatch. Actual receiver type is '%s'.", f.Name, best.ext)
 				return
 			}
 			if c.recvOutReported(x, best, s) {
@@ -6246,6 +6260,22 @@ func (c *Checker) recvAssignable(t, recv types.Type, p syntax.Pos) {
 		return
 	}
 	c.assignable(t, recv, p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+}
+
+// errorInvArg reports whether receiver type want, of class type ext's
+// class, has the error type for an invariant argument that ext has
+// another type for.
+func errorInvArg(ext, want types.Type) bool {
+	if ext.K != types.Class || want.K != types.Class || ext.C != want.C || ext.A.Len() != want.A.Len() {
+		return false
+	}
+	for i := range want.A.Len() {
+		w, e := want.A.Get(i), ext.A.Get(i)
+		if w.V == types.Inv && w.T.K == types.Invalid && e.V == types.Inv && e.T.K != types.Invalid {
+			return true
+		}
+	}
+	return false
 }
 
 // malformedTypeArg reports whether one of the explicit type arguments

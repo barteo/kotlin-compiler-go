@@ -209,6 +209,28 @@ fun f() {
     b = Stable()
 }
 `, Options{}, []string{"11:SMARTCAST_IMPOSSIBLE", "9:SMARTCAST_IMPOSSIBLE"}},
+		// An extension's explicit type argument that is an error: K2
+		// checks the receiver first.
+		{"error type argument of an extension", `
+class Out<out T>
+fun <T> Out<T>.o() {}
+class Inv<T>
+fun <T, K> Inv<T>.j(k: K) {}
+fun bar(a: Out<Int>, b: Inv<Int>) {
+    a.o<Unresolved>()
+    b.j<Int, Unresolved>(1)
+    b.j<Unresolved, Int>(1)
+}
+`, Options{}, []string{"7:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "8:UNRESOLVED_REFERENCE", "8:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"9:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		{"reference of a class's member for a companion's type", `
+class C {
+    fun bar(x: CharSequence): Int = 1
+    companion object { fun baz(x: String): Int = 1 }
+}
+fun foo1(x: (String) -> Int) {}
+fun main() { foo1(C::bar) }
+`, Options{}, []string{"7:INAPPLICABLE_CANDIDATE"}},
 		// K2's declaration checkers' names.
 		{"abstract function in a class that isn't abstract", `
 class C {

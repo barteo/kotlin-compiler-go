@@ -815,9 +815,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	case w.known:
 		ps := slices.Clone(w.params)
 		if unbound && r.X != nil && (len(ps) == 0 || !c.subtype(ps[0], recvType)) {
-			if name, _ := c.typeName(r.X); c.lookupClass(name) != nil && c.lookupClass(name).Companion != nil && !c.companionStaticNamed(c.lookupClass(name), r.Name) {
+			if name, _ := c.typeName(r.X); c.lookupClass(name) != nil && c.lookupClass(name).Companion != nil && !c.companionStaticNamed(c.lookupClass(name), r.Name) &&
+				(c.hasNamed(types.ClassType(c.lookupClass(name).Companion), r.Name) || len(c.refFuns(r, recvType, static, false)) == 0) {
 				// Without a receiver of the class to take, the reference
-				// is bound to its companion, which may extend it.
+				// is bound to its companion, which may extend it, if it
+				// has the name: as K2, a member of the class's alone is
+				// inapplicable, foo1(C::bar) of a C.bar(x: CharSequence)
+				// for a (String) -> Int.
 				c.bindRef(r, c.value(r.X, noWant))
 				recv = func() syntax.Expr { return ident(r.Bound.Name) }
 				unbound = false
