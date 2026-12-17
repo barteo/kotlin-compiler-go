@@ -366,7 +366,11 @@ func (c *Checker) noteWarnVar(v *types.VarSym, ref *syntax.TypeRef, init syntax.
 		}
 		c.warnVars[v] = w
 	}
-	if t := c.lambdaWarnType(init); t != nil {
+	t := c.warnTypeOfExpr(init)
+	if t == nil {
+		t = c.lambdaWarnType(init)
+	}
+	if t != nil {
 		if c.warnTypes == nil {
 			c.warnTypes = map[*types.VarSym]types.Type{}
 		}

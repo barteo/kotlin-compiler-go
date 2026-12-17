@@ -244,8 +244,20 @@ func (c *Checker) receiverArg(x *syntax.Call, tp *types.TypeParamSym) (arg types
 func (c *Checker) warnTypeOfExpr(e syntax.Expr) *types.Type {
 	switch x := unchecked(e).(type) {
 	case *syntax.Call:
-		if x.Sym != nil && !x.Invoke && x.Value == nil && x.T.P {
+		if x.Sym != nil && !x.Invoke && x.Value == nil && x.T.P && x.Sym.WarnRetType != nil {
 			return x.Sym.WarnRetType
+		}
+		if x.Sym != nil && !x.Invoke && x.Value == nil && x.Sym.Ret.K == types.TypeParam && !x.Sym.Ret.N {
+			return c.warnTypeOfArgRet(x)
+		}
+	case *syntax.Index:
+		if x.Call != nil {
+			return c.warnTypeOfExpr(x.Call)
+		}
+	case *syntax.NotNull:
+		if w := c.warnTypeOfExpr(x.X); w != nil {
+			t := w.NonNull()
+			return &t
 		}
 	case *syntax.Member:
 		if x.Field != nil && !x.Safe && x.T.P {
@@ -262,6 +274,36 @@ func (c *Checker) warnTypeOfExpr(e syntax.Expr) *types.Type {
 		}
 	}
 	return nil
+}
+
+// warnTypeOfArgRet returns the type, for warnings, of the result of call
+// x of a member whose result type is its class's type parameter T: the
+// type argument for T of the type, for warnings, of the call's explicit
+// receiver, List<String?>? of list.get(0) for a list whose type for
+// warnings is a List<List<String?>?>, or nil.
+func (c *Checker) warnTypeOfArgRet(x *syntax.Call) *types.Type {
+	tp := x.Sym.Ret.Param()
+	cls, isClass := tp.Owner.(*types.ClassSym)
+	m, isMember := x.Fun.(*syntax.Member)
+	if !isClass || !isMember || m.Safe || m.X == nil || m.Static != nil {
+		return nil
+	}
+	w := c.warnTypeOfExpr(m.X)
+	if w == nil || w.K != types.Class {
+		return nil
+	}
+	sup, found := c.asSuper(w.NonNull(), cls)
+	if !found || sup.A == nil || tp.Index >= sup.A.Len() {
+		return nil
+	}
+	a := sup.A.List[tp.Index]
+	if a.V != types.Inv || a.Raw || a.T.K != types.Class || a.T.HasVars() || hasInvalid(a.T, 0) {
+		return nil
+	}
+	if rt := x.Type(); rt.K != types.Class || rt.C != a.T.C {
+		return nil
+	}
+	return &a.T
 }
 
 // lambdaWarnType returns the type, for warnings, of the value of x, a

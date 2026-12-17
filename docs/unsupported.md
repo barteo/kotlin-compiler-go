@@ -152,12 +152,12 @@ own tests.
     Java fields, and `val`s and the file's properties initialized with
     them without a declared type; not implicit receivers (in `with`,
     context arguments), destructuring, delegates, a generic callee's
-    parameter of a type parameter, or a value `kc` smart casts; nor a
-    value whose warn-level nullability a type argument gives inside one
-    whose annotation is strict (`list.get(0)` of a `@NonNull
-    List<@WarnNullable List<…>>`,
-    `foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt`). A
-    type argument inferred from a lambda's result is judged only where a
+    parameter of a type parameter, or a value `kc` smart casts. A type
+    argument's warn-level nullability, inside or around one whose
+    annotation is strict, is judged of a value read from it through a
+    member whose result is the class's type parameter, `list.get(0)`,
+    `list[0]` and `e!!.get(0)`, of a call, a Java field or a `val`
+    initialized with them. A type argument inferred from a lambda's result is judged only where a
     `val` is initialized with the call, `mapped[0]` of `val mapped =
     c.map { it.method() }`, and only by the lambda's last expression. A Java
     method that overrides another keeps such nullability only where the
