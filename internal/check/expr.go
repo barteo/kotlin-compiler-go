@@ -454,7 +454,8 @@ func (c *Checker) unresolvedIdent(x *syntax.Ident, want types.Type) types.Type {
 			}
 			c.callExpected[x] = fs[0]
 		}
-	} else if cls != nil {
+	} else if cls != nil || x.Name == "Nothing" && c.lookupTypeParam(x.Name) == nil {
+		// Nothing too is a class without a companion object to K2.
 		c.errorf(x.P, "NO_COMPANION_OBJECT", "class '%s' cannot be used as a value", x.Name)
 		if c.classValues == nil {
 			c.classValues = map[syntax.Expr]bool{}

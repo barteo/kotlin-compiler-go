@@ -539,6 +539,61 @@ class T : Outer.Inner
 `, Options{}, []string{"4:INACCESSIBLE_OUTER_CLASS_RECEIVER", "4:SUPERTYPE_NOT_INITIALIZED",
 			"5:INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "5:MANY_CLASSES_IN_SUPERTYPE_LIST",
 			"7:INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "7:SUPERTYPE_NOT_INITIALIZED"}},
+		// Nothing as a value is a class without a companion object, a
+		// Unit, as to K2.
+		{"Nothing as a value", `
+val a: String = Nothing
+`, Options{}, []string{"2:INITIALIZER_TYPE_MISMATCH", "2:NO_COMPANION_OBJECT"}},
+		// An operator on two nullable values: unsafe, and its argument
+		// a mismatch too; ++k, unsafe, is still typed.
+		{"operator on two nullable values", `
+fun f(i: Long?, j: Long?) {
+    var k: Long? = j
+    i + i
+    k++ + j
+    ++k + j
+}
+`, Options{}, []string{"4:ARGUMENT_TYPE_MISMATCH", "4:UNSAFE_OPERATOR_CALL",
+			"5:ARGUMENT_TYPE_MISMATCH", "5:UNSAFE_CALL", "5:UNSAFE_OPERATOR_CALL", "6:ARGUMENT_TYPE_MISMATCH"}},
+		// A public inline function's local classes, object expressions
+		// and type parameters may not name less visible types.
+		{"less visible types of inline declarations", `
+private open class P
+private interface I
+inline fun g() { object : P() {} }
+inline fun h() { class L : I }
+inline fun <T : I> k() {}
+`, Options{}, []string{"4:LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR", "4:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE",
+			"5:LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR", "5:NOT_YET_SUPPORTED_IN_INLINE",
+			"6:EXPOSED_TYPE_PARAMETER_BOUND", "6:LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR"}},
+		// An unresolved type argument makes a call with value arguments
+		// inapplicable, but not one without.
+		{"unresolved type argument", `
+fun <T> foo(s: String) {}
+fun <T> bar() {}
+fun t() {
+    foo<Foo>("")
+    bar<Foo>()
+}
+`, Options{}, []string{"5:INAPPLICABLE_CANDIDATE", "5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE"}},
+		// An operator on a class without a companion object, a
+		// qualifier, is unresolved, whatever extensions there are.
+		{"operator on a class without a companion object", `
+class X {
+    companion object {
+        operator fun plus(a: String) = 1
+        operator fun rangeTo(a: String) = 1
+        operator fun contains(a: String) = true
+    }
+}
+fun f() {
+    class X(y: Int)
+    X + ""
+    X..""
+    "" in X
+    X < ""
+}
+`, Options{}, []string{"11:UNRESOLVED_REFERENCE", "12:UNRESOLVED_REFERENCE", "13:UNRESOLVED_REFERENCE", "14:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

@@ -493,6 +493,22 @@ func mapNamed(f *types.FunSym, x *syntax.Call) ([]int, bool) {
 	return amap, true
 }
 
+// javaNamed reports whether f is a Java function without stable
+// parameter names, whose calls take no named arguments
+// (NAMED_ARGUMENTS_NOT_ALLOWED), or a class's member delegated to one, as
+// K2 sees through the delegation to the Java method.
+func javaNamed(f *types.FunSym) bool {
+	for {
+		d, ok := f.Decl.(*syntax.Delegated)
+		if !ok || d.Target == nil {
+			break
+		}
+		f = d.Target
+	}
+	o := f.Owner
+	return o != nil && o.External && o.KotlinName == "" && !f.KotlinNames
+}
+
 func paramIndex(ps []*types.VarSym, name string) int {
 	for j, p := range ps {
 		if p.Name == name {
@@ -515,7 +531,7 @@ func (c *Checker) namedArgError(x *syntax.Call, cands []callee) bool {
 		return true
 	}
 	for _, cl := range cands {
-		if o := cl.f.Owner; o != nil && o.External && o.KotlinName == "" && !cl.f.KotlinNames {
+		if javaNamed(cl.f) {
 			c.errorf(x.P, "NAMED_ARGUMENTS_NOT_ALLOWED", "named arguments are not allowed for non-Kotlin functions")
 			return true
 		}
@@ -1261,6 +1277,7 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 		return
 	}
 	violated := false
+	why := "its type arguments aren't within their bounds"
 	for j, p := range cd.tparams {
 		t := targs[j]
 		if x.TypeArgs[j].Underscore || t.K == types.Invalid {
@@ -1285,13 +1302,23 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 			c.warnBoundViolated(x.TypeArgs[j].P, p, t)
 		}
 	}
+	if !violated && c.malformedTypeArg(x, targs) && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
+		_, lambda := a.(*syntax.Lambda)
+		return !lambda
+	}) {
+		// A type argument that is an error, Foo of a generic Foo, an
+		// unresolved name or an enum entry, makes K2's candidate fail
+		// on the first argument it checks: foo<Foo>("") is
+		// inapplicable, foo<Foo>() isn't.
+		violated, why = true, "a type argument is an error"
+	}
 	if violated && len(x.Args) > 0 {
 		// K2 doesn't apply the candidate to the arguments either.
 		p := x.Fun.Pos()
 		if m, ok := x.Fun.(*syntax.Member); ok {
 			p = m.P
 		}
-		c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: its type arguments aren't within their bounds")
+		c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s", why)
 		c.uninferredArgs(x)
 	}
 }
@@ -5990,4 +6017,18 @@ func (c *Checker) recvAssignable(t, recv types.Type, p syntax.Pos) {
 		return
 	}
 	c.assignable(t, recv, p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+}
+
+// malformedTypeArg reports whether one of the explicit type arguments
+// targs of call x, written without a projection or _, is an error its
+// resolution reported.
+func (c *Checker) malformedTypeArg(x *syntax.Call, targs []types.Type) bool {
+	for j, t := range targs {
+		if j < len(x.TypeArgs) && t.K == types.Invalid {
+			if a := x.TypeArgs[j]; !a.Underscore && a.Variance == types.Inv && a.Type != nil {
+				return true
+			}
+		}
+	}
+	return false
 }

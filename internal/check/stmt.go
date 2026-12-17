@@ -2672,7 +2672,12 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		if id, ok := u.X.(*syntax.Ident); ok && id.Sym != nil && mutable && id.Sym.Kind == types.Local {
 			c.assignedVar(id.Sym, nn, false)
 		}
-		return types.InvalidType
+		// Its value is still typed, as K2's: x++ the old x, ++x the
+		// new one, so that x++ + y goes on to check the plus.
+		if u.Prefix {
+			return nn
+		}
+		return t
 	}
 	if t.K != types.Invalid && !t.Flex().IsNumeric() && t.Flex() != types.CharType {
 		if c.numericStub(t) {
