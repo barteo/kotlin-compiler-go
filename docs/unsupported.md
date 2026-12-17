@@ -752,6 +752,19 @@ own tests.
     variables before that call's lambda is analyzed, as K2's `K` of
     `elvis(x: K?, y: K)` does, only in the initializer of a local
     declared without a type: `val x = find { it.length } ?: ""`.
+  - A call with two lambdas whose first returns a builder's call,
+    `b(first = { buildList { add("") } }, second = { it.myExt() })`,
+    infers the builder's variable before it checks the second lambda,
+    so an extension on its parameter there is only a wrong receiver;
+    K2 analyzes the second with the variable open and also reports its
+    receiver's argument type mismatch (`pcla/multiLambdaRestriction.kt`).
+  - In the lambda of `b { }` for a `b(lambda: R.(List<R>) -> Unit)`,
+    whose `R` kc fixes to the error type before it checks the lambda,
+    `it.extension()` of a `fun <T> T.extension()` infers `T` as
+    `List` of the error type, where K2 reports `T` uninferred; and
+    `this()` of a local `operator fun <T> T.invoke()` on its receiver
+    lacks K2's `NO_VALUE_FOR_PARAMETER`
+    (`pcla/stubTypes/stubTypeReceiverRestriction.kt`).
 
 ## Without the standard library
 
@@ -1002,6 +1015,15 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   K2's `Double` that stands for an arithmetic operator's call that no
   candidate applies to is followed only as the left side of `..`
   (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
+- `x in c` takes the standard library's `contains` extensions as
+  candidates beside the member: a lambda, `{1} in setOf({1f})`, which
+  K2 passes to the member `contains` and checks against its parameter
+  (`RETURN_TYPE_MISMATCH`), is `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`
+  of `Iterable<T>.contains`; `c.contains({1})` is K2's. A constructor
+  reference that can't infer its class's type argument, `::Foo7 in
+  setOf(foo7())`, lacks K2's `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`
+  (`pcla/specialCallsWithLambdas.kt`,
+  `pcla/specialCallsWithCallableReferences.kt`).
 - `dynamic`, which only Kotlin/JS has, is `UNSUPPORTED` as in
   `kotlinc`'s JVM compiler. Of the calls on such a receiver, K2 checks
   only those of a simple name in an extension on `dynamic`, as `kc`
