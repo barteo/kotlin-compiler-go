@@ -1484,11 +1484,40 @@ func (c *Checker) unresolvedRefArgs(x *syntax.Call, refs map[int]string, fit []c
 		// The more specific: setOf(element) of setOf(vararg elements).
 		fit = slices.DeleteFunc(slices.Clone(fit), isVararg)
 	}
+	if len(bad) > 0 && len(fit) > 1 {
+		// As K2, a candidate whose parameter for such a reference is a
+		// function type is better than one whose isn't, and those that
+		// differ only in those parameters aren't reported:
+		// n(::unresolved) of n(() -> Unit) and n((Int) -> Unit), and
+		// p(::unresolved) of p(() -> Unit) and p(Int), are the
+		// reference's error alone, m(1, ::unresolved) of m(Int, () ->
+		// Unit) and m(String, () -> Unit) NONE_APPLICABLE.
+		takesFunc := func(cl callee) bool {
+			for i := range bad {
+				if t := cl.argType(i, x.Args).Flex().NonNull(); !t.IsFunc() {
+					return false
+				}
+			}
+			return true
+		}
+		if funcs := slices.DeleteFunc(slices.Clone(fit), func(cl callee) bool { return !takesFunc(cl) }); len(funcs) > 0 {
+			fit = funcs
+			same := true
+			for i := range x.Args {
+				if !bad[i] && slices.ContainsFunc(fit[1:], func(cl callee) bool { return cl.argType(i, x.Args) != fit[0].argType(i, x.Args) }) {
+					same = false
+				}
+			}
+			if same {
+				return
+			}
+		}
+	}
 	p := calleePos(x)
 	switch {
 	case len(bad) == 0:
 	case len(fit) > 1:
-		if !c.hasErrorAt(p, "none of the") {
+		if !c.hasErrorAt(p, "none of the") && !c.hasErrorAt(x.P, "none of the") {
 			c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for '%s' is applicable", len(fit), fit[0].f.Name)
 		}
 	case len(fit) == 1 && fit[0].given == nil && !c.hasErrorAt(p, "cannot infer type"):
@@ -2135,6 +2164,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				c.sharedArgMismatches(x, ts, len(cs), func(k int) (*callee, func(int) types.Type) {
 					return &cs[k].callee, func(i int) types.Type { return cs[k].params[i] }
 				})
+				c.unresolvedRefsOf(x)
 			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
 			} else if uninferred {
 				// As kotlinc, which doesn't report the ambiguity of
@@ -2146,6 +2176,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				// generic argument call, foo(id(X)) of foo(MyEnum1) and
 				// foo(MyEnum2): as in K2, the name resolves to nothing,
 				// not the call to several candidates.
+			} else if c.refArgFailsAll(x, len(match), func(k, i int) types.Type { return match[k].sys.apply(match[k].params[i]) }) {
+				c.ambiguousLambdas(x)
+				return types.InvalidType
 			} else {
 				c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take (%s)", len(match), name, strings.Join(names, ", "))
 				c.ambiguities++
@@ -3966,7 +3999,10 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 				c.sharedArgMismatches(x, ts, len(cs), func(k int) (*callee, func(int) types.Type) {
 					return &cs[k], func(i int) types.Type { return cs[k].argType(i, x.Args) }
 				})
+				c.unresolvedRefsOf(x)
 			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
+			} else if c.refArgFailsAll(x, len(match), func(k, i int) types.Type { return match[k].argType(i, x.Args) }) {
+				c.ambiguousLambdas(x)
 			} else {
 				c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take (%s)", len(match), cs[0].f.Name, strings.Join(names, ", "))
 				c.ambiguities++
@@ -5669,6 +5705,68 @@ func approxCaptures(t types.Type) types.Type {
 // receiver and no it, f { append("") } of f(StringBuilder.() -> Int) and
 // f(StringBuilder.() -> String). Not one that was checked to choose by
 // its result (see byLambdaResult) and fits no candidate.
+// refArgFailsAll reports whether a callable reference argument of call
+// x, whose n candidates its other arguments leave, fits none of them,
+// param(k, i) giving the k-th's parameter type for argument i, and then
+// checks it against the first's: as K2, for which such a reference makes
+// each candidate inapplicable, which it doesn't report apart from the
+// reference's own errors. n(::two) of n(() -> Unit) and n((Int) -> Unit)
+// is two's INAPPLICABLE_CANDIDATE, and n(::unresolved) its
+// UNRESOLVED_REFERENCE, not an ambiguity.
+func (c *Checker) refArgFailsAll(x *syntax.Call, n int, param func(k, i int) types.Type) bool {
+	if n < 2 || len(c.pclaRuns) > 0 {
+		return false
+	}
+	for i, a := range x.Args {
+		l, ok := a.(*syntax.Lambda)
+		if !ok || l.Ref == nil {
+			continue
+		}
+		fails := true
+		for k := range n {
+			p := param(k, i)
+			if p.HasVars() || p.HasParams() || !p.Flex().NonNull().IsFunc() {
+				fails = false
+				break
+			}
+			m := len(c.errs)
+			c.lambda(l, p)
+			failed := len(c.errs) > m
+			c.errs = c.errs[:m]
+			if !failed {
+				fails = false
+				break
+			}
+		}
+		if fails {
+			c.lambda(l, param(0, i))
+			return true
+		}
+	}
+	return false
+}
+
+// unresolvedRefsOf reports the callable reference arguments of call x,
+// none of whose candidates takes its arguments, that name nothing: as K2,
+// which resolves them all the same, o(::unresolved) of o(Int) and
+// o(String) is their UNRESOLVED_REFERENCE too.
+func (c *Checker) unresolvedRefsOf(x *syntax.Call) {
+	if len(c.pclaRuns) > 0 {
+		return
+	}
+	for _, a := range x.Args {
+		l, ok := a.(*syntax.Lambda)
+		if !ok || l.Ref == nil || l.T.K != types.Invalid {
+			continue
+		}
+		n := len(c.errs)
+		c.lambda(l, noWant)
+		c.errs = append(c.errs[:n], slices.DeleteFunc(slices.Clone(c.errs[n:]), func(e *syntax.Error) bool {
+			return e.Name != "UNRESOLVED_REFERENCE" || e.Pos != l.Ref.NameP && e.Pos != l.P
+		})...)
+	}
+}
+
 func (c *Checker) ambiguousLambdas(x *syntax.Call) {
 	for _, a := range x.Args {
 		if l, ok := a.(*syntax.Lambda); ok && l.Ref == nil && !l.Anon && l.T.K == types.Invalid && l != c.resultChecked {

@@ -845,7 +845,26 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			forms = append(forms, staticForm(ps))
 		}
 		if len(forms) == 0 {
-			c.errorf(p, "NONE_APPLICABLE", "type mismatch: %s needs a receiver of type %s, but (%s) -> %s was expected",
+			// As K2, the one candidate's inapplicability, or, outside a
+			// call's arguments, its mismatch with the type expected of
+			// it, and of several, none applicable: take(B::foo) of an
+			// A.foo() for an (A) -> Unit (callableReference/function/
+			// extensionToSupertype.kt).
+			k := len(c.refFuns(r, recvType, static, false))
+			if cls := c.classOf(recvType); cls != nil && c.memberProp(cls, r.Name) != nil {
+				k++
+			}
+			if c.hasExtProp(r.Name, recvType) {
+				k++
+			}
+			name, at := "NONE_APPLICABLE", p
+			if k == 1 {
+				name, at = "INAPPLICABLE_CANDIDATE", r.NameP
+				if m := c.lambdaMismatch(x); m != "ARGUMENT_TYPE_MISMATCH" && syntax.Expr(x) != c.lambdaTail {
+					name = m
+				}
+			}
+			c.errorf(at, name, "type mismatch: %s needs a receiver of type %s, but (%s) -> %s was expected",
 				refString(r), recvType, typesString(ps), w.ret)
 			return nil, types.InvalidType, false
 		}

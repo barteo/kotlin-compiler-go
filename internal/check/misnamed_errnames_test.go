@@ -99,6 +99,47 @@ fun t() {
     bar { s: String -> 1 }
 }
 `, Options{}, []string{"9:NONE_APPLICABLE"}},
+		// A reference whose receiver the expected type's doesn't take:
+		// its one candidate's inapplicability, or outside a call its
+		// mismatch, and of several, none applicable
+		// (callableReference/function/extensionToSupertype.kt).
+		{"reference of a narrower receiver", `
+interface A
+interface B : A { fun mem() {} }
+fun A.foo() {}
+fun A.ov() {}
+fun A.ov(i: Int) {}
+fun one(f: (A) -> Unit) {}
+fun take(f: (A) -> Unit) {}
+fun take(f: () -> Unit) {}
+fun t() {
+    one(B::foo)
+    one(B::ov)
+    one(B::mem)
+    take(B::foo)
+    val v: (A) -> Unit = B::foo
+}
+`, Options{}, []string{"11:INAPPLICABLE_CANDIDATE", "12:NONE_APPLICABLE", "13:INAPPLICABLE_CANDIDATE", "14:INAPPLICABLE_CANDIDATE", "15:INITIALIZER_TYPE_MISMATCH"}},
+		// A reference none of the candidates takes is its own error, not
+		// the call's, where they differ only in its parameter.
+		{"reference that fits no candidate", `
+fun two(a: Int, b: Int) {}
+fun n(f: () -> Unit) {}
+fun n(f: (Int) -> Unit) {}
+fun p(f: () -> Unit) {}
+fun p(i: Int) {}
+fun m(a: Int, f: () -> Unit) {}
+fun m(a: String, f: () -> Unit) {}
+fun o(a: Int) {}
+fun o(a: String) {}
+fun t() {
+    n(::two)
+    n(::bad)
+    p(::bad)
+    m(1, ::bad)
+    o(::bad)
+}
+`, Options{}, []string{"12:INAPPLICABLE_CANDIDATE", "13:UNRESOLVED_REFERENCE", "14:UNRESOLVED_REFERENCE", "15:NONE_APPLICABLE", "15:UNRESOLVED_REFERENCE", "16:NONE_APPLICABLE", "16:UNRESOLVED_REFERENCE"}},
 		// K2's declaration checkers' names.
 		{"abstract function in a class that isn't abstract", `
 class C {
