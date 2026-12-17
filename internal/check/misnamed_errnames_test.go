@@ -26,6 +26,20 @@ fun f(c: G<*>, d: G<out String>, i: G<StringBuilder>) {
     i.x.plus("!")
 }
 `, Options{}, []string{"4:NONE_APPLICABLE", "6:UNRESOLVED_REFERENCE"}},
+		// A lambda whose expected type is a class type that isn't a
+		// function type: the parameters it can't infer are of an error
+		// type whose members K2 reports, an operator included, for which
+		// it finds the standard library's Comparable<T>.compareTo, which
+		// isn't one (samConversions/kotlinSam.kt, whose minimal standard
+		// library has none: UNRESOLVED_REFERENCE).
+		{"lambda for an interface that isn't a fun interface", `
+interface W { val x: Int }
+fun foo(m: W) {}
+fun main() {
+    foo { x -> x > 1 }
+    foo { x -> x.bar() }
+}
+`, Options{}, []string{"5:ARGUMENT_TYPE_MISMATCH", "5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:OPERATOR_MODIFIER_REQUIRED", "6:ARGUMENT_TYPE_MISMATCH", "6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "6:UNRESOLVED_REFERENCE"}},
 		// K2's declaration checkers' names.
 		{"abstract function in a class that isn't abstract", `
 class C {

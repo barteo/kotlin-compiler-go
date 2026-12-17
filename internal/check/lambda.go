@@ -47,6 +47,12 @@ type lambdaWant struct {
 	// other results: [] of id(l@{ if (b) return@l []; [1] }) is a Set<Int>.
 	boundRet bool
 	recover  bool // checking after an error: unknown parameters are not reported
+	// noFunc is set when the expected type is a class type, without the
+	// call's variables, that isn't a function type, foo1 { x -> } for a
+	// class or an interface that isn't a fun interface: as K2, the
+	// parameters it can't infer are of an error type whose members it
+	// reports, x > 1 (samConversions/kotlinSam.kt).
+	noFunc bool
 	prop     bool // a callable reference must name a property: see kpropRef
 	prop1    bool // with prop: the expected type is a KProperty1, which has a receiver
 	kprop    bool // a callable reference to a property may be a KProperty object
@@ -244,6 +250,8 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		// kotlin.Function<R> gives a lambda its result type alone, as
 		// in K2: val f: Function<Int> = { "" } is a RETURN_TYPE_MISMATCH.
 		w.ret, w.check = r, true
+	} else if nw := want.Flex().NonNull(); nw.K == types.Class && !nw.IsFunc() && !want.HasVars() && x.Ref == nil {
+		w.noFunc = true
 	}
 	wantRet := noWant // the result type expected, which an anonymous function may declare otherwise
 	if w.check {
@@ -755,7 +763,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 					// A placeholder, of (unresolved) -> Float, as the
 					// implicit it's: its members are unresolved.
 					t = params[i]
-				} else if w.known || pclaResult {
+				} else if w.known || pclaResult || w.noFunc && name == "CANNOT_INFER_VALUE_PARAMETER_TYPE" {
 					t = errorNotNull
 				}
 			}
