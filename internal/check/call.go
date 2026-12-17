@@ -2202,9 +2202,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				// noInferMismatch): 1.test2("").
 				c.assignable(best.ext, want, syntax.StartPos(x), "TYPE_MISMATCH")
 			} else {
-				c.assignable(best.ext, want, x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+				c.recvAssignable(best.ext, want, x.Fun.Pos())
 				c.pclaRecvMismatch(x, best.ext, want, n)
-				if len(c.errs) > n && !delegateCall(x) && c.recvFirstMismatch(x, best, ts) {
+				if len(c.errs) > n && c.errs[n].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" && !delegateCall(x) && c.recvFirstMismatch(x, best, ts) {
 					// As K2, which fixes the variables to the receiver
 					// first, the arguments that don't fit are wrong.
 					c.errs = slices.Delete(c.errs, n, n+1)
@@ -3735,7 +3735,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 		}
 		if best.ext.K != types.Invalid {
 			n := len(c.errs)
-			c.assignable(best.ext, best.f.Recv, x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+			c.recvAssignable(best.ext, best.f.Recv, x.Fun.Pos())
 			c.pclaRecvMismatch(x, best.ext, best.f.Recv, n)
 		}
 	} else {
@@ -3825,7 +3825,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 					}
 				}
 				if best.ext.K != types.Invalid {
-					c.assignable(best.ext, best.f.Recv, x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+					c.recvAssignable(best.ext, best.f.Recv, x.Fun.Pos())
 				}
 			}
 		}
@@ -5895,4 +5895,16 @@ func (s *system) lambdaTyped(t types.Type) bool {
 		}
 	}
 	return false
+}
+
+// recvAssignable reports a receiver of type t that the receiver type
+// recv of a call's candidate doesn't take: UNSAFE_CALL if t's non-null
+// version would be, z.bar() of a z: T? for a fun T.bar() of a T's, as in
+// K2, else UNRESOLVED_REFERENCE_WRONG_RECEIVER.
+func (c *Checker) recvAssignable(t, recv types.Type, p syntax.Pos) {
+	if types.MayBeNull(t) && !t.P && !c.subtype(t, recv) && c.subtype(t.NonNull(), recv) {
+		c.errorf(p, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", t)
+		return
+	}
+	c.assignable(t, recv, p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
 }

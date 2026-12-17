@@ -458,6 +458,18 @@ fun test() {
     takeInt(run { bar = 4 })
 }
 `, Options{}, []string{"6:RETURN_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH"}},
+		// A receiver of a nullable type whose non-null version an
+		// extension's receiver type takes is an unsafe call, also where
+		// that type is a type parameter that may be null.
+		{"nullable receiver of a type parameter's extension", `
+class A<T : CharSequence?, E2 : T?> {
+    fun T.bar() {}
+    fun foo(y: E2, z: T?) {
+        y.bar()
+        z.bar()
+    }
+}
+`, Options{}, []string{"5:UNSAFE_CALL", "6:UNSAFE_CALL"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
