@@ -2059,9 +2059,10 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 				// with(A()) { Test1()() } for a Test1 : context(A) () -> Unit.
 				return c.invokeValue(x, st, want, sink)
 			}
-		} else if m, ok := x.Fun.(*syntax.Member); ok && m.Paren {
+		} else if m, ok := x.Fun.(*syntax.Member); ok && m.Paren || c.opExtension(ft, "invoke", x.Args...) {
 			// (a?.b)(v): invoke on a value that may be null, an
-			// extension of a nullable receiver's.
+			// extension of a nullable receiver's, as tp() of a tp: A
+			// for an operator fun <T> T.invoke() is.
 			if t, ok := c.invokeOp(x, ft, want, sink); ok {
 				return t
 			}

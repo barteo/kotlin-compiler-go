@@ -404,6 +404,18 @@ fun t4(t: Tr<out Int>) { t.v++ }
 fun t5(t: Tr<out Int?>) { t.v++ }
 `, Options{}, []string{"3:SETTER_PROJECTED_OUT", "4:SETTER_PROJECTED_OUT", "5:NONE_APPLICABLE", "6:SETTER_PROJECTED_OUT",
 			"7:SETTER_PROJECTED_OUT", "7:UNSAFE_CALL"}},
+		// A value of a type parameter, which may be null, invoked by an
+		// invoke extension of a nullable receiver: its type argument
+		// isn't reified, at the value.
+		{"implicit invoke of a type parameter's value", `
+inline operator fun <reified T> T.invoke(): T = this
+class H { val p: Int = 1 }
+inline operator fun <reified T> Int.invoke(x: T) {}
+fun <A> main(tp: A, h: H) {
+    tp()
+    h.p(tp)
+}
+`, Options{}, []string{"6:TYPE_PARAMETER_AS_REIFIED", "7:TYPE_PARAMETER_AS_REIFIED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
