@@ -695,6 +695,18 @@ fun f(x: String, y: Boolean, b: Boolean) {
 }
 `, Options{}, []string{"4:CONDITION_TYPE_MISMATCH", "4:INCOMPATIBLE_TYPES", "4:WRONG_CONDITION_SUGGEST_GUARD",
 			"8:CONFUSING_BRANCH_CONDITION_ERROR"}},
+		// A local inline function in an inline function is both; this++
+		// in an inline inc() still calls it.
+		{"local and recursive inline functions", `
+inline fun topLevelInlineFun() {
+    inline fun localInlineFun() {}
+    localInlineFun()
+}
+inline operator fun <T, V> Function1<T, V>.inc() : Function1<T, V> {
+    return this++
+}
+`, Options{}, []string{"3:NOT_YET_SUPPORTED_IN_INLINE", "3:NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION",
+			"7:RECURSION_IN_INLINE", "7:VARIABLE_EXPECTED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

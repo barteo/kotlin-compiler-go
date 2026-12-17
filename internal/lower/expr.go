@@ -1438,13 +1438,25 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 				l.errorLater(l.pos(pd), "illegal variable declaration in 'when' subject; only 'val' variables with initializers are allowed")
 			}
 			id := child(pd, psi.KindIDENTIFIER)
-			if id.Valid() {
+			var recv psi.NodeRef // val T.a: the receiver type
+			if c := prev(id); id.Valid() && c.NumericKind() == psi.KindDOT && prev(c).NumericKind() == psi.KindTYPE_REFERENCE {
+				recv = prev(c)
+			}
+			switch {
+			case recv.Valid():
+				// when (val Int.a = e): as K2, which declares no a.
+				l.errorLater(l.pos(recv), "local extension properties are not allowed")
+			case id.Valid():
 				w.SubjVar, w.SubjVarP, w.SubjUnnamed = ident(id), l.pos(id), id.Text() == "_"
-			} else if e := child(pd, psi.KindERROR_ELEMENT); unnamedSubject(pd) {
-				l.errorLater(l.pos(e), "expecting property name or receiver type")
+			default:
+				if e := child(pd, psi.KindERROR_ELEMENT); unnamedSubject(pd) {
+					l.errorLater(l.pos(e), "expecting property name or receiver type")
+				}
 			}
 			l.prov[WhenSubject{w}] = pd.ID()
-			if t := child(pd, psi.KindTYPE_REFERENCE); t.Valid() {
+			if recv.Valid() {
+				// Its type is the one after the name, which K2 ignores.
+			} else if t := child(pd, psi.KindTYPE_REFERENCE); t.Valid() {
 				w.SubjType = l.typeRef(t)
 			} else if noInit {
 				l.errorLater(l.pos(id), "this variable must either have an explicit type or be initialized")

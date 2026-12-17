@@ -2649,6 +2649,10 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		// absence it reports too.
 		if tt := c.value(th, noWant); tt.K != types.Invalid && !builtinIncDec(tt) && !c.hasFun(tt.NonNull(), opNames[u.Op], &syntax.Call{}) {
 			c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, tt)
+		} else if tt.K != types.Invalid && !builtinIncDec(tt) && c.state.fn != nil && c.state.fn.Name == opNames[u.Op] {
+			// The inline inc() that this++ is in calls itself
+			// (RECURSION_IN_INLINE).
+			c.opCall(u.P, checked(th, tt), opNames[u.Op], nil, noWant)
 		}
 		return types.InvalidType
 	}
