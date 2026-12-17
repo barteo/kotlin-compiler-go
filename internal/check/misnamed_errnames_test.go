@@ -521,6 +521,30 @@ class Buildee<TV> {
 fun Buildee<TargetType>.consumeBuildeeReceiver() {}
 fun <PTV> build(instructions: Buildee<PTV>.() -> Unit): Buildee<PTV> = Buildee<PTV>().apply(instructions)
 `, Options{}, []string{"10:ARGUMENT_TYPE_MISMATCH", "10:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "5:ARGUMENT_TYPE_MISMATCH", "5:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		// A call's result that is the receiver of another call keeps
+		// the captures of its own receiver's projections, as in K2
+		// (tests/renderingOfTypesWithSameName.kt); stored in a val, or
+		// read from the same receiver, it fits.
+		{"captures of a call's result as a receiver", `
+fun test(mapper: Mapper.Impl<*, *>, out: Out<*>, o2: Out<String>, m2: Mapper.Impl<out String, *>, m3: Mapper.Impl<String, Foo<Out<String>>>) {
+    mapper.get().bar(out)
+    mapper.get().bar(o2)
+    m2.get().bar(o2)
+    m3.get().bar(o2)
+    val g = mapper.get()
+    g.bar(out)
+    mapper.get().bar(mapper.get().arg2)
+}
+interface Out<out T> { val arg: T }
+abstract class Foo<out R> {
+    fun bar(arg: @UnsafeVariance R) {}
+    val arg2: R get() = TODO()
+}
+sealed interface Mapper<out E> {
+    sealed interface Impl<out I, F : Foo<Out<I>>> : Mapper<F>
+    fun get(): E
+}
+`, Options{}, []string{"3:ARGUMENT_TYPE_MISMATCH", "4:ARGUMENT_TYPE_MISMATCH", "5:ARGUMENT_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

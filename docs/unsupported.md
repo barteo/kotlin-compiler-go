@@ -1137,12 +1137,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   setter's, takes `Nothing` for an invariant argument that a star or an
   `in` projection captures (`setW(w)` of a `KC<in String>`); a Kotlin
   property's assignment keeps the projection, as K2 approximates it.
-  A call's result is approximated too where it is the receiver of
-  another call, where K2 keeps its captures: `mapper.get().bar(out)` of
-  a `Mapper.Impl<*, *>`, whose `get()` is a `Foo<Out<I>>`, takes any
-  `Out<*>`, where K2's `bar` takes only an `Out` of the capture of `I`
-  (`tests/renderingOfTypesWithSameName.kt`); stored in a `val` first,
-  K2 takes it too.
+  A call's result that is the receiver of another call keeps its
+  captures, as in K2, only where the call is a member's whose result is
+  its class's type parameter: `mapper.get().bar(out)` of a
+  `Mapper.Impl<*, *>`, whose `get()` is a `Foo<Out<I>>`, takes only an
+  `Out` of the capture of `I`.
 - Of K2's captured types, `kc` has only those of reading an explicit
   backing field through a stable receiver whose type projects the
   field's type parameters, `o.num` for an `o: C<*>`: the receiver is
