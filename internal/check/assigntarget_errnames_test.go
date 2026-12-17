@@ -58,3 +58,51 @@ fun <T : Any> f2(a: T) { val x by a }
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestLambdaValueParamMismatch checks a lambda assigned or returned
+// whose declared parameter types don't fit the function type expected
+// of it: as K2, a mismatch of the whole value, as an initializer's, not
+// of its parameters, which an argument's is
+// (initializerTypeMismatchWithLambdaAndOuterTvInPCLA.kt).
+func TestLambdaValueParamMismatch(t *testing.T) {
+	got := checkErrorNames(t, `class Box<T> {
+    var prop: (T, Int) -> Unit = { _, _ -> }
+    fun get(lam: (T, Int) -> Unit) {}
+}
+fun f(b: Box<Int>) {
+    b.prop = { x: Int, y: String -> }
+    b.get { x: Int, y: String -> }
+}
+fun r1(): (Int, Int) -> Unit = { x: Int, y: String -> }
+`)
+	want := []string{
+		"6:ASSIGNMENT_TYPE_MISMATCH",
+		"7:EXPECTED_PARAMETER_TYPE_MISMATCH",
+		"9:RETURN_TYPE_MISMATCH",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// TestBuilderLocalLambdaIt checks a lambda that initializes a local in a
+// builder's lambda and can't infer a call's type argument: as K2, which
+// postpones it with the builder's variables, its implicit parameter
+// isn't inferred either (pcla/buildListToUpperBoundForbidden.kt).
+func TestBuilderLocalLambdaIt(t *testing.T) {
+	got := checkErrorNames(t, `fun a1() { buildList { val foo = { first() }; add(0, foo) } }
+fun a5() { buildList { add(0, { first() }) } }
+fun a6() { val foo = { emptyList() } }
+`)
+	want := []string{
+		"1:CANNOT_INFER_IT_PARAMETER_TYPE",
+		"1:CANNOT_INFER_PARAMETER_TYPE",
+		"1:CANNOT_INFER_PARAMETER_TYPE",
+		"2:CANNOT_INFER_PARAMETER_TYPE",
+		"2:CANNOT_INFER_PARAMETER_TYPE",
+		"3:CANNOT_INFER_PARAMETER_TYPE",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

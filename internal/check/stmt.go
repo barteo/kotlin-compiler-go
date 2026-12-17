@@ -842,6 +842,7 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		nerrs := len(c.errs)
 		t = types.ApproxFlexNothing(c.value(s.Init, noWant))
 		c.elvisFull = nil
+		c.pclaInitLambda(s.Init)
 		uninferred = c.uninferredValue(s.Init, t, nerrs)
 		if d, ok := c.smartCastFrom(s.Init, t); ok && s.Mutable {
 			// As kotlinc's, var x = y, for a y smart cast, is of y's

@@ -121,7 +121,7 @@ type lowerer struct {
 	missingOps map[syntax.Expr]bool
 	// illegalSels are File.IllegalSelectors.
 	illegalSels map[syntax.Expr]bool
-	anonFuns   int
+	anonFuns    int
 
 	// hoisted are the ANNOTATED_EXPRESSIONs whose annotations were
 	// lowered as their statement's.

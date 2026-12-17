@@ -450,3 +450,36 @@ func lambdaGiven(x *syntax.Call, f *types.FunSym) map[*types.TypeParamSym]bool {
 	})
 	return given
 }
+
+// pclaInitLambda records x, the initializer of a local declared without
+// a type in a builder's lambda, if it is a lambda that declares no
+// parameters, for pclaItErrors.
+func (c *Checker) pclaInitLambda(x syntax.Expr) {
+	l, ok := x.(*syntax.Lambda)
+	r := c.pclaRun()
+	if !ok || l.Anon || l.Arrow || len(l.Params) > 0 || l.Body == nil || r == nil || len(r.checking) == 0 {
+		return
+	}
+	if r.initLambdas == nil {
+		r.initLambdas = map[*syntax.Lambda][]*syntax.Lambda{}
+	}
+	outer := r.checking[len(r.checking)-1]
+	r.initLambdas[outer] = append(r.initLambdas[outer], l)
+}
+
+// pclaItErrors follows K2 where a lambda that pclaInitLambda recorded in
+// l, a lambda of run r whose errors its commit settled, can't infer a
+// call's type argument in its body, val foo = { first() } in
+// buildList { }: K2 postpones the lambda with the builder's variables,
+// whose parameters, an implicit it or none, it then can't infer either.
+func (c *Checker) pclaItErrors(r *stubRun, l *syntax.Lambda) {
+	for _, x := range r.initLambdas[l] {
+		in := func(e *syntax.Error) bool {
+			return e.Name == "CANNOT_INFER_PARAMETER_TYPE" && posBefore(x.P, e.Pos) && posBefore(e.Pos, x.Body.End)
+		}
+		if msg := "cannot infer type for implicit value parameter 'it'. Specify it explicitly."; slices.ContainsFunc(c.errs, in) && !c.hasErrorAt(x.P, msg) {
+			c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "%s", msg)
+		}
+	}
+	delete(r.initLambdas, l)
+}
