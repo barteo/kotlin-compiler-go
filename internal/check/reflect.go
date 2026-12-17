@@ -269,8 +269,10 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 		// Array<Int?> and Array<Array<Any?>?>, not Array<T> or
 		// Array<List<String>>.
 		if args != nil && !classLitArray(t) { // Array::class is fine
+			// Of its type all the same, as K2: KClass<Array<Any>> of
+			// Array<*>::class is a mismatch too.
 			c.errorf(ref.P, "CLASS_LITERAL_LHS_NOT_A_CLASS", "only classes are allowed on the left hand side of a class literal")
-			return types.InvalidType
+			return t
 		}
 		return t
 	}

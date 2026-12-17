@@ -2076,6 +2076,13 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		}
 		x.Recv = false
 	}
+	if x.Recv && ft.K == types.Class && isKProperty(ft.C) {
+		// r.(Int::x)() of a property's reference: its invoke takes no
+		// receiver either, as K2.
+		c.errorf(x.P, "NO_RECEIVER_ALLOWED", "no receiver can be passed to a value of type %s", ft)
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if !ft.IsFunc() {
 		if !types.MayBeNull(ft) || ft.P {
 			if t, ok := c.invokeOp(x, ft.NonNull(), want, sink); ok {

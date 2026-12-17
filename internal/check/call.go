@@ -3533,7 +3533,10 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 		if cl := cands[0]; cl.given == nil {
 			c.missingArgsUninferred(x, cl.f, cl.tparams, want.K != types.Invalid, nil)
 		}
-		if x.Names == nil && len(x.TypeArgs) == 0 {
+		// With type arguments as well, X<String> { "e" } of
+		// X<V>(provider: () -> V, b: Boolean): a parameter of a type
+		// parameter's type expects nothing here.
+		if x.Names == nil && (len(x.TypeArgs) == 0 || len(x.TypeArgs) == len(cands[0].tparams)) {
 			c.partialArgs(x, cands[0].f)
 			return
 		}

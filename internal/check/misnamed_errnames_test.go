@@ -164,6 +164,51 @@ fun t() {
     }
 }
 `, Options{}, []string{"8:SMARTCAST_IMPOSSIBLE"}},
+		// A trailing lambda goes to the last parameter, of a constructor
+		// with type arguments as well.
+		{"trailing lambda of a call missing a parameter", `
+class X<V>(provider: () -> V, trackValue: Boolean)
+val c = X<String> { "e" }
+`, Options{}, []string{"3:ARGUMENT_TYPE_MISMATCH", "3:NO_VALUE_FOR_PARAMETER"}},
+		{"implicit receiver of a type parameter of a nullable bound", `
+fun <T : String?> T.foo() {
+    length
+}
+`, Options{}, []string{"3:UNSAFE_CALL"}},
+		{"receiver passed to a property's reference", `
+val <T> T.x get(): Int = 10
+fun rain() {
+    5.(Int::x)()
+}
+`, Options{}, []string{"4:NO_RECEIVER_ALLOWED"}},
+		{"nullable receiver of a primitive without the property", `
+fun v(x: Int?, c: Char?) {
+    x.length
+    c.code
+}
+`, Options{}, []string{"3:UNRESOLVED_REFERENCE", "4:UNSAFE_CALL"}},
+		{"array class literal of another type", `
+import kotlin.reflect.KClass
+fun f5(): KClass<Array<Any>> = Array<*>::class
+`, Options{}, []string{"3:CLASS_LITERAL_LHS_NOT_A_CLASS", "3:RETURN_TYPE_MISMATCH"}},
+		// A smart cast in a lambda of a var that the code after it
+		// assigns, or of its property.
+		{"smart cast in a lambda of a var assigned after it", `
+class Stable(val x: String? = "")
+fun invokeLater(body: () -> Unit) {}
+fun f() {
+    var s: String? = ""
+    var b = Stable()
+    invokeLater {
+        s as String
+        s.length
+        b.x as String
+        b.x.length
+    }
+    s = null
+    b = Stable()
+}
+`, Options{}, []string{"11:SMARTCAST_IMPOSSIBLE", "9:SMARTCAST_IMPOSSIBLE"}},
 		// K2's declaration checkers' names.
 		{"abstract function in a class that isn't abstract", `
 class C {
