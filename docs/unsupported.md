@@ -575,9 +575,11 @@ own tests.
   common code, compiled by either compiler, resolves it. It differs from `kotlinc`'s in
   these shapes (the conformance tests' gaps are listed in
   `bench/results/`):
-  - `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT` doesn't compare the arguments
-    of an annotation on a Java class that an actual typealias expands
-    to (`typealiasToJavaWithAnnotationArgument`).
+  - `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT` compares the arguments of an
+    annotation on a Java source class that an actual typealias expands
+    to only where they are integral, `Boolean`, `Char` or `String`
+    constants, or arrays of them, not floating-point numbers, enum
+    entries, class literals or annotations.
   - An actual property or class `@Deprecated(level = HIDDEN)` hides the
     expect one from common code too; an actual function doesn't
     (`deprecatedAnnotationOnlyOnActual_useInCommon`).
