@@ -655,6 +655,12 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			c.errorf(p, "UNSUPPORTED", "references to variables aren't supported yet")
 			return nil, types.InvalidType, false
 		}
+		if slices.ContainsFunc(c.uninitParams, func(q *syntax.Param) bool { return q.Name == r.Name && q.Sym != nil }) && c.unqualifiedRefCands(r, 0) == 0 {
+			// fun f(g: () -> Unit = ::g): as K2, a parameter, in scope
+			// in its own default value, of no function of its name.
+			c.errorf(p, "UNSUPPORTED", "references to variables aren't supported yet")
+			return nil, types.InvalidType, false
+		}
 		// Only a Kotlin fun interface has a constructor to refer to.
 		if cls := c.lookupClass(r.Name); c.javaSAMIface(cls) {
 			c.errorf(p, "JAVA_SAM_INTERFACE_CONSTRUCTOR_REFERENCE", "Java SAM interface constructor references are prohibited: %s", refString(r))
@@ -1106,6 +1112,17 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				}
 				if k > 1 {
 					c.noneApplicableRef(n, p, r, k)
+				} else if name := c.lambdaMismatch(x); name != "ARGUMENT_TYPE_MISMATCH" && !oneCtx && syntax.Expr(x) != c.lambdaTail {
+					// The one candidate, which K2 resolves the reference
+					// to outside a call's arguments and lambdas' results:
+					// its mismatch with the type expected of it,
+					// val f: (String) -> A = ::A of a class A().
+					for _, e := range c.errs[n:] {
+						if e.Name == "INAPPLICABLE_CANDIDATE" && e.Pos == p {
+							e.Name = name
+							e.Msg = fmt.Sprintf("type mismatch: %s doesn't fit the type expected of it", refString(r))
+						}
+					}
 				}
 				if oneCtx {
 					// One of several candidates is left by their context

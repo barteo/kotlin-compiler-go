@@ -161,6 +161,96 @@ fun test() {
     NE::class
 }
 `, rich, []string{"4:NON_ERROR_GET_CLASS_CALL", "5:NON_ERROR_GET_CLASS_CALL"}},
+		// As kotlinc, a when subject variable may be annotated, and its
+		// annotations are resolved; other modifiers are a syntax error.
+		{"annotated when subject variable", `
+fun foo() = 1
+fun test() {
+    when (@Suppress("x") val x = foo()) { 1 -> x }
+    when (@Unresolved val y = foo()) { 1 -> y }
+}
+`, Options{}, []string{"5:UNRESOLVED_REFERENCE"}},
+		// K2's names of a for loop's errors: the ambiguity of hasNext(),
+		// and a variable of another type than the elements.
+		{"for loop names", `
+class MyList { operator fun iterator(): MyIterator = TODO() }
+interface One
+interface Two
+class MyIterator : One, Two
+operator fun One.hasNext(): Boolean = TODO()
+operator fun Two.hasNext(): Boolean = TODO()
+operator fun Any.next(): Any = TODO()
+open class Base
+class Derived : Base()
+fun test(list: MyList, bases: Array<Base>) {
+    for (x in list) {}
+    for (d: Derived in bases) {}
+}
+`, Options{}, []string{"12:HAS_NEXT_FUNCTION_AMBIGUITY", "13:TYPE_MISMATCH"}},
+		// A nullable receiver of a value of extension function type.
+		{"nullable receiver of an extension function value", `
+fun bar(doIt: Int.() -> Int, i: Int?) {
+    i.doIt()
+    "".doIt()
+}
+`, Options{}, []string{"3:UNSAFE_IMPLICIT_INVOKE_CALL", "4:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		// Char() is its private constructor's, not Char(code: Int)'s.
+		{"Char()", `
+fun test() {
+    Char()
+    Char(65)
+}
+`, Options{}, []string{"3:INVISIBLE_REFERENCE"}},
+		// An override's setter more visible than the visibility it
+		// inherits.
+		{"override setter visibility", `
+abstract class A {
+    protected open var p: Int
+        get() = 1
+        set(value) {}
+}
+class B : A() {
+    override var p: Int
+        get() = 2
+        internal set(value) {}
+}
+`, Options{}, []string{"10:CANNOT_CHANGE_ACCESS_PRIVILEGE", "10:SETTER_VISIBILITY_INCONSISTENT_WITH_PROPERTY_VISIBILITY"}},
+		// A reference to the one function of its name that doesn't fit
+		// the type expected of it: K2 resolves it to that function,
+		// and reports the mismatch, except in a call's arguments.
+		{"one inapplicable callable reference", `
+class One
+fun two(x: Int) = Unit
+val t1: (String) -> One = ::One
+fun r1(): (String) -> Unit { return ::two }
+fun a() {
+    var f: (String) -> Unit = {}
+    f = ::two
+    f("")
+}
+fun take(f: (String) -> Unit) {}
+fun b() { take(::two) }
+`, Options{}, []string{"12:INAPPLICABLE_CANDIDATE", "4:INITIALIZER_TYPE_MISMATCH", "5:RETURN_TYPE_MISMATCH", "8:ASSIGNMENT_TYPE_MISMATCH"}},
+		// ::A of an interface: no constructor to refer to.
+		{"reference to an interface's constructor", `
+interface A
+fun main() {
+    val a = ::A
+}
+`, Options{}, []string{"4:UNRESOLVED_REFERENCE"}},
+		// A class's bound's type arguments are checked beside an
+		// unresolved bound.
+		{"bound violated beside an unresolved bound", `
+open class Foo
+class Bar<T : Foo>
+class Buzz<T> where T : Bar<Int>, T : Nioho
+`, Options{}, []string{"4:UNRESOLVED_REFERENCE", "4:UPPER_BOUND_VIOLATED"}},
+		// A parameter referred to in its own default value.
+		{"reference to a parameter in its default value", `
+fun test1(test2: () -> Unit = ::test2) {}
+private fun test2() {}
+fun test3(test4: () -> Unit = ::test4) {}
+`, Options{}, []string{"4:UNSUPPORTED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

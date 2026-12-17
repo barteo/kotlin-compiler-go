@@ -4154,6 +4154,19 @@ func (p *parser) parseWhen() Expr {
 	n.P = p.expect(WHEN).Pos
 	if p.at(LPAREN) {
 		p.next()
+		var annots []Annotation
+		if j := p.i; p.at(AT) {
+			for p.toks[j].Kind == AT {
+				j = p.annotationEnd(j)
+			}
+			if p.toks[j].Kind == VAL {
+				// when (@A val x = e): the annotations are the
+				// variable's, resolved as the subject's.
+				for p.at(AT) {
+					annots = append(annots, p.annotation())
+				}
+			}
+		}
 		if p.at(VAL) {
 			// when (val x = e): x is the subject, in scope in the branches.
 			p.next()
@@ -4167,6 +4180,7 @@ func (p *parser) parseWhen() Expr {
 			p.skipNL()
 		}
 		n.Subject = p.parseExpr()
+		p.annotate(n.Subject, annots)
 		p.expect(RPAREN)
 	}
 	p.skipNL()

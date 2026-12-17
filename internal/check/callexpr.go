@@ -243,7 +243,7 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		x.Builtin = types.NewString // String(): a new empty string
 		return types.StringType
 	}
-	if f := arrayFuns[name]; f != nil && (name != "String" || len(c.kotlinFuns(name, false)) == 0 ||
+	if f := arrayFuns[name]; f != nil && !c.primitiveCtorFirst(name, []*types.FunSym{f}, x) && (name != "String" && name != "Char" || len(c.kotlinFuns(name, false)) == 0 ||
 		c.mayTake(f, x) && c.takeTypes([]*types.FunSym{f}, x, c.argTypes(x))) {
 		// String(chars); the standard library has String(bytes),
 		// String(bytes, charset) and others. mayTake can't see the
@@ -296,6 +296,9 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		// goes on to the next level of scope: the standard
 		// library's with("") { } inside a class with.
 		fs = gs
+	}
+	if len(fs) > 0 && c.primitiveCtorFirst(name, fs, x) {
+		fs = nil
 	}
 	if (cls != nil || alias != nil) && len(fs) == 0 && c.ambiguousCtor(name) {
 		// import a.A.B, import a.D.B: B() is unresolved, as K2's.
@@ -1670,4 +1673,13 @@ func uninferredCallRecv(x syntax.Expr, errs []*syntax.Error) bool {
 		return false
 	}
 	return !slices.ContainsFunc(errs, func(e *syntax.Error) bool { return e.Name != "CANNOT_INFER_PARAMETER_TYPE" })
+}
+
+// primitiveCtorFirst reports whether call x of name, a primitive type
+// whose private constructor kotlinc's builtins declare, goes to that
+// constructor past functions fs of the name: Char() past Char(code: Int),
+// as K2, whose visibility error is nearer to fitting than a missing
+// argument.
+func (c *Checker) primitiveCtorFirst(name string, fs []*types.FunSym, x *syntax.Call) bool {
+	return len(x.Args) == 0 && c.primitiveCtor(name) != "" && !c.anyMayTake(fs, x)
 }

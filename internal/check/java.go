@@ -4696,6 +4696,12 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		if cls.Abstract {
 			kind, name := "an abstract class", "CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS"
 			switch {
+			case cls.Interface && x.FromRef:
+				// ::A of an interface: as K2, there's no constructor
+				// to refer to.
+				c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", cls.Name)
+				c.args(x, nil)
+				return types.InvalidType
 			case cls.Interface:
 				kind, name = "an interface", "INTERFACE_AS_FUNCTION"
 			case cls.Sealed:
