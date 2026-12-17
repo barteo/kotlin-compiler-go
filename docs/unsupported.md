@@ -995,9 +995,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   and the built-in `String?.plus` among them, and of the one candidate's
   type, as in K2: `r[1]` of a `T` is `MatchGroupCollection.get`'s,
   a `MatchGroup?`. In a builder's lambda whose system a call failed,
-  `Unresolved().apply { }` also reports `apply`'s `T` uninferred, and
-  `references[1] = v` of its value is a wrong receiver of
-  `StringBuilder.set`, where K2 reports `NO_SET_METHOD`
+  `Unresolved().apply { }` also reports `apply`'s `T` uninferred, which
+  K2 doesn't. As in K2, the first wrong receiver on a local of that
+  value, `references[1]`, fixes its type to the candidate's receiver
+  (`MatchGroupCollection`), on which the uses after it resolve; and
+  K2's `Double` that stands for an arithmetic operator's call that no
+  candidate applies to is followed only as the left side of `..`
   (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
 - `dynamic`, which only Kotlin/JS has, is `UNSUPPORTED` as in
   `kotlinc`'s JVM compiler. Of the calls on such a receiver, K2 checks
