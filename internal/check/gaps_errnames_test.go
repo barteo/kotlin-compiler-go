@@ -433,6 +433,18 @@ fun main() {
 }
 `, Options{}, []string{"10:TOO_MANY_ARGUMENTS", "10:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "7:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
 			"8:TOO_MANY_ARGUMENTS", "8:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "9:TOO_MANY_ARGUMENTS", "9:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		// A delegate's provideDelegate that is a property whose value
+		// is invoked is no operator, as a getValue that is.
+		{"provideDelegate property invoked", `
+interface A<T1>
+interface B<T2>
+val <X1> A<X1>.provideDelegate: B<X1> get() = TODO()
+operator fun <X2> B<X2>.invoke(x: Any?, y: Any?): String = TODO()
+fun foo(a: A<String>) {
+    val x1 by a
+}
+val top by object : A<Int> {}
+`, Options{}, []string{"7:NOT_FUNCTION_AS_OPERATOR", "9:NOT_FUNCTION_AS_OPERATOR"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
