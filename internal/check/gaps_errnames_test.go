@@ -487,6 +487,20 @@ class A {
     }
 }
 `, Options{}, []string{"10:NONE_APPLICABLE", "11:NONE_APPLICABLE", "12:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		// An anonymous function's context parameters are the leading
+		// parameters of a function type without contexts; one of
+		// another type is the function's mismatch.
+		{"anonymous function's contexts for leading parameters", `
+fun foo(f: suspend (String) -> Unit) {}
+fun foo2(f: (String) -> Unit) {}
+fun fooc(f: context(String) () -> Unit) {}
+fun bar() {
+    foo(context(s: String) suspend fun () {})
+    foo2(context(s: String) fun () {})
+    foo2(context(s: Int) fun () {})
+    fooc(context(s: Int) fun () {})
+}
+`, Options{}, []string{"6:ANONYMOUS_SUSPEND_FUNCTION", "8:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

@@ -627,7 +627,9 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				if p.Type == nil {
 					// A lambda the checker made, which only names them.
 				} else if pt := c.resolveType(p.Type); !c.subtype(t, pt) {
-					c.errorf(p.P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "expected context parameter of type %s", t)
+					// The function's mismatch, as K2 has it, not a
+					// parameter's.
+					c.errorf(x.P, c.lambdaMismatch(x), "type mismatch: the anonymous function's context parameter of type %s isn't the expected %s", pt, t)
 					ok = false
 				}
 			}
@@ -5619,6 +5621,11 @@ func (c *Checker) anonWant(x *syntax.Lambda, w *lambdaWant) bool {
 	} else if x.AnonRecv != nil != w.recv && !anonRecvParam(x, *w) && !anonParamRecv(x, *w) {
 		c.errorf(x.P, c.lambdaMismatch(x), "the anonymous function's receiver doesn't match the expected function type")
 		return false
+	} else if w.ctx == 0 && len(x.AnonCtx) > 0 && !w.recv && x.AnonRecv == nil && len(x.AnonCtx)+len(x.Params) == len(w.params) {
+		// Its context parameters are the leading parameters of the
+		// function type expected, as in K2: context(s: String) fun () {}
+		// for a (String) -> Unit.
+		w.ctx = len(x.AnonCtx)
 	} else if len(x.AnonCtx) != w.ctx && !c.leadingContexts(x, *w) && !anonParamRecv(x, *w) {
 		c.errorf(x.P, c.lambdaMismatch(x), "the anonymous function's context parameters don't match the expected function type")
 		return false
