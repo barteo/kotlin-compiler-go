@@ -40,6 +40,35 @@ fun main() {
     foo { x -> x.bar() }
 }
 `, Options{}, []string{"5:ARGUMENT_TYPE_MISMATCH", "5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:OPERATOR_MODIFIER_REQUIRED", "6:ARGUMENT_TYPE_MISMATCH", "6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "6:UNRESOLVED_REFERENCE"}},
+		// Candidates none of which takes the arguments are discriminated
+		// as applicable ones: the one that leaves no parameter to its
+		// default fails, not the call
+		// (resolve/overloadConflicts/varargsInDifferentPositions.kt).
+		{"inapplicable candidates by their defaults", `
+fun o(arg: String, vararg args: String) = 1
+fun o(arg: String, vararg args: String, flag: Boolean = true) = 2
+fun f(a: Int) = 1
+fun f(a: Int, b: Int = 2) = 2
+fun h(a: Int, b: String = "") = 1
+fun h(a: Int, c: Int = 2) = 2
+val t1 = o("", args = "")
+val t2 = f("")
+val t3 = h("")
+`, Options{}, []string{"10:ARGUMENT_TYPE_MISMATCH", "10:NONE_APPLICABLE", "8:ARGUMENT_TYPE_MISMATCH", "8:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR", "9:ARGUMENT_TYPE_MISMATCH"}},
+		// NONE_APPLICABLE reports apart the mismatches all its
+		// candidates share: the same argument's, of the same expected
+		// type (testsWithJava21/hiddenInDeclaringMethods.kt).
+		{"mismatches every candidate has", `
+fun <T> h(a: T, b: Int, c: String) = 1
+fun <T> h(a: T, b: String, c: String) = 2
+fun k(a: Char, b: Int, c: Boolean) = 1
+fun k(a: String, b: Int, c: Boolean) = 2
+fun t() {
+    h(1, true, 3)
+    k(1, 1, 1)
+    k(1, "", 2)
+}
+`, Options{}, []string{"7:ARGUMENT_TYPE_MISMATCH", "7:NONE_APPLICABLE", "8:ARGUMENT_TYPE_MISMATCH", "8:NONE_APPLICABLE", "9:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "9:NONE_APPLICABLE"}},
 		// K2's declaration checkers' names.
 		{"abstract function in a class that isn't abstract", `
 class C {

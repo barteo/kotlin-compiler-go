@@ -2132,6 +2132,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), name, strings.Join(names, ", "))
+				c.sharedArgMismatches(x, ts, len(cs), func(k int) (*callee, func(int) types.Type) {
+					return &cs[k].callee, func(i int) types.Type { return cs[k].params[i] }
+				})
 			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
 			} else if uninferred {
 				// As kotlinc, which doesn't report the ambiguity of
@@ -3960,6 +3963,9 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 			}
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), cs[0].f.Name, strings.Join(names, ", "))
+				c.sharedArgMismatches(x, ts, len(cs), func(k int) (*callee, func(int) types.Type) {
+					return &cs[k], func(i int) types.Type { return cs[k].argType(i, x.Args) }
+				})
 			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
 			} else {
 				c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take (%s)", len(match), cs[0].f.Name, strings.Join(names, ", "))
@@ -4147,6 +4153,15 @@ func (c *Checker) plainFailedBest(x *syntax.Call, cs []callee, ts []types.Type) 
 			}
 		}
 	}
+	if maximal == nil && len(maxes) > 1 {
+		// As K2, whose conflict resolver discriminates inapplicable
+		// candidates as applicable ones: of f(a: Int) and f(a: Int, b:
+		// Int = 2), f("") fails as the first, which leaves no parameter
+		// to its default.
+		if i := preferred(len(maxes), args, func(i int) *callee { return maxes[i] }); i >= 0 {
+			maximal = maxes[i]
+		}
+	}
 	return maximal
 }
 
@@ -4195,7 +4210,65 @@ func (c *Checker) failedBest(cs []*candidate, x *syntax.Call, ts []types.Type, p
 			maxes = append(maxes, cd)
 		}
 	}
-	return exactMax(maxes, func(cd *candidate) *callee { return &cd.callee })
+	if best := exactMax(maxes, func(cd *candidate) *callee { return &cd.callee }); best != nil {
+		return best
+	}
+	// As K2, whose conflict resolver discriminates inapplicable
+	// candidates as applicable ones: of f(a: Int) and f(a: Int, b: Int =
+	// 2), f("") fails as the first, which leaves no parameter to its
+	// default.
+	if i := preferred(len(maxes), x.Args, func(i int) *callee { return &maxes[i].callee }); i >= 0 && len(maxes) > 1 {
+		return maxes[i]
+	}
+	return nil
+}
+
+// sharedArgMismatches reports the argument mismatches that every one of
+// the n candidates has for call x, of argument types ts, that none of
+// them takes, cand(k) giving the k-th and its parameter type for an
+// argument: as K2, whose NONE_APPLICABLE reports apart the diagnostics
+// all its candidates share, the same argument's of the same expected
+// type. s.indexOf(1, 1, 1) of indexOf(Char, Int, Boolean) and
+// indexOf(String, Int, Boolean) is the last 1's mismatch too
+// (testsWithJava21/hiddenInDeclaringMethods.kt). Not of a parameter
+// whose type is still a variable's.
+func (c *Checker) sharedArgMismatches(x *syntax.Call, ts []types.Type, n int, cand func(k int) (*callee, func(i int) types.Type)) {
+	if n < 2 || len(c.pclaRuns) > 0 {
+		return
+	}
+	var shared []*syntax.Error
+	for k := range n {
+		cl, param := cand(k)
+		if cl.amap == nil && len(cl.f.Params) != len(x.Args) {
+			return
+		}
+		m := len(c.errs)
+		for i, t := range ts {
+			switch a := x.Args[i].(type) {
+			case *syntax.Lambda, *syntax.Checked:
+				continue
+			default:
+				if p := param(i); t.K != types.Invalid && !syntax.IsInvalid(a) && !p.HasVars() && !p.HasParams() {
+					c.argAssignable(t, p, x, cl, i)
+				}
+			}
+		}
+		var errs []*syntax.Error
+		for _, e := range c.errs[m:] {
+			if e.Name == "ARGUMENT_TYPE_MISMATCH" || e.Name == "NULL_FOR_NONNULL_TYPE" {
+				errs = append(errs, e)
+			}
+		}
+		c.errs = c.errs[:m]
+		if k == 0 {
+			shared = errs
+			continue
+		}
+		shared = slices.DeleteFunc(shared, func(e *syntax.Error) bool {
+			return !slices.ContainsFunc(errs, func(f *syntax.Error) bool { return f.Pos == e.Pos && f.Name == e.Name && f.Msg == e.Msg })
+		})
+	}
+	c.errs = append(c.errs, shared...)
 }
 
 // exactMax returns the one of the maximally specific candidates maxes,
