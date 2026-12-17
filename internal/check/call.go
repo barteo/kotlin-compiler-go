@@ -1302,6 +1302,12 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 	}
 	violated := false
 	why := "its type arguments aren't within their bounds"
+	// An extension's candidate, whose bounds K2 checks with its
+	// receiver: a type argument out of them is the receiver's mismatch,
+	// 1.buzz<String>() of a <T : Number> Int.buzz(). Not of a projected
+	// one, whose capture K2's resolution takes, but its checker doesn't:
+	// AbstractShapeBuilder<*, S> for B : AbstractShapeBuilder<B, S>.
+	ext := x.Ctor == nil && cd.f.Recv.K != types.Invalid && cd.ext.K != types.Invalid
 	for j, p := range cd.tparams {
 		t := targs[j]
 		if x.TypeArgs[j].Underscore || t.K == types.Invalid {
@@ -1313,6 +1319,12 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 			// which only a written type takes: X : C<T> for a B<out N>.
 			if b = s.final(cd.sub.ApplyParam(b)); !b.HasVars() && b.K != types.Invalid && !c.subtype(t, b) {
 				held = false
+				if ext && !c.markedBoundOnly(p, t, b) && (t.A == nil || !slices.ContainsFunc(t.A.List, func(a types.Arg) bool { return a.V != types.Inv })) {
+					if !c.hasErrorAt(x.Fun.Pos(), "candidate '") && !c.hasNamedErrorAt(x.Fun.Pos()) {
+						c.errorf(x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "candidate '%s' is inapplicable because of a receiver type mismatch. Actual receiver type is '%s'.", cd.f.Name, cd.ext)
+					}
+					return
+				}
 				if id, ok := x.Fun.(*syntax.Ident); ok && x.Ctor != nil && c.lookupAlias(id.Name) != nil {
 					// TA<Alpha, String, _>() of a typealias TA's class.
 					c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "type argument is not within its bounds in the expansion of typealias %s: type parameter '%s' must be subtype of '%s', but actual: '%s'", id.Name, p.Name, b, t)

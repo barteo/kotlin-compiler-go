@@ -231,6 +231,17 @@ class C {
 fun foo1(x: (String) -> Int) {}
 fun main() { foo1(C::bar) }
 `, Options{}, []string{"7:INAPPLICABLE_CANDIDATE"}},
+		{"extension's type argument out of its bounds", `
+fun <T : Number> Int.buzz() : Unit {}
+fun <T : Number> String.buzz2(t: T) : Unit {}
+class K { fun <T : Number> m() {} }
+fun test(k: K) {
+    1.buzz<String>()
+    "".buzz2<String>("")
+    k.m<String>()
+    with(1) { buzz<String>() }
+}
+`, Options{}, []string{"6:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "7:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "8:UPPER_BOUND_VIOLATED", "9:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
 		// K2's declaration checkers' names.
 		{"abstract function in a class that isn't abstract", `
 class C {
