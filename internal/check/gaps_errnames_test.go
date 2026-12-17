@@ -470,6 +470,23 @@ class A<T : CharSequence?, E2 : T?> {
     }
 }
 `, Options{}, []string{"5:UNSAFE_CALL", "6:UNSAFE_CALL"}},
+		// A member extension that no implicit receiver takes and a
+		// top-level extension of its name are both candidates.
+		{"member and top-level extensions of a wrong receiver", `
+class M
+fun M.f() {}
+val M.p: Int get() = 1
+class A {
+    fun M.f() {}
+    val M.p: Int get() = 1
+    val M.q: Int get() = 1
+    fun main() {
+        f()
+        p
+        q
+    }
+}
+`, Options{}, []string{"10:NONE_APPLICABLE", "11:NONE_APPLICABLE", "12:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
