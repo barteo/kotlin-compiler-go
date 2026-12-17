@@ -527,6 +527,18 @@ fun <R : A> B<R>.test() {
     baz(A::bla)
 }
 `, Options{}, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "10:INAPPLICABLE_CANDIDATE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:INAPPLICABLE_CANDIDATE"}},
+		// An inner superclass named without a call, or after another
+		// class, still needs an instance of its outer class.
+		{"inner superclass without its outer instance", `
+open class Outer {
+    open inner class Inner
+    class N : Inner
+    companion object : Any(), Inner()
+}
+class T : Outer.Inner
+`, Options{}, []string{"4:INACCESSIBLE_OUTER_CLASS_RECEIVER", "4:SUPERTYPE_NOT_INITIALIZED",
+			"5:INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "5:MANY_CLASSES_IN_SUPERTYPE_LIST",
+			"7:INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "7:SUPERTYPE_NOT_INITIALIZED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
