@@ -106,3 +106,32 @@ fun a6() { val foo = { emptyList() } }
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestStubReceiverOtherExtensions checks a call on an unfixed builder
+// variable whose name only extensions of other receivers have: as K2,
+// the receiver's type isn't inferred yet and, with several such
+// extensions, none applies (pcla/issues/kt43710b.kt).
+func TestStubReceiverOtherExtensions(t *testing.T) {
+	got := checkErrorNames(t, `class A; class B; class C
+fun A.two(): C = C()
+fun B.two(): C = C()
+fun A.one(): C = C()
+class Bx<V> {
+    fun set(v: V) {}
+    fun use(f: (V) -> C) {}
+}
+fun <P> bx(f: Bx<P>.() -> Unit): Bx<P> = Bx<P>().apply(f)
+fun t() {
+    bx { use { it.two() }; set(A()) }
+    bx { use { it.one() }; set(A()) }
+}
+`)
+	want := []string{
+		"11:BUILDER_INFERENCE_STUB_RECEIVER",
+		"11:NONE_APPLICABLE",
+		"12:BUILDER_INFERENCE_STUB_RECEIVER",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

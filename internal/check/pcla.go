@@ -1067,7 +1067,10 @@ func (c *Checker) unfixedReceiver(x syntax.Expr, t types.Type, name string, p sy
 		return false
 	}
 	switch {
-	case name == "hashCode" || name == "toString" || name == "equals" || c.extCallees(name, t) != nil:
+	case name == "hashCode" || name == "toString" || name == "equals" || c.extCallees(name, t) != nil || len(c.extCalleesFor(name, types.NothingType, nil)) > 0:
+		// So is one where only extensions of other receivers have the
+		// name, TargetType.ext(), which K2 tries with the variable
+		// unfixed (see stubRecvTypeParam).
 		c.errorf(syntax.StartPos(x), "BUILDER_INFERENCE_STUB_RECEIVER", "the type of a receiver hasn't been inferred yet. Specify type argument for generic parameter '%s' explicitly.", t.Flex().Param().Name)
 	default:
 		c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
@@ -1081,6 +1084,11 @@ func (c *Checker) unfixedReceiver(x syntax.Expr, t types.Type, name string, p sy
 // this.get(0).extension() for fun <T> T.extension().
 func (c *Checker) stubRecvTypeParam(fn *syntax.Member, t types.Type) {
 	cs := c.extCallees(fn.Name, t)
+	if len(cs) == 0 && !anyMember[fn.Name] && len(c.extCalleesFor(fn.Name, types.NothingType, nil)) > 1 {
+		// Several extensions of the name, none of whose receivers
+		// takes the variable: as K2, none applies.
+		c.errorf(fn.P, "NONE_APPLICABLE", "none of the extensions '%s' takes a receiver whose type isn't inferred yet", fn.Name)
+	}
 	if len(cs) != 1 {
 		return
 	}
