@@ -27,6 +27,13 @@ func (c *Checker) wrongRecvFuns(name string) []*types.FunSym {
 	if c.scope != nil {
 		add(c.localExts(name))
 	}
+	// The implicit receivers' member extensions, which K2 takes as
+	// candidates first: 1.ext() in a class C with fun String.ext().
+	for _, t := range c.implicitRecvTypes() {
+		if cls := c.classOf(t.NonNull()); cls != nil {
+			add(memberExtMethods(cls, name))
+		}
+	}
 	add(c.userFuns[name])
 	add(c.funImports[name])
 	add(c.funsOf(c.pkg, name))
@@ -233,6 +240,19 @@ func (c *Checker) wrongReceiver1(p syntax.Pos, name string, bare bool, cands fun
 	return true
 }
 
+// implicitRecvTypes returns the types of the implicit receivers: the
+// extension receivers of the lambdas and functions around, then this.
+func (c *Checker) implicitRecvTypes() []types.Type {
+	var recvs []types.Type
+	for _, r := range c.recvs {
+		recvs = append(recvs, r.sym.Type)
+	}
+	if c.this != nil {
+		recvs = append(recvs, c.this.Type)
+	}
+	return recvs
+}
+
 // wrongMemberExt reports a call (if call is set) or the read of name,
 // without an explicit receiver, as K2 does if the implicit receivers'
 // classes declare extensions of the name, which come before the
@@ -242,13 +262,7 @@ func (c *Checker) wrongReceiver1(p syntax.Pos, name string, bare bool, cands fun
 // NONE_APPLICABLE for several. It reports whether there are such
 // extensions.
 func (c *Checker) wrongMemberExt(p syntax.Pos, name string, call bool) bool {
-	var recvs []types.Type
-	for _, r := range c.recvs {
-		recvs = append(recvs, r.sym.Type)
-	}
-	if c.this != nil {
-		recvs = append(recvs, c.this.Type)
-	}
+	recvs := c.implicitRecvTypes()
 	var fs []*types.FunSym
 	seen := map[*types.FunSym]bool{}
 	add := func(gs []*types.FunSym) {

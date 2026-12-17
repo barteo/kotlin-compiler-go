@@ -322,6 +322,11 @@ type contractInfo struct {
 	// extContractCalls are those of them that need
 	// kotlin.contracts.ExperimentalExtendedContracts too.
 	extContractCalls map[*syntax.Block][]syntax.Pos
+	// contractStmts are, by body, the contract's statements that aren't
+	// effects, in a copy of its contract { } call, which checkFun checks
+	// as code, for the errors K2 reports of them as it resolves the
+	// contract's lambda.
+	contractStmts map[*syntax.Block]*syntax.Call
 }
 
 // annotState holds what the checks of annotations and their arguments

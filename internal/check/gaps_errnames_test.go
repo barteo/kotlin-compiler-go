@@ -328,6 +328,34 @@ fun test() {
     B(true, 1)
 }
 `, Options{}, []string{"7:ARGUMENT_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH"}},
+		// A contract's statements that aren't effects are code K2
+		// resolves: their errors are reported with the contract's.
+		{"contract statements that aren't effects", `
+import kotlin.contracts.*
+@OptIn(ExperimentalContracts::class)
+fun test(x: Any) {
+    contract {
+        callsInPlace()
+        true.holdsIn()
+    }
+}
+@OptIn(ExperimentalContracts::class)
+fun foo(boolean: Boolean) {
+    contract {
+        (returns() implies (boolean)) implies (!boolean)
+    }
+}
+`, Options{}, []string{"13:ERROR_IN_CONTRACT_DESCRIPTION", "13:OPT_IN_USAGE_ERROR", "13:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"6:CANNOT_INFER_PARAMETER_TYPE", "6:ERROR_IN_CONTRACT_DESCRIPTION", "6:NO_VALUE_FOR_PARAMETER",
+			"7:CANNOT_INFER_PARAMETER_TYPE", "7:ERROR_IN_CONTRACT_DESCRIPTION", "7:NO_VALUE_FOR_PARAMETER", "7:OPT_IN_USAGE_ERROR"}},
+		// An implicit receiver's member extension is a candidate of a
+		// call on an explicit receiver it doesn't take.
+		{"member extension on a receiver it doesn't take", `
+class B { fun String.ext() {} }
+interface E
+fun B.f(e: E) { 1.ext(); e.ext() }
+fun g(b: B) { b.run { 1.ext() } }
+`, Options{}, []string{"4:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "4:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "5:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
