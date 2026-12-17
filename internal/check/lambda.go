@@ -5210,9 +5210,11 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	// kotlinc does; one with an expression body only where it is.
 	contradicts := false
 	var argCall syntax.Expr // see tvar.argCall
-	if tv := s.unfixedVar(r); tv != nil && bt.K != types.Invalid && bt.K != types.Unit && !bt.HasVars() && !r.N {
+	// A statement's Unit contradicts only the type expected of the call:
+	// val f: Int = run { bar += 4 } is K2's RETURN_TYPE_MISMATCH there.
+	if tv := s.unfixedVar(r); tv != nil && bt.K != types.Invalid && !bt.HasVars() && !r.N {
 		for _, u := range tv.v.Bounds {
-			if u = s.apply(u); !u.HasVars() && u.K != types.Invalid && !c.subtype(bt, u) {
+			if u = s.apply(u); bt.K != types.Unit && !u.HasVars() && u.K != types.Invalid && !c.subtype(bt, u) {
 				contradicts = true
 			}
 		}

@@ -445,6 +445,19 @@ fun foo(a: A<String>) {
 }
 val top by object : A<Int> {}
 `, Options{}, []string{"7:NOT_FUNCTION_AS_OPERATOR", "9:NOT_FUNCTION_AS_OPERATOR"}},
+		// A lambda ending in a statement, whose result is Unit, contradicts
+		// the type expected of the call that returns its result: there.
+		{"lambda ending in a statement for a type expected", `
+fun u() {}
+fun takeInt(x: Int) {}
+fun test() {
+    var bar = 4
+    val f: Int = run { bar += 4 }
+    val g: Int = run { u() }
+    val e: Unit = run { bar += 4 }
+    takeInt(run { bar = 4 })
+}
+`, Options{}, []string{"6:RETURN_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
