@@ -135,3 +135,28 @@ fun t() {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestBuilderUninferredInBound checks a call in a builder's lambda whose
+// variable a type that mentions the builder's variable bounds, which
+// nothing infers: as K2, it can't be inferred either, T of listOf(this)
+// in buildList { } as well as T of first() in id(first()).
+func TestBuilderUninferredInBound(t *testing.T) {
+	got := checkErrorNames(t, `fun <T> T.extension() {}
+fun <R> c(lambda: (List<R>) -> Unit) {}
+fun t1() { buildList { val x = listOf(this) } }
+fun t2() { buildList { val p = Pair(this, 1) } }
+fun t3() { c { it.extension() } }
+fun t4() { buildList { add(1); val x = listOf(this) } }
+`)
+	want := []string{
+		"3:CANNOT_INFER_PARAMETER_TYPE",
+		"3:CANNOT_INFER_PARAMETER_TYPE",
+		"4:CANNOT_INFER_PARAMETER_TYPE",
+		"4:CANNOT_INFER_PARAMETER_TYPE",
+		"5:CANNOT_INFER_PARAMETER_TYPE",
+		"5:CANNOT_INFER_PARAMETER_TYPE",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

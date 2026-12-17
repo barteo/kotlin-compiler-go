@@ -458,11 +458,15 @@ func (s *system) pclaComplete(sub types.Subst) {
 		a, ok := sub[t.Param()]
 		return ok && a.T.K == types.Invalid
 	}
+	// A bound that mentions one: List<R> as well as R. As K2, the
+	// variable that a type of it bounds, T of it.extension() for an
+	// it: List<R>, can't be inferred either.
+	mentions := func(t types.Type) bool { return t.Has(uninferred) }
 	for _, tv := range s.vars {
 		// A variable that only a builder's variable that nothing
 		// inferred bounds isn't inferred either.
-		if !tv.fixed && len(tv.lits) == 0 && (slices.ContainsFunc(tv.lower, uninferred) || slices.ContainsFunc(tv.upper, uninferred)) &&
-			!slices.ContainsFunc(tv.lower, func(l types.Type) bool { return !uninferred(l) && s.proper(l) }) {
+		if !tv.fixed && len(tv.lits) == 0 && (slices.ContainsFunc(tv.lower, mentions) || slices.ContainsFunc(tv.upper, mentions)) &&
+			!slices.ContainsFunc(tv.lower, func(l types.Type) bool { return !mentions(l) && s.proper(l) }) {
 			tv.fixed = true
 			s.vals[tv.v] = types.Arg{T: types.InvalidType}
 			if msg := "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."; !slices.Contains(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", msg}) {
