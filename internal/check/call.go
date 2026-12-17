@@ -3357,8 +3357,16 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 	}
 	if len(cands) == 1 {
 		// kotlinc resolves the call to its one candidate all the same,
-		// which a suspend function's context must allow.
+		// which a suspend function's context must allow, and whose type
+		// parameters must be as many as the type arguments.
 		c.suspendCall(x.P, cands[0].f)
+		if cl := cands[0]; len(x.TypeArgs) > 0 && len(cl.tparams) != len(x.TypeArgs) {
+			if len(cl.tparams) == 0 {
+				c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for '%s'", name)
+			} else {
+				c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s%s'", countArgs(len(cl.tparams)), name, types.TypeParamsString(cl.tparams))
+			}
+		}
 	}
 	switch {
 	case len(cands) > 1:

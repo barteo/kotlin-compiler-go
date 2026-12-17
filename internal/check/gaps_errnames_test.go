@@ -416,6 +416,23 @@ fun <A> main(tp: A, h: H) {
     h.p(tp)
 }
 `, Options{}, []string{"6:TYPE_PARAMETER_AS_REIFIED", "7:TYPE_PARAMETER_AS_REIFIED"}},
+		// Type arguments that no candidate has as many parameters for:
+		// a companion's generic invoke whose value arguments fit is the
+		// candidate, and a sole candidate's arity error is its count's
+		// too.
+		{"wrong number of type arguments", `
+class C<T> { companion object { operator fun <T> invoke(name: String) = C<T>() } }
+class D<T>
+fun <T> g() {}
+fun h() {}
+fun main() {
+    C<Int, Int, Int>("")
+    D<Int, Int>("")
+    g<Int, Int>(1)
+    h<Int>(1)
+}
+`, Options{}, []string{"10:TOO_MANY_ARGUMENTS", "10:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "7:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
+			"8:TOO_MANY_ARGUMENTS", "8:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "9:TOO_MANY_ARGUMENTS", "9:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
