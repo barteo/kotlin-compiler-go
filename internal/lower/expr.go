@@ -1367,8 +1367,13 @@ func (l *lowerer) anonFun(n psi.NodeRef, label string) *syntax.Lambda {
 }
 
 func (l *lowerer) ifExpr(n psi.NodeRef) syntax.Expr {
-	x := &syntax.If{Cond: l.expr(exprChild(child(n, psi.KindCONDITION)))}
+	x := &syntax.If{}
 	x.P = l.pos(n)
+	if e := child(n, psi.KindERROR_ELEMENT); l.recovering && !has(n, psi.KindCONDITION) && missingIfCond(e) {
+		x.Cond = syntax.Invalid(l.pos(e))
+	} else {
+		x.Cond = l.expr(exprChild(child(n, psi.KindCONDITION)))
+	}
 	then := child(n, psi.KindTHEN)
 	if !then.Valid() {
 		l.failAt(l.end(n), "expected an expression")

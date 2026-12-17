@@ -875,6 +875,13 @@ func (p *parser) parseFile() *File {
 				// it reports in later phases.
 				m := p.modifiers()
 				for _, a := range m.Annotations {
+					if len(m.Written) == 0 || a.P.Before(m.Written[0].P) {
+						// @A public package p: kotlinc's grammar reads the
+						// annotations before the first modifier as the
+						// file's, without their file: target, a syntax
+						// error.
+						p.failAt(Pos{Line: a.P.Line, Col: a.P.Col + 1}, "Expecting \"file:\" prefix for file annotations")
+					}
 					p.errorLater(a.P, "annotations are not applicable to a package directive")
 				}
 				var seen []string

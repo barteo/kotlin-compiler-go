@@ -317,7 +317,7 @@ func isEnumClass(sc *types.ClassSym) bool {
 // arguments, reports the call kotlinc resolves as missing them
 // (NO_VALUE_FOR_PARAMETER).
 func (c *Checker) superNotInitialized(cd *syntax.ClassDecl, st *syntax.SuperType, sc *types.ClassSym) {
-	if st.Call != nil || !cd.HasPrimary || cd.Expect || sc.Super != nil && sc.Super.Name == "java/lang/Enum" {
+	if st.Call != nil || cd.ErrorSuperCall || !cd.HasPrimary || cd.Expect || sc.Super != nil && sc.Super.Name == "java/lang/Enum" {
 		return
 	}
 	if d, ok := sc.Decl.(*syntax.ClassDecl); ok && d.Expect && !d.WrittenPrimary && len(d.Secondaries()) == 0 {
