@@ -78,14 +78,14 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 29830 of the 30155 expected errors (98.9%) on their lines under kotlinc's names, and 322 (1.1% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 29831 of the 30155 expected errors (98.9%) on their lines under kotlinc's names, and 321 (1.1% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 175 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 115 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 32 are *mixed*.
+Of those, 175 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 114 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 32 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
 | secondary | 175 | `UNRESOLVED_REFERENCE` 26, `ARGUMENT_TYPE_MISMATCH` 23, `CANNOT_INFER_PARAMETER_TYPE` 18, `INAPPLICABLE_CANDIDATE` 6, `LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR` 5 |
-| other name | 115 | `ARGUMENT_TYPE_MISMATCH` 14, `UNRESOLVED_REFERENCE` 9, `NONE_APPLICABLE` 7, `INAPPLICABLE_CANDIDATE` 5, `CANNOT_INFER_PARAMETER_TYPE` 4 |
+| other name | 114 | `ARGUMENT_TYPE_MISMATCH` 14, `UNRESOLVED_REFERENCE` 9, `NONE_APPLICABLE` 6, `INAPPLICABLE_CANDIDATE` 5, `CANNOT_INFER_PARAMETER_TYPE` 4 |
 | mixed | 32 | `INAPPLICABLE_CANDIDATE` 4, `ARGUMENT_TYPE_MISMATCH` 3, `CANNOT_INFER_IT_PARAMETER_TYPE` 2, `CANNOT_INFER_PARAMETER_TYPE` 2, `NONE_APPLICABLE` 2 |
 
 The diagnostics kc reports most often under other names:
@@ -96,7 +96,7 @@ The diagnostics kc reports most often under other names:
 | `UNRESOLVED_REFERENCE` | 3438 | 3437 | 3400 | 37 |
 | `CANNOT_INFER_PARAMETER_TYPE` | 1107 | 1107 | 1083 | 24 |
 | `INAPPLICABLE_CANDIDATE` | 179 | 179 | 164 | 15 |
-| `NONE_APPLICABLE` | 233 | 233 | 219 | 14 |
+| `NONE_APPLICABLE` | 233 | 233 | 220 | 13 |
 | `RETURN_TYPE_MISMATCH` | 473 | 473 | 466 | 7 |
 | `ASSIGNMENT_TYPE_MISMATCH` | 169 | 169 | 163 | 6 |
 | `CANNOT_INFER_IT_PARAMETER_TYPE` | 9 | 9 | 3 | 6 |
@@ -146,7 +146,6 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `CANNOT_INFER_PARAMETER_TYPE` | `ARGUMENT_TYPE_MISMATCH` | 3 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `UNRESOLVED_REFERENCE` | 3 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 3 |
-| `NONE_APPLICABLE` | `OVERLOAD_RESOLUTION_AMBIGUITY` | 3 |
 | `NONE_APPLICABLE` | `UNRESOLVED_REFERENCE` | 3 |
 | `NULL_FOR_NONNULL_TYPE` | `ARGUMENT_TYPE_MISMATCH,CANNOT_INFER_PARAMETER_TYPE` | 3 |
 | `OVERLOAD_RESOLUTION_AMBIGUITY` | `UNRESOLVED_REFERENCE` | 3 |
@@ -174,6 +173,7 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR` | `EXPOSED_TYPE_PARAMETER_BOUND,INVISIBLE_REFERENCE` | 2 |
 | `LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR` | `NON_PUBLIC_CALL_FROM_PUBLIC_INLINE` | 2 |
 | `MISSING_DEPENDENCY_SUPERCLASS` | `UNRESOLVED_REFERENCE` | 2 |
+| `NONE_APPLICABLE` | `OVERLOAD_RESOLUTION_AMBIGUITY` | 2 |
 | `NONE_APPLICABLE` | `UNSAFE_CALL` | 2 |
 | `NO_GET_METHOD` | `UNRESOLVED_REFERENCE` | 2 |
 | `NO_SET_METHOD` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 2 |

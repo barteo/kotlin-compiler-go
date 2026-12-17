@@ -501,6 +501,18 @@ fun bar() {
     fooc(context(s: Int) fun () {})
 }
 `, Options{}, []string{"6:ANONYMOUS_SUSPEND_FUNCTION", "8:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH"}},
+		// Type arguments that are within no candidate's bounds: none of
+		// several applies; the one candidate is inapplicable.
+		{"type arguments within no overload's bounds", `
+fun <T : Number> f(x: T) {}
+fun <T : CharSequence> f(x: T) {}
+fun <T : Number> g(x: T) {}
+fun test() {
+    f<Any>(1)
+    g<Any>(1)
+    f<Int>(1)
+}
+`, Options{}, []string{"6:NONE_APPLICABLE", "7:INAPPLICABLE_CANDIDATE", "7:UPPER_BOUND_VIOLATED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

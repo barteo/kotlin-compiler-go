@@ -1186,6 +1186,42 @@ func underscoreSub(sys *system, tparams []*types.TypeParamSym, recv types.Subst,
 	return sub, sys
 }
 
+// sameParamsWith reports whether candidates cls, given type arguments
+// targs, take parameters of the same types: none is more specific, as
+// K2 would choose among inapplicable ones, foo(x: Int) over foo(x: Long).
+func (c *Checker) sameParamsWith(cls []callee, targs []types.Type) bool {
+	var first []types.Type
+	for i, cl := range cls {
+		if len(cl.tparams) != len(targs) {
+			return false
+		}
+		sub := make(types.Subst, len(cl.recv)+len(targs))
+		for p, a := range cl.recv {
+			sub[p] = a
+		}
+		for j, p := range cl.tparams {
+			sub[p] = types.Arg{T: targs[j]}
+		}
+		var ps []types.Type
+		for _, p := range cl.f.Params {
+			ps = append(ps, sub.Apply(p.Type))
+		}
+		if i == 0 {
+			first = ps
+			continue
+		}
+		if len(ps) != len(first) {
+			return false
+		}
+		for j := range ps {
+			if !c.sameType(ps[j], first[j]) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // typeArgsFit reports whether the given type arguments of a call, targs,
 // written as typeArgs, are within the bounds of callee cl's type
 // parameters, as far as those don't depend on arguments it infers (_).
@@ -1611,14 +1647,20 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		byArity = ok
 		// A candidate whose given type arguments violate its bounds
-		// doesn't apply, unless none fits: then typeArgBounds reports it.
-		// x.myUse<AutoCloseable, Int>() isn't the overload of T2 : Closeable.
+		// doesn't apply: x.myUse<AutoCloseable, Int>() isn't the overload
+		// of T2 : Closeable. If none fits, none applies, as in K2: f<Any>(1)
+		// of a fun <T : Number> f and a fun <T : CharSequence> f.
 		if len(byArity) > 1 {
 			var fits []callee
 			for _, cl := range byArity {
 				if c.typeArgsFit(cl, x.TypeArgs, targs) {
 					fits = append(fits, cl)
 				}
+			}
+			if len(fits) == 0 && c.sameParamsWith(byArity, targs) {
+				c.errorf(calleePos(x), "NONE_APPLICABLE", "none of the %d candidates for '%s' takes type arguments %s within its bounds", len(byArity), name, typesString(targs))
+				c.args(x, nil)
+				return types.InvalidType
 			}
 			if len(fits) > 0 {
 				byArity = fits
