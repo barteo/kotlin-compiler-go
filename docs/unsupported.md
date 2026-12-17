@@ -1300,12 +1300,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `String?` for Java's `String` (KT-50850), but only where neither
   class nor the member is generic: otherwise it has the Kotlin
   member's, which `kc` rejects the `String?` for.
-- A call whose type variables a Java method's flexible result links to
-  a self-bounded one, `funA(JavaHelper.createInterfaceA(), defaultB())`
-  where `defaultB`'s `E2 : Enum<E2>`, reports them uninferred
-  (`CANNOT_INFER_PARAMETER_TYPE`), where K2 approximates the captured
-  type and reports the contradiction as `TYPE_MISMATCH` (KT-73434,
-  `incorporation/insideOtherConstraintsWithFlexibleTypes.kt`).
 - A few diagnostics `kc` reports as the `kotlinc` command line does,
   where Kotlin's diagnostics tests expect otherwise:
   - `EXTENDING_AN_ANNOTATION_CLASS_ERROR` on each class that inherits
