@@ -156,7 +156,10 @@ own tests.
     value whose warn-level nullability a type argument gives inside one
     whose annotation is strict (`list.get(0)` of a `@NonNull
     List<@WarnNullable List<…>>`,
-    `foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt`). A Java
+    `foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt`), or
+    that a type argument inferred from a lambda's result gives
+    (`mapped[0]` of `val mapped = c.map { it.method() }`,
+    `jsr305/nullabilityWarnings/fromPlatformTypes/kt6829.kt`). A Java
     method that overrides another keeps such nullability only where the
     methods it overrides have the same, as `kotlinc` merges theirs; the
     warn-level nullability a Java method inherits from those it

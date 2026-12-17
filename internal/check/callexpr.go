@@ -828,7 +828,24 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		} else if rt.K == types.Invalid && !anyMemberNames[fn.Name] && uninferredCallRecv(fn.X, c.errs[nerr:]) {
 			// As K2, whose receiver of a type it couldn't infer has the
 			// variable's bound's members, Any?'s: foo().fooA() of fun
-			// <T> foo(): T, but not foo().toString().
+			// <T> foo(): T, but not foo().toString(). The extensions
+			// of a receiver type without type parameters take it, the
+			// error type fitting any: foo().plus("") is String?'s.
+			var plain []callee
+			for _, cl := range c.errorRecvExts(fn.Name, x, rt) {
+				if !ownRecv(cl.f) {
+					plain = append(plain, cl)
+				}
+			}
+			if len(plain) > 0 {
+				return c.resolve(x, plain, want, sink)
+			}
+			if fn.Name == "plus" && len(x.Args) == 1 && x.Names == nil {
+				// The built-in String?.plus(Any?), which kc doesn't
+				// read as an extension (see callMember's).
+				c.value(x.Args[0], types.AnyType.Nullable())
+				return types.StringType
+			}
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		// A call on a receiver as written whose type is an error has no
