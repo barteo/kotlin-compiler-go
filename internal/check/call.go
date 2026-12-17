@@ -1491,6 +1491,9 @@ func (c *Checker) checkTopVar(v *types.VarSym, p syntax.Pos) {
 func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink *system) types.Type {
 	if x.Dropped != nil && !c.hasErrorAt(x.Dropped.Pos(), "unexpected trailing lambda") {
 		c.errorf(x.Dropped.Pos(), "UNEXPECTED_TRAILING_LAMBDA_ON_A_NEW_LINE", "unexpected trailing lambda on a new line")
+		// K2 still checks it, as an argument nothing is expected of.
+		c.argValue(&x.Dropped, noWant, nil)
+		c.untypedExcessParams(x.Dropped)
 	}
 	name := cands[0].f.Name
 	byArity := cands[:0] // cands is the caller's own slice
@@ -3403,10 +3406,10 @@ func soleResult(cands []callee) types.Type {
 }
 
 // arityError reports call x, of the function name, that no candidate of
-// cands takes its number of arguments. As kotlinc, the first argument
-// none of them has a place for is reported where it is if there is one
-// candidate: one too many (TOO_MANY_ARGUMENTS), or a trailing lambda after
-// a vararg's arguments (VARARG_OUTSIDE_PARENTHESES).
+// cands takes its number of arguments. As kotlinc, the arguments none of
+// them has a place for are reported where they are if there is one
+// candidate: each one too many (TOO_MANY_ARGUMENTS), or a trailing lambda
+// after a vararg's arguments (VARARG_OUTSIDE_PARENTHESES).
 // The arguments before it are checked against their parameters, as
 // kotlinc does (ARGUMENT_TYPE_MISMATCH), where their types are known.
 func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want types.Type) {
@@ -3468,7 +3471,9 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 	case vararg:
 		c.errorf(x.Args[excess].Pos(), "VARARG_OUTSIDE_PARENTHESES", "passing value as a vararg is only allowed inside a parenthesized argument list")
 	default:
-		report(x.Args[excess].Pos(), "TOO_MANY_ARGUMENTS")
+		for _, a := range x.Args[excess:] {
+			report(a.Pos(), "TOO_MANY_ARGUMENTS") // as K2, each of them
+		}
 		f := cands[0].f
 		if _, ok := c.contextArgs(&cands[0], x); !ok {
 			// As kotlinc, which resolves the call to its one candidate
@@ -3486,10 +3491,27 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 			if want != noWant && t.K != types.Invalid && !c.subtype(t, want) {
 				c.errorf(x.Args[i].Pos(), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", t, want)
 			}
+			if i >= excess {
+				c.untypedExcessParams(x.Args[i])
+			}
 		}
 		return
 	}
 	c.args(x, nil)
+}
+
+// untypedExcessParams reports the parameters without types of a, if it is
+// a lambda that no parameter takes, as K2: they have none.
+func (c *Checker) untypedExcessParams(a syntax.Expr) {
+	l, ok := a.(*syntax.Lambda)
+	if !ok || !l.Arrow || l.Anon {
+		return
+	}
+	for _, p := range l.Params {
+		if p.Type == nil && p.Name != "_" && !strings.HasPrefix(p.Name, "<") {
+			c.errorf(p.P, "CANNOT_INFER_VALUE_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
+		}
+	}
 }
 
 // errorArg reports whether an argument of x other than a lambda, whose

@@ -707,6 +707,29 @@ inline operator fun <T, V> Function1<T, V>.inc() : Function1<T, V> {
 }
 `, Options{}, []string{"3:NOT_YET_SUPPORTED_IN_INLINE", "3:NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION",
 			"7:RECURSION_IN_INLINE", "7:VARIABLE_EXPECTED"}},
+		// An anonymous function whose receiver doesn't match takes the
+		// expected types for its value parameters: one past them, without
+		// a type, has none.
+		{"anonymous function parameters past the expected ones", `
+val a: (String) -> String = fun String.(y) = ""
+val b: String.(Int) -> String = fun(x: String, y, z) = ""
+val c: () -> String = fun Int.(y) = ""
+`, Options{}, []string{"2:INITIALIZER_TYPE_MISMATCH", "3:CANNOT_INFER_VALUE_PARAMETER_TYPE", "3:INITIALIZER_TYPE_MISMATCH",
+			"4:CANNOT_INFER_VALUE_PARAMETER_TYPE", "4:INITIALIZER_TYPE_MISMATCH"}},
+		// Each argument too many is reported, and a lambda no parameter
+		// takes, there or on a new line, is still checked.
+		{"arguments too many", `
+fun g() {}
+fun h(a: Int) {}
+fun t(f: () -> Unit) {
+    h(1, 2) { w -> 2 }
+    f() { x -> x() }
+    f()
+    { y -> y() }
+}
+`, Options{}, []string{"5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:TOO_MANY_ARGUMENTS", "5:TOO_MANY_ARGUMENTS",
+			"6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "6:TOO_MANY_ARGUMENTS", "6:UNRESOLVED_REFERENCE",
+			"8:CANNOT_INFER_VALUE_PARAMETER_TYPE", "8:UNEXPECTED_TRAILING_LAMBDA_ON_A_NEW_LINE", "8:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
