@@ -331,7 +331,32 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 			return w, nil, true
 		}
 	}
+	if !fn.Safe && call != nil && !types.MayBeNull(t) && c.namedOnNonNull(t, fn.Name) && !c.arityTakes(t, fn.Name, call) && len(c.extCallees(fn.Name, t)) == 0 {
+		// The declared type's functions of the name don't take the
+		// arguments, but the unstable smart cast's do: as K2, which
+		// resolves the call on it, SMARTCAST_IMPOSSIBLE. x.baz(1, 2) of
+		// an A with baz(x: Any), smart cast to a B with baz(x: Int, y:
+		// Int) (smartCasts/intersectionScope/unstableSmartCast.kt).
+		if k, ok := c.shadowKeyOf(fn.X); ok && k.t.K == types.Class && c.arityTakes(k.t, fn.Name, call) {
+			if w, ok := c.shadowCastImpossible(fn, t); ok {
+				return w, nil, true
+			}
+		}
+	}
 	return t.NonNull(), nil, true
+}
+
+// arityTakes reports whether a member function named name of class type
+// t takes call's arguments by their number and names (see mapArgs).
+func (c *Checker) arityTakes(t types.Type, name string, call *syntax.Call) bool {
+	cls := c.classOf(t)
+	if cls == nil {
+		return true
+	}
+	return slices.ContainsFunc(c.javaMethods(cls, name), func(f *types.FunSym) bool {
+		_, ok := mapArgs(f, call)
+		return ok
+	})
 }
 
 // shadowCastImpossible reports SMARTCAST_IMPOSSIBLE for the receiver of

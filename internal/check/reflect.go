@@ -1169,8 +1169,11 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 // refCallErrors are the names of the errors of the call a callable
 // reference makes that K2 reports as the reference's
 // INAPPLICABLE_CANDIDATE: the referenced function doesn't take the
-// expected type's parameters.
-var refCallErrors = map[string]bool{"ARGUMENT_TYPE_MISMATCH": true, "TOO_MANY_ARGUMENTS": true, "NO_VALUE_FOR_PARAMETER": true}
+// expected type's parameters, or its receiver's projection makes one
+// Nothing (MEMBER_PROJECTED_OUT): Box<out CharSequence>::put for a
+// (Box<out CharSequence>, CharSequence) -> Unit (innerClasses/
+// inCallableReferenceLHS/withProjections.kt).
+var refCallErrors = map[string]bool{"ARGUMENT_TYPE_MISMATCH": true, "TOO_MANY_ARGUMENTS": true, "NO_VALUE_FOR_PARAMETER": true, "MEMBER_PROJECTED_OUT": true}
 
 // inapplicableRef names the errors after the first n of the call a
 // callable reference at p makes, as K2 names them: one

@@ -140,6 +140,30 @@ fun t() {
     o(::bad)
 }
 `, Options{}, []string{"12:INAPPLICABLE_CANDIDATE", "13:UNRESOLVED_REFERENCE", "14:UNRESOLVED_REFERENCE", "15:NONE_APPLICABLE", "15:UNRESOLVED_REFERENCE", "16:NONE_APPLICABLE", "16:UNRESOLVED_REFERENCE"}},
+		// A reference whose receiver's projection makes its parameter
+		// Nothing doesn't fit the expected type: its mismatch, not the
+		// projection's (innerClasses/inCallableReferenceLHS/withProjections.kt).
+		{"reference of a projected-out member", `
+class Box<T>(var t: T) { fun put(x: T) {} }
+fun take(f: (Box<out CharSequence>, CharSequence) -> Unit) {}
+fun t() {
+    val r: (Box<out CharSequence>, CharSequence) -> Unit = Box<out CharSequence>::put
+    take(Box<out CharSequence>::put)
+}
+`, Options{}, []string{"5:INITIALIZER_TYPE_MISMATCH", "6:INAPPLICABLE_CANDIDATE"}},
+		// Only the unstable smart cast's functions of the name take the
+		// arguments (smartCasts/intersectionScope/unstableSmartCast.kt).
+		{"overload only an unstable smart cast has", `
+interface A { fun baz(x: Any) {} }
+interface B { fun baz(x: Int, y: Int) {} }
+var x: A = null!!
+fun t() {
+    if (x is B) {
+        x.baz("")
+        x.baz(1, 2)
+    }
+}
+`, Options{}, []string{"8:SMARTCAST_IMPOSSIBLE"}},
 		// K2's declaration checkers' names.
 		{"abstract function in a class that isn't abstract", `
 class C {
