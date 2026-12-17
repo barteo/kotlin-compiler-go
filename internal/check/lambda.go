@@ -53,10 +53,10 @@ type lambdaWant struct {
 	// parameters it can't infer are of an error type whose members it
 	// reports, x > 1 (samConversions/kotlinSam.kt).
 	noFunc bool
-	prop     bool // a callable reference must name a property: see kpropRef
-	prop1    bool // with prop: the expected type is a KProperty1, which has a receiver
-	kprop    bool // a callable reference to a property may be a KProperty object
-	sam      bool // the lambda is converted to a fun interface or a Java interface
+	prop   bool // a callable reference must name a property: see kpropRef
+	prop1  bool // with prop: the expected type is a KProperty1, which has a receiver
+	kprop  bool // a callable reference to a property may be a KProperty object
+	sam    bool // the lambda is converted to a fun interface or a Java interface
 	// stars are the parameters whose type is a star projection, which
 	// any declared type takes, as the captured type's Nothing below it.
 	stars []bool
@@ -3158,10 +3158,24 @@ func (c *Checker) lambdaFits(l *syntax.Lambda, p types.Type) bool {
 // with types can take those of p, a function type, in system s: as in
 // Kotlin, foo(1) { x: Int -> } doesn't call foo(a: Any, f: (Any) -> Int),
 // nor baz(MyEnum1.X, { x: String -> }) fun <T1> baz(x: T1, y: (T1) -> Unit).
+// Nor, of an interface a lambda converts to, its method's: of
+// foo(OneParamLambda<*, *>) and foo(TwoParamLambda<*, *, *>), foo { i:
+// Int -> i } calls neither (samConversions/
+// starProjectedTypesAndExplicitLambdaParameters.kt).
 func (c *Checker) declaredParamsFit(s *system, l *syntax.Lambda, p types.Type) bool {
 	t := p.Flex().NonNull()
-	if !t.IsFunc() || l.Ref != nil || !l.Arrow {
+	if l.Ref != nil || !l.Arrow {
 		return true
+	}
+	if !t.IsFunc() {
+		if t.K != types.Class {
+			return true
+		}
+		if m, ft := c.samTarget(t); m == nil || len(m.Params) != len(l.Params) || m.Ext || len(m.Contexts) > 0 {
+			return true
+		} else {
+			t = ft.Flex().NonNull()
+		}
 	}
 	var trial *system
 	for i, d := range c.declaredParams(l, t, t.A.Len()-1) {

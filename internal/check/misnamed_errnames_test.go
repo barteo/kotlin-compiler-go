@@ -69,6 +69,36 @@ fun t() {
     k(1, "", 2)
 }
 `, Options{}, []string{"7:ARGUMENT_TYPE_MISMATCH", "7:NONE_APPLICABLE", "8:ARGUMENT_TYPE_MISMATCH", "8:NONE_APPLICABLE", "9:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "9:NONE_APPLICABLE"}},
+		// An integer literal's own operators take another literal: an
+		// unsigned one is their argument's mismatch, not Int's
+		// overloads' (unsignedTypes/conversions/
+		// inferenceForSignedAndUnsignedTypes.kt).
+		{"signed literal and unsigned literal", `
+fun t(u: UInt) {
+    1 + 1u
+    -1 - (1u)
+    1.rem(1u)
+    1 + u
+    1 + 1uL
+    1L + 1u
+    1 < 1u
+}
+`, Options{}, []string{"3:ARGUMENT_TYPE_MISMATCH", "4:ARGUMENT_TYPE_MISMATCH", "5:ARGUMENT_TYPE_MISMATCH", "6:NONE_APPLICABLE", "7:NONE_APPLICABLE", "8:NONE_APPLICABLE", "9:NONE_APPLICABLE"}},
+		// A lambda's declared parameter types choose among the
+		// interfaces it converts to, as among function types
+		// (samConversions/starProjectedTypesAndExplicitLambdaParameters.kt).
+		{"declared lambda parameters of a fun interface", `
+fun interface One<R, P> { fun execute(p: P): R }
+fun interface Two<R, P1, P2> { fun execute(p1: P1, p2: P2): R }
+fun foo(h: One<*, *>) {}
+fun foo(h: Two<*, *, *>) {}
+fun bar(h: One<Int, String>) {}
+fun bar(h: One<Int, Int>) {}
+fun t() {
+    foo { i: Int -> i }
+    bar { s: String -> 1 }
+}
+`, Options{}, []string{"9:NONE_APPLICABLE"}},
 		// K2's declaration checkers' names.
 		{"abstract function in a class that isn't abstract", `
 class C {
