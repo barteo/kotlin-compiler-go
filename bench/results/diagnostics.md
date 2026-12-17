@@ -78,14 +78,14 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 29821 of the 30155 expected errors (98.9%) on their lines under kotlinc's names, and 331 (1.1% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 29822 of the 30155 expected errors (98.9%) on their lines under kotlinc's names, and 330 (1.1% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 175 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 124 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 32 are *mixed*.
+Of those, 175 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 123 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 32 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
 | secondary | 175 | `UNRESOLVED_REFERENCE` 26, `ARGUMENT_TYPE_MISMATCH` 23, `CANNOT_INFER_PARAMETER_TYPE` 18, `INAPPLICABLE_CANDIDATE` 6, `LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR` 5 |
-| other name | 124 | `ARGUMENT_TYPE_MISMATCH` 14, `UNRESOLVED_REFERENCE` 9, `NONE_APPLICABLE` 8, `INAPPLICABLE_CANDIDATE` 5, `RETURN_TYPE_MISMATCH` 5 |
+| other name | 123 | `ARGUMENT_TYPE_MISMATCH` 14, `UNRESOLVED_REFERENCE` 9, `NONE_APPLICABLE` 8, `INAPPLICABLE_CANDIDATE` 5, `RETURN_TYPE_MISMATCH` 5 |
 | mixed | 32 | `INAPPLICABLE_CANDIDATE` 4, `ARGUMENT_TYPE_MISMATCH` 3, `CANNOT_INFER_IT_PARAMETER_TYPE` 2, `CANNOT_INFER_PARAMETER_TYPE` 2, `NONE_APPLICABLE` 2 |
 
 The diagnostics kc reports most often under other names:
@@ -177,7 +177,7 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `NONE_APPLICABLE` | `UNSAFE_CALL` | 2 |
 | `NO_GET_METHOD` | `UNRESOLVED_REFERENCE` | 2 |
 | `NO_SET_METHOD` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 2 |
-| *207 more* | | |
+| *206 more* | | |
 
 Names kc gives its errors that kotlinc doesn't declare as errors (a plugin's, or a mistake): `ACTUAL_ANNOTATION_CONFLICTING_DEFAULT_ARGUMENT_VALUE` (3), `AMBIGUOUS_ACTUALS` (2), `NO_ACTUAL_FOR_EXPECT` (14).
 

@@ -392,6 +392,18 @@ annotation class Outer(val a: Ann)
 `, Options{}, []string{"4:ARGUMENT_TYPE_MISMATCH", "4:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_ANNOTATION_ERROR",
 			"5:ARGUMENT_TYPE_MISMATCH", "5:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR",
 			"6:ARGUMENT_TYPE_MISMATCH", "6:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR"}},
+		// x op= v and x++ of a property whose setter an out projection
+		// removes are x = x op v, an assignment it forbids, where what x
+		// reads has the operator; otherwise the operator isn't found.
+		{"compound assignment through an out projection", `
+interface Tr<T> { var v: T }
+fun t1(t: Tr<out String>) { t.v += null!! }
+fun t2(t: Tr<out Int>) { t.v -= 1L }
+fun t3(t: Tr<out Any>) { t.v += 1 }
+fun t4(t: Tr<out Int>) { t.v++ }
+fun t5(t: Tr<out Int?>) { t.v++ }
+`, Options{}, []string{"3:SETTER_PROJECTED_OUT", "4:SETTER_PROJECTED_OUT", "5:NONE_APPLICABLE", "6:SETTER_PROJECTED_OUT",
+			"7:SETTER_PROJECTED_OUT", "7:UNSAFE_CALL"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
