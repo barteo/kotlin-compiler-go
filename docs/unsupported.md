@@ -1324,6 +1324,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
     command line shows it: the tests also mark its second range, the
     arguments after one that always jumps, which can be on a later
     line (`deadCode/commentsInDeadCode.kt`).
+  - An error that `@Suppress` names but that leaves code the backend
+    can't generate, which `kc` reports all the same, with
+    `ERROR_SUPPRESSION` on the name: `UNRESOLVED_REFERENCE`, named by a
+    constant expression or not (`suppress/complexSuppress.kt`), and
+    `UNSUPPORTED` of `dynamic`, `run<dynamic> { "" }`, on which
+    `kotlinc`'s JVM backend fails
+    (`coercionToUnit/coercionToUnitWithNothingType.kt`). The diagnostics
+    tests stop at the frontend.
 
 **Classes and members**
 
