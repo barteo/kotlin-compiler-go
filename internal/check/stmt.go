@@ -1489,6 +1489,14 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 				}
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
 				return c.qualifierTarget(obj), false
+			case c.builtinCompanion(x.Name) != nil || c.aliasCompanion(x) != nil:
+				// Char = v: Char is Char.Companion, an object.
+				obj := c.builtinCompanion(x.Name)
+				if obj == nil {
+					obj = c.aliasCompanion(x)
+				}
+				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+				return c.qualifierTarget(obj), false
 			default:
 				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			}
@@ -2490,8 +2498,11 @@ func (c *Checker) namesObject(x syntax.Expr) bool {
 	if _, _, _, found := c.lookupVar(id.Name); found {
 		return false
 	}
-	cls := c.lookupClass(id.Name)
-	return cls != nil && objectOf(cls) != nil
+	if cls := c.lookupClass(id.Name); cls != nil {
+		return objectOf(cls) != nil
+	}
+	// Int, Int.Companion, or S of typealias S = String.
+	return c.builtinCompanion(id.Name) != nil || c.aliasCompanion(id) != nil
 }
 
 // arithOf returns the arithmetic operator of a compound assignment.
@@ -2663,6 +2674,10 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 				if r.Type().K != 0 {
 					tt = r.Type()
 				}
+			}
+		case *syntax.Ident:
+			if c.namesObject(x) {
+				tt = c.value(x, noWant) // Obj++: Obj.inc()
 			}
 		default:
 			if constLit(x) {

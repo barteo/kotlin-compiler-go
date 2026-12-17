@@ -99,6 +99,18 @@ class A : () -> Unit()
 class C : (Int) -> Unknown
 class D : (Int) -> Unknown()
 `, []string{"2:ABSTRACT_MEMBER_NOT_IMPLEMENTED", "2:NO_CONSTRUCTOR", "3:ABSTRACT_MEMBER_NOT_IMPLEMENTED", "3:UNRESOLVED_REFERENCE", "4:ABSTRACT_MEMBER_NOT_IMPLEMENTED", "4:NO_CONSTRUCTOR", "4:UNRESOLVED_REFERENCE"}},
+		// A built-in type's name is its companion object, which isn't
+		// a variable: Char = 1 assigns an Int to a Char.Companion, and
+		// Int += 1 and Int++ call operators it doesn't have.
+		{"assignment to a built-in type's companion", `
+typealias S = String
+fun f() {
+    Char = 1
+    S = 2
+    Int += 1
+    Int++
+}
+`, []string{"4:ASSIGNMENT_TYPE_MISMATCH", "4:VARIABLE_EXPECTED", "5:ASSIGNMENT_TYPE_MISMATCH", "5:VARIABLE_EXPECTED", "6:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE", "7:VARIABLE_EXPECTED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(tc.want, " ") {
