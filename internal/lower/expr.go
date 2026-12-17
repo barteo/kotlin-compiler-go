@@ -1388,13 +1388,17 @@ func (l *lowerer) ifExpr(n psi.NodeRef) syntax.Expr {
 }
 
 // confusingCond lowers x, a condition of w, reporting it as kc's parser
-// does if w has a subject and x is one kotlinc reserves (see confusing).
-func (l *lowerer) confusingCond(w *syntax.When, x psi.NodeRef) syntax.Expr {
+// does if w has a subject and x is one kotlinc reserves (see confusing),
+// or, an a && b, marking it for the checker to (see WhenCond.Confusing).
+func (l *lowerer) confusingCond(w *syntax.When, x psi.NodeRef) (syntax.Expr, bool) {
 	e := l.expr(x)
+	if w.Subject != nil && confusingAnd(x) {
+		return e, true
+	}
 	if w.Subject != nil && confusing(x) {
 		l.errorLater(l.pos(x), confusingMsg)
 	}
-	return e
+	return e, false
 }
 
 func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
@@ -1489,14 +1493,14 @@ func (l *lowerer) whenEntry(w *syntax.When, e psi.NodeRef) *syntax.WhenBranch {
 			wc.In = opOf(c).NumericKind() == psi.KindIN_KEYWORD
 			wc.NotIn = !wc.In
 			wc.P = l.pos(opOf(c))
-			wc.X = l.confusingCond(w, exprChild(c))
+			wc.X, wc.Confusing = l.confusingCond(w, exprChild(c))
 		case psi.KindWHEN_CONDITION_IS_PATTERN:
 			kw := first(c)
 			wc.Is, wc.NotIs = kw.NumericKind() == psi.KindIS_KEYWORD, kw.NumericKind() == psi.KindNOT_IS
 			wc.P = l.pos(kw)
 			wc.Type = l.typeRef(child(c, psi.KindTYPE_REFERENCE))
 		case psi.KindWHEN_CONDITION_EXPRESSION:
-			wc.X = l.confusingCond(w, exprChild(c))
+			wc.X, wc.Confusing = l.confusingCond(w, exprChild(c))
 		case psi.KindWHEN_ENTRY_GUARD:
 			br.Guard = l.expr(exprChild(c))
 			continue

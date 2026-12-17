@@ -674,6 +674,7 @@ func (c *Checker) notNullExpr(x *syntax.NotNull, want types.Type, sink *system) 
 func (c *Checker) spreadExpr(x *syntax.Spread, want types.Type, sink *system) types.Type {
 	// An argument for a vararg parameter: resolve checks where it goes.
 	var t types.Type
+	n := len(c.errs)
 	if lit := c.clArg(x.X); lit != nil && (want.K == types.Invalid || want.HasVars()) {
 		// A collection literal spread for a vararg parameter whose type
 		// the call infers is resolved by the parameter's class, Array,
@@ -701,6 +702,11 @@ func (c *Checker) spreadExpr(x *syntax.Spread, want types.Type, sink *system) ty
 	}
 	switch {
 	case t.K == types.Invalid:
+		if !t.D && slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "UNRESOLVED_REFERENCE" }) {
+			// What doesn't resolve is of an error type, which K2 takes
+			// as nullable.
+			c.errorf(x.P, "SPREAD_OF_NULLABLE", "the spread operator cannot be applied to a nullable array: %s", t)
+		}
 	case !t.NonNull().IsArray() && !(t.K == types.Class && types.IsUnsignedArray(t.C)):
 		c.errorf(x.P, "ARGUMENT_TYPE_MISMATCH", "the spread operator can only be applied to arrays, not to %s", t)
 		return types.InvalidType

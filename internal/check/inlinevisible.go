@@ -76,7 +76,7 @@ func (c *Checker) lessVisibleInline(d *syntax.FunDecl, cls *types.ClassSym) {
 		}
 	}
 	own := map[*types.ClassSym]bool{} // the classes d declares
-	var owned []*syntax.ClassDecl      // and their declarations
+	var owned []*syntax.ClassDecl     // and their declarations
 	inspectInline(d, func(n any) bool {
 		switch n := n.(type) {
 		case *syntax.ObjectExpr:

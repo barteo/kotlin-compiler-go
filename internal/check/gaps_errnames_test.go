@@ -594,6 +594,107 @@ fun f() {
     X < ""
 }
 `, Options{}, []string{"11:UNRESOLVED_REFERENCE", "12:UNRESOLVED_REFERENCE", "13:UNRESOLVED_REFERENCE", "14:UNRESOLVED_REFERENCE"}},
+		// A generic inner class of a generic Throwable subclass is both.
+		{"generic inner throwable", `
+class Test1<T, B> : Exception() {
+    inner class Test2<S> : Throwable()
+}
+`, Options{}, []string{"2:GENERIC_THROWABLE_SUBCLASS", "3:GENERIC_THROWABLE_SUBCLASS", "3:INNER_CLASS_OF_GENERIC_THROWABLE_SUBCLASS"}},
+		// An enum in a local class captures the type parameters in
+		// scope; a sealed class there is a local class too.
+		{"enum and sealed classes in local classes", `
+fun <T> foo() {
+    class L {
+        enum class F { A }
+        sealed class R
+        sealed interface I
+    }
+}
+fun bar() {
+    val o = object {
+        enum class H { A }
+    }
+}
+`, Options{}, []string{"11:WRONG_MODIFIER_TARGET", "11:WRONG_MODIFIER_TARGET",
+			"4:TYPE_PARAMETERS_IN_ENUM", "4:WRONG_MODIFIER_TARGET", "4:WRONG_MODIFIER_TARGET",
+			"5:NESTED_CLASS_NOT_ALLOWED", "5:WRONG_MODIFIER_TARGET", "6:NESTED_CLASS_NOT_ALLOWED"}},
+		{"typealias to dynamic", `
+typealias Dyn = dynamic
+typealias L = List<dynamic>
+`, Options{}, []string{"2:TYPEALIAS_SHOULD_EXPAND_TO_CLASS", "2:UNSUPPORTED", "3:UNSUPPORTED"}},
+		// An implicit super() that can't be called: no visible
+		// constructor, or no outer instance for an inner superclass.
+		{"implicit delegation that can't be called", `
+open class B3 {
+    private constructor()
+}
+class A3 : B3 {
+    constructor()
+    constructor(x: Int) : super()
+}
+class A {
+    open inner class Inner
+    class Nested : Inner {
+        constructor()
+    }
+    class Nested2 : Inner {
+        constructor() : super()
+    }
+}
+`, Options{}, []string{"12:EXPLICIT_DELEGATION_CALL_REQUIRED", "15:INACCESSIBLE_OUTER_CLASS_RECEIVER",
+			"6:EXPLICIT_DELEGATION_CALL_REQUIRED", "7:INVISIBLE_REFERENCE"}},
+		// super.f() picks the supertype whose members implement f in
+		// part, though their intersection is abstract.
+		{"abstract super call of an intersection", `
+abstract class A { abstract fun f(): String }
+interface I3 { fun f(): String = "" }
+interface I4 { fun f(): String = "" }
+interface I2 { fun f(): String }
+abstract class E : A(), I3
+class G : E(), I4 { override fun f(): String = super.f() }
+class H : E(), I2 { override fun f(): String = super.f() }
+`, Options{}, []string{"7:AMBIGUOUS_SUPER", "8:ABSTRACT_SUPER_CALL"}},
+		// A for loop's calls none of whose candidates is applicable.
+		{"for loop calls with no applicable candidate", `
+interface I1
+interface I2
+class C : I1, I2
+fun I1.iterator() = C()
+fun I2.iterator() = C()
+fun I1.hasNext() = true
+fun I2.hasNext() = true
+fun I1.next() = 1
+fun I2.next() = 1
+class Coll { operator fun iterator() = C() }
+fun t(c: C, d: Coll) {
+    for (x in c) {}
+    for (x in d) {}
+}
+`, Options{}, []string{"13:ITERATOR_AMBIGUITY", "14:HAS_NEXT_FUNCTION_NONE_APPLICABLE", "14:NEXT_NONE_APPLICABLE"}},
+		// The spread of what doesn't resolve, of an error type.
+		{"spread of an unresolved value", `
+fun foo(vararg x: Int) {}
+fun bar(s: String) = intArrayOf()
+fun test() {
+    foo(*Unresolved)
+    foo(*bar(Unresolved))
+}
+`, Options{}, []string{"5:SPREAD_OF_NULLABLE", "5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE"}},
+		// a && b in a when with a subject that isn't a Boolean is
+		// meant as a guard.
+		{"when condition that suggests a guard", `
+fun f(x: String, y: Boolean, b: Boolean) {
+    when (x) {
+        "OK" && b -> 1
+        else -> 2
+    }
+    when (y) {
+        true && b -> 1
+        else -> 2
+    }
+}
+`, Options{}, []string{"4:CONDITION_TYPE_MISMATCH", "4:INCOMPATIBLE_TYPES", "4:WRONG_CONDITION_SUGGEST_GUARD",
+			"8:CONFUSING_BRANCH_CONDITION_ERROR"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
