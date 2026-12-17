@@ -2098,6 +2098,40 @@ fun d() {}
 @Suppress("a", names = ["b"])
 fun e() {}
 `, []string{"3:ARGUMENT_PASSED_TWICE", "5:ARGUMENT_PASSED_TWICE", "7:ARGUMENT_PASSED_TWICE"}},
+		// An overloaded reference that each of two candidates takes one
+		// of: as K2, which no longer tells them apart by their function
+		// types, the one that isn't generic (kt84299.kt).
+		{"an overloaded reference each candidate takes", `
+fun <T> foo(x: (Int, T) -> Int) = 1
+fun foo(x: (String) -> Int) = ""
+fun bar(x: Int, y: Int) = 1
+fun bar(x: String) = 1
+fun t() {
+    val y: String = foo(::bar)
+}
+`, nil},
+		// Candidates on an implicit receiver that a nearer one's DSL
+		// marker hides apply only with that error: none applies.
+		{"overloads on a receiver a DSL marker hides", `
+@DslMarker
+annotation class Ann
+@Ann
+class A
+fun A.f(x: Short): Short = x
+fun A.f(x: Long): Long = x
+@Ann
+class B
+fun foo(x: A.() -> Unit) {}
+fun bar(x: B.() -> Unit) {}
+fun test() {
+    foo {
+        f(1)
+        bar {
+            f(1)
+        }
+    }
+}
+`, []string{"14:OVERLOAD_RESOLUTION_AMBIGUITY", "16:NONE_APPLICABLE"}},
 		// A top-level function's name as a value: K2's call of it
 		// without arguments, whose errors are reported too.
 		{"a function's name as a value", `

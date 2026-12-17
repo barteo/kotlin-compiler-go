@@ -2120,6 +2120,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		if best == nil && len(match) > 1 {
 			best = c.byRefShape(x, match)
 		}
+		if best == nil && len(match) > 1 && len(maximal) == 0 {
+			if ng := c.nonGenericMaximalOf(match, x.Args); len(ng) == 1 {
+				best = ng[0]
+			}
+		}
 		if best == nil && len(match) > 1 && x == c.refBody {
 			best = c.byRefResult(match)
 		}
@@ -2192,6 +2197,14 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				// foo(MyEnum2): as in K2, the name resolves to nothing,
 				// not the call to several candidates.
 			} else if c.refArgFailsAll(x, len(match), func(k, i int) types.Type { return match[k].sys.apply(match[k].params[i]) }) {
+				c.ambiguousLambdas(x)
+				return types.InvalidType
+			} else if c.dslImplicitCall(x) {
+				// On an implicit receiver a nearer one's DSL marker hides:
+				// K2's candidates are applicable only with that error, so
+				// none is, f(1) of A.f(Short) and A.f(Long) in a B's
+				// lambda in an A's.
+				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(match), name, strings.Join(names, ", "))
 				c.ambiguousLambdas(x)
 				return types.InvalidType
 			} else {
@@ -4062,6 +4075,10 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
 			} else if c.refArgFailsAll(x, len(match), func(k, i int) types.Type { return match[k].argType(i, x.Args) }) {
 				c.ambiguousLambdas(x)
+			} else if c.dslImplicitCall(x) {
+				// None applies without its DSL error (see resolve1's).
+				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(match), cs[0].f.Name, strings.Join(names, ", "))
+				c.ambiguousLambdas(x)
 			} else {
 				c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take (%s)", len(match), cs[0].f.Name, strings.Join(names, ", "))
 				c.ambiguities++
@@ -5254,6 +5271,21 @@ func (c *Checker) origSAMMaximal(cs []*candidate, args []syntax.Expr) []*candida
 // specific than one that is, B.foo() than T.foo() for T : A, T : C on a
 // D : B, C, though neither receiver is a subtype of the other.
 func (c *Checker) nonGenericMaximal(cs []*candidate, args []syntax.Expr) []*candidate {
+	for _, a := range args {
+		if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil {
+			// A reference whose result a Runnable would drop is a
+			// Callable<V>'s: schedule(this::flush, ...) (see byRefShape).
+			return nil
+		}
+	}
+	return c.nonGenericMaximalOf(cs, args)
+}
+
+// nonGenericMaximalOf is nonGenericMaximal whatever the arguments: once
+// byRefShape tells nothing apart, foo(::bar) of foo<T>(x: (Int, T) ->
+// Int) and foo(x: (String) -> Int), for an overloaded bar each takes one
+// of, is the one that isn't generic.
+func (c *Checker) nonGenericMaximalOf(cs []*candidate, args []syntax.Expr) []*candidate {
 	var plain []*candidate
 	for _, cd := range cs {
 		if len(cd.f.TypeParams) == 0 {
@@ -5262,13 +5294,6 @@ func (c *Checker) nonGenericMaximal(cs []*candidate, args []syntax.Expr) []*cand
 	}
 	if len(plain) == 0 || len(plain) == len(cs) {
 		return nil
-	}
-	for _, a := range args {
-		if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil {
-			// A reference whose result a Runnable would drop is a
-			// Callable<V>'s: schedule(this::flush, ...) (see byRefShape).
-			return nil
-		}
 	}
 	var out []*candidate
 	for _, cd := range plain {
