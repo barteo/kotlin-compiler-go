@@ -351,6 +351,13 @@ func (c *Checker) clElementMismatches(x *syntax.Call, want types.Type, n int) bo
 			// adds last: runLike { 42 } is an Int, not a String.
 			want = noWant
 		}
+		if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil && pts[i].K != types.Invalid && pts[i].K != types.TypeVar && !pts[i].IsFunc() && !(pts[i].K == types.Class && pts[i].C.Fun) {
+			// A reference, String::twice, for an element that isn't a
+			// function: K2's inapplicable reference
+			// (collectionLiteralsWithNestedExpressionsInside.kt).
+			c.assignable(c.value(a, want), pts[i], l.Ref.NameP, "INAPPLICABLE_CANDIDATE")
+			continue
+		}
 		c.assignable(c.value(a, want), pts[i], syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH")
 	}
 	return true

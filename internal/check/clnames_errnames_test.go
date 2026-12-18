@@ -301,3 +301,31 @@ fun main() {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// TestCLRefElementNames checks, as kotlinc 2.5.0 reports them, a callable
+// reference that is an element of a collection literal whose element
+// type isn't a function: the reference's INAPPLICABLE_CANDIDATE
+// (collectionLiteralsWithNestedExpressionsInside.kt).
+func TestCLRefElementNames(t *testing.T) {
+	opts := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)}
+	src := `
+class MyList<T> {
+    companion object {
+        operator fun <T> of(vararg t: T): MyList<T> = MyList()
+    }
+}
+fun String.twice() = this + this
+fun takeMyList(l: MyList<String>) {}
+fun takeList(l: List<String>) {}
+fun test() {
+    takeMyList([""::twice])
+    takeMyList([String::twice])
+    takeList([String::twice])
+    val x: MyList<String> = [String::twice]
+}
+`
+	want := []string{"11:INAPPLICABLE_CANDIDATE", "12:INAPPLICABLE_CANDIDATE", "13:INAPPLICABLE_CANDIDATE", "14:INAPPLICABLE_CANDIDATE"}
+	if got := checkErrorNamesWith(t, src, opts); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
