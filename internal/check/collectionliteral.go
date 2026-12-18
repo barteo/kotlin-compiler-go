@@ -889,12 +889,14 @@ func (c *Checker) clOuterFailed(x *syntax.Call, cs []*candidate, args []int) {
 func (s *system) resolveCLAtoms() { s.resolveCLAtomsIf(nil) }
 
 // resolveCLAtomsBeforeLambdas resolves the collection literals of s whose
-// class is known, by their parameter's type or its variable's bounds,
-// and whose variable the parameter types of a lambda pending in s
-// mention, before the lambda runs, as kotlinc analyzes a ready literal's
-// postponed atom before a lambda whose input types it constrains: the T
-// of foo([""]) { x -> x.impl() }, for foo(x: T, y: (T) -> Unit) and an
-// expected MyList<CharSequence>, is the literal's MyList<String> (KT-80500).
+// variable the parameter types of a lambda pending in s mention, before
+// the lambda runs, as kotlinc analyzes a literal's postponed atom before
+// a lambda whose input types it constrains: the T of foo([""]) { x ->
+// x.impl() }, for foo(x: T, y: (T) -> Unit) and an expected
+// MyList<CharSequence>, is the literal's MyList<String> (KT-80500). One
+// whose variable's bounds give several classes is ambiguous then, as
+// [1] of dubRun([1], mutableSetOf(2)) { 42 }, for <T : Set<*>> dubRun(x:
+// T, y: T, b: (T) -> R) (nestedCallWithCLMustResolveFully.kt).
 func (s *system) resolveCLAtomsBeforeLambdas() {
 	if len(s.clAtoms) == 0 || len(s.lambdas) == 0 {
 		return
@@ -905,7 +907,7 @@ func (s *system) resolveCLAtomsBeforeLambdas() {
 	}
 	s.resolveCLAtomsIf(func(a clAtom, rank int) bool {
 		tv := s.unfixedVar(s.apply(a.p).NonNull())
-		if rank > 2 || tv == nil {
+		if tv == nil {
 			return false
 		}
 		return slices.ContainsFunc(inputs, func(in types.Type) bool {

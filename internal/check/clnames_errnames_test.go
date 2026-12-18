@@ -273,3 +273,31 @@ fun test(x: X) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// TestCLAmbiguousBeforeLambdaNames checks, as kotlinc 2.5.0 reports them,
+// a collection literal whose variable's bounds give several classes and
+// a lambda's parameter type is: it is ambiguous before the lambda fixes
+// the variable (nestedCallWithCLMustResolveFully.kt).
+func TestCLAmbiguousBeforeLambdaNames(t *testing.T) {
+	opts := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)}
+	src := `
+fun <T : Set<*>, R> dubRun(x: T, y: T, b: (T) -> R): R = TODO()
+fun foo(x: Int) {}
+fun foo(x: String) {}
+fun bar(x: Int) {}
+fun main() {
+    dubRun([1, 2, 3], mutableSetOf(4, 5, 6)) { 42 }
+    foo(dubRun([1, 2, 3], mutableSetOf(4, 5, 6)) { 42 })
+    bar(dubRun([1, 2, 3], mutableSetOf(4, 5, 6)) { 42 })
+    bar(dubRun([1, 2, 3], setOf(4, 5, 6)) { 42 })
+}
+`
+	want := []string{
+		"7:AMBIGUOUS_COLLECTION_LITERAL",
+		"8:AMBIGUOUS_COLLECTION_LITERAL", "8:OVERLOAD_RESOLUTION_AMBIGUITY",
+		"9:AMBIGUOUS_COLLECTION_LITERAL",
+	}
+	if got := checkErrorNamesWith(t, src, opts); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
