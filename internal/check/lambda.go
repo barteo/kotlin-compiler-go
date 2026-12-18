@@ -3565,6 +3565,23 @@ func (c *Checker) lambdaResultOpen(s *system, pl pendingLambda) bool {
 	return ok && r.K == types.TypeVar && s.upperHint(r).K == types.Invalid
 }
 
+// lambdaShaped reports whether lower bound t of a variable a lambda is
+// passed for may give the lambda its type: a function type, a fun interface or
+// a type parameter, not Int or Any, which the lambda's own type joins.
+func (c *Checker) lambdaShaped(t types.Type) bool {
+	u := t.Flex().NonNull()
+	switch {
+	case u.K == types.TypeParam || u.K == types.TypeVar || u.K == types.Invalid:
+		return true
+	case u.K != types.Class || u.C == nil:
+		return false
+	case u.IsFunc() || u.C.Func:
+		return true
+	}
+	m, _ := c.samTarget(u)
+	return m != nil
+}
+
 // runLambdas checks the lambdas pending in s. If readyOnly, it leaves
 // those whose parameter types are not known yet.
 func (c *Checker) runLambdas(s *system, readyOnly bool) {
@@ -3596,7 +3613,12 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 		// Not by Nothing alone, which null's Nothing? gives E of
 		// f(arg: E?, fn: E) in f(null) { "" }: K2 builds the lambda's
 		// function type, E := () -> String.
-		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && slices.ContainsFunc(append(tv.lower[:len(tv.lower):len(tv.lower)], tv.upper...), func(t types.Type) bool { return s.proper(t) && t.K != types.Nothing }) && !ownLambda(s, tv, pl.l) {
+		// Nor by lower bounds no function type is, which the lambda's
+		// own type joins: T of arrayOf<Int>().indexOf { } is Any, as in
+		// K2. (An upper bound but Any, as an expected String, is its
+		// type.)
+		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && (slices.ContainsFunc(tv.lower, func(t types.Type) bool { return s.proper(t) && t.K != types.Nothing && c.lambdaShaped(t) }) ||
+			slices.ContainsFunc(tv.upper, func(t types.Type) bool { return s.proper(t) && t.K != types.Nothing && t.Flex().K != types.Any })) && !ownLambda(s, tv, pl.l) {
 			// A lambda passed for a variable takes its type once known:
 			// list += { a, b -> } for MutableCollection<in T>'s T.
 			if u, ok := s.refShape(tv, pl.l); ok {
