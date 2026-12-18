@@ -226,3 +226,50 @@ fun d() = Unit
 		})
 	}
 }
+
+// TestCLDeclaredBoundNames checks, as kotlinc 2.5.0 reports them, the
+// errors of a collection literal passed for a type parameter whose
+// declared bound is of a class with an operator of: kotlinc resolves the
+// literal with its type a subtype of the parameter, so the bound's
+// element type is its elements', and they are the errors, not the call
+// (testsWithId.kt, declaredUpperBounds.kt).
+func TestCLDeclaredBoundNames(t *testing.T) {
+	opts := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)}
+	src := `
+open class MyList<T> {
+    companion object {
+        operator fun <T> of(vararg t: T): MyList<T> = MyList()
+    }
+}
+interface X
+interface MyListOutA<out A> {
+    companion object {
+        operator fun <A> of(vararg t: A): MyListOutA<A> = object : MyListOutA<A> { }
+    }
+}
+fun <Z : MyList<String>> fullyRestrictedId(z: Z): Z = z
+fun <T: MyListOutA<X>> idOutA(t: T): T = t
+fun test(x: X) {
+    fullyRestrictedId([null])
+    fullyRestrictedId([42])
+    fullyRestrictedId(["a", null])
+    idOutA([42])
+    idOutA([42, null])
+    val a: MyList<String> = fullyRestrictedId([null])
+    fullyRestrictedId([])
+    fullyRestrictedId(["a"])
+    idOutA([x])
+}
+`
+	want := slices.Sorted(slices.Values([]string{
+		"16:NULL_FOR_NONNULL_TYPE",
+		"17:ARGUMENT_TYPE_MISMATCH",
+		"18:NULL_FOR_NONNULL_TYPE",
+		"19:ARGUMENT_TYPE_MISMATCH",
+		"20:ARGUMENT_TYPE_MISMATCH", "20:NULL_FOR_NONNULL_TYPE",
+		"21:NULL_FOR_NONNULL_TYPE",
+	}))
+	if got := checkErrorNamesWith(t, src, opts); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

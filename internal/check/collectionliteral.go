@@ -938,21 +938,53 @@ func (s *system) resolveCLAtomsIf(ok func(a clAtom, rank int) bool) {
 		}
 		a := s.clAtoms[at]
 		s.clAtoms = slices.Delete(slices.Clone(s.clAtoms), at, at+1)
-		inner := newSystem(c)
 		saved := c.state
-		c.state = a.at
-		c.clPlan, c.sink = &plan, inner
-		t := c.value(a.x, noWant)
-		c.state = saved
-		// The literal's call writes its results before the calls it is
-		// an argument of check it.
-		fixups := s.fixups
-		s.fixups = nil
-		s.merge(inner)
-		s.fixups = append(s.fixups, fixups...)
+		before, n, nw := s.clone(), len(c.errs), len(c.warns)
+		var inner, own *system
+		resolve := func(want types.Type) types.Type {
+			inner = newSystem(c)
+			p := plan
+			c.state = a.at
+			c.clPlan, c.sink = &p, inner
+			if want.K != types.Invalid {
+				// Of a known type, as one passed for it, its call
+				// completes on its own.
+				c.clPlan, c.sink = nil, nil
+			}
+			t := c.value(a.x, want)
+			c.state = saved
+			// The literal's call writes its results before the calls it
+			// is an argument of check it.
+			own = inner.clone()
+			fixups := s.fixups
+			s.fixups = nil
+			s.merge(inner)
+			s.fixups = append(s.fixups, fixups...)
+			return t
+		}
+		t := resolve(noWant)
 		if t.K != types.Invalid {
 			trial := s.clone()
-			if trial.sub(t, a.p); trial.ok {
+			if trial.sub(t, a.p); true {
+				if bw := s.clBoundWant(a, plan); bw.K != types.Invalid && len(a.x.Args) > 0 && !own.clFitsBound(t, bw) {
+					// Its type out of its variable's bound, the bound is
+					// its expected type, as kotlinc resolves the literal
+					// with its type a subtype of the variable, whose
+					// bound gives its elements': [null] of
+					// <Z : MyList<String>> f(z: Z) is the null's error
+					// (testsWithId.kt, declaredUpperBounds.kt).
+					c.errs = c.errs[:n]
+					for _, w := range c.warns[nw:] {
+						delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+					}
+					c.warns = c.warns[:nw]
+					*s = *before.clone()
+					t = resolve(bw)
+					trial = s.clone()
+					trial.sub(t, a.p)
+				}
+			}
+			if trial.ok {
 				*s = *trial
 			} else {
 				s.fixups = append(s.fixups, func(s *system) {
@@ -970,6 +1002,44 @@ func (s *system) resolveCLAtomsIf(ok func(a clAtom, rank int) bool) {
 			c.state = saved
 		}
 	}
+}
+
+// clBoundWant returns the declared bound of the variable that collection
+// literal atom a, resolved by plan through a class, is passed for, which
+// is of the class and has no variables, or the invalid type if it has
+// none or several.
+func (s *system) clBoundWant(a clAtom, plan clPlan) types.Type {
+	c := s.c
+	tv := s.unfixedVar(s.apply(a.p).NonNull())
+	if tv == nil || !plan.tv || plan.cls == nil {
+		return types.InvalidType
+	}
+	want := types.InvalidType
+	for _, b := range tv.v.Bounds {
+		b = s.apply(b)
+		if b.HasVars() || c.clClass(b.NonNull()) != plan.cls {
+			continue
+		}
+		if want.K != types.Invalid && !c.sameType(want, b) {
+			return types.InvalidType
+		}
+		want = b
+	}
+	return want
+}
+
+// clFitsBound reports whether the type t of a collection literal, whose
+// call's own system is s, can be a subtype of bound once s is complete.
+func (s *system) clFitsBound(t, bound types.Type) bool {
+	c := s.c
+	n := len(c.errs)
+	defer func() { c.errs = c.errs[:n] }()
+	trial := s.clone()
+	if trial.sub(t, bound); !trial.ok {
+		return false
+	}
+	trial.complete()
+	return trial.ok && len(trial.errs) == 0
 }
 
 // clState returns how collection literal atom a resolves in s, and how
