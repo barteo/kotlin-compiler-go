@@ -931,8 +931,17 @@ func (s *system) resolveCLAtomsIf(ok func(a clAtom, rank int) bool) {
 		a := s.clAtoms[at]
 		s.clAtoms = slices.Delete(slices.Clone(s.clAtoms), at, at+1)
 		saved := c.state
-		before, n, nw := s.clone(), len(c.errs), len(c.warns)
-		var inner, own *system
+		// A non-empty literal whose variable's declared bound is of its
+		// class may be resolved again by the bound (see clBoundWant).
+		bound := types.InvalidType
+		if len(a.x.Args) > 0 {
+			bound = s.clBoundWant(a, plan)
+		}
+		var before, inner, own *system
+		n, nw := len(c.errs), len(c.warns)
+		if bound.K != types.Invalid {
+			before = s.clone()
+		}
 		resolve := func(want types.Type) types.Type {
 			inner = newSystem(c)
 			p := plan
@@ -945,9 +954,11 @@ func (s *system) resolveCLAtomsIf(ok func(a clAtom, rank int) bool) {
 			}
 			t := c.value(a.x, want)
 			c.state = saved
+			if before != nil {
+				own = inner.clone()
+			}
 			// The literal's call writes its results before the calls it
 			// is an argument of check it.
-			own = inner.clone()
 			fixups := s.fixups
 			s.fixups = nil
 			s.merge(inner)
@@ -955,28 +966,23 @@ func (s *system) resolveCLAtomsIf(ok func(a clAtom, rank int) bool) {
 			return t
 		}
 		t := resolve(noWant)
+		if t.K != types.Invalid && before != nil && !own.clFitsBound(t, bound) {
+			// Its type out of its variable's bound, the bound is its
+			// expected type, as kotlinc resolves the literal with its
+			// type a subtype of the variable, whose bound gives its
+			// elements': [null] of <Z : MyList<String>> f(z: Z) is the
+			// null's error (testsWithId.kt, declaredUpperBounds.kt).
+			c.errs = c.errs[:n]
+			for _, w := range c.warns[nw:] {
+				delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+			}
+			c.warns = c.warns[:nw]
+			*s = *before
+			t = resolve(bound)
+		}
 		if t.K != types.Invalid {
 			trial := s.clone()
-			if trial.sub(t, a.p); true {
-				if bw := s.clBoundWant(a, plan); bw.K != types.Invalid && len(a.x.Args) > 0 && !own.clFitsBound(t, bw) {
-					// Its type out of its variable's bound, the bound is
-					// its expected type, as kotlinc resolves the literal
-					// with its type a subtype of the variable, whose
-					// bound gives its elements': [null] of
-					// <Z : MyList<String>> f(z: Z) is the null's error
-					// (testsWithId.kt, declaredUpperBounds.kt).
-					c.errs = c.errs[:n]
-					for _, w := range c.warns[nw:] {
-						delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
-					}
-					c.warns = c.warns[:nw]
-					*s = *before.clone()
-					t = resolve(bw)
-					trial = s.clone()
-					trial.sub(t, a.p)
-				}
-			}
-			if trial.ok {
+			if trial.sub(t, a.p); trial.ok {
 				*s = *trial
 			} else {
 				s.fixups = append(s.fixups, func(s *system) {
