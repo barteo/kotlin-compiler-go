@@ -332,6 +332,12 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 				break
 			}
 		}
+		if t.K == types.Class && !t.C.Interface && !t.C.Object {
+			if c.noPrimaryCalls == nil {
+				c.noPrimaryCalls = map[*syntax.ClassDecl]*syntax.Call{}
+			}
+			c.noPrimaryCalls[cd] = st.Call
+		}
 		st.Call = nil
 		return t
 	case st.Call == nil && cd.HasPrimary:
@@ -2810,6 +2816,19 @@ func (c *Checker) errorSuperArgs(d *syntax.ClassDecl) {
 		c.args(st.Call, nil)
 		c.lookupCls = nil
 	}
+}
+
+// noPrimarySuperArgs checks class d's call of its superclass, which d
+// without a primary constructor can't make, as K2 still resolves it: x
+// of class B : A(x) is unresolved, "" of B : A("") a mismatch.
+func (c *Checker) noPrimarySuperArgs(d *syntax.ClassDecl) {
+	x := c.noPrimaryCalls[d]
+	if x == nil || d.SuperCall != nil || d.Sym.Super == nil {
+		return
+	}
+	d.SuperCall = x
+	c.superCtor(d)
+	d.SuperCall = nil
 }
 
 // superViaAlias reports whether class d's superclass call x names a

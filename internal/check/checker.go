@@ -258,6 +258,9 @@ type classShape struct {
 	// kotlinc's class still has a primary constructor without
 	// parameters, a candidate of this() in its secondary ones.
 	superCallNoPrimary map[*syntax.ClassDecl]bool
+	// noPrimaryCalls are those classes' dropped superclass calls, whose
+	// arguments K2 still resolves (see noPrimarySuperArgs).
+	noPrimaryCalls map[*syntax.ClassDecl]*syntax.Call
 	// boundRefs are, for the type parameters with a bound that doesn't
 	// resolve, the bounds that do, as Sym.Bounds has their types.
 	boundRefs map[*syntax.TypeParam][]*syntax.TypeRef
