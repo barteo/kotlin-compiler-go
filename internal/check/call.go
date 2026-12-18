@@ -520,6 +520,12 @@ func (c *Checker) javaNamedNotAllowed(x *syntax.Call) {
 }
 
 func paramIndex(ps []*types.VarSym, name string) int {
+	if name == noName {
+		// A parameter recovery left without a name, fun f(a: Int, , c:
+		// Char), has none to K2: `<no name provided>` = x names nothing
+		// (mappingWithEmptyParameter.kt).
+		return -1
+	}
 	for j, p := range ps {
 		if p.Name == name {
 			return j
