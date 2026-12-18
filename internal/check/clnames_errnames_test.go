@@ -177,3 +177,52 @@ fun test(): String {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// TestAnnotationLiteralShapesNames checks, as kotlinc 2.5.0 reports them,
+// an annotation parameter's default value with a this, which is never
+// constant (defaultValuesWithConstantsInAnnotation.kt), and the literals
+// inside an annotation's literal that doesn't resolve, collection
+// literals of no expected type: [] an uninferred listOf
+// (inVarargsInAnnotations.kt).
+func TestAnnotationLiteralShapesNames(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts Options
+		src  string
+		want []string
+	}{
+		{"this in a default value", Options{}, `
+annotation class Baz(
+    val c: IntArray = [this],
+    val d: Int = this,
+    val e: IntArray = [1, this],
+    val g: String = this.toString(),
+)
+`, []string{
+			"3:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "3:INSTANCE_ACCESS_BEFORE_SUPER_CALL",
+			"4:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "4:INSTANCE_ACCESS_BEFORE_SUPER_CALL",
+			"5:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "5:INSTANCE_ACCESS_BEFORE_SUPER_CALL",
+			"6:ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "6:INSTANCE_ACCESS_BEFORE_SUPER_CALL",
+		}},
+		{"literals in an unresolved literal", Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)}, `
+annotation class StringAnno(vararg val args: String)
+@StringAnno(*[[[]]])
+fun a() = Unit
+@StringAnno(*[[[1]]])
+fun b() = Unit
+@StringAnno(*[[[[]]]])
+fun d() = Unit
+`, []string{
+			"3:ANNOTATION_ARGUMENT_MUST_BE_CONST", "3:CANNOT_INFER_PARAMETER_TYPE", "3:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "3:UNRESOLVED_COLLECTION_LITERAL",
+			"5:ANNOTATION_ARGUMENT_MUST_BE_CONST", "5:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "5:UNRESOLVED_COLLECTION_LITERAL",
+			"7:ANNOTATION_ARGUMENT_MUST_BE_CONST", "7:CANNOT_INFER_PARAMETER_TYPE", "7:CANNOT_INFER_PARAMETER_TYPE", "7:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "7:UNRESOLVED_COLLECTION_LITERAL",
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := slices.Sorted(slices.Values(tc.want))
+			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(want, " ") {
+				t.Errorf("got %v, want %v", got, want)
+			}
+		})
+	}
+}
