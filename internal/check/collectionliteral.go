@@ -548,6 +548,15 @@ func (c *Checker) clUnresolved(x *syntax.Call) types.Type {
 	return types.InvalidType
 }
 
+// clUnresolvedAt reports whether e is a collection literal that resolves
+// to nothing (see clUnresolved): kotlinc's unresolved call of listOf,
+// whose operators, as an unresolved call's, are missing
+// (fallbackWithoutStdlib.kt).
+func (c *Checker) clUnresolvedAt(e syntax.Expr) bool {
+	x, ok := e.(*syntax.Call)
+	return ok && x.CL && c.hasErrorAt(x.P, "unresolved reference: kotlin")
+}
+
 // clCallee returns the callee of a stdlib factory's call, by its
 // qualified name, which no declaration of the code shadows.
 func clCallee(name string, p syntax.Pos) syntax.Expr {
