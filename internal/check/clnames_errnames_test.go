@@ -364,3 +364,44 @@ fun test() {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// TestCLNoCandidateNames checks, as kotlinc 2.5.0 reports them, the
+// collection literals of a call that no candidate takes, or several: each
+// resolves as without an expected type, to listOf, not as unresolved
+// (overloadsByDifferentCollections.kt, nestedInCollectionLiteral.kt).
+func TestCLNoCandidateNames(t *testing.T) {
+	opts := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)}
+	src := `
+class MyList<T> {
+    companion object {
+        operator fun <T1> of(vararg vals: T1): MyList<T1> = MyList<T1>()
+    }
+}
+class OtherList<K> {
+    companion object {
+        operator fun <K1> of(vararg vals: K1): OtherList<K1> = OtherList<K1>()
+    }
+}
+fun acceptList(l: MyList<String>) = Unit
+fun acceptList(l: OtherList<String>) = Unit
+fun test() {
+    acceptList([1, 2, 3])
+    acceptList(["1", "2", "3"])
+    acceptList([])
+    acceptList([1, undefinedX])
+    acceptList([undefinedX])
+    acceptList([{ 1 }])
+}
+`
+	want := slices.Sorted(slices.Values([]string{
+		"15:NONE_APPLICABLE",
+		"16:OVERLOAD_RESOLUTION_AMBIGUITY",
+		"17:CANNOT_INFER_PARAMETER_TYPE", "17:OVERLOAD_RESOLUTION_AMBIGUITY",
+		"18:NONE_APPLICABLE", "18:UNRESOLVED_REFERENCE",
+		"19:CANNOT_INFER_PARAMETER_TYPE", "19:NONE_APPLICABLE", "19:UNRESOLVED_REFERENCE",
+		"20:NONE_APPLICABLE",
+	}))
+	if got := checkErrorNamesWith(t, src, opts); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

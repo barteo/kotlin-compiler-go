@@ -859,36 +859,13 @@ func (c *Checker) clRecheck(cd *candidate, x *syntax.Call) {
 }
 
 // clOuterFailed checks the collection literals of call x, x.Args[i] for
-// i in args, which no candidate of cs, or several, take: as kotlinc, a
-// literal that a candidate's class resolves through its operator of
-// resolves to nothing, and the others as without an expected type.
-func (c *Checker) clOuterFailed(x *syntax.Call, cs []*candidate, args []int) {
+// i in args, which no candidate, or several, take: as kotlinc, each
+// resolves as without an expected type, to the fallback listOf, which
+// without the stdlib is unresolved (overloadsByDifferentCollections.kt,
+// nestedInCollectionLiteral.kt).
+func (c *Checker) clOuterFailed(x *syntax.Call, args []int) {
 	for _, i := range args {
-		lit := x.Args[i].(*syntax.Call)
-		// Not one whose lambdas are left to its operator of, the only
-		// one: it resolves without an expected type then.
-		lambdas := slices.ContainsFunc(lit.Args, func(a syntax.Expr) bool { _, ok := a.(*syntax.Lambda); return ok })
-		companion := false
-		for _, cd := range cs {
-			if p := cd.params[i]; !clDeferred(p) {
-				if k := c.clClass(p.NonNull()); k != nil {
-					if comp, static := c.clCompanion(k); comp != nil {
-						ofs := comp.Methods["of"]
-						if static {
-							ofs = comp.Statics["of"]
-						}
-						companion = companion || !lambdas || len(ofs) > 1
-					}
-				}
-			}
-		}
-		if companion {
-			lit.CL, lit.Literal, lit.Sym = true, false, nil
-			c.errorf(lit.P, "UNRESOLVED_REFERENCE", "unresolved reference: of")
-			c.clUnresolved(lit)
-			continue
-		}
-		c.value(lit, noWant)
+		c.value(x.Args[i], noWant)
 	}
 }
 
