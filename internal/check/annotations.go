@@ -661,6 +661,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 				elems = syntax.FlattenSpreads(elems) // *arrayOf(a, b)
 			}
 			var nonConstSpreads []syntax.Expr
+			var arrayFuncs []types.Type // see legacyFunctionElem
 			nonConst := false
 			for _, x := range elems {
 				n := len(c.errs)
@@ -702,6 +703,9 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 					}
 					eok = false
 				}
+				if _, spread := spreadFrom[x]; !c.clAnnotationResolution() && val.Array && c.legacyFunctionElem(x, elem, n, spread, array, &arrayFuncs) {
+					eok = false
+				}
 				ok = ok && eok
 				val.Elems = append(val.Elems, e)
 				bad := false
@@ -723,6 +727,14 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 				} else {
 					nonConst = true
 				}
+			}
+			if len(arrayFuncs) > 0 {
+				// As kotlinc's arrayOf, of the functions' type.
+				et := arrayFuncs[0]
+				for _, f := range arrayFuncs[1:] {
+					et = c.lub(et, f)
+				}
+				c.errorf(array, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but %s was expected", types.ArrayOf(et), t)
 			}
 			if c.nestedAnnots > 0 {
 				// As kotlinc, only the array of the annotation's own

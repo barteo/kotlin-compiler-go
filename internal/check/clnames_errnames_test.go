@@ -76,3 +76,67 @@ fun test() {
 		})
 	}
 }
+
+// TestLegacyFunctionElementNames checks, as kotlinc 2.5.0 reports them
+// without CollectionLiterals, the errors of a lambda, an anonymous
+// function or a callable reference that is an element of an annotation's
+// array literal of another type, typed as by arrayOf: spread into a
+// vararg it is its own mismatch and not reported as not constant, in an
+// array the array's type is the mismatch, and passed for the vararg itself
+// it is not constant too (kt81777/inAnnotations.disabled.kt,
+// invalidTargetCrashesCompiler.kt); and of an anonymous function passed
+// for a type parameter that the expected type makes a function type, whose
+// result isn't the declared one (kt81777/inAnnotationDefaults.disabled.kt).
+func TestLegacyFunctionElementNames(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"elements of an annotation's array", `
+annotation class AnnoString(val args: Array<String>)
+@Repeatable annotation class AnnoInt(vararg val args: Int)
+@Repeatable annotation class AnnoStrings(val args: Array<String>)
+fun skip() {}
+fun <T> consume(it: T) {}
+fun const42() = 42
+@AnnoInt(*[fun() {}])
+@AnnoInt(*[::const42])
+@AnnoInt(*[::consume])
+@AnnoInt({})
+fun a() = Unit
+@AnnoString([::skip])
+@AnnoStrings([fun() = 42])
+@AnnoStrings([{}])
+fun b() = Unit
+`, []string{
+			"8:ARGUMENT_TYPE_MISMATCH",
+			"9:ARGUMENT_TYPE_MISMATCH",
+			"10:ARGUMENT_TYPE_MISMATCH", "10:CANNOT_INFER_PARAMETER_TYPE",
+			"11:ANNOTATION_ARGUMENT_MUST_BE_CONST", "11:ARGUMENT_TYPE_MISMATCH",
+			"13:ARGUMENT_TYPE_MISMATCH",
+			"14:ANNOTATION_ARGUMENT_MUST_BE_CONST", "14:ARGUMENT_TYPE_MISMATCH", "14:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION",
+			"15:ANNOTATION_ARGUMENT_MUST_BE_CONST", "15:ARGUMENT_TYPE_MISMATCH", "15:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION",
+		}},
+		{"an anonymous function for a type parameter", `
+fun test() {
+    val a: Array<() -> Int> = arrayOf(fun() {})
+    val b: Array<() -> Int> = arrayOf(fun(): String = "")
+    val c: Array<() -> Int> = arrayOf(fun() { return 42 })
+    val d: Array<() -> Unit> = arrayOf(fun() {})
+    val e: Array<() -> Any> = arrayOf(fun() {})
+    val f: Array<() -> Int> = arrayOf(fun() = 42)
+}
+`, []string{
+			"3:ARGUMENT_TYPE_MISMATCH",
+			"4:ARGUMENT_TYPE_MISMATCH",
+			"5:ARGUMENT_TYPE_MISMATCH", "5:RETURN_TYPE_MISMATCH",
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := slices.Sorted(slices.Values(tc.want))
+			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(want, " ") {
+				t.Errorf("got %v, want %v", got, want)
+			}
+		})
+	}
+}
