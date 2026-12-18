@@ -346,7 +346,13 @@ func (c *Checker) clElementMismatches(x *syntax.Call, want types.Type, n int) bo
 	c.errs = c.errs[:n]
 	for i, a := range x.Args {
 		want := pts[i]
-		if c.clArg(a) == nil && !c.subtype(a.Type(), pts[i]) {
+		if l, ok := a.(*syntax.Lambda); ok && l.Ref == nil && !l.Anon && pts[i].K == types.Class && pts[i].C.Fun {
+			// A lambda for a fun interface, whose result is checked by
+			// its method's: RETURN_TYPE_MISMATCH of [{ 42L }] for a
+			// MyGenericSam<Int> (samType.kt).
+			c.value(a, want)
+			continue
+		} else if c.clArg(a) == nil && !c.subtype(a.Type(), pts[i]) {
 			// As the argument of the call whose expected type kotlinc
 			// adds last: runLike { 42 } is an Int, not a String.
 			want = noWant

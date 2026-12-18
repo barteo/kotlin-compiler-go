@@ -329,3 +329,38 @@ fun test() {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// TestCLSamLambdaElementNames checks, as kotlinc 2.5.0 reports them, a
+// lambda that is an element of a generic operator of's collection literal
+// for a fun interface whose method's result it doesn't return: the
+// lambda's RETURN_TYPE_MISMATCH (samType.kt).
+func TestCLSamLambdaElementNames(t *testing.T) {
+	opts := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)}
+	src := `
+fun interface MyGenericSam<T> {
+    fun foo(): T?
+    companion object {
+        operator fun <T> of(vararg subtasks: MyGenericSam<T>): MyGenericSam<T> = MyGenericSam { null }
+    }
+}
+fun <K> takeGenericSam(sam: MyGenericSam<K>) { }
+fun test() {
+    takeGenericSam<Int>([{ 42L }])
+    val x: MyGenericSam<Int> = [{ 42L }]
+    takeGenericSam<Int>([{ 42 }, { 42L }])
+    takeGenericSam<Int>([{ 42 }, MyGenericSam<String> { "" }])
+    takeGenericSam<Int>([{ 42 }, 1])
+    takeGenericSam<Int>([{ 42 }, { null }])
+}
+`
+	want := []string{
+		"10:RETURN_TYPE_MISMATCH",
+		"11:RETURN_TYPE_MISMATCH",
+		"12:RETURN_TYPE_MISMATCH",
+		"13:ARGUMENT_TYPE_MISMATCH",
+		"14:ARGUMENT_TYPE_MISMATCH",
+	}
+	if got := checkErrorNamesWith(t, src, opts); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
