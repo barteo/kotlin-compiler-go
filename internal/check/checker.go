@@ -950,6 +950,10 @@ type checking struct {
 	// takes arguments, whose call without them has an error type: K2
 	// reports an infix call on it as unresolved, x?.let l { }.
 	noArgsCall syntax.Expr
+	// propCall is the last read x.f that K2 resolves as the call x.f()
+	// of the value of an implicit receiver's property (see
+	// implicitPropInvoked): invoking it is invoking the call's result.
+	propCall *syntax.Member
 	// resultChecked is the lambda last checked to choose a call's
 	// candidate by its result (see byLambdaResult).
 	resultChecked *syntax.Lambda

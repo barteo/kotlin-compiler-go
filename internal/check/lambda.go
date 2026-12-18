@@ -1843,12 +1843,38 @@ func (c *Checker) invoke(x *syntax.Call, want types.Type, sink *system) types.Ty
 		// look for.)
 		c.errs[n].Name, c.errs[n].Msg = "UNRESOLVED_REFERENCE", "unresolved reference: "+id.Name
 	}
+	if id, ok := x.Fun.(*syntax.Ident); ok && ft.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" && c.errs[n].Pos == id.P {
+		if t, ok := c.wrongRecvInvoked(); ok {
+			ft = t
+			x.Recv = false // a of a.(foo)() is an argument, invoke's first
+		}
+	}
 	if id, ok := x.Fun.(*syntax.Ident); ok && types.MayBeNull(ft) && !ft.P {
 		if t, ok := c.outerInvokeValue(id, n); ok {
 			ft = t
 		}
 	}
 	return c.invokeValue(x, ft, want, sink)
+}
+
+// wrongRecvInvoked returns the type K2 invokes the value of a property
+// that wrongReceiver last reported as, called: (foo)() of a val A.foo:
+// B.() -> Unit with no A but a B among the implicit receivers, which is
+// the receiver, is () -> Unit, and a.(foo)() one argument too many.
+func (c *Checker) wrongRecvInvoked() (types.Type, bool) {
+	ft := c.wrongRecvRet.Flex()
+	if !ft.IsExtFunc() || ft.N || ft.Contexts() > 0 || ft.IsSuspendFunc() || ft.IsComposableFunc() || ft.A.Len() < 2 {
+		return types.InvalidType, false
+	}
+	recv := ft.A.Get(0).T
+	if !slices.ContainsFunc(c.implicitRecvTypes(), func(t types.Type) bool { return c.subtype(t, recv) }) {
+		return types.InvalidType, false
+	}
+	var ps []types.Type
+	for i := 1; i < ft.A.Len()-1; i++ {
+		ps = append(ps, ft.A.Get(i).T)
+	}
+	return c.u.ext.funcs.Type(ps, ft.A.Get(ft.A.Len()-1).T), true
 }
 
 // inProgressVar reports whether id names a property whose type's
@@ -2145,6 +2171,10 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			// and the invoke of variables: one with no invoke is
 			// unresolved. a.p() is FUNCTION_EXPECTED.
 			c.errorf(id.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s (of type %s, which cannot be invoked as a function)", id.Name, ft)
+		} else if m, ok := x.Fun.(*syntax.Member); ok && m == c.propCall {
+			// (b.foo)() of a b.foo K2 resolves as b.foo(): its result's
+			// invoke, unresolved.
+			c.errorf(syntax.StartPos(m), "UNRESOLVED_REFERENCE", "unresolved reference 'invoke' on receiver of type '%s'", ft)
 		} else if p, ok := invokeReceiver(x.Fun); ok {
 			// K2 resolves the call of an expression that is not a name
 			// or a constant to its invoke, unresolved.
