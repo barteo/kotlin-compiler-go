@@ -669,6 +669,12 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			name = "$this$" + x.Label
 		}
 		x.Recv = &types.VarSym{Name: name, Type: params[0], Kind: types.Param}
+		if isPlaceholder(params[0]) && w.known && !w.recover && !x.Anon && len(x.Params) == 0 {
+			// foo<unresolved.() -> Float> { ... }: K2 can't infer the
+			// receiver's type, which it reports as the implicit
+			// parameter's (kt49438.kt).
+			c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for implicit value parameter 'it'. Specify it explicitly.")
+		}
 		if x.Anon && x.AnonRecv != nil && w.known {
 			// fun String.() {} for an Int.() -> Unit: as a parameter's
 			// type, the receiver's may be a supertype of the expected one.
@@ -730,6 +736,14 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				t = params[i]
 				if t == cyclicParamType && !w.recover && ok && len(c.errs) == errs0 {
 					c.errorf(p.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
+				}
+			case w.known && i < len(params) && params[i] == declUnresolvedParam:
+				// bar { a -> } for a bar(f: (A) -> Unit) whose A is
+				// unresolved: K2's parameter has the declared error type,
+				// whose error it reports there.
+				t = params[i]
+				if !w.recover {
+					c.errorf(p.P, "UNRESOLVED_REFERENCE", "unresolved reference: the type of parameter '%s'", p.Name)
 				}
 			case !w.recover && (ok || !count && i >= len(params)):
 				// Also one past those expected: x and y of foo { x, y -> }
@@ -2701,10 +2715,35 @@ func (c *Checker) samArgs(x *syntax.Call, ts []types.Type, param func(int) types
 		if _, ok := a.(*syntax.Lambda); ok || i >= len(ts) {
 			continue
 		}
+		if uninferredLambdaResult(a, ts[i]) {
+			// select(if (b) null else { x -> }, null) for a Ticker?: K2
+			// fixes select's variable to the fun interface, which the
+			// lambda, a function type whose parameters it can't infer,
+			// isn't (TypeVariablesInWrappedSamCall.kt). Not converted, so
+			// it is the argument's mismatch.
+			continue
+		}
 		if m, ok := c.samValue(ts[i], param(i)); ok {
 			x.Args[i] = c.samConverted(a, m, param(i))
 		}
 	}
+}
+
+// uninferredLambdaResult reports whether argument a, of type t, is a
+// call whose generic result is a function type with a parameter of an
+// error type: a lambda passed for its type variable whose parameters it
+// couldn't infer.
+func uninferredLambdaResult(a syntax.Expr, t types.Type) bool {
+	call, ok := a.(*syntax.Call)
+	if !ok || call.Sym == nil || !call.Sym.Ret.IsParam() {
+		return false
+	}
+	ft := t.NonNull()
+	if !ft.IsFunc() {
+		return false
+	}
+	ps, _, _ := funcParts(ft)
+	return slices.ContainsFunc(ps, func(p types.Type) bool { return p.K == types.Invalid })
 }
 
 // argValue checks argument *arg for a parameter of type p of f (nil: no

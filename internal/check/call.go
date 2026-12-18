@@ -1151,7 +1151,10 @@ func (c *Checker) typeArgs(x *syntax.Call) []types.Type {
 			ts[i] = types.InvalidType
 			continue
 		}
+		in := c.inTypeArgs
+		c.inTypeArgs = true
 		ts[i] = c.resolveType(a.Type)
+		c.inTypeArgs = in
 	}
 	if c.callTypeArgs == nil {
 		c.callTypeArgs = map[*syntax.Call][]types.Type{}
