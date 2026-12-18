@@ -20,10 +20,27 @@ import (
 // writes the call into the literal's Fun, and codegen generates it as any
 // call.
 
-// clOn reports whether collection literals are on.
+// clOn reports whether collection literals are resolved as such outside
+// annotations: with CollectionLiterals, and with
+// CollectionLiteralsBasedAnnotationResolution alone too, where kotlinc
+// resolves them as with it, each reported as an unsupported feature (see
+// clUnsupported; clBasedAnnotationResolveEnabled.kt).
 func (c *Checker) clOn() bool {
-	return c.u.features.On(langfeat.CollectionLiterals)
+	return c.clAnnotationResolution()
 }
+
+// clUnsupported reports collection literal x, resolved as one without
+// CollectionLiterals (see clOn), as an unsupported feature.
+func (c *Checker) clUnsupported(x *syntax.Call) {
+	if c.u.features.On(langfeat.CollectionLiterals) || c.hasErrorAt(x.P, unsupportedCLMsg) {
+		return
+	}
+	c.errorf(x.P, "UNSUPPORTED_FEATURE", "%s", unsupportedCLMsg)
+}
+
+// unsupportedCLMsg is kotlinc's message of a collection literal without
+// CollectionLiterals.
+const unsupportedCLMsg = "the feature \"collection literals\" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcollection-literals', but note that no stability guarantees are provided"
 
 // clStdlibFactories are the stdlib's factories that a collection literal
 // of each of its collection types calls, by its Kotlin class id.

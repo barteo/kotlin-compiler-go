@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 )
 
 // TestErrorLambdaUninferredNames checks, as kotlinc 2.5.0 reports them,
@@ -138,5 +140,40 @@ fun test() {
 				t.Errorf("got %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+// TestCLBasedAnnotationResolutionNames checks, as kotlinc 2.5.0 reports
+// them with CollectionLiteralsBasedAnnotationResolution and without
+// CollectionLiterals, the errors of collection literals outside
+// annotations: resolved as with CollectionLiterals, each an unsupported
+// feature (clBasedAnnotationResolveEnabled.kt).
+func TestCLBasedAnnotationResolutionNames(t *testing.T) {
+	opts := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiteralsBasedAnnotationResolution, true)}
+	src := `
+annotation class Anno(val arr: Array<String> = ["!"])
+class NonAnno(itr: Iterable<String> = ["1", "2", "3"])
+@Anno([])
+fun test(): String {
+    val set: Set<Int> = [42]
+    val a: List<Int> = [1]
+    val b = [1, 2]
+    val c: IntArray = [1]
+    val e: String = []
+    return ['a', 'b', 'c']
+}
+`
+	want := []string{
+		"3:UNSUPPORTED_FEATURE",
+		"6:UNSUPPORTED_FEATURE",
+		"7:UNSUPPORTED_FEATURE",
+		"8:UNSUPPORTED_FEATURE",
+		"9:UNSUPPORTED_FEATURE",
+		"10:UNRESOLVED_COLLECTION_LITERAL", "10:UNSUPPORTED_FEATURE",
+		"11:UNRESOLVED_COLLECTION_LITERAL", "11:UNSUPPORTED_FEATURE",
+	}
+	want = slices.Sorted(slices.Values(want))
+	if got := checkErrorNamesWith(t, src, opts); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
