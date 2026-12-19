@@ -144,3 +144,19 @@ fun f() {
     val v = ++
 }`, []string{"2:SYNTAX", "2:UNRESOLVED_REFERENCE", "2:VARIABLE_EXPECTED", "5:SYNTAX"}, lib)
 }
+
+// TestLocalTypeAliasAnnotations checks that the annotations of a local
+// typealias, which kc doesn't support, are checked as a typealias's, as
+// kotlinc checks them, also where an expression is expected
+// (incompleteCode/classesAndPropertiesAsExpressions.kt).
+func TestLocalTypeAliasAnnotations(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	checkLineNames(t, `annotation class Anno
+fun t() {
+    @Anno typealias B1 = Anno
+    val b = @Anno typealias B = Anno
+}`, []string{"3:UNSUPPORTED_FEATURE", "3:WRONG_ANNOTATION_TARGET", "4:EXPRESSION_EXPECTED", "4:UNSUPPORTED_FEATURE", "4:WRONG_ANNOTATION_TARGET"}, lib)
+}

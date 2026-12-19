@@ -106,6 +106,10 @@ type File struct {
 	// kotlinc, the name is a class qualifier that has them, through which
 	// a member is unresolved and a nested class is reported.
 	QualifierTypeArgs map[Expr]Pos
+	// LocalTypeAliases are the expressions of no type that stand for
+	// local typealiases (only in a file lowered from psi's tree), whose
+	// annotations, in Annotated, are a typealias's.
+	LocalTypeAliases map[Expr]bool
 	// MissingOperands are, in a file with syntax errors, the operands
 	// of binary operators that are missing, a + or / b, each an
 	// expression of no type (see Invalid): as kotlinc, an operator whose

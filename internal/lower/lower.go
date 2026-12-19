@@ -117,6 +117,8 @@ type lowerer struct {
 	propTypeArgLists map[syntax.Expr][]*syntax.TypeArg
 	// qualTypeArgs are File.QualifierTypeArgs.
 	qualTypeArgs map[syntax.Expr]syntax.Pos
+	// localAliases are File.LocalTypeAliases.
+	localAliases map[syntax.Expr]bool
 	// missingOps are File.MissingOperands.
 	missingOps map[syntax.Expr]bool
 	// illegalSels are File.IllegalSelectors.
@@ -267,6 +269,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 	f.PropTypeArgLists = l.propTypeArgLists
 	f.QualifierTypeArgs = l.qualTypeArgs
 	f.MissingOperands = l.missingOps
+	f.LocalTypeAliases = l.localAliases
 	f.IllegalSelectors = l.illegalSels
 	syntax.ResolveReturnLabels(f, l.deadLabels)
 	syntax.FinishFile(f, l.path)
