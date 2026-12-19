@@ -200,6 +200,62 @@ private fun priv(): Nested? = null
 				"a.kt:8:INVISIBLE_REFERENCE",
 			},
 		},
+		{
+			// x is A || x is B doesn't smart cast x to their common
+			// supertype, a package-private interface of another
+			// package, which the code can't see: x stays an Any
+			// (smartCasts/smartcastToInvisibleType_java.kt).
+			name: "smart cast to an invisible type",
+			files: map[string]string{
+				"foo/PackagePrivateInterface.java": "package foo;\ninterface PackagePrivateInterface {\n    default void foo() {}\n}\n",
+				"foo/A.java":                       "package foo;\npublic class A implements PackagePrivateInterface {}\n",
+				"foo/B.java":                       "package foo;\npublic class B implements PackagePrivateInterface {}\n",
+				"bar.kt": `package bar
+import foo.A
+import foo.B
+fun f(x: Any) {
+    if (x is A || x is B) {
+        x.foo()
+        x.hashCode()
+    }
+    when (x) {
+        is A, is B -> x.foo()
+    }
+}
+`,
+				"same.kt": `package foo
+fun g(x: Any) {
+    if (x is A || x is B) {
+        x.foo()
+    }
+}
+`},
+			want: []string{
+				"bar.kt:10:UNRESOLVED_REFERENCE",
+				"bar.kt:6:UNRESOLVED_REFERENCE",
+			},
+		},
+		{
+			// A setter of a vararg parameter doesn't make the property a
+			// var (syntheticExtensions/javaProperties/FalseSetters.kt).
+			name: "vararg setter",
+			files: map[string]string{"J.java": `public class J {
+    public int[] getSomething() { return null; }
+    public void setSomething(int... value) { }
+    public int[] getOther() { return null; }
+    public void setOther(int[] value) { }
+}
+`, "a.kt": `fun f(j: J) {
+    j.something = null
+    j.something = intArrayOf()
+    j.other = intArrayOf()
+}
+`},
+			want: []string{
+				"a.kt:2:VAL_REASSIGNMENT",
+				"a.kt:3:VAL_REASSIGNMENT",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := javaErrorNames(t, tc.files)

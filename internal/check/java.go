@@ -3204,6 +3204,19 @@ func (c *Checker) usable(cls *types.ClassSym, p syntax.Pos) bool {
 	return false
 }
 
+// invisibleLibraryClass reports whether cls is a class of the class path
+// or of the Java sources that the code can't see (see usable): one that
+// isn't public, as a package-private class of another package, or nested
+// in one.
+func (c *Checker) invisibleLibraryClass(cls *types.ClassSym) bool {
+	if !cls.External {
+		return false
+	}
+	cls.Ensure()
+	return !cls.Missing && cls.Private && !(cls.Internal && c.file.SuppressInvisible) && !(cls.PackagePrivate && c.samePackage(cls)) ||
+		c.invisibleJavaOuter(cls) != nil
+}
+
 // invisibleJavaOuter returns the Java class that Java class cls is nested
 // in, directly or not, that the code can't see, or nil: p.Foo.Nested is
 // as invisible as a package-private p.Foo outside p, though public.
@@ -5616,7 +5629,10 @@ func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (type
 		return true
 	})
 	for _, f := range c.accessible(cls, c.javaMethods(cls, setterName)) {
-		if c.javaAccessorIn(cls, f) && len(f.Params) == 1 && !f.Unsupported && len(f.TypeParams) == 0 && c.pairedSetter(cls, f, getters) {
+		// Not of a vararg parameter, setSomething5(int... value), as K2
+		// has it: the property is a val
+		// (syntheticExtensions/javaProperties/FalseSetters.kt).
+		if c.javaAccessorIn(cls, f) && len(f.Params) == 1 && !f.Params[0].Vararg && !f.Unsupported && len(f.TypeParams) == 0 && c.pairedSetter(cls, f, getters) {
 			x.Setter = f
 		}
 	}

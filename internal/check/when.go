@@ -704,7 +704,9 @@ func (c *Checker) joinIs(conds []syntax.WhenCond) (types.Type, bool) {
 			continue
 		}
 		j, ok := c.join(t, cond.Target)
-		if !ok || j.K != types.Class {
+		// Not to a supertype the code can't see, as x is A || x is B
+		// (see eitherNarrows).
+		if !ok || j.K != types.Class || c.invisibleSmartCast(j) {
 			return types.InvalidType, false
 		}
 		t = j
