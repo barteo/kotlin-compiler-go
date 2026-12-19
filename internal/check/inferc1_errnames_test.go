@@ -64,6 +64,29 @@ fun f(o: Out<Out<*>>, i: In<In<*>>, inv: Inv<Inv<*>>, oi: Out<Inv<*>>) {
 }
 `, []string{"12:CANNOT_INFER_PARAMETER_TYPE", "13:ARGUMENT_TYPE_MISMATCH", "13:CANNOT_INFER_PARAMETER_TYPE",
 			"14:ARGUMENT_TYPE_MISMATCH", "14:CANNOT_INFER_PARAMETER_TYPE", "15:ARGUMENT_TYPE_MISMATCH"}},
+		// A property reference that doesn't fit a parameter's KProperty
+		// type with the call's variables is its INAPPLICABLE_CANDIDATE,
+		// and constrains nothing (kt39220.kt,
+		// callableReference/constraintFromLHSWithCorrectDirection*.kt).
+		{"property reference that doesn't fit a generic KProperty parameter", `
+import kotlin.reflect.*
+val Int.x1 get() = ""
+val top = 1
+fun <K> bar10(f: KProperty1<K, String>) {}
+fun <K> bar12(f: KProperty0<K>) {}
+fun <K> bar13(f: KMutableProperty0<K>) {}
+fun <K> bar14(f: KProperty1<K, K>) {}
+fun Int.ext() {
+    bar10(::x1)
+    bar10(Int::x1)
+    bar10(String::length)
+    bar12(Int::x1)
+    bar13(::top)
+    bar14(String::length)
+}
+`, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "10:INAPPLICABLE_CANDIDATE", "12:CANNOT_INFER_PARAMETER_TYPE", "12:INAPPLICABLE_CANDIDATE",
+			"13:CANNOT_INFER_PARAMETER_TYPE", "13:INAPPLICABLE_CANDIDATE", "14:CANNOT_INFER_PARAMETER_TYPE", "14:INAPPLICABLE_CANDIDATE",
+			"15:CANNOT_INFER_PARAMETER_TYPE", "15:INAPPLICABLE_CANDIDATE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

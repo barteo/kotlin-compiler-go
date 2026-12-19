@@ -5016,6 +5016,18 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 				c.errorf(l.P, c.propRefMismatch(l, lt), "inapplicable candidate: %s is a %s, which doesn't fit %s", refString(l.Ref), lt, pt)
 			}
 		case pt.HasVars():
+			// K2 resolves the reference against the parameter's type, as
+			// a candidate of the call's system: a property that doesn't
+			// fit it is the reference's INAPPLICABLE_CANDIDATE, which
+			// constrains nothing, its variables uninferred then. bar10(::x1)
+			// for a KProperty1<K, String> in Int's extension, where ::x1
+			// is a KProperty0 (kt39220.kt).
+			trial := s.clone()
+			if trial.sub(lt, pt); !trial.ok && s.ok {
+				c.errorf(l.P, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s is a %s, which doesn't fit the expected %s", refString(l.Ref), lt, pt)
+				l.T = types.InvalidType
+				return
+			}
 			s.sub(lt, pt)
 		default:
 			c.assignable(lt, pt, l.P, c.propRefMismatch(l, lt))
