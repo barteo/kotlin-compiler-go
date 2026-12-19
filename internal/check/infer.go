@@ -85,11 +85,11 @@ type tvar struct {
 	// fixed to: of an argument's call, such a variable out of its bound
 	// makes the outer call K2's TYPE_MISMATCH, and its own call is only
 	// warned of, with outerBound the bound (see fix).
-	call       *syntax.Call
-	viaFix     bool
+	call   *syntax.Call
+	viaFix bool
 	// ownLower is set once a lower bound is added other than by fixing
 	// another variable.
-	ownLower bool
+	ownLower   bool
 	outerBound types.Type
 	// captBound is set if the variable's bound is a captured type, of out
 	// X or *, only Nothing is a subtype of.
