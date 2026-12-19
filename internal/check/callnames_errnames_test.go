@@ -52,6 +52,31 @@ fun t5() = property1(String::length)
 			"12:INAPPLICABLE_CANDIDATE",
 			"13:CANNOT_INFER_PARAMETER_TYPE", "13:INAPPLICABLE_CANDIDATE",
 			"6:CANNOT_INFER_PARAMETER_TYPE", "6:NONE_APPLICABLE"}},
+		{"reference whose receiver the expected type's isn't", `
+open class Base { open fun bar(x: CharSequence): Int = 1 }
+class KotlinClass
+class K1 : Base() { override fun bar(x: CharSequence): Int = 1 }
+class K2 : Base() {
+    override fun bar(x: CharSequence): Int = 1
+    companion object { fun bar(x: String): Int = 1 }
+}
+class K3 : Base() { companion object { fun baz(x: String): Int = 1 } }
+class D
+fun foo1(x: (String) -> Int) {}
+fun foo2(x: (KotlinClass, CharSequence) -> Int) {}
+fun g(f: Int.() -> String) {}
+fun h(f: Int.() -> Boolean) {}
+fun k(f: Int.(Int) -> Int) {}
+fun t() {
+    foo2(K1::bar)
+    foo2(K2::bar)
+    foo1(K3::bar)
+    g(D::toString)
+    h(Boolean::not)
+    k(String::get)
+    k(Double::div)
+}
+`, []string{"17:INAPPLICABLE_CANDIDATE", "18:NONE_APPLICABLE", "19:INAPPLICABLE_CANDIDATE", "20:NONE_APPLICABLE", "21:INAPPLICABLE_CANDIDATE", "22:INAPPLICABLE_CANDIDATE", "23:NONE_APPLICABLE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(tc.want, " ") {

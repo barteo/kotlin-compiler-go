@@ -683,6 +683,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	// The forms the reference can take, tried in order: a property, then
 	// a function (a Java class's static method last).
 	var forms []refForm
+	classCands := 0 // see the companion's binding below
 	propForm := func(ps []types.Type) refForm {
 		return refForm{params: ps, body: func() syntax.Expr {
 			switch {
@@ -822,6 +823,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				// has the name: as K2, a member of the class's alone is
 				// inapplicable, foo1(C::bar) of a C.bar(x: CharSequence)
 				// for a (String) -> Int.
+				classCands = len(c.refFuns(r, recvType, static, false))
 				c.bindRef(r, c.value(r.X, noWant))
 				recv = func() syntax.Expr { return ident(r.Bound.Name) }
 				unbound = false
@@ -856,10 +858,12 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			// it, and of several, none applicable: take(B::foo) of an
 			// A.foo() for an (A) -> Unit (callableReference/function/
 			// extensionToSupertype.kt).
-			k := len(c.refFuns(r, recvType, static, false))
-			if cls := c.classOf(recvType); cls != nil && c.memberProp(cls, r.Name) != nil {
-				k++
-			}
+			// The candidates count the extensions that take the receiver,
+			// Any?.toString() too, and a builtin's members, overloaded for
+			// a number's operators: g(D::toString) for an Int.() -> String
+			// is NONE_APPLICABLE, k(Double::div) for an Int.(Int) -> Int
+			// too.
+			k := c.refRecvCands(r, recvType, static)
 			if c.hasExtProp(r.Name, recvType) {
 				k++
 			}
@@ -1139,7 +1143,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 					c.errs = append(c.errs[:n], propErrs...)
 				}
 				c.inapplicableRef(n, p, r.Bound)
-				k := len(c.refFuns(r, recvType, static, recv != nil))
+				k := len(c.refFuns(r, recvType, static, recv != nil)) + classCands
 				if r.X == nil && r.Type == nil && recv == nil && recvType.K == types.Invalid {
 					k = c.unqualifiedRefCands(r, k)
 				}
@@ -2519,6 +2523,42 @@ func (c *Checker) refNested(outer, name string) *types.ClassSym {
 
 // javaSAMIface reports whether cls is a Java SAM interface, which, unlike
 // a Kotlin fun interface, has no constructor a reference can name.
+// refRecvCands returns the number of the candidates K2 finds for
+// unbound reference r, of a receiver of type recvType, where none takes
+// the expected type's receiver: the class's functions of the name and
+// its property, a builtin's members, and the extensions that take the
+// receiver, which K2 reports with the members. Double::toString is
+// Double's and Any?'s, Double::plus overloaded, Boolean::not one.
+func (c *Checker) refRecvCands(r *syntax.CallableRef, recvType types.Type, static *types.ClassSym) int {
+	n := len(c.errs)
+	defer func() { c.errs = c.errs[:n] }()
+	seen := map[*types.FunSym]bool{}
+	for _, f := range slices.Concat(c.refFuns(r, recvType, static, false), calleeFuns(c.extCallees(r.Name, recvType))) {
+		seen[f] = true
+	}
+	k := len(seen)
+	if r.Name == "toString" && !slices.ContainsFunc(slices.Collect(maps.Keys(seen)), func(f *types.FunSym) bool { return f.Ext && f.Recv.K == types.Any && f.Recv.N }) {
+		k++ // Any?.toString(), which kc builds in
+	}
+	if recvType.K == types.Class && c.hasProp(recvType.C, r.Name) {
+		k++
+	}
+	if _, ok := builtinRefParams(recvType, r.Name); ok {
+		k++
+	} else if builtinFun(recvType, r.Name, 1) {
+		k += 2 // the numbers' operators are overloaded
+	}
+	return k
+}
+
+// companionNames reports whether companion object comp has a callable
+// named name, or an extension of it does: a reference bound to it may
+// name that.
+func (c *Checker) companionNames(comp *types.ClassSym, name string) bool {
+	t := ensured(comp).This()
+	return c.hasCallable(comp, name) || c.hasInner(comp, name) || len(c.extCallees(name, t)) > 0 || c.hasExtProp(name, t)
+}
+
 func (c *Checker) javaSAMIface(cls *types.ClassSym) bool {
 	return cls != nil && !cls.Fun && !isAnnotationClass(cls) && cls.KotlinName == "" && c.sam(cls) != nil
 }
