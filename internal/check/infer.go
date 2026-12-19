@@ -571,7 +571,20 @@ func (s *system) proper(t types.Type) bool { return !s.apply(t).HasVars() }
 
 // sub adds the constraint a <: b.
 func (s *system) sub(a, b types.Type) {
-	if !s.ok || a.K == types.Invalid || b.K == types.Invalid {
+	if !s.ok {
+		return
+	}
+	if a.K == types.Invalid || b.K == types.Invalid {
+		// An error type constrains nothing, but K2's constraint system
+		// doesn't take it as a type argument for one of its variables:
+		// List<Err> <: List<T> is a contradiction, ARGUMENT_TYPE_MISMATCH
+		// (and T uninferred if nothing else constrains it), where a List<Err>
+		// <: List<Int> or an argument Err <: T is not
+		// (commonSuperTypeOfErrorTypes.kt, reportingImprovements/
+		// ErrorTypeAsGenericParameter.kt for an Err-returning lambda).
+		if s.nest > 0 && (s.unfixedVar(a.Flex().NonNull()) != nil || s.unfixedVar(b.Flex().NonNull()) != nil) {
+			s.ok = false
+		}
 		return
 	}
 	a, b = s.apply(a), s.apply(b)
