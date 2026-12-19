@@ -1476,6 +1476,10 @@ type For struct {
 	Sym         *types.VarSym
 	Range       Expr // *Binary with RANGE, RANGE_LT, UNTIL, DOWN_TO or STEP, or a collection
 	Body        *Block
+	// NoRange is set on a loop whose range is missing, for (x) or
+	// for (x in ), which recovery from the syntax error keeps with a
+	// Range of no type, as FIR does.
+	NoRange bool
 
 	// A loop over a collection calls Range's iterator(), and the
 	// iterator's hasNext() and next(). Iter is nil for a range, and for

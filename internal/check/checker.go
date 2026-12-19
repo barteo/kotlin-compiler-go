@@ -1094,6 +1094,9 @@ type checking struct {
 	// noCapture is an implicit receiver that a lookup tries, which this
 	// mustn't capture unless the lookup finds the name: see recvMember.
 	noCapture *types.VarSym
+	// errorRecv is set while errorRecvOperators looks up the extensions
+	// that a receiver of an error type may call: all of them fit it.
+	errorRecv bool
 }
 
 type state struct {

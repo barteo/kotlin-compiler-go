@@ -2237,7 +2237,7 @@ func (c *Checker) extCallees(name string, rt types.Type) []callee {
 func (c *Checker) extLevels(name string, rt types.Type) [][]*types.FunSym {
 	fits := func(r types.Type) bool { return c.recvFits(rt, r) }
 	rn := rt.NonNull()
-	if rn.K == types.TypeParam || rn.K == types.TypeVar {
+	if rn.K == types.TypeParam || rn.K == types.TypeVar || c.errorRecv {
 		return c.funLevels(name, true, fits)
 	}
 	k := levelKey{name, rn.K, rn.C, rn.A != nil, types.MayBeNull(rt) && !rt.P}
@@ -2479,6 +2479,8 @@ func (c *Checker) recvFits(rt, r types.Type) bool {
 	switch {
 	case r.K == types.Invalid:
 		return false
+	case rt.K == types.Invalid && c.errorRecv:
+		return true
 	case types.MayBeNull(rt) && !rt.P && !types.MayBeNull(r):
 		return false
 	case r.IsParam():
