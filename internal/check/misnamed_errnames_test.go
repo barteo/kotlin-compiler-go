@@ -599,6 +599,19 @@ fun test() {
     val d: Outer<Int>.Inner<Int>.(String) -> String = Outer<Int, Int>.Inner<String>::id
 }
 `, Options{}, []string{"8:CANNOT_INFER_PARAMETER_TYPE", "8:INITIALIZER_TYPE_MISMATCH", "8:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		// An infix call of a name whose standard library extension hides
+		// members, Iterable's forEach, of which K2 leaves the extension
+		// out inapplicable: the Java member lacks the modifier
+		// (coroutines/inference/expectedSomeTypesOnIllegalSelector.kt). A
+		// member and an extension otherwise are none applicable.
+		{"infix call of a member hidden by an extension", `
+class A { fun div(x: Int) = 1 }
+fun A.div(x: Int) = 2
+fun t(a: A, l: List<Int>) {
+    l forEach { }
+    a div 1
+}
+`, Options{}, []string{"5:INFIX_MODIFIER_REQUIRED", "6:NONE_APPLICABLE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
