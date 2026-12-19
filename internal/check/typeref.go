@@ -200,11 +200,14 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 				return errorNotNull
 			}
 			if !c.usable(cls, ref.P) {
-				if cls.Missing || !cls.PackagePrivate {
+				if cls.Missing || !cls.PackagePrivate && !cls.Internal && c.invisibleJavaOuter(cls) == nil {
 					return types.InvalidType
 				}
-				// A package-private Java class: reported, but its type
-				// stays, as in FIR.
+				// A package-private Java class, a public class nested in
+				// one, or a library's internal class: reported, but its
+				// type stays, as in FIR, and a declaration exposes it
+				// (javac/imports/PackagePrivateAndPublicNested.kt,
+				// testsWithStdLib/InaccessibleInternalClass.kt).
 			} else {
 				c.checkClassVisible(cls, ref.P)
 			}

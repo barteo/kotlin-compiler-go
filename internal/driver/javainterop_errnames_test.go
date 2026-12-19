@@ -171,6 +171,35 @@ class D(val x: Base) : Base by x
 				"a.kt:5:UNRESOLVED_REFERENCE",
 			},
 		},
+		{
+			// A public class nested in a package-private Java class is
+			// invisible outside its package, and as visible as the
+			// package-private class to the exposure checks
+			// (javac/imports/PackagePrivateAndPublicNested.kt).
+			name: "public nested in package-private",
+			files: map[string]string{"p/Foo.java": `package p;
+class Foo {
+    public static class Nested {}
+}
+`, "a.kt": `package a
+import p.Foo.Nested
+class Bar {
+    protected fun foo(): Nested? = null
+    internal fun bar(): Nested? = null
+}
+fun top(): Nested? = null
+private fun priv(): Nested? = null
+`},
+			want: []string{
+				"a.kt:2:INVISIBLE_REFERENCE",
+				"a.kt:4:EXPOSED_FUNCTION_RETURN_TYPE",
+				"a.kt:4:INVISIBLE_REFERENCE",
+				"a.kt:5:INVISIBLE_REFERENCE",
+				"a.kt:7:EXPOSED_FUNCTION_RETURN_TYPE",
+				"a.kt:7:INVISIBLE_REFERENCE",
+				"a.kt:8:INVISIBLE_REFERENCE",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := javaErrorNames(t, tc.files)
