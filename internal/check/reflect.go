@@ -881,6 +881,16 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				name, at = "INAPPLICABLE_CANDIDATE", r.NameP
 				if m := c.lambdaMismatch(x); m != "ARGUMENT_TYPE_MISMATCH" && syntax.Expr(x) != c.lambdaTail {
 					name = m
+					// As K2, whose reference to the one candidate is of
+					// its type, with the candidate's own type parameters
+					// uninferred: Inner<String>::id of a fun <T> id(x: T)
+					// for an Inner<Int>.(String) -> String
+					// (innerClasses/inCallableReferenceLHS/genericFunction.kt).
+					if fs := c.refFuns(r, recvType, static, false); len(fs) == 1 {
+						for _, v := range fs[0].TypeParams {
+							c.errorf(r.NameP, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", v.Name)
+						}
+					}
 				}
 			}
 			c.errorf(at, name, "type mismatch: %s needs a receiver of type %s, but (%s) -> %s was expected",

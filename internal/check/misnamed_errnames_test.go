@@ -573,6 +573,32 @@ fun f() {
     l { y -> y > 0 }
 }
 `, Options{}, []string{"3:CANNOT_INFER_VALUE_PARAMETER_TYPE", "3:OPERATOR_MODIFIER_REQUIRED", "3:UNRESOLVED_REFERENCE"}},
+		// A reference of the wrong receiver type to a generic function
+		// leaves the function's own type parameter uninferred, as K2
+		// reports next to the mismatch
+		// (innerClasses/inCallableReferenceLHS/genericFunction.kt).
+		{"generic function referenced on the wrong receiver", `
+class Outer<A> {
+    inner class Inner<C> {
+        fun <T> id(x: T): T = x
+    }
+}
+fun test() {
+    val d: Outer<Int>.Inner<Int>.(String) -> String = Outer<Int>.Inner<String>::id
+}
+`, Options{}, []string{"8:CANNOT_INFER_PARAMETER_TYPE", "8:INITIALIZER_TYPE_MISMATCH"}},
+		// With the wrong number of the outer class's arguments, K2 goes
+		// on with them as errors (the same test).
+		{"generic function referenced on an inner class of a wrong outer", `
+class Outer<A> {
+    inner class Inner<C> {
+        fun <T> id(x: T): T = x
+    }
+}
+fun test() {
+    val d: Outer<Int>.Inner<Int>.(String) -> String = Outer<Int, Int>.Inner<String>::id
+}
+`, Options{}, []string{"8:CANNOT_INFER_PARAMETER_TYPE", "8:INITIALIZER_TYPE_MISMATCH", "8:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
