@@ -2073,7 +2073,10 @@ func (c *Checker) thisJavaTarget(x syntax.Expr) syntax.Expr {
 	if _, _, _, found := c.lookupVar(id.Name); found {
 		return x
 	}
-	this := &syntax.This{}
+	// The class's this, which a lambda's receiver doesn't hide: z = v
+	// in 123.run { } of a class Some, with a val Some.z, is this@Some.z,
+	// and so VAL_REASSIGNMENT in K2 (reassignOfNonMemberProperty_lateInitialization.kt).
+	this := &syntax.This{Class: true}
 	this.P = id.P
 	m := &syntax.Member{X: this, Name: id.Name}
 	m.P = id.P
