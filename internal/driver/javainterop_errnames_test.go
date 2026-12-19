@@ -1,0 +1,182 @@
+package driver
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+)
+
+// javaErrorNames compiles files, Kotlin and Java sources by path, and
+// returns kc's errors as "file:line:NAME", sorted.
+func javaErrorNames(t *testing.T, files map[string]string) []string {
+	t.Helper()
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	var srcs []string
+	for _, name := range slices.Sorted(func(yield func(string) bool) {
+		for k := range files {
+			if !yield(k) {
+				return
+			}
+		}
+	}) {
+		p := filepath.Join(tmp, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(files[name]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		srcs = append(srcs, p)
+	}
+	err := Compile(srcs, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}})
+	var errs []error
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		errs = j.Unwrap()
+	} else if err != nil {
+		errs = []error{err}
+	}
+	var got []string
+	for _, e := range errs {
+		var se *syntax.Error
+		if !errors.As(e, &se) {
+			t.Fatalf("not a diagnostic: %v", e)
+		}
+		got = append(got, fmt.Sprintf("%s:%d:%s", filepath.Base(se.File), se.Pos.Line, se.Name))
+	}
+	slices.Sort(got)
+	return got
+}
+
+// TestJavaInteropErrorNames checks the names K2 gives errors about Java
+// members Kotlin code can't see.
+func TestJavaInteropErrorNames(t *testing.T) {
+	base := `package base;
+public abstract class Base extends Root {
+    public void foo() { a(); }
+    abstract void a();
+    void b() {}
+    protected abstract void prot();
+}
+`
+	root := `package base;
+public abstract class Root {
+    abstract void r();
+}
+`
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{
+			// A Java method package-private to another package can't be
+			// implemented: INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR,
+			// besides the visible members' ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED
+			// (visibility/abstractInvisibleMemberFromJava.kt).
+			name: "invisible abstract",
+			files: map[string]string{"base/Base.java": base, "base/Root.java": root, "impl.kt": `package impl
+import base.*
+class Impl : Base()
+object O : Base() { override fun prot() {} }
+abstract class A : Base()
+class B : A() { override fun prot() {} }
+`},
+			want: []string{
+				"impl.kt:3:ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED",
+				"impl.kt:3:INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR",
+				"impl.kt:4:INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR",
+				"impl.kt:6:INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR",
+			},
+		},
+		{
+			// In the Java class's package, the members are visible.
+			name: "same package",
+			files: map[string]string{"base/Base.java": base, "base/Root.java": root, "impl.kt": `package base
+class Impl : Base()
+class Ok : Base() {
+    override fun a() {}
+    override fun r() {}
+    override fun prot() {}
+}
+`},
+			want: []string{"impl.kt:2:ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED"},
+		},
+		{
+			// An override of a package-private method of another package
+			// is CANNOT_OVERRIDE_INVISIBLE_MEMBER, not NOTHING_TO_OVERRIDE.
+			name: "override invisible",
+			files: map[string]string{"base/Base.java": base, "base/Root.java": root, "impl.kt": `package impl
+import base.*
+abstract class C : Base() {
+    override fun b() {}
+    override fun a() {}
+    override fun zz() {}
+}
+`},
+			want: []string{
+				"impl.kt:4:CANNOT_OVERRIDE_INVISIBLE_MEMBER",
+				"impl.kt:5:CANNOT_OVERRIDE_INVISIBLE_MEMBER",
+				"impl.kt:6:NOTHING_TO_OVERRIDE",
+			},
+		},
+		{
+			// Delegation to a class still delegates its abstract members,
+			// and each package-private one of another package is
+			// CANNOT_OVERRIDE_INVISIBLE_MEMBER on the class
+			// (delegation/kt40510.kt).
+			name: "delegation to a class",
+			files: map[string]string{"base/Base.java": base, "base/Root.java": root, "impl.kt": `package impl
+import base.*
+class D(val x: Base) : Base by x
+`},
+			want: []string{
+				"impl.kt:3:CANNOT_OVERRIDE_INVISIBLE_MEMBER",
+				"impl.kt:3:CANNOT_OVERRIDE_INVISIBLE_MEMBER",
+				"impl.kt:3:DELEGATION_NOT_TO_INTERFACE",
+				"impl.kt:3:SUPERTYPE_NOT_INITIALIZED",
+			},
+		},
+		{
+			// A static field deprecated with level HIDDEN is unresolved,
+			// and not a variable to assign
+			// (j+k/deprecations/javaWithHiddenDeprecation.kt).
+			name: "hidden static field",
+			files: map[string]string{"J.java": `public class J {
+    @kotlin.Deprecated(message = "field", level = kotlin.DeprecationLevel.HIDDEN)
+    public static int field = 0;
+}
+`, "a.kt": `fun f() {
+    J.field = 1
+    J.field++
+    J.nothing = 1
+    val x = J.field
+}
+`},
+			want: []string{
+				"a.kt:2:UNRESOLVED_REFERENCE",
+				"a.kt:2:VARIABLE_EXPECTED",
+				"a.kt:3:UNRESOLVED_REFERENCE",
+				"a.kt:3:VARIABLE_EXPECTED",
+				"a.kt:4:UNRESOLVED_REFERENCE",
+				"a.kt:5:UNRESOLVED_REFERENCE",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := javaErrorNames(t, tc.files)
+			if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+				t.Errorf("errors\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
+			}
+		})
+	}
+}

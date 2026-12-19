@@ -1665,6 +1665,16 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
 				return c.qualifierTarget(namesObject(x)), false
 			}
+			if len(c.errs) == n+1 && c.errs[n].Pos == x.P && c.errs[n].Name == "UNRESOLVED_REFERENCE" {
+				if cls := c.classRef(x.X); cls != nil && cls.HiddenStaticFields[x.Name] {
+					// J.field = v, of a static field deprecated with
+					// level HIDDEN: K2 finds the field, which it doesn't
+					// take as a variable either
+					// (j+k/deprecations/javaWithHiddenDeprecation.kt).
+					c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+					return types.InvalidType, false
+				}
+			}
 			if len(c.errs) == n+1 && c.errs[n].Pos == x.P && (c.errs[n].Name == "NO_COMPANION_OBJECT" || c.errs[n].Name == "EXPRESSION_EXPECTED_PACKAGE_FOUND") {
 				// p.C = v, a class without a companion or a package.
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")

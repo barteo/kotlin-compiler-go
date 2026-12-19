@@ -301,6 +301,13 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		c.delegatedClasses[st] = t
 		if !cd.Interface {
 			c.superNotInitialized(cd, st, sc)
+			// K2 still delegates the class's abstract members, and those
+			// package-private in another package can't be overridden:
+			// CANNOT_OVERRIDE_INVISIBLE_MEMBER on the class, one for each
+			// (delegation/kt40510.kt).
+			for _, g := range invisibleAbstractJava(sc, packageOf(cd.Sym)) {
+				c.errorf(cd.P, "CANNOT_OVERRIDE_INVISIBLE_MEMBER", "'%s' has no access to '%s', so it cannot override it", g.Name, g.Name)
+			}
 		}
 	case cd.Interface:
 		// As in FIR, the interface is still a subtype of the class:
@@ -783,6 +790,47 @@ func (c *Checker) sameArgs(t, u types.Type) bool {
 		}
 	}
 	return true
+}
+
+// invisibleAbstractJava returns the abstract methods of sc and its
+// superclasses that are package-private to a package other than pkg and
+// that no class on the way overrides: a class of pkg can neither see nor
+// implement them.
+func invisibleAbstractJava(sc *types.ClassSym, pkg string) []*types.FunSym {
+	var out []*types.FunSym
+	seen := map[string]bool{}
+	for s := sc; s != nil; s = s.Super {
+		s.Ensure()
+		for _, name := range slices.Sorted(maps.Keys(s.Methods)) {
+			for _, g := range s.Methods[name] {
+				if g.Static || g.Owner != s || seen[name+g.Desc] {
+					continue
+				}
+				seen[name+g.Desc] = true
+				if g.Abstract && g.PackagePrivate && packageOf(s) != pkg {
+					out = append(out, g)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// invisiblePackagePrivateFun reports whether a superclass of cls has a
+// method like f that is package-private to another package, which an
+// override of f can't override: K2's CANNOT_OVERRIDE_INVISIBLE_MEMBER,
+// not NOTHING_TO_OVERRIDE.
+func (c *Checker) invisiblePackagePrivateFun(cls *types.ClassSym, f *types.FunSym) bool {
+	this := cls.This()
+	for s := cls.Super; s != nil; s = s.Super {
+		s.Ensure()
+		for _, g := range s.Methods[f.Name] {
+			if !g.Static && g.Owner == s && g.PackagePrivate && packageOf(s) != packageOf(cls) && c.sameParams(this, f, g) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // packageOf returns the JVM package of a class: its internal name up to
@@ -1783,7 +1831,7 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 				if o.Final {
 					c.errorf(fd.P, "OVERRIDING_FINAL_MEMBER", "'%s' in '%s' is final and cannot be overridden", f.Name, o.Owner.DisplayName())
 				}
-			} else if invisibleSuperMember(cls, f.Name+"/"+strconv.Itoa(len(f.Params))) {
+			} else if invisibleSuperMember(cls, f.Name+"/"+strconv.Itoa(len(f.Params))) || c.invisiblePackagePrivateFun(cls, f) {
 				c.errorf(fd.P, "CANNOT_OVERRIDE_INVISIBLE_MEMBER", "'%s' has no access to '%s', so it cannot override it", f.Name, f.Name)
 			} else if !c.errorSupers[d] && (c.u.ext.class("java/lang/Object") != nil || !anyMember[f.Name]) {
 				c.errorf(fd.P, "NOTHING_TO_OVERRIDE", "'%s' overrides nothing", f.Name)
@@ -2357,6 +2405,19 @@ invisible:
 								what = "object '" + cls.DisplayName() + "'"
 							}
 							c.errorf(d.P, "INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR", "%s inherits invisible abstract member '%s' of %s, which it can't implement", what, name, g.Owner.DisplayName())
+						}
+						continue
+					}
+					if g.PackagePrivate && packageOf(g.Owner) != packageOf(cls) && !d.Enum {
+						// A Java method package-private to another package,
+						// which the class can't see nor implement: K2's
+						// INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER, one error
+						// that lists them, besides the error that lists
+						// the visible members it doesn't implement
+						// (visibility/abstractInvisibleMemberFromJava.kt).
+						if !reported[name] {
+							reported[name] = true
+							report(d.P, "INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR", "'%s' inherits invisible abstract member '%s'", cls.DisplayName(), name)
 						}
 						continue
 					}

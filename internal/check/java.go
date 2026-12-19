@@ -752,6 +752,12 @@ func (t *classTable) load(cls *types.ClassSym) {
 			// A static field of the program's Java sources deprecated
 			// with level HIDDEN, which isn't a candidate: J.field is
 			// unresolved, as its static methods are.
+			if fd.Access&classfile.AccStatic != 0 {
+				if cls.HiddenStaticFields == nil {
+					cls.HiddenStaticFields = map[string]bool{}
+				}
+				cls.HiddenStaticFields[fd.Name] = true
+			}
 			continue
 		}
 		ft, ok := t.fieldType(fd.Desc)
