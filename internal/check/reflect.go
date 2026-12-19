@@ -2052,6 +2052,42 @@ func (c *Checker) kpropRef(x *syntax.Lambda, want types.Type) types.Type {
 	return c.kpropType(x, ps, rt)
 }
 
+// propRefMismatch returns the name of the error of property reference x,
+// of type t, passed for a parameter whose type it doesn't fit, as K2
+// names it: the reference's INAPPLICABLE_CANDIDATE, or NONE_APPLICABLE
+// where its name has other candidates, which the expected type rejects
+// as well: the functions of the name that the receiver takes, or an
+// extension property of it besides a member. p0(B::three) for a
+// KProperty0<Int>, of B's val three and a val <T> T.three,
+// Map.Entry<K, *>::key in kt35887_simple.kt; not of a val String.three.
+func (c *Checker) propRefMismatch(x *syntax.Lambda, t types.Type) string {
+	k, r := x.KProp, x.Ref
+	if k == nil || r == nil {
+		return "INAPPLICABLE_CANDIDATE"
+	}
+	n := len(c.errs)
+	defer func() { c.errs = c.errs[:n] }()
+	var recv types.Type
+	bound := k.Bound && r.Bound != nil
+	if bound {
+		recv = r.Bound.Type
+	} else if t = t.Flex().NonNull(); t.K == types.Class && strings.HasSuffix(t.C.Name, "Property1") && t.A.Len() == 2 {
+		recv = t.A.Get(0).T
+	}
+	cands := 1 + len(c.refFuns(r, recv, nil, bound))
+	if bound {
+		recv = r.Bound.Type
+	}
+	member := k.Prop != nil && k.Prop.Kind == types.Prop || k.Getter != nil && !k.Getter.Ext
+	if member && recv.K != types.Invalid && c.hasExtProp(r.Name, recv) {
+		cands++
+	}
+	if cands > 1 {
+		return "NONE_APPLICABLE"
+	}
+	return "INAPPLICABLE_CANDIDATE"
+}
+
 // kpropType returns the type of property reference x, whose lambda takes
 // ps and returns rt.
 func (c *Checker) kpropType(x *syntax.Lambda, ps []types.Type, rt types.Type) types.Type {

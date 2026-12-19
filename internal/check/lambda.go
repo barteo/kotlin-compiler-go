@@ -5004,10 +5004,21 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		l.T = lt
 		switch {
 		case lt.K == types.Invalid:
+		case pt.HasVars() && s.ok:
+			// Of a type that no type arguments make the parameter's, a
+			// KProperty1 for a KProperty0<T>, it is K2's inapplicable
+			// reference, which leaves T to the other arguments:
+			// property0(Map.Entry<K, *>::key) in kt35887_simple.kt.
+			trial := s.clone()
+			if trial.sub(lt, pt); trial.ok {
+				s.sub(lt, pt)
+			} else {
+				c.errorf(l.P, c.propRefMismatch(l, lt), "inapplicable candidate: %s is a %s, which doesn't fit %s", refString(l.Ref), lt, pt)
+			}
 		case pt.HasVars():
 			s.sub(lt, pt)
 		default:
-			c.assignable(lt, pt, l.P, "INAPPLICABLE_CANDIDATE")
+			c.assignable(lt, pt, l.P, c.propRefMismatch(l, lt))
 		}
 		return
 	}

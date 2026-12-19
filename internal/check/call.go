@@ -6082,6 +6082,9 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 		// K2's inapplicable candidate: takeS(::callable) for a String.
 		// Not an element of an array literal: [::skip] for an IntArray.
 		name = "INAPPLICABLE_CANDIDATE"
+		if l.KProp != nil && !c.subtype(from, want) {
+			name = c.propRefMismatch(l, from)
+		}
 	}
 	c.assignableExpr(from, want, a, syntax.StartPos(a), name)
 	if len(x.TypeArgs) > 0 && strictJavaTypeParam(cl.argType(i, x.Args), cl.tparams) {
