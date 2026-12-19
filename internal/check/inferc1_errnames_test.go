@@ -151,6 +151,23 @@ fun test(b: Box<*>, b2: Box2<*>, l: List<Box2<*>>) {
     l.g()
 }
 `, []string{"10:REIFIED_TYPE_FORBIDDEN_SUBSTITUTION", "11:REIFIED_TYPE_FORBIDDEN_SUBSTITUTION", "12:REIFIED_TYPE_FORBIDDEN_SUBSTITUTION", "13:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		// A variable out of its bound only by the value another one is
+		// fixed to: K2 checks the bound once it is fixed,
+		// UPPER_BOUND_VIOLATED and TYPE_MISMATCH, where an argument's
+		// type that puts it there makes it uninferred (upperBoundViolated
+		// OnVariableDependentOnLambdaParameter.kt).
+		{"variable out of its bound by another's fixation", `
+interface Out<out E>
+fun <S : Out<T>, T : CharSequence> foo(x: (S) -> Unit) {}
+fun <S : List<T>, T : CharSequence> foo6(x: (S) -> Unit) {}
+fun <S : Out<T>, T : CharSequence> mk(): S = null!!
+fun bar() {
+    foo { x: Out<Any> -> }
+    foo6 { x: List<Int> -> }
+    val x: Out<Any> = mk()
+    foo { x: Out<String> -> }
+}
+`, []string{"7:TYPE_MISMATCH", "7:UPPER_BOUND_VIOLATED", "8:TYPE_MISMATCH", "8:UPPER_BOUND_VIOLATED", "9:TYPE_MISMATCH", "9:UPPER_BOUND_VIOLATED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

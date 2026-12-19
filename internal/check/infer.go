@@ -87,6 +87,9 @@ type tvar struct {
 	// warned of, with outerBound the bound (see fix).
 	call       *syntax.Call
 	viaFix     bool
+	// ownLower is set once a lower bound is added other than by fixing
+	// another variable.
+	ownLower bool
 	outerBound types.Type
 	// captBound is set if the variable's bound is a captured type, of out
 	// X or *, only Nothing is a subtype of.
@@ -969,6 +972,8 @@ func (s *system) unfixedVar(t types.Type) *tvar {
 func (s *system) addLower(tv *tvar, t types.Type) {
 	if s.fixing != nil && s.fixing != tv {
 		tv.viaFix = true
+	} else {
+		tv.ownLower = true
 	}
 	if s.inArgs > 0 && s.nest == 0 {
 		if !slices.Contains(tv.lower, t) {
@@ -1899,6 +1904,18 @@ func (s *system) fix(tv *tvar) {
 			}
 			tv.boundErr = true
 			if tv.recvOut {
+				break
+			}
+			if tv.viaFix && !tv.ownLower && len(tv.lits) == 0 && !tv.v.Bounds[i].HasVars() && !val.HasVars() && !s.pcla {
+				// Below it only by the value another variable is fixed to,
+				// T by S := Out<Any> of foo { x: Out<Any> -> } for <S :
+				// Out<T>, T : CharSequence> foo(x: (S) -> Unit): K2 checks
+				// the bound once T is fixed, UPPER_BOUND_VIOLATED and the
+				// fixation's TYPE_MISMATCH
+				// (upperBoundViolatedOnVariableDependentOnLambdaParameter.kt).
+				s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '" + tv.v.Name +
+					"' must be subtype of '" + b.String() + "', but actual: '" + val.String() + "'"},
+					inferError{tv.pos, "TYPE_MISMATCH", "type mismatch: inferred type is " + val.String() + " but " + b.String() + " was expected"})
 				break
 			}
 			if !tv.v.Bounds[i].HasVars() && !val.HasVars() && !s.pcla {
