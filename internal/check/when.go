@@ -625,6 +625,11 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	result = c.completeBranches(pending, result, want, true, anyJump)
 	if want.K == types.Invalid {
 		c.noteBranchJoin(x, result)
+		bodies := make([]*syntax.Block, len(x.Branches))
+		for i, br := range x.Branches {
+			bodies[i] = br.Body
+		}
+		c.refLambdaBranches(pending, bodies...)
 	}
 	return result
 }

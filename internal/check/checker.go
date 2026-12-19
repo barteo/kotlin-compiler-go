@@ -1075,6 +1075,10 @@ type checking struct {
 	// lambda's value while it is checked, return@build { arg -> }: see
 	// lambdaParams.
 	returnedLambda *syntax.Lambda
+	// untypedBranch is the lambda that a branch of an if or a when ends
+	// with, completed without types for its parameters: see
+	// branchLambda.
+	untypedBranch *syntax.Lambda
 	// bareRef is the type of an is or as being resolved, whose class's type
 	// arguments may be left out, and bareSubject the type checked.
 	bareRef     *syntax.TypeRef

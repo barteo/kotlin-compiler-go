@@ -77,6 +77,36 @@ fun t() {
     k(Double::div)
 }
 `, []string{"17:INAPPLICABLE_CANDIDATE", "18:NONE_APPLICABLE", "19:INAPPLICABLE_CANDIDATE", "20:NONE_APPLICABLE", "21:INAPPLICABLE_CANDIDATE", "22:INAPPLICABLE_CANDIDATE", "23:NONE_APPLICABLE"}},
+		{"overloaded reference and untyped lambda as branches", `
+class R {
+    fun get(i: Int): String = ""
+    fun get(s: String): String = ""
+    fun one(i: Int): String = ""
+}
+fun m1(t: Int) = when (t) {
+    1 -> R::get
+    2 -> { rs, column -> rs.foo(column) }
+    else -> error("x")
+}
+fun m2(t: Int) = if (t == 1) R::get else { rs: R, c -> "" }
+fun m3(t: Int) = if (t == 1) R::get else { "" }
+fun m4(t: Int) = when (t) { 1 -> R::get; 2 -> { a, b -> 1 }; else -> { x, y -> 2 } }
+fun m5(t: Int) = when (t) {
+    2 -> { rs, column -> rs.foo(column) }
+    else -> error("x")
+}
+fun m6(t: Int) = if (t == 1) R::get else if (t == 2) { a, b -> "" } else { x, y -> 1 }
+`, []string{
+			"12:CANNOT_INFER_VALUE_PARAMETER_TYPE", "12:EXPECTED_PARAMETER_TYPE_MISMATCH", "12:NONE_APPLICABLE",
+			"13:OVERLOAD_RESOLUTION_AMBIGUITY",
+			"14:CANNOT_INFER_VALUE_PARAMETER_TYPE", "14:CANNOT_INFER_VALUE_PARAMETER_TYPE", "14:CANNOT_INFER_VALUE_PARAMETER_TYPE", "14:CANNOT_INFER_VALUE_PARAMETER_TYPE",
+			"14:EXPECTED_PARAMETER_TYPE_MISMATCH", "14:EXPECTED_PARAMETER_TYPE_MISMATCH", "14:EXPECTED_PARAMETER_TYPE_MISMATCH", "14:EXPECTED_PARAMETER_TYPE_MISMATCH", "14:NONE_APPLICABLE",
+			"15:IMPLICIT_NOTHING_RETURN_TYPE",
+			"16:CANNOT_INFER_VALUE_PARAMETER_TYPE", "16:CANNOT_INFER_VALUE_PARAMETER_TYPE", "16:UNRESOLVED_REFERENCE",
+			"19:CANNOT_INFER_VALUE_PARAMETER_TYPE", "19:CANNOT_INFER_VALUE_PARAMETER_TYPE", "19:CANNOT_INFER_VALUE_PARAMETER_TYPE", "19:CANNOT_INFER_VALUE_PARAMETER_TYPE", "19:OVERLOAD_RESOLUTION_AMBIGUITY",
+			"7:IMPLICIT_NOTHING_RETURN_TYPE",
+			"8:NONE_APPLICABLE",
+			"9:CANNOT_INFER_VALUE_PARAMETER_TYPE", "9:CANNOT_INFER_VALUE_PARAMETER_TYPE", "9:EXPECTED_PARAMETER_TYPE_MISMATCH", "9:EXPECTED_PARAMETER_TYPE_MISMATCH", "9:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(tc.want, " ") {
