@@ -160,6 +160,16 @@ fun t() {
 `, []string{"10:ARGUMENT_TYPE_MISMATCH", "10:UPPER_BOUND_VIOLATED", "11:ARGUMENT_TYPE_MISMATCH", "11:UPPER_BOUND_VIOLATED",
 			"12:INAPPLICABLE_CANDIDATE", "12:INAPPLICABLE_CANDIDATE", "12:UPPER_BOUND_VIOLATED",
 			"8:ARGUMENT_TYPE_MISMATCH", "8:UPPER_BOUND_VIOLATED", "9:INAPPLICABLE_CANDIDATE", "9:UPPER_BOUND_VIOLATED"}},
+		{"lambda result against an explicit type argument's parameter", `
+fun <T> run2(value: () -> T): T = value()
+fun <T> consume(t: T) {}
+fun takeInt(i: Int) {}
+fun t() {
+    consume<Int>(run2 { "" })
+    takeInt(run2 { "" })
+    val x: Int = run2 { "" }
+}
+`, []string{"6:ARGUMENT_TYPE_MISMATCH", "7:ARGUMENT_TYPE_MISMATCH", "8:RETURN_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(tc.want, " ") {

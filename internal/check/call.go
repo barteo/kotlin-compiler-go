@@ -2818,6 +2818,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				if c.typeArgStrict {
 					trial.strictArgs++
 				}
+				// A parameter's type that explicit type arguments give is
+				// a parameter's all the same: consume<Foo<String>>(Foo {
+				// "" }) of fun <T> Foo(value: () -> T): T is the call's
+				// mismatch, as K2 reports it (samConstructorVsFunction.kt).
+				trial.argCall = x
 			}
 			if c.argWant == syntax.Expr(x) {
 				trial.argParams++
