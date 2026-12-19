@@ -470,9 +470,39 @@ func (c *Checker) kclassOfJava(t types.Type) types.Type {
 // unmappedAnnotationArg resolves an annotation argument that maps to no
 // parameter, as kotlinc still does: @A(first) of an A without parameters,
 // where first is unresolved, reports both.
+//
+// K2's constant checker still runs on it, so an argument that isn't
+// constant is reported too: @Anno(Lorem, sit-amet) of a one-parameter
+// Anno is TOO_MANY_ARGUMENTS and ANNOTATION_ARGUMENT_MUST_BE_CONST
+// (kt25876.kt), @A(1, nc) of a val nc also
+// NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION. A class literal of a class
+// that doesn't resolve is only that.
 func (c *Checker) unmappedAnnotationArg(arg annotArg) {
+	nonConst := func(from int) bool {
+		return slices.ContainsFunc(c.errs[from:], func(e *syntax.Error) bool {
+			return e.Msg == nonConstArgMsg || nonConstArgNames[e.Name]
+		})
+	}
+	start := len(c.errs)
 	for _, x := range arg.elems {
-		c.expr(x, noWant)
+		if sp, ok := x.(*syntax.Spread); ok {
+			c.expr(sp.X, noWant)
+			continue
+		}
+		before := len(c.errs)
+		c.annotArgs++
+		c.value(x, noWant)
+		c.annotArgs--
+		inner, unresolved := c.innerArgErrors(x, before)
+		c.constArgErrors(x, inner, unresolved)
+		if _, isArr := syntax.ArrayElems(x); isArr && nonConst(before) {
+			// As kotlinc, the array isn't constant either:
+			// intArrayOf(nc, 2).
+			c.errorf(syntax.StartPos(x), "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions")
+		}
+	}
+	if arg.array && nonConst(start) {
+		c.errorf(arg.pos, "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions") // [nc]
 	}
 }
 
@@ -1156,12 +1186,40 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	c.annotArgs++
 	vt := c.value(x, t)
 	c.annotArgs--
+	inner, unresolved := c.innerArgErrors(x, before)
+	c.assignable(vt, t, x.Pos(), "ARGUMENT_TYPE_MISMATCH")
+	if !c.constArgErrors(x, inner, unresolved) {
+		if lit, ok := x.(*syntax.ClassLit); ok && vt.K == types.Invalid && !c.namesAlias(lit) {
+			// A::class of a class that doesn't resolve: kotlinc has no
+			// class to write. Not of a typealias of one, whose error is
+			// the alias's, as kotlinc's command line.
+			p := lit.P
+			if lit.Ref != nil {
+				p = lit.Ref.P
+			} else if lit.X != nil {
+				p = syntax.StartPos(lit.X)
+			}
+			// But not where its name is itself an error, of the classes
+			// star imports give (see starClassLit).
+			if !slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool {
+				return e.Pos == p && (e.Name == "NONE_APPLICABLE" || e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY")
+			}) {
+				c.errorf(p, "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
+			}
+		}
+	}
+	return syntax.AnnotationElem{X: x}, len(c.errs) == before
+}
+
+// innerArgErrors reports whether annotation argument x, checked with the
+// errors from before on, has errors inside it, and whether one is
+// UNRESOLVED_REFERENCE.
+func (c *Checker) innerArgErrors(x syntax.Expr, before int) (inner, unresolved bool) {
 	// An error inside x, after its start, hides its constness, but not
 	// one of a class literal's class, nor a read of a property that
 	// resolves but can't be read there: "$prop" of the class whose member
 	// the annotation is on, or of the outer class of a nested class's,
 	// which kotlinc reports isn't const too.
-	inner, unresolved := false, false
 	if _, lit := x.(*syntax.ClassLit); !lit && !isFunLiteral(x) {
 		// A lambda's errors don't: it is never constant. Nor does a
 		// reference that no function takes (see lambda).
@@ -1172,7 +1230,14 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 			}
 		}
 	}
-	c.assignable(vt, t, x.Pos(), "ARGUMENT_TYPE_MISMATCH")
+	return inner, unresolved
+}
+
+// constArgErrors reports annotation argument x, with its inner errors as
+// innerArgErrors finds them, where it isn't constant, and its arguments'
+// warnings. It reports whether x had inner errors or a part that isn't
+// constant, else annotationElem goes on to its class literal.
+func (c *Checker) constArgErrors(x syntax.Expr, inner, unresolved bool) bool {
 	// The post-pass over the code doesn't enter annotations: their
 	// arguments' warnings, which don't depend on smart casts, are
 	// reported here, with an error too, as kotlinc does. trimMargin's
@@ -1195,33 +1260,18 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		// at the argument's start: "a" open "b", -foo, 1.plus(foo).
 		c.errorf(syntax.StartPos(x), "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
 	}
-	if !inner {
-		if bad := c.nonConst(x); bad != nil {
-			if c.rules().blankTrimMargin(bad) {
-				c.warnf(syntax.StartPos(bad), "TRIM_MARGIN_BLANK_PREFIX", "'trimMargin' call with a blank margin prefix throws an exception")
-			}
-			name, msg := c.rules().nonConstArgError(bad)
-			c.errorf(syntax.StartPos(bad), name, "%s", msg) // at its first line, as kotlinc
-		} else if lit, ok := x.(*syntax.ClassLit); ok && vt.K == types.Invalid && !c.namesAlias(lit) {
-			// A::class of a class that doesn't resolve: kotlinc has no
-			// class to write. Not of a typealias of one, whose error is
-			// the alias's, as kotlinc's command line.
-			p := lit.P
-			if lit.Ref != nil {
-				p = lit.Ref.P
-			} else if lit.X != nil {
-				p = syntax.StartPos(lit.X)
-			}
-			// But not where its name is itself an error, of the classes
-			// star imports give (see starClassLit).
-			if !slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool {
-				return e.Pos == p && (e.Name == "NONE_APPLICABLE" || e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY")
-			}) {
-				c.errorf(p, "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
-			}
-		}
+	if inner {
+		return true
 	}
-	return syntax.AnnotationElem{X: x}, len(c.errs) == before
+	if bad := c.nonConst(x); bad != nil {
+		if c.rules().blankTrimMargin(bad) {
+			c.warnf(syntax.StartPos(bad), "TRIM_MARGIN_BLANK_PREFIX", "'trimMargin' call with a blank margin prefix throws an exception")
+		}
+		name, msg := c.rules().nonConstArgError(bad)
+		c.errorf(syntax.StartPos(bad), name, "%s", msg) // at its first line, as kotlinc
+		return true
+	}
+	return false
 }
 
 // namedAnonArgs checks the anonymous functions with names among elems,
@@ -1403,12 +1453,17 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		c.noAllTarget(d.Annotations, "elements other than properties")
 		c.noFileTarget(d.Annotations)
 		// An inner one, reported, sees the class's instance members, as
-		// in kotlinc: @Anno(CONST) inner typealias B, for a member CONST.
+		// in kotlinc: @Anno(CONST) inner typealias B, for a member CONST,
+		// and so do the annotations of the type it stands for: inner
+		// typealias B = @Anno(CONST) String
+		// (annotationArgumentScopeForNestedTypeAlias.kt).
 		site := typealiasSite
 		site.outerThis = d.Inner
 		c.annotations(d.Annotations, owner, site)
 		c.typeParamAnnotations(d.TypeParams, owner)
-		c.signatureTypeAnnotations(owner, d.Type)
+		rhs := typeSite
+		rhs.outerThis = d.Inner
+		c.typeAnnotationsAt(owner, rhs, d.Type)
 	case *syntax.ClassDecl:
 		cls := d.Sym
 		if d.Annotation {
