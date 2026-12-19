@@ -204,12 +204,14 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		c.errorSupers[cd] = true
 		return t
 	case t.K == types.Any:
-		manyClasses()
+		many := manyClasses()
 		if c.writtenAny == nil {
 			c.writtenAny = map[*syntax.SuperType]bool{}
 		}
 		c.writtenAny[st] = true
-		if cd.Enum {
+		if cd.Enum && !many {
+			// Only the list's first class, as K2: a later one is only
+			// MANY_CLASSES_IN_SUPERTYPE_LIST.
 			c.errorf(st.Type.P, "CLASS_IN_SUPERTYPE_FOR_ENUM", "an enum class cannot inherit from a class")
 			return types.InvalidType
 		}
@@ -291,7 +293,8 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 			}
 			c.delegatedTwice[st] = t
 		}
-	case cd.Enum && class:
+	case cd.Enum && class && !many:
+		// Of the list's first class only, as K2.
 		c.errorf(st.Type.P, "CLASS_IN_SUPERTYPE_FOR_ENUM", "an enum class cannot inherit from a class")
 	case sc.Name == "java/lang/Enum" && !cd.Interface:
 		// Only an enum class extends kotlin.Enum. As in FIR, the class

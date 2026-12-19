@@ -30,6 +30,20 @@ class F : C(), T {
 			"9:INCOMPATIBLE_MODIFIERS", "9:INCOMPATIBLE_MODIFIERS",
 			"9:CANNOT_WEAKEN_ACCESS_PRIVILEGE", "9:CANNOT_WEAKEN_ACCESS_PRIVILEGE",
 		}},
+		// An enum class's supertype list: only its first class, Any
+		// written too, is CLASS_IN_SUPERTYPE_FOR_ENUM, a later one only
+		// MANY_CLASSES_IN_SUPERTYPE_LIST.
+		{"several classes of an enum class", `
+open class C2
+open class C3
+enum class H : Any(), C2()
+enum class I : C2(), C3()
+enum class J : C2(), Any()
+`, []string{
+			"4:CLASS_IN_SUPERTYPE_FOR_ENUM", "4:MANY_CLASSES_IN_SUPERTYPE_LIST",
+			"5:CLASS_IN_SUPERTYPE_FOR_ENUM", "5:MANY_CLASSES_IN_SUPERTYPE_LIST",
+			"6:CLASS_IN_SUPERTYPE_FOR_ENUM", "6:MANY_CLASSES_IN_SUPERTYPE_LIST",
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want := slices.Sorted(slices.Values(tc.want))
