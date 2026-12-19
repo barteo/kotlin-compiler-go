@@ -205,6 +205,14 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		return t
 	case t.K == types.Any:
 		manyClasses()
+		if c.writtenAny == nil {
+			c.writtenAny = map[*syntax.SuperType]bool{}
+		}
+		c.writtenAny[st] = true
+		if cd.Enum {
+			c.errorf(st.Type.P, "CLASS_IN_SUPERTYPE_FOR_ENUM", "an enum class cannot inherit from a class")
+			return types.InvalidType
+		}
 		if cd.Sym != nil && cd.Sym.FullValue {
 			// Any, written, is an identity class to kotlinc.
 			c.errorf(st.Type.P, "VALUE_CLASS_CANNOT_EXTEND_IDENTITY_CLASSES", "value class cannot extend identity classes")
@@ -212,6 +220,18 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		if cd.Interface {
 			c.errorf(st.Type.P, "INTERFACE_WITH_SUPERCLASS", "an interface cannot inherit from a class")
 			c.interfaceSuper(cd, c.u.ext.class("java/lang/Object"))
+		} else if !cd.Annotation {
+			// Any, written, is a class with a constructor to K2, as
+			// any other superclass: class G(val x: Int) : Any is
+			// SUPERTYPE_NOT_INITIALIZED, and Any by a
+			// DELEGATION_NOT_TO_INTERFACE
+			// (testsWithJava17/fullValueClasses/javaRecord.kt).
+			if st.Delegate != nil {
+				c.errorf(st.Type.P, "DELEGATION_NOT_TO_INTERFACE", "delegation is supported only for interfaces")
+			}
+			if obj := c.u.ext.class("java/lang/Object"); obj != nil {
+				c.superNotInitialized(cd, st, obj)
+			}
 		}
 		return types.InvalidType // the default superclass
 	case t.N && !st.Type.Nullable:

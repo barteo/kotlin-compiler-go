@@ -282,6 +282,9 @@ type classShape struct {
 	// delegate to (DELEGATION_NOT_TO_INTERFACE), which aren't supertypes
 	// but in which findCycles finds cycles as kotlinc does.
 	delegatedClasses map[*syntax.SuperType]types.Type
+	// writtenAny are the supertypes that name Any, which kotlinc checks
+	// as a class's, though the class's superclass is the default one.
+	writtenAny map[*syntax.SuperType]bool
 	// delegatedTwice are the interfaces that supertypes appearing twice
 	// (SUPERTYPE_APPEARS_TWICE) delegate to, against which K2 still
 	// checks the delegates: TYPE_MISMATCH of I by a, I by b.
