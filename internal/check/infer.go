@@ -829,10 +829,13 @@ func (s *system) subArgs(sup, b types.Type) {
 				// an Array<out X> is X's capture, which kc approximates
 				// by its bound. A Java method's T! is the variable too.
 				tv := s.unfixedVar(ba.T.Flex())
-				if tv == nil || s.nest > 0 && s.argParams > 0 && ta.V != types.Star && !ta.T.HasVars() {
+				if tv == nil || s.nest > 0 && s.argParams > 0 && (ta.V == types.Star || !ta.T.HasVars()) {
 					// Nor is one within a type argument, which isn't
 					// captured: T of foo(Array<Array<T>>) for an
-					// Array<Array<out Int>>.
+					// Array<Array<out Int>>. Nor a star, which then gives T
+					// no bound: R of choose3(c: Inv<Inv<R>>) for an
+					// Inv<Inv<*>> is uninferred too
+					// (constraintFromVariantTypeWithNestedProjection.kt).
 					s.ok = false
 					return
 				}
