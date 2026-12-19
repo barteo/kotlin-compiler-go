@@ -170,6 +170,18 @@ fun t() {
     val x: Int = run2 { "" }
 }
 `, []string{"6:ARGUMENT_TYPE_MISMATCH", "7:ARGUMENT_TYPE_MISMATCH", "8:RETURN_TYPE_MISMATCH"}},
+		{"signed and unsigned literals for one variable", `
+fun <K> select(x: K, y: K): K = TODO()
+fun takeAny(a: Any) {}
+fun t() {
+    val a = select(1, 1u)
+    val b = select(1u, 1)
+    val c = select(1L, 1u)
+    val d = select(1, 1uL)
+    takeAny(select(1, 1u))
+    val h = listOf(1, 1u)
+}
+`, []string{"10:TYPE_MISMATCH", "5:TYPE_MISMATCH", "6:TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(tc.want, " ") {

@@ -1367,6 +1367,42 @@ func (s *system) lambdaInput(tv *tvar) bool {
 	return false
 }
 
+// signedUnsignedLits reports variable tv, being fixed, below which are
+// an integer literal and an unsigned one without L, as K2 does: their
+// integer literal types have no common supertype it takes, and nothing
+// above the variable decides it, select(1, 1u) for <K> select(x: K,
+// y: K) is a TYPE_MISMATCH (inferenceForSignedAndUnsignedTypes.kt), and
+// so is id(select(1, 1u)), but not that of an expected Any. kc infers
+// the variable as before.
+func (s *system) signedUnsignedLits(tv *tvar) {
+	if len(tv.lits) == 0 {
+		return
+	}
+	var signed, unsigned *syntax.IntLit
+	for _, a := range tv.args {
+		if lit, ok := uncheck(a).(*syntax.IntLit); ok && !lit.Long {
+			if lit.Unsigned && unsigned == nil {
+				unsigned = lit
+			} else if !lit.Unsigned && signed == nil {
+				signed = lit
+			}
+		}
+	}
+	if signed == nil || unsigned == nil {
+		return
+	}
+	for _, u := range tv.upper {
+		if u = s.apply(u); !u.HasVars() && u.K != types.Invalid && !(u.K == types.Any && u.N) {
+			return
+		}
+	}
+	actual, expected := "Int", "UInt"
+	if unsigned.P.Before(signed.P) {
+		actual, expected = expected, actual
+	}
+	s.errs = append(s.errs, inferError{tv.pos, "TYPE_MISMATCH", "type mismatch: inferred type is " + actual + " but " + expected + " was expected"})
+}
+
 func (s *system) fix(tv *tvar) {
 	if len(s.forks) > 0 {
 		s.resolveForks()
@@ -1385,6 +1421,7 @@ func (s *system) fix(tv *tvar) {
 			}
 		}
 	}
+	s.signedUnsignedLits(tv)
 	c := s.c
 	var lowers, uppers []types.Type
 	var stubs []types.Type
