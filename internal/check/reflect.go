@@ -1115,7 +1115,23 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 		c.refBody, c.refRet, c.refSys, c.refNoneFit, c.refWritten = savedBody, savedRet, savedSys, savedNone, savedWritten
 		if ok && len(c.errs) == n && samConvertedArg(x) {
-			c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s takes a fun interface, which a callable reference's parameter isn't converted to", refString(r))
+			// As K2, an argument's inapplicable candidate, and else the
+			// mismatch of the initializer, the assignment or the
+			// function's result with the reference's own type, whose
+			// function's type parameters nothing infers then:
+			// val m: ((String) -> String) -> Inv<String> = inv::map of
+			// Java's <R> Inv<R> map(JSam<? super T, ? extends R>) in
+			// referenceToSamFunctionAgainstExpectedType.kt.
+			name, what := c.refMismatch(x), "inapplicable candidate"
+			if name != "INAPPLICABLE_CANDIDATE" {
+				what = "type mismatch"
+			}
+			c.errorf(p, name, "%s: %s takes a fun interface, which a callable reference's parameter isn't converted to", what, refString(r))
+			if f := refCallee(x); name != "INAPPLICABLE_CANDIDATE" && f != nil {
+				for _, tp := range f.TypeParams {
+					c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
+				}
+			}
 		}
 		if len(c.errs) == n || i == len(forms)-1 {
 			if tail != nil {

@@ -118,6 +118,21 @@ fun foo() {
     overloaded(1, 2, func = {})
 }
 `, []string{"5:NONE_APPLICABLE", "6:NONE_APPLICABLE", "6:UNRESOLVED_REFERENCE", "7:NONE_APPLICABLE", "8:ARGUMENT_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH"}},
+		{"reference to a function taking a fun interface", `
+fun interface KSam { fun apply(s: String): String }
+class Inv<T>
+class K { fun <R> kmap(f: KSam): Inv<R> = TODO(); fun kmapS(f: KSam): Inv<String> = TODO() }
+fun take(f: ((String) -> String) -> Inv<String>) {}
+fun test(k: K) {
+    val m: ((String) -> String) -> Inv<String> = k::kmap
+    val m2: ((String) -> String) -> Inv<String> = k::kmapS
+    var v: ((String) -> String) -> Inv<String> = k::kmapS
+    v = k::kmap
+    take(k::kmap)
+}
+fun r1(k: K): ((String) -> String) -> Inv<String> = k::kmap
+`, []string{"10:ASSIGNMENT_TYPE_MISMATCH", "10:CANNOT_INFER_PARAMETER_TYPE", "11:INAPPLICABLE_CANDIDATE", "13:CANNOT_INFER_PARAMETER_TYPE", "13:RETURN_TYPE_MISMATCH",
+			"7:CANNOT_INFER_PARAMETER_TYPE", "7:INITIALIZER_TYPE_MISMATCH", "8:INITIALIZER_TYPE_MISMATCH", "9:INITIALIZER_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(tc.want, " ") {
