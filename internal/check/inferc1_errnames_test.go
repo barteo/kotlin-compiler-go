@@ -130,6 +130,27 @@ fun usage(y: Int) {
     val d: String = b1(y)
 }
 `, []string{"14:INITIALIZER_TYPE_MISMATCH", "14:TYPE_MISMATCH", "15:INITIALIZER_TYPE_MISMATCH", "16:INITIALIZER_TYPE_MISMATCH", "17:INITIALIZER_TYPE_MISMATCH"}},
+		// A receiver's star projection is captured for a reified type
+		// parameter too, which the capture can't be: K2's
+		// REIFIED_TYPE_FORBIDDEN_SUBSTITUTION, also for a self type's
+		// star, not a receiver mismatch; not a star within a type
+		// argument, which isn't captured (recursiveTypes/
+		// starProjectionOfRecursiveTypeParameterAsReifiedTypeArgument.kt).
+		{"star projection for a reified type parameter", `
+interface Parent<PT>
+class Box<BT: Parent<BT>>(var storage: Array<BT?>)
+class Box2<BT>(var storage: Array<BT?>)
+inline fun <reified RT: Parent<RT>> Box<RT>.refresh() {}
+inline fun <reified RT> Box2<RT>.refresh2() {}
+inline fun <reified RT: Parent<RT>> bar(x: Box<RT>) {}
+inline fun <reified T> List<Box2<T>>.g() {}
+fun test(b: Box<*>, b2: Box2<*>, l: List<Box2<*>>) {
+    b.refresh()
+    b2.refresh2()
+    bar(b)
+    l.g()
+}
+`, []string{"10:REIFIED_TYPE_FORBIDDEN_SUBSTITUTION", "11:REIFIED_TYPE_FORBIDDEN_SUBSTITUTION", "12:REIFIED_TYPE_FORBIDDEN_SUBSTITUTION", "13:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

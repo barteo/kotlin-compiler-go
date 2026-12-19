@@ -71,6 +71,11 @@ type tvar struct {
 	// type, which is then known whatever variables the variable is equal
 	// to; not for the parameters of a delegate's operators.
 	starArg bool
+	// selfStarArg is set when the variable is the capture of a star
+	// projection of an argument's type, not within a type argument, for a
+	// type parameter with a self type for its bound: B of Box<*> for
+	// Box<B : Parent<B>>, whose value kc approximates (see captured).
+	selfStarArg bool
 	// proj is set when it stands for a captured out or in projection, as
 	// T in Array<T> for an Array<out Enum<*>>: the capture is within T's
 	// bounds, even where its approximation isn't.
@@ -893,6 +898,9 @@ func (s *system) subArgs(sup, b types.Type) {
 						// argument's supertype takes too: Fu<F> for a CF<*>.
 						// A self type's is the variable's own star.
 						tv.capt = types.Arg{V: types.Out, T: starArgBound(sup, i)}
+					}
+					if s.nest == 0 && !ba.T.D && selfBounded(sup.C, i) {
+						tv.selfStarArg = true
 					}
 				}
 				continue
@@ -2644,6 +2652,12 @@ func (s *system) withinBounds() bool {
 func (s *system) captured(a types.Arg) bool {
 	if a.T.K != types.TypeVar {
 		return false
+	}
+	if tv := s.byVar[a.T.Param()]; tv != nil && tv.selfStarArg {
+		// The capture of an argument's star projection of a self type,
+		// which kc approximates: B of a Box<*> for Box<B : Parent<B>>
+		// (starProjectionOfRecursiveTypeParameterAsReifiedTypeArgument.kt).
+		return true
 	}
 	v := s.vals[a.T.Param()]
 	return v.V == types.Out || v.V == types.In // a star is a variable's own
