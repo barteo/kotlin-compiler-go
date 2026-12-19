@@ -160,3 +160,23 @@ fun t() {
     val b = @Anno typealias B = Anno
 }`, []string{"3:UNSUPPORTED_FEATURE", "3:WRONG_ANNOTATION_TARGET", "4:EXPRESSION_EXPECTED", "4:UNSUPPORTED_FEATURE", "4:WRONG_ANNOTATION_TARGET"}, lib)
 }
+
+// TestSelectorlessRecoveryErrorNames checks that a qualified expression
+// without its selector, X. or X. with a stray second dot, has X's type,
+// as FIR gives it (coroutines/inference/expectedSomeTypesOnIllegalSelector.kt).
+func TestSelectorlessRecoveryErrorNames(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	checkLineNames(t, `val LIST: List<Int> get() = TODO()
+fun f1(): String = (LIST.
+)
+fun f2() = (LIST.
+).size
+fun f3(): Int = listOf(1).
+fun f4() {
+    listOf(LIST.map { it }.
+    .forEach { })
+}`, []string{"2:RETURN_TYPE_MISMATCH", "2:SYNTAX", "4:SYNTAX", "6:RETURN_TYPE_MISMATCH", "6:SYNTAX", "9:INFIX_MODIFIER_REQUIRED", "9:SYNTAX"}, lib)
+}

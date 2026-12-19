@@ -2564,6 +2564,9 @@ type As struct {
 	Ref    *TypeRef // T
 	Safe   bool
 	Target types.Type // T, resolved
+	// Selectorless is set on the stand-in, as X of no type, for X. with
+	// its selector missing, a syntax error: as FIR, it has X's type.
+	Selectorless bool
 }
 
 // Try is try { } catch (e: E) { } finally { }.

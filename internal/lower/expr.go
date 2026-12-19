@@ -617,9 +617,9 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 	ops := operands(n)
 	if len(ops) == 1 && l.recovering && emptySelector(child(n, psi.KindERROR_ELEMENT)) {
 		// a.b(). with no selector: as FIR, the receiver is checked, and
-		// the expression has no type.
+		// the expression has its type (Selectorless).
 		x := l.expr(ops[0])
-		return &syntax.As{P: syntax.StartPos(x), X: x, Ref: &syntax.TypeRef{P: syntax.StartPos(x), Known: &types.InvalidType}}
+		return &syntax.As{P: syntax.StartPos(x), X: x, Ref: &syntax.TypeRef{P: syntax.StartPos(x), Known: &types.InvalidType}, Selectorless: true}
 	}
 	if len(ops) != 2 {
 		l.failAt(l.end(n), "expected a name")

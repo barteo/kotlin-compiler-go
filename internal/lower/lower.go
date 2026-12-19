@@ -983,9 +983,11 @@ func missingLambdaArrow(e psi.NodeRef) bool {
 // package is an error there too.
 func emptySelector(e psi.NodeRef) bool {
 	p := e.Parent()
-	if f := first(e); f.Valid() && !(f.IsLeaf() && (strings.HasSuffix(f.Kind(), "_KEYWORD") || f.NumericKind() == psi.KindLT) && !next(f).Valid()) {
+	if f := first(e); f.Valid() && !(f.IsLeaf() && (strings.HasSuffix(f.Kind(), "_KEYWORD") || f.NumericKind() == psi.KindLT || f.NumericKind() == psi.KindDOT) && !next(f).Valid()) {
 		// A.else = 42: a keyword where the name is expected is no
-		// selector either, nor some.< before type arguments.
+		// selector either, nor some.< before type arguments, nor a
+		// second dot, f(). .g
+		// (coroutines/inference/expectedSomeTypesOnIllegalSelector.kt).
 		return false
 	}
 	if e.NumericKind() != psi.KindERROR_ELEMENT || next(e).Valid() ||
