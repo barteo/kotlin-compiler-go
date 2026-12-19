@@ -5084,6 +5084,12 @@ func (c *Checker) namesJavaItself(x syntax.Expr, java *types.ClassSym) bool {
 // javaCall checks a method call on a Java object.
 func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, want types.Type, sink *system) types.Type {
 	cls := c.classOf(rt)
+	if cls != nil && (fn.Name == "toString" || fn.Name == "hashCode") && len(x.Args) == 0 && c.invisibleLibraryClass(cls) {
+		// toString() and hashCode() of a class the code can't see, of a
+		// library's internal class, are Any's, which it can, to K2 (not
+		// equals, which K2 reports).
+		return c.javaCall(x, fn, types.AnyType, want, sink)
+	}
 	if cls == nil || isMissingDep(cls) || !c.usable(cls, fn.P) {
 		// A class that isn't there has no members, to K2 too.
 		if cls == nil || isMissingDep(cls) {
