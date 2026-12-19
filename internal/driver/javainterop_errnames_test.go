@@ -272,6 +272,35 @@ fun t() { val i = I { it.length > 0 } }
 `},
 			want: []string{"k.kt:1:ABSTRACT_MEMBER_NOT_IMPLEMENTED"},
 		},
+		{
+			// W.E() of a nested class E and a static method E(), which
+			// both take no arguments, is OVERLOAD_RESOLUTION_AMBIGUITY,
+			// and its members unresolved; W.F(""), of a class F(int)
+			// and a static F(String), the method's (problems/javaQualifier.kt).
+			name: "nested class and static method",
+			files: map[string]string{"W.java": `public class W {
+    public static class E {
+        public static String w = "";
+    }
+    public static String E() { return ""; }
+    public static final String E = "";
+    public static class F { public F(int x) {} }
+    public static String F(String s) { return ""; }
+}
+`, "main.kt": `fun main() {
+    W.E().length
+    W.E.length
+    W.E.w
+    W.F(1)
+    W.F("").length
+}
+`},
+			want: []string{
+				"main.kt:2:OVERLOAD_RESOLUTION_AMBIGUITY",
+				"main.kt:2:UNRESOLVED_REFERENCE",
+				"main.kt:3:UNRESOLVED_REFERENCE",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := javaErrorNames(t, tc.files)
