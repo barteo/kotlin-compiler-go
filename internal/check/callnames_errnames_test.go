@@ -133,6 +133,17 @@ fun test(k: K) {
 fun r1(k: K): ((String) -> String) -> Inv<String> = k::kmap
 `, []string{"10:ASSIGNMENT_TYPE_MISMATCH", "10:CANNOT_INFER_PARAMETER_TYPE", "11:INAPPLICABLE_CANDIDATE", "13:CANNOT_INFER_PARAMETER_TYPE", "13:RETURN_TYPE_MISMATCH",
 			"7:CANNOT_INFER_PARAMETER_TYPE", "7:INITIALIZER_TYPE_MISMATCH", "8:INITIALIZER_TYPE_MISMATCH", "9:INITIALIZER_TYPE_MISMATCH"}},
+		{"null for an uninferred non-null variable", `
+fun <T> foo(a: T & Any) {}
+fun <T : Any> foo7(a: T) {}
+fun t(s: String?) {
+    foo(null)
+    foo7(null)
+    foo7(s)
+    foo(s)
+}
+`, []string{"5:CANNOT_INFER_PARAMETER_TYPE", "5:NULL_FOR_NONNULL_TYPE", "6:CANNOT_INFER_PARAMETER_TYPE", "6:NULL_FOR_NONNULL_TYPE",
+			"7:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "8:ARGUMENT_TYPE_MISMATCH", "8:CANNOT_INFER_PARAMETER_TYPE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(tc.want, " ") {

@@ -1795,7 +1795,13 @@ func (s *system) fix(tv *tvar) {
 				s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
 				tv.argOut = true
 				for _, a := range tv.args {
-					s.errs = append(s.errs, inferError{a.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + val.String() + ", but " + b.String() + " was expected"})
+					name := "ARGUMENT_TYPE_MISMATCH"
+					if isNullLit(a) {
+						// K2's null for a non-null type: foo7(null) of
+						// <T : Any> foo7(a: T).
+						name = "NULL_FOR_NONNULL_TYPE"
+					}
+					s.errs = append(s.errs, inferError{a.Pos(), name, "argument type mismatch: actual type is " + val.String() + ", but " + b.String() + " was expected"})
 				}
 				break
 			}

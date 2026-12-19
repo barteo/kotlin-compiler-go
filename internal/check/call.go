@@ -6371,7 +6371,14 @@ func (c *Checker) uninferredDNNArgs(x *syntax.Call, best *candidate, ts []types.
 		}
 		p := x.Args[i].Pos()
 		if nullAt(t, best.params[i]) && !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == p }) {
-			c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s, but %s was expected", t, best.params[i])
+			name := "ARGUMENT_TYPE_MISMATCH"
+			if isNullLit(x.Args[i]) && best.params[i].K == types.TypeVar {
+				// null itself for the variable, K2's null for a non-null
+				// type: x.foo(null) of Java's <T> foo(@NotNull T a) in
+				// typeFromGenericFunWithAnnotationWithoutWrtHack.kt.
+				name = "NULL_FOR_NONNULL_TYPE"
+			}
+			c.errorf(p, name, "argument type mismatch: actual type is %s, but %s was expected", t, best.params[i])
 		}
 	}
 }
