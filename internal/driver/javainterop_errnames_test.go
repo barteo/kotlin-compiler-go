@@ -256,6 +256,22 @@ fun g(x: Any) {
 				"a.kt:3:VAL_REASSIGNMENT",
 			},
 		},
+		{
+			// An interface method with a body but not default, which
+			// javac rejects, is abstract to Kotlin's Java model, and the
+			// interface a SAM type (platformTypes/noAnnotationInClassPath.kt).
+			name: "interface method with a body",
+			files: map[string]string{"I.java": `public interface I {
+    public boolean foo(String s) { return true; }
+    private void p() {}
+    static void s() {}
+    default void d() {}
+}
+`, "k.kt": `class K : I
+fun t() { val i = I { it.length > 0 } }
+`},
+			want: []string{"k.kt:1:ABSTRACT_MEMBER_NOT_IMPLEMENTED"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := javaErrorNames(t, tc.files)
