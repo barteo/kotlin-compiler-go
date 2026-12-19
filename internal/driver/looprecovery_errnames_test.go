@@ -53,17 +53,51 @@ class A`, []string{"1:EXPRESSION_EXPECTED", "1:ITERATOR_MISSING", "2:EXPRESSION_
     for ((a, b) in x)
 }`, []string{"2:COMPONENT_FUNCTION_AMBIGUITY", "2:COMPONENT_FUNCTION_AMBIGUITY", "2:ITERATOR_MISSING", "3:SYNTAX"}},
 	} {
-		var got []string
-		for _, d := range diagnosticsOf(t, tc.src, Options{Jobs: 1, ClassPath: []string{lib}}) {
-			line, rest, _ := strings.Cut(d, ":")
-			_, name, _ := strings.Cut(rest, " ")
-			got = append(got, line+":"+name)
-		}
-		slices.Sort(got)
-		want := slices.Clone(tc.want)
-		slices.Sort(want)
-		if !slices.Equal(got, want) {
-			t.Errorf("%s:\ngot  %v\nwant %v", tc.src, got, want)
-		}
+		checkLineNames(t, tc.src, tc.want, lib)
+	}
+}
+
+// TestParamRecoveryErrorNames checks, as TestLoopRecoveryErrorNames,
+// that a function whose parameter has no type, or whose parameter list
+// ends in stray tokens without ')', is kept as FIR keeps it, its
+// parameter of an error type (completeFunctionArgumentsOfNestedCalls.kt).
+// kotlinc also reports "Incomplete code" after each "Type expected".
+func TestParamRecoveryErrorNames(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	for _, tc := range []struct {
+		src  string
+		want []string
+	}{
+		{`fun demo() {
+    fun map(f : ) = 1
+    map(1)
+    val bar = 51
+    fun map2(f : fun
+    val foo = 3;
+    bar + map2 { foo }
+}`, []string{"2:SYNTAX", "5:NON_MEMBER_FUNCTION_NO_BODY", "5:SYNTAX", "5:SYNTAX", "7:NONE_APPLICABLE"}},
+	} {
+		checkLineNames(t, tc.src, tc.want, lib)
+	}
+}
+
+// checkLineNames checks that src's errors, with the standard library
+// lib, are want, by line and name: line:NAME.
+func checkLineNames(t *testing.T, src string, want []string, lib string) {
+	t.Helper()
+	var got []string
+	for _, d := range diagnosticsOf(t, src, Options{Jobs: 1, ClassPath: []string{lib}}) {
+		line, rest, _ := strings.Cut(d, ":")
+		_, name, _ := strings.Cut(rest, " ")
+		got = append(got, line+":"+name)
+	}
+	slices.Sort(got)
+	want = slices.Clone(want)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("%s:\ngot  %v\nwant %v", src, got, want)
 	}
 }

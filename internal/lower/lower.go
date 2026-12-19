@@ -394,7 +394,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || rangelessDestructuring(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || emptyWhenCond(e) || missingTargetColon(e) || strayTargetColon(e) || missingFileTarget(e) || emptyIndex(e) || emptySelector(e) || brokenFunType(e) || missingLambdaArrow(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingIfCond(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || fieldTail(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || bareAt(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || badSuperTypeEntry(e) || refError(e) || objectExprName(e) || namelessRef(e) || missingFunParams(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || rangelessDestructuring(e) || paramListTail(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || emptyWhenCond(e) || missingTargetColon(e) || strayTargetColon(e) || missingFileTarget(e) || emptyIndex(e) || emptySelector(e) || brokenFunType(e) || missingLambdaArrow(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingIfCond(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || fieldTail(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || bareAt(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || badSuperTypeEntry(e) || refError(e) || objectExprName(e) || namelessRef(e) || missingFunParams(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -727,6 +727,24 @@ func rangelessDestructuring(e psi.NodeRef) bool {
 	vp := d.Parent()
 	return d.NumericKind() == psi.KindDESTRUCTURING_DECLARATION && vp.NumericKind() == psi.KindVALUE_PARAMETER &&
 		vp.Parent().NumericKind() == psi.KindFOR && !has(vp.Parent(), psi.KindLOOP_RANGE)
+}
+
+// paramListTail reports whether the psi error element e, of stray tokens
+// only, is in what ends a function's parameter list that has no ')',
+// fun map(f : fun in a block, whose parameters FIR keeps as it ignores
+// the tokens after them (completeFunctionArgumentsOfNestedCalls.kt).
+func paramListTail(e psi.NodeRef) bool {
+	p := e.Parent()
+	if !inertError(e) || p.NumericKind() != psi.KindVALUE_PARAMETER_LIST || p.Parent().NumericKind() != psi.KindFUN || has(p, psi.KindRPAR) {
+		return false
+	}
+	for c := next(e); c.Valid(); c = next(c) {
+		if !inertError(c) {
+			return false
+		}
+	}
+	k := prev(e).NumericKind()
+	return k == psi.KindVALUE_PARAMETER || k == psi.KindERROR_ELEMENT || k == psi.KindCOMMA || k == psi.KindLPAR
 }
 
 // emptyIndex reports whether the psi node e is an empty error element
