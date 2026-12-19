@@ -130,6 +130,12 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 			// backticks.
 			c.errorf(ref.P, "UNDERSCORE_USAGE_WITHOUT_BACKTICKS", "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")
 		}
+		if c.redeclaredTypeParam(tp) {
+			// T of fun <T, T> f(x: T): either one, as K2 has it
+			// (redeclarations/RedeclaredTypeParameters.kt).
+			c.errorf(ref.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: type parameter %s is declared twice", ref.Name)
+			return types.InvalidType
+		}
 		t = types.ParamType(tp)
 	} else {
 		name := ref.Name
