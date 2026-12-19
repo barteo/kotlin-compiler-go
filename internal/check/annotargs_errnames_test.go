@@ -88,6 +88,63 @@ class C {
     inner typealias B = @Anno(CONST) String
 }
 `, Options{}, []string{"8:ARGUMENT_TYPE_MISMATCH", "8:NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "8:WRONG_MODIFIER_TARGET"}},
+		// A function's name read as a value isn't constant either
+		// (intrinsicConstOnIncorrectProperty.kt).
+		{"a function's name as an annotation argument", `
+fun String.abc(): String = this
+fun foo(): String = ""
+@Deprecated("x".abc) fun t1() {}
+@Deprecated(foo) fun t2() {}
+@Deprecated("x" + foo) fun t3() {}
+@Deprecated("x".nope) fun t4() {}
+`, Options{}, []string{"4:ANNOTATION_ARGUMENT_MUST_BE_CONST", "4:FUNCTION_CALL_EXPECTED",
+			"5:ANNOTATION_ARGUMENT_MUST_BE_CONST", "5:FUNCTION_CALL_EXPECTED",
+			"6:ANNOTATION_ARGUMENT_MUST_BE_CONST", "6:FUNCTION_CALL_EXPECTED", "7:UNRESOLVED_REFERENCE"}},
+		// A bare generic type, NO_TYPE_ARGUMENTS_ON_RHS, is an error type
+		// to K2: no smart cast, and no ambiguity with a sealed class's
+		// nested class (regularlyResolvedNoGenericArgument.kt).
+		{"an is check of a bare type that is an error", `
+interface Left<T> { val z: String }
+fun f(a: Any) {
+    if (a is Left) a.z
+    when (a) { is Left -> a.z }
+}
+`, Options{}, []string{"4:NO_TYPE_ARGUMENTS_ON_RHS", "4:UNRESOLVED_REFERENCE", "5:NO_TYPE_ARGUMENTS_ON_RHS", "5:UNRESOLVED_REFERENCE"}},
+		// A delegate call with a type argument that doesn't resolve has
+		// no getValue to K2 (localVariablesWithTypeParameters_1_4.kt).
+		{"a delegate call with an unresolved type argument", `
+import kotlin.reflect.KProperty
+class Delegate<F> {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): String = ""
+    operator fun setValue(thisRef: Any?, property: KProperty<*>, value: String) {}
+}
+fun test(p: Delegate<Int>) {
+    val a by Delegate<Unr>()
+    var b by (Delegate<List<Unr>>())
+    val c by p
+}
+`, Options{}, []string{"8:DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE", "8:UNRESOLVED_REFERENCE",
+			"9:UNRESOLVED_REFERENCE"}},
+		// An extension member of a companion block, which isn't declared,
+		// still has its receiver type resolved (extensionInCompanionBlock.kt).
+		{"the receiver of a companion block's extension", `
+class MyColor(val name: String) {
+    companion {
+        val MyColor.Companion.EXT: MyColor get() = MyColor("x")
+        fun String.ok() {}
+    }
+}
+`, Options{}, []string{"3:UNSUPPORTED_FEATURE", "4:COMPANION_BLOCK_MEMBER_EXTENSION", "4:UNRESOLVED_REFERENCE",
+			"5:COMPANION_BLOCK_MEMBER_EXTENSION"}},
+		// A reference to a member extension is rejected before its
+		// return type is needed (kt52503.kt).
+		{"a reference to a member extension in its own body", `
+abstract class Foo
+object A {
+    fun Foo.contains(vararg xs: Int) =
+        xs.forEach(this::contains)
+}
+`, Options{}, []string{"5:EXTENSION_IN_CLASS_REFERENCE_NOT_ALLOWED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

@@ -1145,6 +1145,14 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				if ok && w.ret.K == types.Unit {
 					c.unitRefVar(x, p)
 				}
+			} else if onlyRecursion(c.errs[n:]) && c.memberExtRef(x) {
+				// A member extension whose return type is being inferred,
+				// this::contains in Foo.contains's own body: K2 rejects
+				// the candidate before it needs the type
+				// (kt52503.kt).
+				ext := c.errs[len(c.errs)-1]
+				c.errs = append(c.errs[:n], ext)
+				return nil, types.InvalidType, false
 			} else if blockOnly && expected {
 				// None of the forms of a member without a receiver takes
 				// the expected type's parameters: K2's one candidate.
@@ -1316,6 +1324,14 @@ func (c *Checker) unitRefVar(x *syntax.Lambda, p syntax.Pos) {
 		return
 	}
 	c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", call.Sym.Ret.Param().Name)
+}
+
+// onlyRecursion reports whether errs are all
+// TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM.
+func onlyRecursion(errs []*syntax.Error) bool {
+	return len(errs) > 0 && !slices.ContainsFunc(errs, func(e *syntax.Error) bool {
+		return e.Name != "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM"
+	})
 }
 
 // memberExtRef reports, if the checked body of reference x calls or reads

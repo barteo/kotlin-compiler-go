@@ -494,7 +494,7 @@ func (c *Checker) unmappedAnnotationArg(arg annotArg) {
 		c.value(x, noWant)
 		c.annotArgs--
 		inner, unresolved := c.innerArgErrors(x, before)
-		c.constArgErrors(x, inner, unresolved)
+		c.constArgErrors(x, before, inner, unresolved)
 		if _, isArr := syntax.ArrayElems(x); isArr && nonConst(before) {
 			// As kotlinc, the array isn't constant either:
 			// intArrayOf(nc, 2).
@@ -1188,7 +1188,7 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	c.annotArgs--
 	inner, unresolved := c.innerArgErrors(x, before)
 	c.assignable(vt, t, x.Pos(), "ARGUMENT_TYPE_MISMATCH")
-	if !c.constArgErrors(x, inner, unresolved) {
+	if !c.constArgErrors(x, before, inner, unresolved) {
 		if lit, ok := x.(*syntax.ClassLit); ok && vt.K == types.Invalid && !c.namesAlias(lit) {
 			// A::class of a class that doesn't resolve: kotlinc has no
 			// class to write. Not of a typealias of one, whose error is
@@ -1233,11 +1233,38 @@ func (c *Checker) innerArgErrors(x syntax.Expr, before int) (inner, unresolved b
 	return inner, unresolved
 }
 
-// constArgErrors reports annotation argument x, with its inner errors as
-// innerArgErrors finds them, where it isn't constant, and its arguments'
-// warnings. It reports whether x had inner errors or a part that isn't
-// constant, else annotationElem goes on to its class literal.
-func (c *Checker) constArgErrors(x syntax.Expr, inner, unresolved bool) bool {
+// constArgErrors reports annotation argument x, checked with the errors
+// from before on, which innerArgErrors found inner and unresolved, where
+// it isn't constant, and its arguments' warnings. It reports whether x
+// had inner errors or a part that isn't constant, else annotationElem
+// goes on to its class literal.
+func (c *Checker) constArgErrors(x syntax.Expr, before int, inner, unresolved bool) bool {
+	// A function's name read as a value, FUNCTION_CALL_EXPECTED, resolves
+	// to K2's error reference, which isn't constant either, reported at
+	// the start of the access: "Deprecated in Java".abc of a fun
+	// String.abc() (intrinsicConstOnIncorrectProperty.kt), or foo of
+	// "x" + foo.
+	for _, e := range c.errs[before:] {
+		if e.Name != "FUNCTION_CALL_EXPECTED" {
+			continue
+		}
+		syntax.Inspect(x, func(n any) bool {
+			switch n := n.(type) {
+			case *syntax.Lambda:
+				return false // never constant, as a whole
+			case *syntax.Member:
+				if n.P == e.Pos {
+					c.errorf(syntax.StartPos(n), "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
+					return false
+				}
+			case *syntax.Ident:
+				if n.P == e.Pos {
+					c.errorf(n.P, "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
+				}
+			}
+			return true
+		})
+	}
 	// The post-pass over the code doesn't enter annotations: their
 	// arguments' warnings, which don't depend on smart casts, are
 	// reported here, with an error too, as kotlinc does. trimMargin's
