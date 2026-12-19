@@ -265,7 +265,7 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		x.Builtin = types.NewString // String(): a new empty string
 		return types.StringType
 	}
-	if f := arrayFuns[name]; f != nil && !c.primitiveCtorFirst(name, []*types.FunSym{f}, x) && (name != "String" && name != "Char" || len(c.kotlinFuns(name, false)) == 0 ||
+	if f := arrayFuns[name]; f != nil && !c.primitiveCtorFirst(name, []*types.FunSym{f}, x) && !c.minimalStdlibChar(name) && (name != "String" && name != "Char" || len(c.kotlinFuns(name, false)) == 0 ||
 		c.mayTake(f, x) && c.takeTypes([]*types.FunSym{f}, x, c.argTypes(x))) {
 		// String(chars); the standard library has String(bytes),
 		// String(bytes, charset) and others. mayTake can't see the
@@ -1813,6 +1813,16 @@ func uninferredCallRecv(x syntax.Expr, errs []*syntax.Error) bool {
 // constructor past functions fs of the name: Char() past Char(code: Int),
 // as K2, whose visibility error is nearer to fitting than a missing
 // argument.
+// minimalStdlibChar reports whether name is Char and the standard library
+// is one without Char(code), as kotlinc's minimal one for its tests: one
+// with kotlin.StandardKt, but not kotlin.CharCodeKt. There Char(x) is the
+// class's constructor, which takes no arguments, TOO_MANY_ARGUMENTS
+// (javaMappedCtors.kt), not kc's built-in Char(code), which stands for the
+// standard library's only where there is none (see assertionBuiltin).
+func (c *Checker) minimalStdlibChar(name string) bool {
+	return name == "Char" && c.u.ext.class("kotlin/StandardKt") != nil && c.u.ext.class("kotlin/CharCodeKt") == nil
+}
+
 func (c *Checker) primitiveCtorFirst(name string, fs []*types.FunSym, x *syntax.Call) bool {
 	return len(x.Args) == 0 && c.primitiveCtor(name) != "" && !c.anyMayTake(fs, x)
 }

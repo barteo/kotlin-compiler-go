@@ -545,6 +545,34 @@ sealed interface Mapper<out E> {
     fun get(): E
 }
 `, Options{}, []string{"3:ARGUMENT_TYPE_MISMATCH", "4:ARGUMENT_TYPE_MISMATCH", "5:ARGUMENT_TYPE_MISMATCH"}},
+		// A reference to a built-in primitive type's name names the
+		// functions of its name, not its companion as a property:
+		// ::Char is Char(code: Int), and ::Int, of no function, the
+		// class's private constructor
+		// (evaluate/constantsWithCallableReferences.kt).
+		{"reference to a primitive type's name", `
+val f: Int = ::Char
+const val c = ::Char.invoke(42)
+val g = ::Int
+`, Options{}, []string{"2:INITIALIZER_TYPE_MISMATCH", "3:CONST_VAL_WITH_NON_CONST_INITIALIZER", "4:INVISIBLE_REFERENCE"}},
+		// A call on an unresolved name among the extensions of the name:
+		// as K2 compares their receivers as parameters, the standard
+		// library's String?.plus(Any?) and IntArray.plus(Int) are
+		// ambiguous, which it doesn't report, of an error type.
+		{"extensions on an unresolved receiver", `
+fun t1(): Int = zz.plus(1)
+fun t2(): Int = zz + 1
+fun t3(): Int = zz.to(1)
+`, Options{}, []string{"2:UNRESOLVED_REFERENCE", "3:UNRESOLVED_REFERENCE", "4:CANNOT_INFER_PARAMETER_TYPE", "4:CANNOT_INFER_PARAMETER_TYPE", "4:RETURN_TYPE_MISMATCH", "4:UNRESOLVED_REFERENCE"}},
+		// The parameters without types of a lambda passed to an
+		// unresolved call have K2's error type, whose members it
+		// reports (regressions/kt10843.kt): >, the standard library's
+		// Comparable<T>.compareTo, which isn't an operator.
+		{"lambda of an unresolved call", `
+fun f() {
+    l { y -> y > 0 }
+}
+`, Options{}, []string{"3:CANNOT_INFER_VALUE_PARAMETER_TYPE", "3:OPERATOR_MODIFIER_REQUIRED", "3:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

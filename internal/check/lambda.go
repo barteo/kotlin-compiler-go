@@ -778,7 +778,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 					// A placeholder, of (unresolved) -> Float, as the
 					// implicit it's: its members are unresolved.
 					t = params[i]
-				} else if w.known || pclaResult || w.noFunc && name == "CANNOT_INFER_VALUE_PARAMETER_TYPE" || c.untypedBranch == x {
+				} else if w.known || pclaResult || w.noFunc && name == "CANNOT_INFER_VALUE_PARAMETER_TYPE" || c.untypedBranch == x || c.unresolvedLambda == x {
 					t = errorNotNull
 				}
 			}

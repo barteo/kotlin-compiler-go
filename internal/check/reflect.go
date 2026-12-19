@@ -1438,7 +1438,10 @@ func typesString(ts []types.Type) string {
 // class, ::C, which is its constructor even if the class has a companion
 // object that the name could also denote.
 func (c *Checker) namesClass(r *syntax.CallableRef, bound bool) bool {
-	return r.X == nil && r.Type == nil && !bound && (c.lookupClass(r.Name) != nil || c.stringCtorRef(r))
+	// A built-in primitive type's name too, ::Char, which names its
+	// companion as a value but no property: the functions of its name,
+	// Char(code: Int) (constantsWithCallableReferences.kt).
+	return r.X == nil && r.Type == nil && !bound && (c.lookupClass(r.Name) != nil || c.stringCtorRef(r) || c.primitiveCtor(r.Name) != "")
 }
 
 // refParam names the i'th parameter of a reference's lambda.
@@ -1557,6 +1560,12 @@ func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.
 	case len(fs) == 0 && !bound && static != nil && slices.Contains(static.Entries, r.Name):
 		// E::V of an enum entry: as K2, no reference to one.
 		c.errorf(p, "UNSUPPORTED", "references to enum entries aren't supported")
+		return nil, false
+	case len(fs) == 0 && recvType.K == types.Invalid && !bound && r.X == nil && r.Type == nil && c.lookupClass(r.Name) == nil && c.primitiveCtor(r.Name) != "":
+		// ::Char without a function Char(code) in scope, as of the
+		// minimal standard library: as K2, the built-in class's private
+		// constructor.
+		c.errorf(r.NameP, "INVISIBLE_REFERENCE", "cannot access 'constructor(): %s': it is private in 'kotlin.%s'", c.primitiveCtor(r.Name), c.primitiveCtor(r.Name))
 		return nil, false
 	case len(fs) == 0:
 		return nil, true

@@ -802,7 +802,13 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 			}
 		}
 		if l, ok := x.Args[i].(*syntax.Lambda); ok && indep {
+			// Nothing infers its parameters without types: as in K2,
+			// their members are unresolved, y > 0 of l { y -> } for an
+			// unresolved l (kt10843.kt).
+			savedL := c.unresolvedLambda
+			c.unresolvedLambda = l
 			ts[i] = c.value(l, noWant)
+			c.unresolvedLambda = savedL
 		} else {
 			ts[i] = c.argValue(&x.Args[i], want, f)
 		}
