@@ -168,6 +168,17 @@ fun bar() {
     foo { x: Out<String> -> }
 }
 `, []string{"7:TYPE_MISMATCH", "7:UPPER_BOUND_VIOLATED", "8:TYPE_MISMATCH", "8:UPPER_BOUND_VIOLATED", "9:TYPE_MISMATCH", "9:UPPER_BOUND_VIOLATED"}},
+		// An operator's lambda argument whose body doesn't fit the
+		// member's parameter doesn't make the member inapplicable: x in
+		// set is Set.contains', not the @OnlyInputTypes extension's; its
+		// declared parameter types do (pcla/specialCallsWithLambdas.kt).
+		{"operator member with a lambda argument", `
+fun t() {
+    val a = {1} in setOf({1f})
+    val m = mutableListOf<(Int) -> String>()
+    val b = { x: String -> "" } in m
+}
+`, []string{"3:RETURN_TYPE_MISMATCH", "5:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

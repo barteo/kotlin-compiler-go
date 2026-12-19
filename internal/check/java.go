@@ -5243,7 +5243,14 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		if x.Operator || !hasLambda(x.Args) {
 			// Resolving checks the arguments; lambdas are checked once.
 			n := len(c.errs)
-			if t := c.resolve(x, cands, want, sink); len(c.errs) == n {
+			if t := c.resolve(x, cands, want, sink); len(c.errs) == n || x.Operator && inLambdaBodies(x, c.errs[n:]) {
+				// An operator's lambda's body doesn't make the member
+				// inapplicable, as in K2: {1} in setOf({1f}) is
+				// Set.contains', the lambda's RETURN_TYPE_MISMATCH, not
+				// the @OnlyInputTypes extension's
+				// (pcla/specialCallsWithLambdas.kt). Its declared
+				// parameters' types do: { x: String -> "" } in a
+				// List<(Int) -> String>.
 				return c.mapGet(x, fn, cls, t)
 			}
 			c.errs = c.errs[:n]
@@ -5261,6 +5268,32 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		}
 	}
 	return c.mapGet(x, fn, cls, c.resolve(x, cands, want, sink))
+}
+
+// inLambdaBodies reports whether each of errs is in the body of one of
+// call x's lambda arguments, after its parameters.
+func inLambdaBodies(x *syntax.Call, errs []*syntax.Error) bool {
+	for _, e := range errs {
+		in := false
+		for _, a := range x.Args {
+			l, ok := a.(*syntax.Lambda)
+			if !ok || l.Ref != nil || l.Body == nil || len(l.Body.Stmts) == 0 || l.Body.End == (syntax.Pos{}) {
+				continue
+			}
+			start := syntax.StmtPos(l.Body.Stmts[0])
+			if es, ok := l.Body.Stmts[0].(*syntax.ExprStmt); ok {
+				start = syntax.StartPos(es.X)
+			}
+			if !e.Pos.Before(start) && e.Pos.Before(l.Body.End) {
+				in = true
+				break
+			}
+		}
+		if !in {
+			return false
+		}
+	}
+	return true
 }
 
 // platformDependentExt reports whether f is one of the standard library's
