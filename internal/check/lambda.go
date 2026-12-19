@@ -5459,6 +5459,19 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			}
 		}
 	}
+	noInferBad := false
+	if tv := s.unfixedVar(r); tv != nil && !contradicts && bt.K != types.Invalid && !bt.HasVars() && !r.N {
+		for _, u := range tv.noInferUp {
+			if !c.subtype(bt, u) {
+				// A result that contradicts the @NoInfer result's expected
+				// type is reported where it is, and gives the variable
+				// nothing (see tvar.noInferUp).
+				c.errorf(resultPos(l), "RETURN_TYPE_MISMATCH", "return type mismatch: expected '%s', actual '%s'", u, bt)
+				contradicts, noInferBad = true, true
+				break
+			}
+		}
+	}
 	if r.HasVars() && bt.K != types.Invalid && (bt.K != types.Unit || r.K == types.TypeVar) && !contradicts {
 		trial := s.clone()
 		if trial.sub(bt, r); trial.ok || !declared {
@@ -5476,7 +5489,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	}
 	s.fixups = append(s.fixups, func(s *system) {
 		rr := c.nullableUnit(ret, s.final(ret))
-		if r.HasVars() && rr.K != types.Unit && rr.K != types.Invalid {
+		if r.HasVars() && rr.K != types.Unit && rr.K != types.Invalid && !noInferBad {
 			bt := s.final(bt) // the call it ends with may have been inferred with s
 			if argCall != nil {
 				c.assignable(bt, captured(bt, ret, rr), syntax.StartPos(argCall), "ARGUMENT_TYPE_MISMATCH")

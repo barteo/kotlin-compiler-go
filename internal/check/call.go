@@ -2834,6 +2834,16 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				sys = trial
 			}
 		}
+		if tv := sys.unfixedVar(ret); tv != nil && f.NoInferRet && want.K != types.Invalid && !want.HasVars() && !slices.ContainsFunc(tv.lower, func(l types.Type) bool {
+			return sys.proper(l) && !c.subtype(sys.apply(l), want)
+		}) && (len(tv.lits) == 0 || litsFit(tv.lits, want)) {
+			// As K2 adds the constraint of a @NoInfer type, T <: Unit of
+			// val x: Unit = fooTakingLambda { 42 } for a @NoInfer T result,
+			// it doesn't infer T, but contradicts a lambda's result
+			// (noInferUnit.kt). Unless the arguments' bounds of T already
+			// contradict it: the call's mismatch with the expected type.
+			tv.noInferUp = append(tv.noInferUp, want)
+		}
 		savedSunk := c.lambdasSunk
 		c.lambdasSunk = false
 		c.runLambdas(sys, false)
@@ -6192,10 +6202,13 @@ func noInferMismatch(a syntax.Expr, cl *callee, i int) bool {
 // noInferInit reports, as K2 does, a TYPE_MISMATCH on an initializer
 // that is a call whose generic result is annotated @NoInfer, besides the
 // INITIALIZER_TYPE_MISMATCH reported since the checker had n errors:
-// val x: In<String> = id(y) for an In<@NoInfer E>.
+// val x: In<String> = id(y) for an In<@NoInfer E>. Only where the
+// expected type gives the type parameters lower bounds alone, which K2
+// checks once they are fixed: for a @NoInfer E, Out<E> or Inv<E> it gives
+// an upper bound, a contradiction of the call's mismatch alone.
 func (c *Checker) noInferInit(init syntax.Expr, n int) {
 	ic, ok := init.(*syntax.Call)
-	if !ok || ic.Sym == nil || !ic.Sym.NoInferRet || !ic.Sym.Ret.HasParams() {
+	if !ok || ic.Sym == nil || !ic.Sym.NoInferRet || !ic.Sym.Ret.HasParams() || !onlyContravariantParams(ic.Sym.Ret) {
 		return
 	}
 	for _, e := range c.errs[n:] {
@@ -6204,6 +6217,40 @@ func (c *Checker) noInferInit(init syntax.Expr, n int) {
 			return
 		}
 	}
+}
+
+// onlyContravariantParams reports whether t mentions type parameters, and
+// each in a contravariant position only: E of In<E>, not of E, Out<E> or
+// Inv<E>.
+func onlyContravariantParams(t types.Type) bool {
+	found, ok := false, true
+	var walk func(t types.Type, pol int)
+	walk = func(t types.Type, pol int) {
+		if t.IsParam() {
+			found, ok = true, ok && pol < 0
+			return
+		}
+		if t.K != types.Class || t.A == nil {
+			return
+		}
+		for i, a := range t.A.List {
+			v := a.V
+			if v == types.Inv && i < len(t.C.TypeParams) {
+				v = t.C.TypeParams[i].Var
+			}
+			switch v {
+			case types.Star:
+			case types.Out:
+				walk(a.T, pol)
+			case types.In:
+				walk(a.T, -pol)
+			default:
+				walk(a.T, 0)
+			}
+		}
+	}
+	walk(t, 1)
+	return found && ok
 }
 
 func projectedOut(x *syntax.Call, cl *callee, i int, want types.Type) string {

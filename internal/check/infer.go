@@ -170,6 +170,11 @@ type tvar struct {
 	// result that contradicts them is reported against (see
 	// postponedLambda).
 	wantUp []types.Type
+	// noInferUp is the type expected of a call whose result, the
+	// variable, is annotated @NoInfer: as K2's constraint of a @NoInfer
+	// type, it infers nothing, but a lambda's result that contradicts it
+	// is reported against it (see postponedLambda).
+	noInferUp []types.Type
 	// wantArg is set when one of wantUp is a type argument's, T of a
 	// Supplier<T> for a Supplier<String>: K2's equality constraint,
 	// which a lambda's result can't make T otherwise.
@@ -435,6 +440,7 @@ func (s *system) clone() *system {
 		bounds = append(bounds, tv.upper...)
 		c.upper = bounds[start:len(bounds):len(bounds)]
 		c.wantUp = slices.Clip(tv.wantUp)
+		c.noInferUp = slices.Clip(tv.noInferUp)
 		c.tailLow = slices.Clip(tv.tailLow)
 		c.typeArgUp = slices.Clip(tv.typeArgUp)
 		c.flexLower = slices.Clip(tv.flexLower)
