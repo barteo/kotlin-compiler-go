@@ -1374,12 +1374,31 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 		return // reported at the receiver
 	}
 	if violated && len(x.Args) > 0 {
-		// K2 doesn't apply the candidate to the arguments either.
-		p := x.Fun.Pos()
-		if m, ok := x.Fun.(*syntax.Member); ok {
-			p = m.P
+		// K2 doesn't apply the candidate to the arguments either. Its
+		// lambdas, and anonymous functions, are then each an
+		// ARGUMENT_TYPE_MISMATCH instead, and its callable references
+		// inapplicable candidates too: Comparator.comparing<String?,
+		// Boolean?> { it != "" } in
+		// comparingWithWrongNullabilityWithoutWrtHack.kt.
+		lambdas := false
+		for _, a := range x.Args {
+			if l, ok := unchecked(a).(*syntax.Lambda); ok && l.Ref == nil {
+				lambdas = true
+				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: the candidate's type arguments aren't within their bounds")
+			}
 		}
-		c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s", why)
+		if !lambdas {
+			p := x.Fun.Pos()
+			if m, ok := x.Fun.(*syntax.Member); ok {
+				p = m.P
+			}
+			c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s", why)
+			for _, a := range x.Args {
+				if l, ok := unchecked(a).(*syntax.Lambda); ok && l.Ref != nil && !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == l.P && e.Name == "INAPPLICABLE_CANDIDATE" }) {
+					c.errorf(l.P, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s, for a call whose type arguments aren't within their bounds", refString(l.Ref))
+				}
+			}
+		}
 		c.uninferredArgs(x)
 	}
 }

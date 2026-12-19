@@ -144,6 +144,22 @@ fun t(s: String?) {
 }
 `, []string{"5:CANNOT_INFER_PARAMETER_TYPE", "5:NULL_FOR_NONNULL_TYPE", "6:CANNOT_INFER_PARAMETER_TYPE", "6:NULL_FOR_NONNULL_TYPE",
 			"7:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "8:ARGUMENT_TYPE_MISMATCH", "8:CANNOT_INFER_PARAMETER_TYPE"}},
+		{"explicit type arguments out of their bounds", `
+fun <T, U : Comparable<U>> cmp(f: (T) -> U): Int = 1
+fun <T, U : Comparable<U>> cmpv(f: U): Int = 1
+fun <U : Number> c6(f: () -> U): Int = 1
+fun <U : Number> c7(x: Int, f: () -> Int): Int = 1
+fun s(): String = ""
+fun t() {
+    cmp<String?, Boolean?> { it != "" }
+    cmpv<String?, Boolean?>(true)
+    c6<String>(fun() = "")
+    c7<String>(1, { 1 })
+    c6<String>(::s)
+}
+`, []string{"10:ARGUMENT_TYPE_MISMATCH", "10:UPPER_BOUND_VIOLATED", "11:ARGUMENT_TYPE_MISMATCH", "11:UPPER_BOUND_VIOLATED",
+			"12:INAPPLICABLE_CANDIDATE", "12:INAPPLICABLE_CANDIDATE", "12:UPPER_BOUND_VIOLATED",
+			"8:ARGUMENT_TYPE_MISMATCH", "8:UPPER_BOUND_VIOLATED", "9:INAPPLICABLE_CANDIDATE", "9:UPPER_BOUND_VIOLATED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(tc.want, " ") {
