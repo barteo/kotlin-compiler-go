@@ -2814,9 +2814,15 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		case *syntax.Unary:
 			if (x.Op == syntax.INC || x.Op == syntax.DEC) && syntax.IsInvalid(x.X) {
 				// ++++ with no operand: K2's inc of the inner ++'s
-				// error, unresolved (extraCheckers/kt72537.kt).
+				// error, unresolved where no extension of the name may
+				// take it (extraCheckers/kt72537.kt, of the tests'
+				// minimal standard library); the full one's,
+				// BigInteger.inc and BigDecimal.inc, are ambiguous,
+				// which K2 doesn't report of an error type.
 				c.value(x, noWant)
-				c.errorf(u.P, "UNRESOLVED_REFERENCE", "unresolved reference '%s' for operator '%s'", opNames[u.Op], u.Op)
+				if len(c.errorRecvExts(opNames[u.Op], nil, types.InvalidType)) == 0 {
+					c.errorf(u.P, "UNRESOLVED_REFERENCE", "unresolved reference '%s' for operator '%s'", opNames[u.Op], u.Op)
+				}
 			}
 		default:
 			if constLit(x) {

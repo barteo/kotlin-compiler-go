@@ -130,8 +130,10 @@ func checkLineNames(t *testing.T, src string, want []string, lib string) {
 
 // TestPrefixRecoveryErrorNames checks, as TestLoopRecoveryErrorNames,
 // that a prefix ++ without an operand is kept as FIR keeps it: alone it
-// is only the syntax error, and a ++ on it is K2's inc of its error,
-// unresolved, on an operand that is no variable (extraCheckers/kt72537.kt).
+// is only the syntax error, and a ++ on it is K2's inc of its error, on
+// an operand that is no variable (extraCheckers/kt72537.kt). Of the
+// standard library's inc extensions, which K2's error type takes, the
+// inc isn't unresolved (it is of the tests' minimal one, which has none).
 func TestPrefixRecoveryErrorNames(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -142,7 +144,7 @@ func TestPrefixRecoveryErrorNames(t *testing.T) {
 }
 fun f() {
     val v = ++
-}`, []string{"2:SYNTAX", "2:UNRESOLVED_REFERENCE", "2:VARIABLE_EXPECTED", "5:SYNTAX"}, lib)
+}`, []string{"2:SYNTAX", "2:VARIABLE_EXPECTED", "5:SYNTAX"}, lib)
 }
 
 // TestLocalTypeAliasAnnotations checks that the annotations of a local
