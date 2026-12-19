@@ -1701,6 +1701,54 @@ func (c *Checker) checkTopVar(v *types.VarSym, p syntax.Pos) {
 	}
 }
 
+// passedTwiceCands reports whether a candidate of cands other than f
+// takes the arguments of call x, but for a named argument of a parameter
+// that a positional one is passed for, which K2's ARGUMENT_PASSED_TWICE
+// makes inapplicable as a type mismatch does, not as the other errors of
+// the arguments' mapping: f, the one candidate that takes them, isn't
+// the call's only candidate then. Not where a callable reference is an
+// argument, which, unresolved, makes the candidate it is passed to the
+// worse in K2: overloadedFunction("a", "b", func = ::unresolved) is the
+// other's ARGUMENT_PASSED_TWICE.
+func (c *Checker) passedTwiceCands(x *syntax.Call, cands []callee, f *types.FunSym) bool {
+	if slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { l, ok := a.(*syntax.Lambda); return ok && l.Ref != nil }) {
+		return false
+	}
+	return slices.ContainsFunc(cands, func(cl callee) bool {
+		if cl.f.Hidden || cl.f == f || slices.ContainsFunc(x.Args, isSpread) {
+			return false
+		}
+		m := mapFIR(c.ctxView(cl.f, x), x)
+		return len(m.errs) > 0 && len(m.missing) == 0 && !slices.ContainsFunc(m.errs, func(e argErr) bool { return e.diag != "ARGUMENT_PASSED_TWICE" })
+	})
+}
+
+// noneForTwice reports call x, whose one candidate that takes its
+// arguments doesn't fit them, as K2 does where another candidate takes
+// a named argument twice (see passedTwiceCands): the mismatches of its
+// arguments, since the checker had n errors, are NONE_APPLICABLE, of
+// overloadedFunction("a", "b", func = f) for a vararg args: Int and an
+// args: Iterable<Int> in kt53910.kt.
+func (c *Checker) noneForTwice(x *syntax.Call, n int) {
+	at := map[syntax.Pos]bool{}
+	for _, a := range x.Args {
+		at[syntax.StartPos(a)] = true
+	}
+	errs, found := c.errs[:n], false
+	for _, e := range c.errs[n:] {
+		if at[e.Pos] && (e.Name == "ARGUMENT_TYPE_MISMATCH" || e.Name == "NULL_FOR_NONNULL_TYPE") {
+			found = true
+			continue
+		}
+		errs = append(errs, e)
+	}
+	if !found {
+		return
+	}
+	c.errs = errs
+	c.errorf(calleePos(x), "NONE_APPLICABLE", "none of the candidates is applicable: one takes an argument twice, the other doesn't fit them")
+}
+
 func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink *system) types.Type {
 	if x.Dropped != nil && !c.hasErrorAt(x.Dropped.Pos(), "unexpected trailing lambda") {
 		c.errorf(x.Dropped.Pos(), "UNEXPECTED_TRAILING_LAMBDA_ON_A_NEW_LINE", "unexpected trailing lambda on a new line")
@@ -1745,6 +1793,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		// before its arguments are looked at: foo2(42) is then the other
 		// foo2(String)'s, a type mismatch.
 		byArity = append(byArity[:0], amb...)
+	}
+	if len(byArity) == 1 && x.Names != nil && c.passedTwiceCands(x, cands, byArity[0].f) {
+		n := len(c.errs)
+		defer c.noneForTwice(x, n)
 	}
 	if len(byArity) == 0 {
 		noContext := func() (types.Type, bool) {

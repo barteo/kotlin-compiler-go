@@ -107,6 +107,17 @@ fun m6(t: Int) = if (t == 1) R::get else if (t == 2) { a, b -> "" } else { x, y 
 			"7:IMPLICIT_NOTHING_RETURN_TYPE",
 			"8:NONE_APPLICABLE",
 			"9:CANNOT_INFER_VALUE_PARAMETER_TYPE", "9:CANNOT_INFER_VALUE_PARAMETER_TYPE", "9:EXPECTED_PARAMETER_TYPE_MISMATCH", "9:EXPECTED_PARAMETER_TYPE_MISMATCH", "9:UNRESOLVED_REFERENCE"}},
+		{"candidate taking a named argument twice", `
+fun overloaded(vararg args: Int, func: () -> Unit) {}
+fun overloaded(args: Iterable<Int>, func: () -> Unit) {}
+fun foo() {
+    overloaded("a", "b", func = {})
+    overloaded("a", "b", func = unresolvedX)
+    overloaded("a", "b", func = 1)
+    overloaded("a", "b") {}
+    overloaded(1, 2, func = {})
+}
+`, []string{"5:NONE_APPLICABLE", "6:NONE_APPLICABLE", "6:UNRESOLVED_REFERENCE", "7:NONE_APPLICABLE", "8:ARGUMENT_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(tc.want, " ") {
