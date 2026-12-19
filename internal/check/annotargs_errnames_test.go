@@ -211,6 +211,25 @@ fun main() {
 }
 `, Options{}, []string{"7:TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "7:UNRESOLVED_REFERENCE",
 			"8:TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED"}},
+		// A type alias parameter's bound is resolved, if not allowed
+		// (boundsViolationRecursive.kt).
+		{"a type alias parameter's bound", `
+typealias R<T: List<R>> = List<T>
+`, Options{}, []string{"2:BOUND_ON_TYPE_ALIAS_PARAMETER_NOT_ALLOWED", "2:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		// @get:JvmOverloads and @set:JvmOverloads are checked as the
+		// accessor's (annotationsOnUseSiteTargets.kt).
+		{"JvmOverloads on accessors", `
+interface Test {
+    @get:JvmOverloads val d: Int
+    @set:JvmOverloads var e: Int
+}
+class C { @get:JvmOverloads val d: Int = 1 }
+abstract class D { @get:JvmOverloads abstract val d: Int }
+fun loc() { class L { @get:JvmOverloads val d: Int get() = 1 } }
+`, Options{}, []string{"3:OVERLOADS_INTERFACE", "3:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET",
+			"4:OVERLOADS_INTERFACE", "4:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET",
+			"6:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET", "7:OVERLOADS_ABSTRACT", "7:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET",
+			"8:OVERLOADS_LOCAL", "8:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
