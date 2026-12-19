@@ -2087,6 +2087,10 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		return types.InvalidType
 	}
 	if ft.K == types.Invalid {
+		// As K2, which checks the projections among the type arguments
+		// all the same: sdf()()<out Any>
+		// (qualifiedExpression/calleeExpressionAsCallExpression.kt).
+		c.typeArgProjections(x.TypeArgs)
 		c.args(x, nil)
 		return ft
 	}

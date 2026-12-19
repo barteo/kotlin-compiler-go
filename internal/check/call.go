@@ -1136,12 +1136,18 @@ func (c *Checker) underscoresPast(args []*syntax.TypeArg, n int) {
 // (PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT), and underscores (see
 // underscoresPast).
 func (c *Checker) unresolvedTypeArgs(args []*syntax.TypeArg) {
+	c.typeArgProjections(args)
+	c.underscoresPast(args, 0)
+}
+
+// typeArgProjections reports the projections among the type arguments
+// args of a call or a property access.
+func (c *Checker) typeArgProjections(args []*syntax.TypeArg) {
 	for _, a := range args {
 		if a.Variance != types.Inv {
 			c.errorf(a.P, "PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT", "projections are not allowed on type arguments of functions and properties")
 		}
 	}
-	c.underscoresPast(args, 0)
 }
 
 // typeArgs resolves a call's explicit type arguments. Those written _,

@@ -579,7 +579,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	case r.Type != nil:
 		n := len(c.errs)
 		recvType = c.classLitType(r.Type, true)
-		if recvType.K == types.Invalid {
+		if recvType.K == types.Invalid && r.Type.Outer == nil && slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+			return e.Name == "UNRESOLVED_REFERENCE" && e.Pos == r.Type.P
+		}) {
+			// sdf<out Any>::unwrap of an unresolved sdf: K2 takes it as
+			// a value, whose projections it checks.
+			c.typeArgProjections(r.Type.Args)
+		} else if recvType.K == types.Invalid {
 			c.refWrongArity(r, n)
 		} else if recvType.K == types.Class && recvType.C.Object && !r.Type.Nullable && len(c.errs) > n && !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
 			return e.Name != "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED"
