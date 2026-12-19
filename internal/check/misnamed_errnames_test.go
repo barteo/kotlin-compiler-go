@@ -612,6 +612,13 @@ fun t(a: A, l: List<Int>) {
     a div 1
 }
 `, Options{}, []string{"5:INFIX_MODIFIER_REQUIRED", "6:NONE_APPLICABLE"}},
+		// Unresolved::class.java: K2's KClass of the error type isn't the
+		// KClass<T & Any> that java extends (richErrorsDisabled.kt).
+		{"Java class of an unresolved class literal", `
+fun f() {
+    Unresolved::class.java
+}
+`, Options{}, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "3:UNRESOLVED_REFERENCE", "3:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
 		// A lambda of no expected type whose result is a lambda that
 		// needs parameters: K2 can't infer the outer one's implicit it,
 		// and the inner one's are a call's
