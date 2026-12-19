@@ -205,6 +205,10 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 				// unresolved: c.isInstance(x) for a c: j.Class<T>.
 				return errorNotNull
 			}
+			if (cls.External && c.invisibleLibraryClass(cls) || !cls.External && !c.classVisible(cls)) && c.invisibleStarsOnly(ref.Name) {
+				c.errorf(ref.P, "NONE_APPLICABLE", "none of the following candidates is applicable: every classifier named %s that the star imports give is invisible", ref.Name)
+				return errorNotNull
+			}
 			if !c.usable(cls, ref.P) {
 				if cls.Missing || !cls.PackagePrivate && !cls.Internal && c.invisibleJavaOuter(cls) == nil {
 					return types.InvalidType
