@@ -1475,6 +1475,13 @@ func delegatedOver(cls *types.ClassSym, over []*types.FunSym, o *types.FunSym) b
 	})
 }
 
+// privateOverride reports whether f, a private function, is declared
+// 'override'.
+func privateOverride(f *types.FunSym) bool {
+	d, ok := f.Decl.(*syntax.FunDecl)
+	return ok && d.Override
+}
+
 // memberOf is a member, as a member of a class: see overridden.
 type memberOf struct {
 	cls *types.ClassSym
@@ -1512,7 +1519,10 @@ func (c *Checker) overridden1(cls *types.ClassSym, f *types.FunSym) []*types.Fun
 			// overridden by nothing.
 			// Nor is a Java member that is package-private in another
 			// package.
-			if !g.Static && !g.Private && !f.Private && !(g.PackagePrivate && packageOf(g.Owner) != packageOf(cls)) && c.sameParams(this, f, g) {
+			// A private member declared 'override', which is
+			// INCOMPATIBLE_MODIFIERS, still overrides to K2, which then
+			// reports CANNOT_WEAKEN_ACCESS_PRIVILEGE (kt151.kt).
+			if !g.Static && !g.Private && (!f.Private || privateOverride(f)) && !(g.PackagePrivate && packageOf(g.Owner) != packageOf(cls)) && c.sameParams(this, f, g) {
 				out = append(out, g)
 			}
 		}
