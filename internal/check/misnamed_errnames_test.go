@@ -612,6 +612,19 @@ fun t(a: A, l: List<Int>) {
     a div 1
 }
 `, Options{}, []string{"5:INFIX_MODIFIER_REQUIRED", "6:NONE_APPLICABLE"}},
+		// A lambda of no expected type whose result is a lambda that
+		// needs parameters: K2 can't infer the outer one's implicit it,
+		// and the inner one's are a call's
+		// (inference/underscoredTypeInForbiddenPositions.kt).
+		{"lambda resulting in a lambda that needs parameters", `
+fun t() {
+    val a = { it }
+    val b = { { it } }
+    val c = { { 1 } }
+    val d = { { x -> x } }
+    val f = { { { it } } }
+}
+`, Options{}, []string{"3:UNRESOLVED_REFERENCE", "4:CANNOT_INFER_IT_PARAMETER_TYPE", "4:UNRESOLVED_REFERENCE", "6:CANNOT_INFER_IT_PARAMETER_TYPE", "6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "7:CANNOT_INFER_IT_PARAMETER_TYPE", "7:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
