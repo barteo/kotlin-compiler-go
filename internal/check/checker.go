@@ -205,6 +205,9 @@ type fileImports struct {
 	// star-imported: import E.*.
 	starOwners []*types.ClassSym
 	aliasStars []aliasStar // import p.Alias.*, resolved after the typealiases
+	// objectStars are the star imports of the program's objects, whose
+	// inherited members importInheritedStars imports.
+	objectStars []aliasStar
 	// Imports of the program's own declarations.
 	userFuns map[string][]*types.FunSym
 	userVars map[string]*types.VarSym
