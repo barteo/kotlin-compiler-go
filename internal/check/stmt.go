@@ -1304,10 +1304,14 @@ func (c *Checker) stubComponent(s *syntax.Destructure, vs *syntax.VarStmt, call 
 		}
 		// As iterator() on an error type (errorRangeIterator), every
 		// operator extension componentN in scope takes it: the standard
-		// library's are ambiguous.
-		switch c.errorRecvOperators(component) {
-		case 0:
-		case 1:
+		// library's are ambiguous. Without an initializer, val (a, b),
+		// K2 reports only that.
+		switch n := c.errorRecvOperators(component); {
+		case s.NoInit:
+			vs.Init = checked(call, types.InvalidType)
+			return true
+		case n == 0:
+		case n == 1:
 			vs.Init = checked(call, types.InvalidType)
 			return true
 		default:

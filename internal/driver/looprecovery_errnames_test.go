@@ -84,6 +84,32 @@ func TestParamRecoveryErrorNames(t *testing.T) {
 	}
 }
 
+// TestWhenSubjectRecoveryErrorNames checks, as
+// TestLoopRecoveryErrorNames, that a when whose subject declares a
+// variable and has neither ')' nor branches is kept as FIR keeps it, with
+// the code after it (explicitBackingFieldDeclarationScope.kt), and that
+// a destructuring declaration without an initializer reports only that.
+func TestWhenSubjectRecoveryErrorNames(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	for _, tc := range []struct {
+		src  string
+		want []string
+	}{
+		{`fun foo() {
+    when (val local: List<String> field = mutableListOf()) {
+        else -> "2"
+    }
+    val (a, b)
+}`, []string{"2:ILLEGAL_DECLARATION_IN_WHEN_SUBJECT", "2:NO_ELSE_IN_WHEN", "2:SYNTAX", "2:SYNTAX", "2:SYNTAX", "2:SYNTAX", "2:UNRESOLVED_REFERENCE",
+			"3:SYNTAX", "3:SYNTAX", "5:INITIALIZER_REQUIRED_FOR_DESTRUCTURING_DECLARATION"}},
+	} {
+		checkLineNames(t, tc.src, tc.want, lib)
+	}
+}
+
 // checkLineNames checks that src's errors, with the standard library
 // lib, are want, by line and name: line:NAME.
 func checkLineNames(t *testing.T, src string, want []string, lib string) {
