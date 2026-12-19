@@ -180,8 +180,11 @@ fun t() {
     val d = select(1, 1uL)
     takeAny(select(1, 1u))
     val h = listOf(1, 1u)
+    val i = listOf("abc", 1, 5u)
+    val j = listOf(1.5, 1, 5u)
+    val k = listOf(1, 5u, null)
 }
-`, []string{"10:TYPE_MISMATCH", "5:TYPE_MISMATCH", "6:TYPE_MISMATCH"}},
+`, []string{"10:TYPE_MISMATCH", "13:TYPE_MISMATCH", "5:TYPE_MISMATCH", "6:TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNames(t, tc.src); strings.Join(got, " ") != strings.Join(tc.want, " ") {

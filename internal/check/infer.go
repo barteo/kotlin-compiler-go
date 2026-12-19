@@ -1407,20 +1407,31 @@ func (s *system) lambdaInput(tv *tvar) bool {
 // integer literal types have no common supertype it takes, and nothing
 // above the variable decides it, select(1, 1u) for <K> select(x: K,
 // y: K) is a TYPE_MISMATCH (inferenceForSignedAndUnsignedTypes.kt), and
-// so is id(select(1, 1u)), but not that of an expected Any. kc infers
+// so is id(select(1, 1u)), but not that of an expected Any, nor with an
+// argument other than such literals and null. kc infers
 // the variable as before.
 func (s *system) signedUnsignedLits(tv *tvar) {
 	if len(tv.lits) == 0 {
 		return
 	}
+	// Only where all the variable's arguments are such literals, or
+	// null: any other, a String, a Long or a Double, gives the literals
+	// a common supertype, as listOf("abc", 1, 5u) has (static_list.kt).
 	var signed, unsigned *syntax.IntLit
 	for _, a := range tv.args {
-		if lit, ok := uncheck(a).(*syntax.IntLit); ok && !lit.Long {
+		switch lit := uncheck(a).(type) {
+		case *syntax.IntLit:
+			if lit.Long {
+				return
+			}
 			if lit.Unsigned && unsigned == nil {
 				unsigned = lit
 			} else if !lit.Unsigned && signed == nil {
 				signed = lit
 			}
+		case *syntax.NullLit:
+		default:
+			return
 		}
 	}
 	if signed == nil || unsigned == nil {
