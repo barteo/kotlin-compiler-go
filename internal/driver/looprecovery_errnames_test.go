@@ -127,3 +127,20 @@ func checkLineNames(t *testing.T, src string, want []string, lib string) {
 		t.Errorf("%s:\ngot  %v\nwant %v", src, got, want)
 	}
 }
+
+// TestPrefixRecoveryErrorNames checks, as TestLoopRecoveryErrorNames,
+// that a prefix ++ without an operand is kept as FIR keeps it: alone it
+// is only the syntax error, and a ++ on it is K2's inc of its error,
+// unresolved, on an operand that is no variable (extraCheckers/kt72537.kt).
+func TestPrefixRecoveryErrorNames(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	checkLineNames(t, `fun main() {
+    val x = ++++
+}
+fun f() {
+    val v = ++
+}`, []string{"2:SYNTAX", "2:UNRESOLVED_REFERENCE", "2:VARIABLE_EXPECTED", "5:SYNTAX"}, lib)
+}
