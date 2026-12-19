@@ -604,9 +604,11 @@ func (c *Checker) defNotNull(ref *syntax.TypeRef) types.Type {
 	t := c.resolveType(&left)
 	and := c.resolveType(ref.And)
 	// As K2, each part is checked on its own; an intersection is neither
-	// a type parameter nor Any.
+	// a type parameter nor Any, and nor is an error type on the left:
+	// List & Any, of a List without its type argument
+	// (explicitDefinitelyNotNullableViaIntersection/bareTypes.kt).
 	badRight := ref.And.And != nil || and.K != types.Invalid && and != types.AnyType
-	badLeft := ref.Left != nil || t.K != types.Invalid && (!t.IsParam() || t.N || t.D || !t.Param().NullableBound())
+	badLeft := ref.Left != nil || !t.IsParam() || t.N || t.D || !t.Param().NullableBound()
 	if badRight {
 		c.errorf(ref.And.P, "INCORRECT_RIGHT_COMPONENT_OF_INTERSECTION", "intersection types are supported only for definitely non-nullable types: right part must be non-nullable 'Any'")
 	}

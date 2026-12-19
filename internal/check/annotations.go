@@ -304,7 +304,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			continue
 		}
 		saved, savedLookup := c.state, c.lookupCls
-		c.state = state{scope: &scope{}, staticCls: annotationStatics(owner, site), annotCls: c.annotNested}
+		c.state = state{scope: &scope{}, staticCls: annotationStatics(owner, site), annotCls: c.annotNested, fileAnnot: site.kind == siteFile}
 		if site.header && site.kind != siteCtor {
 			for _, p := range c.headerParams {
 				c.scope.declare(p)
@@ -1287,6 +1287,12 @@ func (c *Checker) constArgErrors(x syntax.Expr, before int, inner, unresolved bo
 		// at the argument's start: "a" open "b", -foo, 1.plus(foo).
 		c.errorf(syntax.StartPos(x), "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
 	}
+	if j, ok := x.(*syntax.Jump); ok && (j.Kind == syntax.RETURN || j.Kind == syntax.THROW) {
+		// Of type Nothing, which K2's constant checker takes for no
+		// constant: @file:Some(return x) (annotationWithReturn.kt).
+		c.errorf(syntax.StartPos(x), "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
+		return true
+	}
 	if inner {
 		return true
 	}
@@ -1512,6 +1518,8 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			c.repeatableContainer(d)
 		}
 		c.annotations(d.CtorMods.Annotations, cls, ctorSite)
+		c.droppedContexts(d.DroppedContexts, cls)
+		c.droppedContexts(d.CtorMods.DroppedContexts, cls)
 		if !c.done[localHeader{d}] {
 			c.typeParamAnnotations(d.TypeParams, cls)
 			superSite := typeSite
@@ -1607,6 +1615,7 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 				c.noFileTarget(m.Annotations)
 				c.publishedApi(&m.Modifiers)
 				c.annotations(m.Annotations, cls, ctorSite)
+				c.droppedContexts(m.DroppedContexts, cls)
 				c.jvmMemberAnnotations(m, cls)
 				if m.Sym != nil {
 					c.headerParams = m.Sym.Params

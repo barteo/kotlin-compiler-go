@@ -145,6 +145,42 @@ object A {
         xs.forEach(this::contains)
 }
 `, Options{}, []string{"5:EXTENSION_IN_CLASS_REFERENCE_NOT_ALLOWED"}},
+		// return and throw aren't constants; a file annotation's return
+		// isn't RETURN_NOT_ALLOWED to K2 (annotationWithReturn.kt).
+		{"return and throw as annotation arguments", `
+@file:Some(return x)
+annotation class Some(val value: Int)
+const val x = 42
+@Some(return x) class C
+@Some(throw Exception()) val p = 1
+fun h() { @Some(return) val y = 1 }
+`, Options{}, []string{"2:ANNOTATION_ARGUMENT_MUST_BE_CONST", "2:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET",
+			"5:ANNOTATION_ARGUMENT_MUST_BE_CONST", "5:RETURN_NOT_ALLOWED", "6:ANNOTATION_ARGUMENT_MUST_BE_CONST",
+			"7:ANNOTATION_ARGUMENT_MUST_BE_CONST"}},
+		// An error type on the left of & isn't a type parameter either
+		// (explicitDefinitelyNotNullableViaIntersection/bareTypes.kt).
+		{"an error type left of an intersection", `
+fun <T> f() {
+    val w: List & Any = null!!
+    val u: Unr & Any = null!!
+    val y: T<Int> & Any = null!!
+}
+`, Options{}, []string{"3:INCORRECT_LEFT_COMPONENT_OF_INTERSECTION", "3:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
+			"4:INCORRECT_LEFT_COMPONENT_OF_INTERSECTION", "4:UNRESOLVED_REFERENCE",
+			"5:INCORRECT_LEFT_COMPONENT_OF_INTERSECTION", "5:TYPE_ARGUMENTS_NOT_ALLOWED"}},
+		// The context parameters of a class or a constructor, which are
+		// unsupported, still have their types resolved, with the class's
+		// type parameters in scope (contextParameterOnPrimaryConstructor.kt).
+		{"the types of a class's and a constructor's context parameters", `
+context(c: Unr1)
+class A
+class B<X> context(c: Unr2, d: X) constructor(i: Int)
+class C {
+    context(c: Unr3) constructor()
+    val p: Int context(c: Unr4) get() = 1
+}
+`, Options{}, []string{"2:UNRESOLVED_REFERENCE", "2:UNSUPPORTED", "4:UNRESOLVED_REFERENCE", "4:UNSUPPORTED",
+			"6:UNRESOLVED_REFERENCE", "6:UNSUPPORTED", "7:UNSUPPORTED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

@@ -1166,6 +1166,9 @@ type state struct {
 	// class's, whose arguments don't see its outer class's instance
 	// (see headerInaccessibleOuters).
 	annotCls *types.ClassSym
+	// fileAnnot is set while the arguments of a file's annotations are
+	// checked, where K2 reports no return as RETURN_NOT_ALLOWED.
+	fileAnnot bool
 	// nestedAlias is the typealias nested in a class whose right side is
 	// being resolved, which its class's type parameters aren't in scope
 	// of (see aliasCaptures).

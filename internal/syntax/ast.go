@@ -391,6 +391,10 @@ type Modifiers struct {
 	// context, if it is written.
 	Contexts []*Param
 	ContextP Pos
+	// DroppedContexts are the context parameters of a class or a
+	// constructor, which Kotlin doesn't take (see NoContexts), but whose
+	// types kotlinc still resolves.
+	DroppedContexts []*Param
 	// Written are the modifier keywords as written, in order, repeats
 	// included, which the checker checks the targets and combinations of.
 	Written []Mod

@@ -779,6 +779,13 @@ func (c *Checker) jump(x *syntax.Jump) {
 			return
 		}
 		switch {
+		case c.fn == nil && c.fileAnnot:
+			// In a file annotation's argument, which K2 resolves with
+			// no declaration around it: only not a constant
+			// (annotationWithReturn.kt).
+			if x.X != nil {
+				c.value(x.X, noWant)
+			}
 		case c.fn == nil:
 			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'return' is not allowed here")
 			c.notAllowedReturn(x)
