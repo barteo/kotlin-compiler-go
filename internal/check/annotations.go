@@ -304,7 +304,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			continue
 		}
 		saved, savedLookup := c.state, c.lookupCls
-		c.state = state{scope: &scope{}, staticCls: annotationStatics(owner, site), annotCls: c.annotNested, fileAnnot: site.kind == siteFile}
+		c.state = state{scope: &scope{}, staticCls: annotationStatics(owner, site), annotCls: c.annotNested, fileAnnot: site.kind == siteFile, tparams: c.annotTParams}
 		if site.header && site.kind != siteCtor {
 			for _, p := range c.headerParams {
 				c.scope.declare(p)
@@ -1431,6 +1431,9 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		params(f.Params)
 	}
 	c.jvmMemberAnnotations(d, owner)
+	savedTParams := c.annotTParams
+	defer func() { c.annotTParams = savedTParams }()
+	c.annotTParams = declTParams(d, owner)
 	switch d := d.(type) {
 	case *syntax.FunDecl:
 		c.noAllTarget(d.Annotations, "elements other than properties")
@@ -1511,9 +1514,16 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		c.noFileTarget(d.CtorMods.Annotations)
 		c.publishedApi(&d.Modifiers)
 		c.publishedApi(&d.CtorMods)
+		// A class's own annotations see the type parameters of its outer
+		// class if it is inner, not its own; its constructor's, its own.
+		c.annotTParams = nil
+		if cls.Inner {
+			c.annotTParams = instanceTParams(cls.Outer)
+		}
 		c.annotNested = cls
 		c.annotations(d.Annotations, cls, classSite(d))
 		c.annotNested = nil
+		c.annotTParams = instanceTParams(cls)
 		if d.Annotation {
 			c.repeatableContainer(d)
 		}
@@ -1521,6 +1531,7 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		c.droppedContexts(d.DroppedContexts, cls)
 		c.droppedContexts(d.CtorMods.DroppedContexts, cls)
 		if !c.done[localHeader{d}] {
+			c.annotTParams = nil // as before: the header's
 			c.typeParamAnnotations(d.TypeParams, cls)
 			superSite := typeSite
 			superSite.outerThis = cls.Inner
@@ -1536,6 +1547,7 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 				c.typeAnnotationsAt(cls.Outer, superSite, s.Type) // outside it, as its annotations
 			}
 			c.annotNested = nil
+			c.annotTParams = instanceTParams(cls)
 		}
 		for _, cp := range d.CtorParams {
 			c.signatureTypeAnnotations(cls, cp.Type)
@@ -1631,6 +1643,44 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			}
 		}
 	}
+}
+
+// declTParams returns the type parameters that the arguments of the
+// annotations of declaration d, a member of owner or top-level, see, as
+// K2 resolves them: a function's own, and those of owner and the classes
+// whose instances it sees, as an inner class does its outer class's.
+// @EqualityBound(T::class) on a parameter of a member of A<T> is
+// TYPE_PARAMETER_AS_REIFIED, not UNRESOLVED_REFERENCE
+// (typeParameterInEqualityBound.kt).
+func declTParams(d syntax.Decl, owner *types.ClassSym) []*types.TypeParamSym {
+	switch d := d.(type) {
+	case *syntax.FunDecl:
+		var out []*types.TypeParamSym
+		if d.Sym != nil {
+			out = append(out, d.Sym.TypeParams...)
+		}
+		return append(out, instanceTParams(owner)...)
+	case *syntax.PropDecl:
+		return instanceTParams(owner)
+	case *syntax.TypeAliasDecl:
+		if d.Inner {
+			return instanceTParams(owner)
+		}
+	}
+	return nil
+}
+
+// instanceTParams returns the type parameters of class cls and, if it is
+// inner, those of its outer classes, innermost first.
+func instanceTParams(cls *types.ClassSym) []*types.TypeParamSym {
+	var out []*types.TypeParamSym
+	for k := cls; k != nil; k = k.Outer {
+		out = append(out, k.TypeParams...)
+		if !k.Inner {
+			break
+		}
+	}
+	return out
 }
 
 // setOnImmutable reports the annotations among as of a val with the

@@ -367,6 +367,9 @@ type annotState struct {
 	// annotNested is the class whose annotations, or whose supertypes',
 	// are checked, which checkAnnotations makes the state's annotCls.
 	annotNested *types.ClassSym
+	// annotTParams are the type parameters that the arguments of the
+	// annotations being checked see (see declTParams).
+	annotTParams []*types.TypeParamSym
 }
 
 // flowVars holds the smart casts of local variables and stable values,

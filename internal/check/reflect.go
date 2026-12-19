@@ -581,6 +581,15 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		recvType = c.classLitType(r.Type, true)
 		if recvType.K == types.Invalid {
 			c.refWrongArity(r, n)
+		} else if recvType.K == types.Class && recvType.C.Object && !r.Type.Nullable && len(c.errs) > n && !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+			return e.Name != "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED"
+		}) {
+			// An object nested in a generic class, written with the
+			// outer class's arguments: K2 resolves Outer<Int>.Nested as
+			// a type, as Obj<Int>::f, whose members it can't find
+			// (nestedObjectWithTypeArgumentsInCallableReferenceLHS.kt).
+			c.errorf(r.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
+			return nil, types.InvalidType, false
 		}
 		if recvType.K == types.Class && isJavaClass(recvType.C) {
 			static = recvType.C // JavaClass<*>::method, which may be static

@@ -181,6 +181,36 @@ class C {
 }
 `, Options{}, []string{"2:UNRESOLVED_REFERENCE", "2:UNSUPPORTED", "4:UNRESOLVED_REFERENCE", "4:UNSUPPORTED",
 			"6:UNRESOLVED_REFERENCE", "6:UNSUPPORTED", "7:UNSUPPORTED"}},
+		// Annotation arguments see the type parameters of the declaration
+		// and of the class whose instance it sees, not a nested class's
+		// own annotations or a class's own (typeParameterInEqualityBound.kt).
+		{"type parameters in annotation arguments", `
+import kotlin.reflect.KClass
+annotation class Anno(val k: KClass<*>)
+class A<T> {
+    fun f(@Anno(T::class) x: Int) {}
+    fun <U> h(@Anno(U::class) x: Int) {}
+    @Anno(T::class) class N
+    inner class I(@Anno(T::class) val y: Int)
+}
+@Anno(T::class) class B<T>(@Anno(T::class) val q: Int)
+`, Options{}, []string{"10:ANNOTATION_ARGUMENT_MUST_BE_CONST", "10:TYPE_PARAMETER_AS_REIFIED", "10:UNRESOLVED_REFERENCE",
+			"5:TYPE_PARAMETER_AS_REIFIED", "6:TYPE_PARAMETER_AS_REIFIED", "7:ANNOTATION_ARGUMENT_MUST_BE_CONST", "7:UNRESOLVED_REFERENCE",
+			"8:TYPE_PARAMETER_AS_REIFIED"}},
+		// An object nested in a generic class, written with the outer
+		// class's type arguments on a reference's left, is a type without
+		// members to K2 (nestedObjectWithTypeArgumentsInCallableReferenceLHS.kt).
+		{"a nested object with its outer class's type arguments", `
+class Outer<T> {
+    object Nested { fun f() = 1 }
+    class NC { fun g() = 1 }
+}
+fun main() {
+    Outer<Int>.Nested::toString
+    Outer<Int>.NC::g
+}
+`, Options{}, []string{"7:TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "7:UNRESOLVED_REFERENCE",
+			"8:TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
