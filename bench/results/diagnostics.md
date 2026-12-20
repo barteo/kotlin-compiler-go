@@ -77,29 +77,25 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 30151 of the 30155 expected errors (100.0%) on their lines under kotlinc's names, and 2 (0.0% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 30153 of the 30155 expected errors (100.0%) on their lines under kotlinc's names, and 0 (0.0% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 1 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 0 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 1 are *mixed*.
+Of those, 0 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 0 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 0 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
-| secondary | 1 | `CANNOT_INFER_PARAMETER_TYPE` 1 |
+| secondary | 0 |  |
 | other name | 0 |  |
-| mixed | 1 | `TOO_MANY_ARGUMENTS` 1 |
+| mixed | 0 |  |
 
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
-| `CANNOT_INFER_PARAMETER_TYPE` | 1107 | 1107 | 1106 | 1 |
-| `TOO_MANY_ARGUMENTS` | 133 | 133 | 132 | 1 |
 
 What kc reports instead, by the expected error and kc's names of the errors on its line (`-` for an error kc doesn't name):
 
 | Expected | kc | Count |
 |:---|:---|---:|
-| `CANNOT_INFER_PARAMETER_TYPE` | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 1 |
-| `TOO_MANY_ARGUMENTS` | `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION,UNRESOLVED_REFERENCE` | 1 |
 
 Names kc gives its errors that kotlinc doesn't declare as errors (a plugin's, or a mistake): `ACTUAL_ANNOTATION_CONFLICTING_DEFAULT_ARGUMENT_VALUE` (3), `AMBIGUOUS_ACTUALS` (2), `NO_ACTUAL_FOR_EXPECT` (14).
 
@@ -111,7 +107,6 @@ kc's errors on lines where the markup expects no diagnostic, in the tests it che
 |:---|---:|
 | `EXTENDING_AN_ANNOTATION_CLASS_ERROR` | 4 |
 | `UNRESOLVED_REFERENCE` | 2 |
-| `ABSTRACT_MEMBER_NOT_IMPLEMENTED` | 1 |
 | `ARGUMENT_TYPE_MISMATCH` | 1 |
 | `UNSUPPORTED` | 1 |
 

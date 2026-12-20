@@ -1333,21 +1333,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   - `EXTENDING_AN_ANNOTATION_CLASS_ERROR` on each class that inherits
     an annotation class through a Java interface, `interface J extends
     kotlin.annotation.Target` (`annotations/inheritFromAnnotationClass2.kt`).
-  - `ABSTRACT_MEMBER_NOT_IMPLEMENTED` on a class that implements
-    `KFunction1`, as the real standard library's `KCallable` has
-    members that the tests' minimal one doesn't
-    (`postponedArgumentsAnalysis/basic.kt`).
   - `OVERRIDE_DEPRECATION` on an override of `Object.finalize`, which
     the real JDK deprecates and the tests' mock JDK doesn't
     (`TraitOverrideObjectMethods.kt`).
-  - `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION` of
-    `@java.lang.Deprecated(x)`, as the real JDK's `Deprecated` has
-    elements, where the mock JDK's has none, so the tests expect
-    `TOO_MANY_ARGUMENTS` (`annotations/AmbigiousAnnotationConstructor.kt`).
-  - No `CANNOT_INFER_PARAMETER_TYPE` of `::foo.call(...)`, which calls
-    the real standard library's `KCallable.call` member, where the
-    tests' minimal one has none and the call is the test's own generic
-    `Any.call` extension (`inference/nothingType/kt34335.kt`).
   - `UNREACHABLE_CODE` once, at the first of its ranges, as the
     command line shows it: the tests also mark its second range, the
     arguments after one that always jumps, which can be on a later
