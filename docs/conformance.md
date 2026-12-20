@@ -526,8 +526,8 @@ rejected. It misses 2 expected errors on their lines
 both of the test environment.
 
 It reports 30,153 of the 30,155 expected errors (100.0%) on their
-lines, 30,104 of them (99.8%) under the names `kotlinc` gives them (the
-rest is the backlog in
+lines, 30,151 of them (99.99%) under the names `kotlinc` gives them (the
+other 2, both of the test environment, are in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 5,899 of the 5,900 expected warnings (100.0%), with 2 warnings on
 lines that expect none (see [unsupported.md](unsupported.md)). It
