@@ -2840,6 +2840,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			if lit := c.clArg(a); lit != nil && c.clMismatch(lit, want) {
 				continue
 			}
+			if s.inCaptMismatch && hasInArg(a.Type()) && !c.subtype(a.Type(), want) {
+				continue // the call's TYPE_MISMATCH
+			}
 			n := len(c.errs)
 			c.argAssignable(a.Type(), want, x, &best.callee, i)
 			if best.failedArgs[i] {
@@ -6875,4 +6878,10 @@ func notNullLambda(x syntax.Expr) (*syntax.Lambda, bool) {
 	}
 	l, ok := x.(*syntax.Lambda)
 	return l, ok
+}
+
+// hasInArg reports whether t has an in-projected type argument at its
+// top.
+func hasInArg(t types.Type) bool {
+	return t.A != nil && slices.ContainsFunc(t.A.List, func(a types.Arg) bool { return a.V == types.In })
 }

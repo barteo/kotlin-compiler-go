@@ -381,6 +381,21 @@ val a = listOf(1).map(::b)
 fun b(x: Int) = a.size + x
 `, Options{}, []string{"2:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "3:CANNOT_INFER_PARAMETER_TYPE", "3:INAPPLICABLE_CANDIDATE",
 			"4:CANNOT_INFER_PARAMETER_TYPE", "4:INAPPLICABLE_CANDIDATE", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "5:UNRESOLVED_REFERENCE"}},
+		// The capture of an argument's call's in K, below the out X that
+		// the stubs' common supertype makes the outer call's variable, is
+		// K2's contradiction of the outer call, TYPE_MISMATCH, with K
+		// inferred as X (cstWithTypeContainingNonFixedVariable.kt).
+		{"in-projected argument call's variable below a common supertype", `
+fun <T> select(x: T, y: T): T = x
+open class Inv<K>
+class SubInv<V> : Inv<V>()
+fun <K> createInvIn(): Inv<in K> = TODO()
+fun <K> createInvOut(): Inv<out K> = TODO()
+fun f() {
+    val c1 = select(SubInv<Number>(), createInvOut())
+    val c3 = select(SubInv<Number>(), createInvIn())
+}
+`, Options{}, []string{"9:TYPE_MISMATCH"}},
 		// A typealias constructor whose expansion's projected argument
 		// is the bound of another type parameter is K2's inapplicable
 		// substituted constructor, whose variables aren't inferred
