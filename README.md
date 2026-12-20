@@ -46,12 +46,10 @@ How each number is measured, and the full tables with CPU time, are in
   error, the errors that type checking finds, and only a few of those
   checkers' errors (opt-in and deprecation, for example), which is why it
   reports only 99.99% of the errors the diagnostics tests expect on their
-  lines. It names all but 2 of those as `kotlinc` does, and both of those
-  2 come from the tests' mock JDK and minimal standard library
-  ([Differences from kotlinc](docs/unsupported.md#differences-from-kotlinc)).
-  Of the warnings, it reports more than 170 kinds, such as
-  deprecations, opt-ins, useless and unchecked casts, unreachable code
-  and unnecessary safe calls: 99.98% of those the diagnostics tests expect.
+  lines, all but 2 of those under `kotlinc`'s names. Of the
+  warnings, it reports more than 170 kinds, such as deprecations, opt-ins,
+  useless and unchecked casts, unreachable code and unnecessary safe
+  calls: 99.98% of those the diagnostics tests expect.
 - **Anything but the JVM.** There is no Kotlin/Native, JS or Wasm, and no
   language versions.
 - **Incremental compilation, a Gradle plugin and IDE support.**
