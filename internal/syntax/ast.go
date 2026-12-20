@@ -277,8 +277,20 @@ type TypeRef struct {
 	// by ?.
 	Union []*TypeRef
 	// Annotations are the type's annotations as written, @A T, which
-	// the checker checks but writes nowhere.
+	// the checker checks and metadata keeps.
 	Annotations []Annotation
+	// Alias is set by the checker, once it is done, on a type written as
+	// a typealias: the alias and its type arguments, which metadata
+	// keeps as the type's abbreviation.
+	Alias *AliasUse
+}
+
+// AliasUse is a typealias a type is written as, with the type arguments
+// written for its type parameters: Sym<Args>. Args of a library's alias
+// that stands for a class with its own type parameters are the class's.
+type AliasUse struct {
+	Sym  *types.AliasSym
+	Args []types.Arg
 }
 
 // Wildcards says whether the generic signatures of a declaration or a
