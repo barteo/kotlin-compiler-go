@@ -154,6 +154,10 @@ type Checker struct {
 	// inferred, by the function: checked against it once it is (see
 	// notAllowedReturn).
 	notAllowedRets map[*syntax.FunDecl][]notAllowedRet
+	// notAllowedBare are the bare returns to a lambda, by the lambda,
+	// that can't leave the lambda that is its result: checked against
+	// its result type once it is inferred (see notAllowedLambdaReturn).
+	notAllowedBare map[*syntax.Lambda][]syntax.Pos
 	// ctxViews are the views of functions that calls passing context
 	// arguments by name resolve against (see ctxView).
 	ctxViews map[ctxViewKey]*types.FunSym

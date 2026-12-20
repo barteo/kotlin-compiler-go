@@ -752,6 +752,25 @@ abstract class A {
     }
 }
 `, Options{}, []string{"5:ACCIDENTAL_OVERRIDE"}},
+		// A return to a lambda that can't leave the one it is in is
+		// checked against the lambda's return type too: the expected
+		// one, which a bare return must be Unit for, or, of a bare
+		// return from the lambda that is its result, analyzed once its
+		// type is inferred, that type
+		// (coroutines/returnLabelForBuiltInSuspendAfter.kt).
+		{"disallowed return to a lambda", `
+fun <T> noinl(f: () -> T): T = f()
+fun bar(s: String) {
+    val a = l@{ { return@l } }
+    val b = l@{ { return@l s } }
+    val c = l@{ if (true) { -> return@l } else { -> } }
+    val d = l@{ noinl { return@l } }
+    val e: () -> String = l@{ noinl { return@l 1 } }
+    val f: () -> Any = l@{ { return@l } }
+    val g: () -> Unit = l@{ noinl { return@l } }
+}
+`, Options{}, []string{"10:RETURN_NOT_ALLOWED", "4:RETURN_NOT_ALLOWED", "4:RETURN_TYPE_MISMATCH", "5:RETURN_NOT_ALLOWED", "6:RETURN_NOT_ALLOWED", "6:RETURN_TYPE_MISMATCH",
+			"7:RETURN_NOT_ALLOWED", "8:RETURN_NOT_ALLOWED", "8:RETURN_TYPE_MISMATCH", "9:RETURN_NOT_ALLOWED", "9:RETURN_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
