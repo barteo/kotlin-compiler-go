@@ -734,6 +734,24 @@ class C : G<Unresolved>({ testFun(it) })
 `, Options{}, []string{"10:UNRESOLVED_REFERENCE", "12:ARGUMENT_TYPE_MISMATCH", "12:UNRESOLVED_REFERENCE",
 			"6:ARGUMENT_TYPE_MISMATCH", "6:UNRESOLVED_REFERENCE", "7:ARGUMENT_TYPE_MISMATCH", "7:UNRESOLVED_REFERENCE", "8:CANNOT_INFER_PARAMETER_TYPE", "8:EXPECTED_PARAMETER_TYPE_MISMATCH", "8:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
 			"9:INAPPLICABLE_CANDIDATE", "9:INAPPLICABLE_CANDIDATE", "9:UNRESOLVED_REFERENCE"}},
+		// A local class's member whose types name the enclosing
+		// function's type parameter overrides it to K2's frontend, which
+		// takes the member's type parameters for the function's; its
+		// JVM backend, the other way, finds the same JVM signature
+		// (jvm/signatureConflictHiddenByTypeParameter.kt).
+		{"override through the enclosing function's type parameter", `
+abstract class A {
+    open fun <T> f(x: T): T {
+        abstract class B : A() {
+            abstract override fun <S> f(x: T): S
+        }
+        abstract class C : A() {
+            abstract override fun <S> f(x: S): S
+        }
+        null!!
+    }
+}
+`, Options{}, []string{"5:ACCIDENTAL_OVERRIDE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
