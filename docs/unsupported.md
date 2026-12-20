@@ -1306,11 +1306,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `HIDDEN`, several of them, of a cast to such a type, or of an inner
   class constructed without an outer instance, are reported, but not
   `Any`'s.)
-- A function without a declared return type whose expression body
-  refers to the function itself, `fun f(vararg xs: Int) =
-  xs.forEach(::f)`, is `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM`;
-  K2 resolves the reference without the return type and compiles it.
-  Declare the return type (`: Unit`).
 - The calls in a contract's lambda (`contract { callsInPlace(f) }`)
   are read as its description: only a statement that doesn't describe
   an effect, `ERROR_IN_CONTRACT_DESCRIPTION`, is resolved as code too,
