@@ -509,6 +509,23 @@ func javaNamed(f *types.FunSym) bool {
 	return o != nil && o.External && o.KotlinName == "" && !f.KotlinNames
 }
 
+// javaNamedParams returns Java function f with its parameters named as
+// K2 names them: by a Java source's names, else p0, p1 and so on, as of
+// a class file.
+func javaNamedParams(f *types.FunSym) *types.FunSym {
+	g := *f
+	g.Params = make([]*types.VarSym, len(f.Params))
+	for i, p := range f.Params {
+		q := *p
+		q.Name = fmt.Sprintf("p%d", i)
+		if i < len(f.JavaNames) && f.JavaNames[i] != "" {
+			q.Name = f.JavaNames[i]
+		}
+		g.Params[i] = &q
+	}
+	return &g
+}
+
 // javaNamedNotAllowed reports each named argument of call x of a Java
 // function, NAMED_ARGUMENTS_NOT_ALLOWED, where K2 does: at the argument.
 func (c *Checker) javaNamedNotAllowed(x *syntax.Call) {
@@ -562,8 +579,21 @@ func (c *Checker) namedArgError(x *syntax.Call, cands []callee) bool {
 	}
 	for _, cl := range cands {
 		if javaNamed(cl.f) {
-			// As K2, at each named argument.
+			// As K2, at each named argument; of one method, K2 still
+			// maps them by the names it knows, a Java source's or p0,
+			// p1 of a class file: a name of no parameter is
+			// NAMED_PARAMETER_NOT_FOUND, and the parameters left
+			// without a value NO_VALUE_FOR_PARAMETER
+			// (namedArguments/disallowForJavaMethods.kt).
 			c.javaNamedNotAllowed(x)
+			if len(visible) == 1 && !slices.ContainsFunc(x.Args, isSpread) {
+				f := javaNamedParams(visible[0].f)
+				m := mapFIR(f, x)
+				c.argMapErrors(x, f.Name, m)
+				for _, p := range m.missing {
+					c.errorf(calleePos(x), "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
+				}
+			}
 			return true
 		}
 	}

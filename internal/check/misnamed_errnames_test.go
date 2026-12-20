@@ -632,6 +632,25 @@ fun t() {
     val f = { { { it } } }
 }
 `, Options{}, []string{"3:UNRESOLVED_REFERENCE", "4:CANNOT_INFER_IT_PARAMETER_TYPE", "4:UNRESOLVED_REFERENCE", "6:CANNOT_INFER_IT_PARAMETER_TYPE", "6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "7:CANNOT_INFER_IT_PARAMETER_TYPE", "7:UNRESOLVED_REFERENCE"}},
+		// Named arguments of the built-in types' members, which kc
+		// checks itself: by the names of the declarations K2 resolves,
+		// NONE_APPLICABLE first of those with overloads, but an integer
+		// literal's arithmetic, and no NO_VALUE_FOR_PARAMETER of
+		// String.substring's two.
+		{"named arguments of built-in members", `
+fun t(x: Int) {
+    "abc".substring(zzz = 1)
+    "abc".substring(endIndex = 1)
+    "abc".get(zz = 1)
+    1.plus(zz = 1)
+    x.plus(zz = 1)
+    1.shl(zz = 1)
+    true.and(zz = false)
+    "a".plus(zz = 1)
+    'a'.compareTo(zz = 'b')
+    "abc".substring(endIndex = 2, startIndex = 1)
+}
+`, Options{}, []string{"10:NAMED_PARAMETER_NOT_FOUND", "10:NONE_APPLICABLE", "10:NO_VALUE_FOR_PARAMETER", "11:NAMED_PARAMETER_NOT_FOUND", "11:NO_VALUE_FOR_PARAMETER", "3:NAMED_PARAMETER_NOT_FOUND", "3:NONE_APPLICABLE", "4:NONE_APPLICABLE", "5:NAMED_PARAMETER_NOT_FOUND", "5:NO_VALUE_FOR_PARAMETER", "6:NAMED_PARAMETER_NOT_FOUND", "6:NO_VALUE_FOR_PARAMETER", "7:NAMED_PARAMETER_NOT_FOUND", "7:NONE_APPLICABLE", "7:NO_VALUE_FOR_PARAMETER", "8:NAMED_PARAMETER_NOT_FOUND", "8:NO_VALUE_FOR_PARAMETER", "9:NAMED_PARAMETER_NOT_FOUND", "9:NO_VALUE_FOR_PARAMETER"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
