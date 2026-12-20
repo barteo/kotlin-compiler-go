@@ -698,6 +698,21 @@ fun f() {
     }
 }
 `, Options{}, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "10:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "7:CANNOT_INFER_PARAMETER_TYPE", "7:CANNOT_INFER_RECEIVER_PARAMETER_TYPE", "8:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE"}},
+		{"lambda of an unresolved infix call", `
+class A
+fun f(x: Int?, a: A) {
+    1 l { y -> y > 0 }
+    a l { y -> y > 0 }
+    x?.let l { y -> y > 0 }
+}
+fun g(x : Int?) = x?.let l {
+    y ->
+    if (y > 0) return@l x
+    y
+}!!
+`, Options{}, []string{"10:OPERATOR_MODIFIER_REQUIRED", "4:CANNOT_INFER_VALUE_PARAMETER_TYPE", "4:OPERATOR_MODIFIER_REQUIRED", "4:UNRESOLVED_REFERENCE", "5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:OPERATOR_MODIFIER_REQUIRED", "5:UNRESOLVED_REFERENCE",
+			"6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "6:FUNCTION_CALL_EXPECTED", "6:NO_VALUE_FOR_PARAMETER", "6:OPERATOR_MODIFIER_REQUIRED", "6:UNRESOLVED_REFERENCE",
+			"8:CANNOT_INFER_PARAMETER_TYPE", "8:FUNCTION_CALL_EXPECTED", "8:NO_VALUE_FOR_PARAMETER", "8:UNRESOLVED_REFERENCE", "9:CANNOT_INFER_VALUE_PARAMETER_TYPE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

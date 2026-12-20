@@ -358,7 +358,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			return types.InvalidType
 		}
 		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
-		c.args(x, nil)
+		c.unresolvedArgs(x)
 		return types.InvalidType
 	}
 	if len(x.Args) != len(s.params) {

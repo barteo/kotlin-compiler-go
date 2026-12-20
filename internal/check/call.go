@@ -831,13 +831,13 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 				lens[v] = len(c.nestedAssigns[v])
 			}
 		}
-		if l, ok := x.Args[i].(*syntax.Lambda); ok && indep {
+		if l, ok := notNullLambda(x.Args[i]); ok && indep {
 			// Nothing infers its parameters without types: as in K2,
 			// their members are unresolved, y > 0 of l { y -> } for an
-			// unresolved l (kt10843.kt).
+			// unresolved l, or of l { y -> }!! (kt10843.kt).
 			savedL := c.unresolvedLambda
 			c.unresolvedLambda = l
-			ts[i] = c.value(l, noWant)
+			ts[i] = c.value(x.Args[i], noWant)
 			c.unresolvedLambda = savedL
 		} else {
 			ts[i] = c.argValue(&x.Args[i], want, f)
@@ -6728,4 +6728,17 @@ func (c *Checker) malformedTypeArg(x *syntax.Call, targs []types.Type) bool {
 		}
 	}
 	return false
+}
+
+// notNullLambda finds the lambda that x is, or asserts not null: { }!!.
+func notNullLambda(x syntax.Expr) (*syntax.Lambda, bool) {
+	for {
+		n, ok := x.(*syntax.NotNull)
+		if !ok {
+			break
+		}
+		x = n.X
+	}
+	l, ok := x.(*syntax.Lambda)
+	return l, ok
 }
