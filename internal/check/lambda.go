@@ -1649,18 +1649,48 @@ func (c *Checker) notAllowedLambdaReturn(i int, x *syntax.Jump) bool {
 	return false
 }
 
-// isBlockValue reports whether lambda l is the value of block b: its
+// isBlockValue reports whether expression l is the value of block b: its
 // last expression, or a branch of the if or when it ends with.
-func isBlockValue(b *syntax.Block, l *syntax.Lambda) bool {
-	switch e := unchecked(lastExpr(b)).(type) {
-	case *syntax.Lambda:
-		return e == l
+func isBlockValue(b *syntax.Block, l syntax.Expr) bool {
+	e := unchecked(lastExpr(b))
+	if e == l {
+		return true
+	}
+	switch e := e.(type) {
 	case *syntax.If:
 		return e.Else != nil && (isBlockValue(e.Then, l) || isBlockValue(e.Else, l))
 	case *syntax.When:
 		return slices.ContainsFunc(e.Branches, func(w *syntax.WhenBranch) bool { return isBlockValue(w.Body, l) })
 	}
 	return false
+}
+
+// varLambdaResult reports whether call x is a result of the lambda being
+// checked, its value or a return@label's, whose result type is a
+// variable of the call it is passed to, R of run { ... } or C of
+// create<Interface> { ... }: as K2 infers the call with that call, a
+// receiver that doesn't fit is its argument's mismatch too (see
+// recvAssignable).
+func (c *Checker) varLambdaResult(x *syntax.Call) bool {
+	i := len(c.lambdas) - 1
+	if i < c.base || i >= len(c.lrets) {
+		return false
+	}
+	l, lr := c.lambdas[i], c.lrets[i]
+	if l.Anon || l.Ref != nil || l.Body == nil || !lr.varRet && (lr.want.K != types.Invalid || !c.argLambda(l)) {
+		return false
+	}
+	if isBlockValue(l.Body, x) {
+		return true
+	}
+	found := false
+	syntax.Inspect(l.Body, func(n any) bool {
+		if j, ok := n.(*syntax.Jump); ok && j.Kind == syntax.RETURN && j.Label == l.Label && j.X != nil && unchecked(j.X) == syntax.Expr(x) {
+			found = true
+		}
+		return !found
+	})
+	return found
 }
 
 // checkNotAllowedBare checks the bare returns to lambda x that can't

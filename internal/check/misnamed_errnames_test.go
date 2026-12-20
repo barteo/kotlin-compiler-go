@@ -803,6 +803,34 @@ fun main() {
     val x2: (Int) -> Unit = takeSuspend(id { it }, { x -> x })
 }
 `, Options{}, []string{"6:ARGUMENT_TYPE_MISMATCH", "6:INITIALIZER_TYPE_MISMATCH"}},
+		// A generic extension's call whose receiver it can't take, the
+		// result of a lambda inferred with the call it is passed to: K2
+		// reports the receiver as that call's argument too, but not of
+		// a lambda whose result type is known, nor of a call with type
+		// arguments (inference/ComplexGenericTypeMismatchInGenericLambdaReturnPosition.kt,
+		// KT-73051).
+		{"wrong receiver of a lambda's result", `
+interface Owner<O>
+interface Box<B>
+interface Pack<P>
+fun <C> create(lambda: () -> C): C = null!!
+fun plain(lambda: () -> Any) {}
+fun <U> Owner<Pack<U>>.unpack(): U = null!!
+fun test(o: Owner<Box<Any>>, b: Boolean) {
+    create<Any> { o.unpack() }
+    run { o.unpack() }
+    create<Any> { if (b) o.unpack() else null!! }
+    create<Any> { return@create o.unpack() }
+    plain { o.unpack() }
+    create<Any> { o.unpack<Any>() }
+    o.unpack()
+}
+`, Options{}, []string{"10:ARGUMENT_TYPE_MISMATCH", "10:CANNOT_INFER_PARAMETER_TYPE", "10:CANNOT_INFER_PARAMETER_TYPE", "10:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"11:ARGUMENT_TYPE_MISMATCH", "11:CANNOT_INFER_PARAMETER_TYPE", "11:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"12:ARGUMENT_TYPE_MISMATCH", "12:CANNOT_INFER_PARAMETER_TYPE", "12:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"13:CANNOT_INFER_PARAMETER_TYPE", "13:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"14:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "15:CANNOT_INFER_PARAMETER_TYPE", "15:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"9:ARGUMENT_TYPE_MISMATCH", "9:CANNOT_INFER_PARAMETER_TYPE", "9:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

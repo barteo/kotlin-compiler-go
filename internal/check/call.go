@@ -2666,6 +2666,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	}
 	if best.ext.K != types.Invalid {
 		recvParam := best.sub.ApplyIn(f.Recv)
+		recvArg := len(x.TypeArgs) == 0 && f.Recv.HasParams() && c.varLambdaResult(x)
 		sys.fixups = append(sys.fixups, func(s *system) {
 			want := s.finalArg(recvParam)
 			nothing := func(j int) bool {
@@ -2711,6 +2712,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				return
 			}
 			if c.contradictoryRecv(x, f, best.ext) {
+				if recvArg {
+					c.recvArgMismatch(x, f, best.ext)
+				}
 				return
 			}
 			if f.NoInferRecv && f.Recv.HasParams() {
@@ -2724,6 +2728,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 					// As K2, which fixes the variables to the receiver
 					// first, the arguments that don't fit are wrong.
 					c.errs = slices.Delete(c.errs, n, n+1)
+				}
+				if recvArg && len(c.errs) > n && c.errs[n].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" {
+					c.recvArgMismatch(x, f, best.ext)
 				}
 			}
 			if len(c.errs) == n {
@@ -6777,6 +6784,17 @@ func (c *Checker) recvAssignable(t, recv types.Type, p syntax.Pos) {
 		return
 	}
 	c.assignable(t, recv, p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+}
+
+// recvArgMismatch reports the receiver, of type rt, of call x of generic
+// extension f that doesn't take it, where x is the result of a lambda
+// inferred with the call it is passed to (see varLambdaResult): K2
+// reports it as that call's argument too, at the receiver,
+// create<I> { owner.unpack() } (KT-73051).
+func (c *Checker) recvArgMismatch(x *syntax.Call, f *types.FunSym, rt types.Type) {
+	if m, ok := x.Fun.(*syntax.Member); ok && !m.Safe {
+		c.errorf(syntax.StartPos(m.X), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected", rt, f.Recv)
+	}
 }
 
 // errorInvArg reports whether receiver type want, of class type ext's
