@@ -1841,6 +1841,8 @@ func (s *system) fix(tv *tvar) {
 				s.errs = append(s.errs, inferError{tv.pos, "TYPE_INTERSECTION_AS_REIFIED_ERROR", "type argument for reified type parameter '" + tv.v.Name +
 					"' was inferred to the intersection of ['" + ownedTypeString(b) + "' & '" + ownedTypeString(val) + "']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged"})
 				inBounds[i] = true
+			case s.suspendOverBound(tv, val, b):
+				// Reported as out of the bound, below.
 			default:
 				// K2 infers the intersection, of which kotlinc only warns
 				// if it is empty, as T of fun <T : Foo> foo(): T? for a
@@ -1971,6 +1973,20 @@ func (s *system) fix(tv *tvar) {
 		// A plugin's code isn't checked, as kotlinc's plugins write IR:
 		// serialization's passes a class's T to encodeNullableSerializableElement<T : Any>.
 		if b = s.apply(b); !captured && !proj && !inBounds[i] && !c.state.plugin && !b.HasVars() && !c.subtype(val, b) {
+			if upperOnly && s.suspendOverBound(tv, val, b) {
+				// The lambdas are suspend by the suspend function type
+				// above the variable, as K2 analyzes them before it fixes
+				// it, which puts the variable out of its bound: f { x -> }
+				// for fun <T : (Int) -> Unit> f(x: T): T, of an expected
+				// suspend (Int) -> Unit.
+				s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '" + tv.v.Name +
+					"' must be subtype of '" + b.String() + "', but actual: '" + val.String() + "'"})
+				for _, a := range tv.args {
+					s.errs = append(s.errs, inferError{a.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + val.String() + ", but " + b.String() + " was expected"})
+				}
+				tv.boundErr = true
+				break
+			}
 			if len(tv.args) > 0 && !slices.ContainsFunc(tv.args, func(a syntax.Expr) bool { return a.Type().HasVars() }) {
 				// K2 infers no type from an argument outside the bound:
 				// the argument doesn't fit its parameter. Not one of a
@@ -2794,6 +2810,30 @@ func (s *system) suspendBoundHint(v types.Type) (types.Type, bool) {
 		}
 	}
 	return sus, true
+}
+
+// suspendOverBound reports whether val, the suspend function type tv's
+// upper constraints fix it to, is the function type b, tv's declared
+// bound, but suspend, where each of tv's arguments is a lambda that
+// isn't an anonymous function.
+func (s *system) suspendOverBound(tv *tvar, val, b types.Type) bool {
+	if len(tv.args) == 0 || !val.IsSuspendFunc() || val.N || !b.IsFunc() || b.IsSuspendFunc() || b.N {
+		return false
+	}
+	for _, a := range tv.args {
+		if l, ok := a.(*syntax.Lambda); !ok || l.Anon || l.Ref != nil {
+			return false
+		}
+	}
+	if val.E != b.E || val.Contexts() != b.Contexts() || val.A.Len() != b.A.Len() {
+		return false
+	}
+	for j := range val.A.Len() {
+		if x, y := val.A.Get(j), b.A.Get(j); x.V != y.V || x.T != y.T {
+			return false
+		}
+	}
+	return true
 }
 
 // unitBound reports whether v is an unfixed variable, not nullable, that

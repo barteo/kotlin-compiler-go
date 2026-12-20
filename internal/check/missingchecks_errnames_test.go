@@ -12,7 +12,9 @@ import (
 // infer, of a collection literal that is the default value of an
 // annotation's parameter that isn't an array, of a value assigned to an
 // expression that isn't a variable, which is checked against its type,
-// and of a class's call of an operator imported as its companion's invoke.
+// of a class's call of an operator imported as its companion's invoke,
+// and of lambdas made suspend by an expected type over a variable's
+// function-typed bound.
 func TestMissingCheckErrorNames(t *testing.T) {
 	cl := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)}
 	annot := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiteralsBasedAnnotationResolution, true)}
@@ -95,6 +97,20 @@ fun test() {
     B(B())
 }
 `, Options{}, []string{"13:OPERATOR_MODIFIER_REQUIRED", "14:OPERATOR_MODIFIER_REQUIRED"}},
+		// Lambdas passed for a variable whose declared bound is a function
+		// type and whose expected type is that type but suspend: K2
+		// analyzes them as suspend, by the expected type, before it fixes
+		// the variable, which then violates its bound.
+		{"suspend lambdas over a function-typed bound", `
+fun <T: (Int) -> Unit> f(x: T) = x
+fun <T: (Int) -> Unit, K: T> h(x: T, y: K) = x
+fun <T: (Int) -> Unit> g(x: T) = x
+fun main() {
+    val a: suspend (Int) -> Unit = f { x -> }
+    val b: suspend (Int) -> Unit = h({ x -> }, { x -> })
+    val c: (Int) -> Unit = g { x -> }
+}
+`, Options{}, []string{"6:ARGUMENT_TYPE_MISMATCH", "6:UPPER_BOUND_VIOLATED", "7:ARGUMENT_TYPE_MISMATCH", "7:ARGUMENT_TYPE_MISMATCH", "7:UPPER_BOUND_VIOLATED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
