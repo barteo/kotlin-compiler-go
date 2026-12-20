@@ -1103,8 +1103,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   constraint, and so does a generic call's result (`id(f)`) whose
   variable has one lower bound. A lambda passed for a variable takes
   its type from the variable's upper bound only when that is a suspend
-  function type or a Java SAM interface; a lambda passed through another
-  call (`id({ -> })`) isn't converted. As in K2, a Java type parameter
+  function type or a Java SAM interface. As in K2, a Java type parameter
   without constraints can't be inferred (`J.make()` of `<V extends
   CharSequence>`), and one whose only constraints tie it to another
   variable, as a SAM constructor's `E` passed for `run`'s
@@ -1314,10 +1313,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   for the errors K2 reports with it (a missing argument, a receiver an
   extension doesn't take). Their warnings aren't reported.
 - An instance of a Java annotation of the program's Java sources,
-  `J(x)`, must be given the arguments of the elements with default
-  values: `kc` doesn't evaluate a Java source's default values. Nor can
-  an instance of a library's annotation, Java or Kotlin, omit an
-  argument whose default value is an instance of a Java annotation.
+  `J(x)`, must be given the arguments of the elements whose default
+  value is a class literal (`default String.class`) or an annotation
+  (`default @Inner(7)`): `kc` evaluates only a Java source's constant,
+  enum and array defaults. Nor can an instance of a library's
+  annotation, Java or Kotlin, omit an argument whose default value is
+  an instance of a Java annotation.
 - Where annotations are written isn't checked for Java annotations
   without `@Target` or from Java sources, nor whether they repeat on a
   property or with a use-site target, nor, for any annotation, for
