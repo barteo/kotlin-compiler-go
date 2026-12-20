@@ -754,9 +754,13 @@ own tests.
     parameter, only as a wrong receiver.
   - In the lambda of `b { }` for a `b(lambda: R.(List<R>) -> Unit)`,
     whose `R` kc fixes to the error type before it checks the lambda,
-    `this()` of a local `operator fun <T> T.invoke()` on its receiver
-    lacks K2's `NO_VALUE_FOR_PARAMETER`
-    (`pcla/stubTypes/stubTypeReceiverRestriction.kt`).
+    `this()` calls the one `invoke` operator in scope whose receiver
+    isn't a type parameter, as K2, whose receiver is `R`'s type
+    variable, which `operator fun <T> T.invoke()` can't take: the
+    standard library's `DeepRecursiveFunction<T, R>.invoke(value: T)`,
+    without its argument (`NO_VALUE_FOR_PARAMETER`,
+    `pcla/stubTypes/stubTypeReceiverRestriction.kt`). With arguments,
+    or among several such operators, kc calls none.
 
 ## Without the standard library
 

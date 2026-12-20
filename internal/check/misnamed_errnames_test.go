@@ -791,6 +791,25 @@ fun test() {
     baz<String>(1)
 }
 `, Options{}, []string{"11:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "12:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "13:ARGUMENT_TYPE_MISMATCH", "13:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "14:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		// this() in a lambda whose receiver its call can't infer: K2's
+		// receiver is a type variable, which an extension on a type
+		// parameter can't take, so the standard library's
+		// DeepRecursiveFunction<T, R>.invoke(value: T) is called, without
+		// its argument (pcla/stubTypes/stubTypeReceiverRestriction.kt).
+		{"this() of a receiver its call can't infer", `
+fun <T> T.extension() {}
+fun <R> b(lambda: R.(List<R>) -> Unit) {}
+fun test5() {
+    operator fun <T> T.invoke(): T = this
+    b {
+        this().extension()
+    }
+    b {
+        this()
+    }
+}
+`, Options{}, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "10:CANNOT_INFER_RECEIVER_PARAMETER_TYPE", "10:NO_VALUE_FOR_PARAMETER", "6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_RECEIVER_PARAMETER_TYPE",
+			"7:CANNOT_INFER_PARAMETER_TYPE", "7:CANNOT_INFER_PARAMETER_TYPE", "7:CANNOT_INFER_RECEIVER_PARAMETER_TYPE", "7:NO_VALUE_FOR_PARAMETER", "9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_RECEIVER_PARAMETER_TYPE"}},
 		// A lambda checked after one that ends with a builder's call, of
 		// a parameter whose type has the variable that call's result
 		// gives: K2 checks it with the variable open, so an extension's

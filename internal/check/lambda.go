@@ -2206,6 +2206,9 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	if ft.K == types.Invalid && c.unknownRecvInvoke(x) {
+		return types.InvalidType
+	}
 	if ft.K == types.Invalid {
 		// As K2, which checks the projections among the type arguments
 		// all the same: sdf()()<out Any>
