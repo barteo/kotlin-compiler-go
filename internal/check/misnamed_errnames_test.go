@@ -668,6 +668,15 @@ fun t(f1: Foo<*>, f2: Foo<*>, b: Box<out Number>, n: Int, s: Box<*>) {
     b.put(null)
 }
 `, Options{}, []string{"5:MEMBER_PROJECTED_OUT", "6:ARGUMENT_TYPE_MISMATCH", "6:CANNOT_INFER_PARAMETER_TYPE", "7:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "8:ARGUMENT_TYPE_MISMATCH", "8:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:NULL_FOR_NONNULL_TYPE"}},
+		// A lambda whose result is of an error type fits each of the
+		// standard library's overloads that a lambda's result chooses
+		// between: K2 takes the one not marked, its variable uninferred
+		// (resolve/redCodeInOverloadByLambdaReturnTypeLambda.kt).
+		{"lambda of an error result among overloads by its result", `
+fun f(seq: Sequence<String>) {
+    val x = seq.flatMap { it.length2 }
+}
+`, Options{}, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "3:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

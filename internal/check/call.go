@@ -3537,6 +3537,23 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 	}
 	_, bt, _ := c.checkLambda(l, lambdaWant{params: params, known: true, recv: match[0].params[li].Flex().E, ctx: match[0].params[li].Flex().Contexts(), suspend: isSuspendFunc(match[0].params[li]), composable: isComposableFunc(match[0].params[li]), ret: ret})
 	if bt.K == types.Invalid {
+		// A result of an error type fits every candidate to K2, which
+		// then chooses the one not marked, whose variables the lambda
+		// doesn't infer: seq.flatMap { it.unresolved } is Sequence's
+		// flatMap, its R uninferred, not ambiguous
+		// (resolve/redCodeInOverloadByLambdaReturnTypeLambda.kt).
+		var plain []*candidate
+		for k, cd := range match {
+			if !markedByLambdaResult(cd.f) {
+				cp := *cd
+				cp.sys = fixed[k]
+				plain = append(plain, &cp)
+			}
+		}
+		if len(plain) == 1 && len(plain) < len(match) {
+			c.checked[l] = bt
+			return plain[0]
+		}
 		return nil
 	}
 	var fit []*candidate
