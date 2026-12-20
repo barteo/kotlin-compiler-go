@@ -1401,14 +1401,12 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 			c.warnBoundViolated(x.TypeArgs[j].P, p, t)
 		}
 	}
-	if !violated && c.malformedTypeArg(x, targs) && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
-		_, lambda := a.(*syntax.Lambda)
-		return !lambda
-	}) {
+	if !violated && c.malformedTypeArg(x, targs) && len(x.Args) > 0 {
 		// A type argument that is an error, Foo of a generic Foo, an
 		// unresolved name or an enum entry, makes K2's candidate fail
 		// on the first argument it checks: foo<Foo>("") is
-		// inapplicable, foo<Foo>() isn't.
+		// inapplicable, foo<Foo>() isn't, and a lambda argument
+		// mismatches, G<Unresolved> { it } (classObjectHeader.kt).
 		violated, why = true, "a type argument is an error"
 	}
 	if violated && why == "a type argument is an error" && c.hasErrorAt(x.Fun.Pos(), "candidate '") {
@@ -1422,10 +1420,18 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 		// Boolean?> { it != "" } in
 		// comparingWithWrongNullabilityWithoutWrtHack.kt.
 		lambdas := false
-		for _, a := range x.Args {
+		for i, a := range x.Args {
 			if l, ok := unchecked(a).(*syntax.Lambda); ok && l.Ref == nil {
 				lambdas = true
-				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: the candidate's type arguments aren't within their bounds")
+				if p := c.errorTypeArgInput(x, cd, targs, i, l); p != nil {
+					// A lambda whose parameter is of an erroneous type
+					// argument's type parameter: K2 can't infer it,
+					// k<Unresolved> { 1 } of a k(f: (X) -> Int).
+					c.errorf(l.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", p.Name)
+					c.errorf(l.P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "parameter type mismatch: actual type is 'uninferred ??? (Unknown type for type parameter %s)', but 'uninferred %s' was expected", p.Name, p.Name)
+					continue
+				}
+				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: the candidate is inapplicable, as %s", why)
 			}
 		}
 		if !lambdas {
@@ -6721,13 +6727,50 @@ func errorInvArg(ext, want types.Type) bool {
 // resolution reported.
 func (c *Checker) malformedTypeArg(x *syntax.Call, targs []types.Type) bool {
 	for j, t := range targs {
-		if j < len(x.TypeArgs) && t.K == types.Invalid {
+		if j < len(x.TypeArgs) && t.K == types.Invalid && !isDynamic(t) {
+			// Not dynamic, a type to K2's frontend, as run<dynamic> { }.
 			if a := x.TypeArgs[j]; !a.Underscore && a.Variance == types.Inv && a.Type != nil {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// errorTypeArgInput returns the type parameter, of candidate cd of call
+// x, whose type argument is an error and whose type the parameters of
+// lambda l, x's argument i, written without types, take from its
+// parameter's function type; or nil.
+func (c *Checker) errorTypeArgInput(x *syntax.Call, cd *candidate, targs []types.Type, i int, l *syntax.Lambda) *types.TypeParamSym {
+	if slices.ContainsFunc(l.Params, func(p *syntax.LambdaParam) bool { return p.Type != nil }) {
+		return nil
+	}
+	amap, ok := mapArgs(cd.f, x)
+	if !ok {
+		return nil
+	}
+	k := i
+	if amap != nil {
+		k = amap[i]
+	}
+	if k < 0 || k >= len(cd.f.Params) {
+		return nil
+	}
+	ft := cd.f.Params[k].Type
+	if !ft.IsFunc() {
+		return nil
+	}
+	for j, p := range cd.tparams {
+		if j >= len(targs) || j >= len(x.TypeArgs) || targs[j].K != types.Invalid || isDynamic(targs[j]) || x.TypeArgs[j].Underscore {
+			continue
+		}
+		for _, a := range ft.A.List[:ft.A.Len()-1] {
+			if a.T.Has(func(t types.Type) bool { return t.K == types.TypeParam && t.Param() == p }) {
+				return p
+			}
+		}
+	}
+	return nil
 }
 
 // notNullLambda finds the lambda that x is, or asserts not null: { }!!.

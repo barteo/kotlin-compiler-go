@@ -713,6 +713,27 @@ fun g(x : Int?) = x?.let l {
 `, Options{}, []string{"10:OPERATOR_MODIFIER_REQUIRED", "4:CANNOT_INFER_VALUE_PARAMETER_TYPE", "4:OPERATOR_MODIFIER_REQUIRED", "4:UNRESOLVED_REFERENCE", "5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:OPERATOR_MODIFIER_REQUIRED", "5:UNRESOLVED_REFERENCE",
 			"6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "6:FUNCTION_CALL_EXPECTED", "6:NO_VALUE_FOR_PARAMETER", "6:OPERATOR_MODIFIER_REQUIRED", "6:UNRESOLVED_REFERENCE",
 			"8:CANNOT_INFER_PARAMETER_TYPE", "8:FUNCTION_CALL_EXPECTED", "8:NO_VALUE_FOR_PARAMETER", "8:UNRESOLVED_REFERENCE", "9:CANNOT_INFER_VALUE_PARAMETER_TYPE"}},
+		// A type argument that is an error fails the call's lambdas, of
+		// a call with no other arguments too: a mismatch, or, where a
+		// lambda's parameter is of its type parameter, that parameter
+		// uninferred; a callable reference is inapplicable, as the call
+		// is. A supertype's call reports the unresolved type once
+		// (classObjects/classObjectHeader.kt).
+		{"lambdas of a call with an erroneous type argument", `
+open class G<X>(f: (Int) -> Int)
+fun <X> k(f: (X) -> Int) {}
+fun testFun(a: Int) = 12
+fun use() {
+    G<Unresolved> { testFun(it) }
+    run<Unresolved> { 1 }
+    k<List> { 1 }
+    G<Unresolved>(::testFun)
+    G<List<Unresolved>> { it }
+}
+class C : G<Unresolved>({ testFun(it) })
+`, Options{}, []string{"10:UNRESOLVED_REFERENCE", "12:ARGUMENT_TYPE_MISMATCH", "12:UNRESOLVED_REFERENCE",
+			"6:ARGUMENT_TYPE_MISMATCH", "6:UNRESOLVED_REFERENCE", "7:ARGUMENT_TYPE_MISMATCH", "7:UNRESOLVED_REFERENCE", "8:CANNOT_INFER_PARAMETER_TYPE", "8:EXPECTED_PARAMETER_TYPE_MISMATCH", "8:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
+			"9:INAPPLICABLE_CANDIDATE", "9:INAPPLICABLE_CANDIDATE", "9:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
