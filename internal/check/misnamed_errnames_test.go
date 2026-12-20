@@ -791,6 +791,24 @@ fun test() {
     baz<String>(1)
 }
 `, Options{}, []string{"11:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "12:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "13:ARGUMENT_TYPE_MISMATCH", "13:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "14:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		// A lambda checked after one that ends with a builder's call, of
+		// a parameter whose type has the variable that call's result
+		// gives: K2 checks it with the variable open, so an extension's
+		// receiver that contradicts it doesn't fit, as well as the
+		// extension, but not after a lambda whose result is proper
+		// (pcla/multiLambdaRestriction.kt).
+		{"wrong receiver of a lambda's parameter after a builder's lambda", `
+fun List<Int>.myExt() {}
+fun <R> b(first: () -> List<R>, second: (List<R>) -> Unit) {}
+fun test() {
+    b(
+        first = { buildList { add("") } },
+        second = { it.myExt() }
+    )
+    b(first = { buildList { add("") } }) { l -> l.myExt() }
+    b(first = { listOf("") }, second = { it.myExt() })
+}
+`, Options{}, []string{"10:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "7:ARGUMENT_TYPE_MISMATCH", "7:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "9:ARGUMENT_TYPE_MISMATCH", "9:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
 		// A lambda for a variable whose function-typed bounds are one
 		// shape, one of them suspend, is suspend: it takes the Int as
 		// it, which isn't unresolved

@@ -1289,6 +1289,39 @@ func (c *Checker) pclaRecvMismatch(x *syntax.Call, ext, want types.Type, n int) 
 	}
 }
 
+// openRecvMismatch reports, after the receiver check at n of call x of
+// an extension, a receiver, of type ext, that is a parameter of a lambda
+// being checked whose type has a variable K2 keeps open there (see
+// Checker.openLambdas): K2 checks the lambda in the call's system, where
+// the receiver's constraint contradicts the variable's others, so the
+// receiver doesn't fit, ARGUMENT_TYPE_MISMATCH, besides the call's
+// UNRESOLVED_REFERENCE_WRONG_RECEIVER: it.myExt() for a List<Int>.myExt()
+// in second = { } of b(first = { buildList { add("") } }, second = { })
+// for a fun <R> b(first: () -> List<R>, second: (List<R>) -> Unit)
+// (pcla/multiLambdaRestriction.kt).
+func (c *Checker) openRecvMismatch(x *syntax.Call, ext, want types.Type, n int) {
+	if len(c.openLambdas) == 0 || len(c.errs) != n+1 || c.errs[n].Name != "UNRESOLVED_REFERENCE_WRONG_RECEIVER" {
+		return
+	}
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || m.Safe {
+		return
+	}
+	id, ok := unchecked(m.X).(*syntax.Ident)
+	if !ok || id.Sym == nil {
+		return
+	}
+	for _, l := range c.lambdas {
+		if !c.openLambdas[l] {
+			continue
+		}
+		if id.Sym == l.It || slices.ContainsFunc(l.Params, func(p *syntax.LambdaParam) bool { return p.Sym == id.Sym }) {
+			c.errorf(syntax.StartPos(m.X), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected.", ext, want)
+			return
+		}
+	}
+}
+
 // thisRecv reports whether call x is on this, written or implicit.
 func thisRecv(x *syntax.Call) bool {
 	m, ok := x.Fun.(*syntax.Member)

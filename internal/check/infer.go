@@ -38,6 +38,11 @@ type tvar struct {
 	// proper for fixing another variable before a later lambda (see
 	// fixRelated).
 	built bool
+	// builtLow is set on a variable in the result type of a lambda that
+	// ends with such a builder's call, R of first = { buildList { } }
+	// for a () -> List<R>: K2 keeps it open for the call's later
+	// lambdas, which it checks in the shared system (see openLambdas).
+	builtLow bool
 	// args are the arguments passed for a parameter of the variable's
 	// type itself, as e of fun <E : B> f(e: E): one whose type isn't
 	// within the bound is K2's ARGUMENT_TYPE_MISMATCH.

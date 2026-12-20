@@ -746,9 +746,12 @@ own tests.
   - A call with two lambdas whose first returns a builder's call,
     `b(first = { buildList { add("") } }, second = { it.myExt() })`,
     infers the builder's variable before it checks the second lambda,
-    so an extension on its parameter there is only a wrong receiver;
-    K2 analyzes the second with the variable open and also reports its
-    receiver's argument type mismatch (`pcla/multiLambdaRestriction.kt`).
+    where K2 analyzes the second with the variable open. An extension
+    called on the second lambda's parameter that doesn't take it is
+    reported as in K2, a wrong receiver and the receiver's argument
+    type mismatch (`pcla/multiLambdaRestriction.kt`), but on another
+    value of the variable's type, as a local initialized with the
+    parameter, only as a wrong receiver.
   - In the lambda of `b { }` for a `b(lambda: R.(List<R>) -> Unit)`,
     whose `R` kc fixes to the error type before it checks the lambda,
     `this()` of a local `operator fun <T> T.invoke()` on its receiver
