@@ -398,6 +398,28 @@ fun test(x: () -> Nothing?, u: F<Nothing?>, v: F<Unit>) {
     val e: Int = c
 }
 `, Options{}, []string{"10:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "11:INITIALIZER_TYPE_MISMATCH"}},
+		// Of overloads chosen by a lambda's result, the one not marked
+		// that it falls back to doesn't analyze the lambda that the
+		// lambda returns again: K2 can't infer its parameter, nor the
+		// variable its receiver has (subAtomAlreadyInitialized2.kt).
+		// Where the candidate expects another type of it, as flatMap's
+		// Iterable<R>, it is the mismatch (subAtomAlreadyInitialized.kt).
+		{"lambda that an overload's lambda returns analyzed already", `
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+fun <T, R> Iterable<T>.foo(transform: (T) -> Iterable<R>): List<R> = listOf()
+fun <T, R> Iterable<T>.foo(transform: (T) -> (MutableList<R>.() -> Unit)): List<R> = listOf()
+fun testIt(l: List<Int>) {
+    l.foo {
+        it -> {
+            add(it)
+        }
+    }
+    l.flatMap {
+        f -> {}
+    }
+}
+`, Options{}, []string{"12:CANNOT_INFER_PARAMETER_TYPE", "13:RETURN_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "8:CANNOT_INFER_IT_PARAMETER_TYPE", "9:UNRESOLVED_REFERENCE"}},
 		// A call that a builder's smart-cast value, an X & B, fixes to
 		// the intersection is uninferred with the builder's X, as K2
 		// infers it with the builder's (intersectionExpectedTypes.kt).
@@ -425,7 +447,7 @@ fun f() {
         put(1)
     }
 }
-`, Options{}, []string{"8:CANNOT_INFER_PARAMETER_TYPE", "11:CANNOT_INFER_PARAMETER_TYPE", "11:UNRESOLVED_REFERENCE", "13:CANNOT_INFER_PARAMETER_TYPE", "16:CANNOT_INFER_PARAMETER_TYPE"}},
+`, Options{}, []string{"11:CANNOT_INFER_PARAMETER_TYPE", "11:UNRESOLVED_REFERENCE", "13:CANNOT_INFER_PARAMETER_TYPE", "16:CANNOT_INFER_PARAMETER_TYPE", "8:CANNOT_INFER_PARAMETER_TYPE"}},
 		// The capture of an argument's call's in K, below the out X that
 		// the stubs' common supertype makes the outer call's variable, is
 		// K2's contradiction of the outer call, TYPE_MISMATCH, with K

@@ -1371,10 +1371,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   tower of candidates: `map[stringProp]` of a name that context-sensitive
   resolution finds with a type the member `get` doesn't take, which K2
   resolves to the `@OnlyInputTypes` extension (`TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`,
-  `otherExpectedTypePositions/notNullAssertion.kt`); a lambda resulting
-  in one that names `it`, passed where overloads are chosen by the
-  lambda's return type (`CANNOT_INFER_IT_PARAMETER_TYPE`,
-  `inference/subAtomAlreadyInitialized2.kt`); a lambda passed to a
+  `otherExpectedTypePositions/notNullAssertion.kt`); a lambda passed to a
   secondary constructor's `this(...)` call with a syntax error after it,
   which K2 takes the class's `this` as the argument of
   (`instanceAccessBeforeSuperCallErrorOnRed.kt`); a private class

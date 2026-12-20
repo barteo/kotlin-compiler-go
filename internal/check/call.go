@@ -3680,6 +3680,19 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 			}
 		}
 		if len(plain) == 1 {
+			if _, r, ok := funcParts(plain[0].params[li]); ok && r.Flex().IsFunc() && resultLambda(l) != nil {
+				// The lambda that l returns was analyzed with l: K2
+				// doesn't analyze it again for the function type the
+				// candidate expects of it, and can't infer its parameter
+				// (subAtomAlreadyInitialized2.kt). Where the candidate
+				// expects another type, as flatMap's Iterable<R>, it is
+				// the mismatch it was (subAtomAlreadyInitialized.kt).
+				rl := resultLambda(l)
+				if c.subAtoms == nil {
+					c.subAtoms = map[*syntax.Lambda]bool{}
+				}
+				c.subAtoms[rl] = true
+			}
 			return plain[0]
 		}
 	}
