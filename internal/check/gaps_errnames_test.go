@@ -381,6 +381,23 @@ val a = listOf(1).map(::b)
 fun b(x: Int) = a.size + x
 `, Options{}, []string{"2:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "3:CANNOT_INFER_PARAMETER_TYPE", "3:INAPPLICABLE_CANDIDATE",
 			"4:CANNOT_INFER_PARAMETER_TYPE", "4:INAPPLICABLE_CANDIDATE", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "5:UNRESOLVED_REFERENCE"}},
+		// null and Unit join as Unit?, also as a function type's result:
+		// a lambda { } passed with a () -> Nothing? is a () -> Unit?,
+		// which @OnlyInputTypes's T of indexOf can't be
+		// (onlyInputTypesWithLambda.kt).
+		{"join of Nothing? and Unit", `
+fun <T> sel(a: T, b: T): T = a
+interface F<out R>
+fun test(x: () -> Nothing?, u: F<Nothing?>, v: F<Unit>) {
+    val a: Unit? = sel(null, Unit)
+    val b: F<Unit?> = sel(u, v)
+    val c = sel(x, { })
+    val d = sel(null as (() -> Nothing?)?, { })
+    arrayOf<() -> Nothing>().indexOf { }
+    arrayOf<() -> Nothing?>().indexOf { }
+    val e: Int = c
+}
+`, Options{}, []string{"10:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "11:INITIALIZER_TYPE_MISMATCH"}},
 		// The capture of an argument's call's in K, below the out X that
 		// the stubs' common supertype makes the outer call's variable, is
 		// K2's contradiction of the outer call, TYPE_MISMATCH, with K
