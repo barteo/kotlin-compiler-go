@@ -651,6 +651,23 @@ fun t(x: Int) {
     "abc".substring(endIndex = 2, startIndex = 1)
 }
 `, Options{}, []string{"10:NAMED_PARAMETER_NOT_FOUND", "10:NONE_APPLICABLE", "10:NO_VALUE_FOR_PARAMETER", "11:NAMED_PARAMETER_NOT_FOUND", "11:NO_VALUE_FOR_PARAMETER", "3:NAMED_PARAMETER_NOT_FOUND", "3:NONE_APPLICABLE", "4:NONE_APPLICABLE", "5:NAMED_PARAMETER_NOT_FOUND", "5:NO_VALUE_FOR_PARAMETER", "6:NAMED_PARAMETER_NOT_FOUND", "6:NO_VALUE_FOR_PARAMETER", "7:NAMED_PARAMETER_NOT_FOUND", "7:NONE_APPLICABLE", "7:NO_VALUE_FOR_PARAMETER", "8:NAMED_PARAMETER_NOT_FOUND", "8:NO_VALUE_FOR_PARAMETER", "9:NAMED_PARAMETER_NOT_FOUND", "9:NO_VALUE_FOR_PARAMETER"}},
+		// A member's type parameter bounded by a class's parameter that
+		// the receiver projects takes only Nothing: K2 can't infer it
+		// from an argument, a literal too, which then mismatches
+		// Nothing, and a class parameter bounded over itself makes the
+		// member unusable, MEMBER_PROJECTED_OUT at its argument
+		// (inference/recursiveTypes/kt61717.kt).
+		{"member of a projected receiver bounded by its capture", `
+interface Foo<B : Foo<B>> { fun <T : B> bar(t: T) }
+interface Box<X> { fun <T : X> put(t: T) }
+fun t(f1: Foo<*>, f2: Foo<*>, b: Box<out Number>, n: Int, s: Box<*>) {
+    f1.bar(f2)
+    b.put(n)
+    b.put(1)
+    s.put("")
+    b.put(null)
+}
+`, Options{}, []string{"5:MEMBER_PROJECTED_OUT", "6:ARGUMENT_TYPE_MISMATCH", "6:CANNOT_INFER_PARAMETER_TYPE", "7:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "8:ARGUMENT_TYPE_MISMATCH", "8:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:NULL_FOR_NONNULL_TYPE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
