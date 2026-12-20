@@ -1368,10 +1368,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
     tests stop at the frontend.
 - A few errors `kc` reports on the line kotlinc does, under another
   name, where K2's choice follows from its inference order or its
-  tower of candidates: `map[stringProp]` of a name that context-sensitive
-  resolution finds with a type the member `get` doesn't take, which K2
-  resolves to the `@OnlyInputTypes` extension (`TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`,
-  `otherExpectedTypePositions/notNullAssertion.kt`); a lambda passed to a
+  tower of candidates: a lambda passed to a
   secondary constructor's `this(...)` call with a syntax error after it,
   which K2 takes the class's `this` as the argument of
   (`instanceAccessBeforeSuperCallErrorOnRed.kt`); a private class

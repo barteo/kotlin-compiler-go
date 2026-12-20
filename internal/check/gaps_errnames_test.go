@@ -398,6 +398,24 @@ fun test(x: () -> Nothing?, u: F<Nothing?>, v: F<Unit>) {
     val e: Int = c
 }
 `, Options{}, []string{"10:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "11:INITIALIZER_TYPE_MISMATCH"}},
+		// A name that context-sensitive resolution finds for a member
+		// get it doesn't fit resolves for the extension get too, by its
+		// K's bound: the @OnlyInputTypes K of Map's is then Any
+		// (notNullAssertion.kt).
+		{"context-sensitive name of a member that doesn't fit, for the extension", `
+open class MyClass {
+    companion object {
+        val myClassProp: MyClass = MyClass()
+        val stringProp: String = ""
+    }
+}
+fun t(map: Map<MyClass, Int>): Int? {
+    map.get(myClassProp)
+    map.get(stringProp)
+    return map[stringProp]
+}
+`, Options{Features: langfeat.Set(0).With(langfeat.ContextSensitiveResolutionUsingExpectedType, true)},
+			[]string{"10:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "11:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR"}},
 		// Of overloads chosen by a lambda's result, the one not marked
 		// that it falls back to doesn't analyze the lambda that the
 		// lambda returns again: K2 can't infer its parameter, nor the
