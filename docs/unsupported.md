@@ -1355,16 +1355,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
     tests stop at the frontend.
 - A few errors `kc` reports on the line kotlinc does, under another
   name, where K2's choice follows from its inference order or its
-  tower of candidates: a lambda passed to a
-  secondary constructor's `this(...)` call with a syntax error after it,
-  which K2 takes the class's `this` as the argument of
-  (`instanceAccessBeforeSuperCallErrorOnRed.kt`); a private class
-  of the other module's file in a type, `C.Companion`, which K2
-  resolves there (`typealias/privateInFileInDifferentModule.kt`); and
-  lambdas that are `suspend` by one of their variable's function-typed
-  bounds, passed for `K : T` of `<T : (Int) -> Unit, K : T>`, which K2
-  analyzes before it fixes `T`, so that their type is `T`'s and out of
-  its bound (`UPPER_BOUND_VIOLATED`), where `kc` fixes `T` first and
+  tower of candidates: a lambda passed to a secondary constructor's
+  `this(...)` call with a syntax error after it, which K2 takes the
+  class's `this` as the argument of
+  (`instanceAccessBeforeSuperCallErrorOnRed.kt`); and lambdas that are
+  `suspend` by one of their variable's function-typed bounds, passed
+  for `K : T` of `<T : (Int) -> Unit, K : T>`, which K2 analyzes
+  before it fixes `T`, so that their type is `T`'s and out of its
+  bound (`UPPER_BOUND_VIOLATED`), where `kc` fixes `T` first and
   reports the call's result
   (`postponedArgumentsAnalysis/suspendFunctionsAfter.kt`).
 
