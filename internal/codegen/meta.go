@@ -1368,7 +1368,17 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 func (g *gen) dataMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Function {
 	cls := cd.Sym
 	var out []*kmeta.Function
-	add := func(f *types.FunSym, vis kmeta.Visibility, mod kmeta.Modality, operator bool) {
+	// written returns the type constructor parameter i is written with,
+	// nil for a vararg one, whose type is an array of it.
+	written := func(i int) *syntax.TypeRef {
+		if i >= len(cd.CtorParams) || cd.CtorParams[i].Modifiers.Vararg {
+			return nil
+		}
+		return cd.CtorParams[i].Type
+	}
+	// add adds f, whose result is constructor parameter ret's property
+	// (-1 for copy, whose parameters are the constructor's).
+	add := func(f *types.FunSym, vis kmeta.Visibility, mod kmeta.Modality, operator bool, ret int) {
 		if f == nil || f.Decl != nil {
 			return
 		}
@@ -1377,22 +1387,26 @@ func (g *gen) dataMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Function {
 		if operator {
 			kf.Flags |= kmeta.FunOperator
 		}
-		for _, p := range kf.Params {
+		for i, p := range kf.Params {
 			if f.Name == "copy" {
 				p.Flags |= kmeta.ParamDeclaresDefault
+				s.decorate(p.Type, written(i), nil, false)
 			}
+		}
+		if ret >= 0 {
+			s.decorate(kf.Ret, written(ret), nil, false)
 		}
 		out = append(out, kf)
 	}
 	for i, cp := range cd.CtorParams {
 		// componentN has its property's visibility.
-		add(synthesized(cls, componentName(i)), visibility(cp.Visibility), kmeta.Final, true)
+		add(synthesized(cls, componentName(i)), visibility(cp.Visibility), kmeta.Final, true, i)
 	}
 	copyVis := kmeta.Public
 	if f := synthesized(cls, "copy"); f != nil && (f.Private || f.Protected || f.Module != "") {
 		copyVis = visibility(cd.CtorMods.Visibility) // @ConsistentCopyVisibility
 	}
-	add(synthesized(cls, "copy"), copyVis, kmeta.Final, false)
+	add(synthesized(cls, "copy"), copyVis, kmeta.Final, false, -1)
 	return append(out, objectMembersMeta(cd, nil)...)
 }
 

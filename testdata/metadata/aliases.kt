@@ -52,3 +52,6 @@ var mutable: Id = ""
     set(v: Id) { field = v }
 fun arr(a: Array<out Id>, ia: Array<P2<Id>>) {}
 fun exc(e: RuntimeException, m: HashMap<Id, kotlin.collections.ArrayList<Id>>, c: Comparator<Id>) {}
+
+// A data class's componentN and copy keep its properties' aliases.
+data class Data(val id: Id, val ids: Ids?, val p: P2<Id>, val a: @TA("data") Id)
