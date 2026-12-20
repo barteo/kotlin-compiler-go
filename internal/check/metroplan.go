@@ -248,6 +248,11 @@ type metroAnalysis struct {
 	metas      map[string]mMeta
 	// dynamics are the dynamic graphs' classes written, by qualified name.
 	dynamics map[string]bool
+	// generateFactories is kc's option generate-factories, and facts the
+	// metadata of the factories it writes (see metrofactory.go).
+	generateFactories bool
+	facts             mFactories
+	nDefaults         int // the placeholders of default values written
 }
 
 // mMeta is what an annotation class is to Metro.
@@ -289,6 +294,9 @@ func (m *metroAnalysis) run() {
 			m.memberInjectionSite(c, d)
 			m.derivedSite(c, d)
 			m.anvilSite(c, d)
+			if m.generateFactories {
+				m.factories(c, d)
+			}
 		}
 	}
 	for _, c := range m.checkers {
@@ -855,6 +863,12 @@ func (m *metroAnalysis) contributions(c *Checker, d *syntax.ClassDecl) {
 			fmt.Fprintf(&b, "@dev.zacsweers.metro.internal.MetroContribution(scope = %s::class)\n@dev.zacsweers.metro.BindingContainer\n", metroClassName(sc))
 			fmt.Fprintf(&b, "interface %s {\n%s\n}\n", contributionName(sc), strings.Join(fns, "\n"))
 			m.plan.members[cls.Name] = append(m.plan.members[cls.Name], b.String())
+			if m.generateFactories {
+				// A binding container, whose metadata Metro reads.
+				name := cls.Name + "$" + contributionName(sc)
+				m.facts.of(name)
+				m.facts.container[name] = true
+			}
 		}
 		m.hint(cls, sc)
 	}

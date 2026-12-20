@@ -2564,6 +2564,114 @@ func TestMetroCompanionModes(t *testing.T) {
 	}
 }
 
+// TestMetroFactories compiles a library with kc and generate-factories,
+// which writes Metro's factories and metadata, and a program against it
+// with kotlinc and Metro's plugin, if found, and with kc, and runs both:
+// Metro's graphs use the library's injected classes, members injectors,
+// binding containers and contributions through them.
+func TestMetroFactories(t *testing.T) {
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("java not found on PATH")
+	}
+	lib := stdlib()
+	rt, plugin := metroJars()
+	if lib == "" || rt == "" {
+		t.Skip("kotlin-stdlib.jar or Metro 1.6.0's runtime not found")
+	}
+	const header = "import dev.zacsweers.metro.*\n"
+	const libSrc = `@Inject class Dep(val s: String)
+@Inject class Gen<T>(val t: T, val p: Provider<String>, val l: Lazy<Int>, val f: () -> Long)
+@Inject class Mem(val d: Dep) { @Inject lateinit var x: String; var n = 0; @Inject fun setY(@Named("y") y: Int) { n = y } }
+class OnlyMem { @Inject lateinit var x: String }
+@HasMemberInjections open class Base { @Inject lateinit var bx: String }
+@Inject class Derived : Base()
+@Inject class WithDef(val s: String, @Named("n") val n: Int = s.length + 1)
+@Inject class PL(val p: Provider<Lazy<String>>)
+interface Svc
+@ContributesBinding(AppScope::class) @Inject class SvcImpl : Svc
+@BindingContainer object Mod { @Provides fun l(s: String): Long = s.length.toLong()
+  @Provides @Named("q") val q: String get() = "q"
+  @Provides @IntoSet fun one(): Int = 1 }
+@BindingContainer class CMod(val base: Int) { @Provides fun b(@Named("e") e: Int = 5): Byte = (e + base).toByte()
+  @Provides fun ch(p: Provider<Byte>): Char = 'a' + p().toInt() }
+@ContributesTo(AppScope::class) interface Contributed { @Provides fun d(): Double = 1.5 }
+@BindingContainer interface IMod { companion object { @Provides fun f(): Float = 2f } }
+`
+	const appSrc = `@DependencyGraph(AppScope::class, bindingContainers = [Mod::class, IMod::class]) interface G {
+  val dep: Dep
+  val gen: Gen<String>
+  val mem: Mem
+  val only: MembersInjector<OnlyMem>
+  val derived: Derived
+  val wd: WithDef
+  val pl: PL
+  val svc: Svc
+  val l: Long
+  @Named("q") val q: String
+  val set: Set<Int>
+  val b: Byte
+  val ch: Char
+  val d: Double
+  val f: Float
+  @Provides fun s(): String = "s"
+  @Provides fun i(): Int = 7
+  @Provides @Named("y") fun y(): Int = 3
+  @DependencyGraph.Factory interface F { fun create(@Includes c: CMod): G }
+}
+fun main() {
+  val g = createGraphFactory<G.F>().create(CMod(4))
+  println("${g.dep.s} ${g.gen.t} ${g.gen.p()} ${g.gen.l.value} ${g.gen.f()} ${g.mem.d.s} ${g.mem.x} ${g.mem.n}")
+  val o = OnlyMem(); g.only.injectMembers(o)
+  println("${o.x} ${g.derived.bx} ${g.wd.n} ${g.pl.p().value} ${g.svc is SvcImpl} ${g.l} ${g.q} ${g.set}")
+  println("${g.b} ${g.ch} ${g.d} ${g.f}")
+}
+`
+	const want = "s s s 7 1 s s 3\ns s 2 s true 1 q [1]\n9 j 1.5 2.0\n"
+	libDir, libOut := t.TempDir(), t.TempDir()
+	libFile := filepath.Join(libDir, "lib.kt")
+	os.WriteFile(libFile, []byte("package lib7\n"+header+libSrc), 0o644)
+	options := map[string]string{"generate-factories": "true"}
+	if err := Compile([]string{libFile}, Options{OutDir: libOut, Jobs: 1, ClassPath: []string{lib, rt}, ModuleName: "lib", Metro: true, MetroOptions: options, JVMTarget: "17"}); err != nil {
+		t.Fatalf("compile lib: %v", err)
+	}
+	kotlinc, _ := exec.LookPath("kotlinc")
+	for _, appCompiler := range []string{"kotlinc", "kc"} {
+		t.Run(appCompiler, func(t *testing.T) {
+			appDir, appOut := t.TempDir(), t.TempDir()
+			appFile := filepath.Join(appDir, "main.kt")
+			os.WriteFile(appFile, []byte("package app\n"+header+"import lib7.*\n"+appSrc), 0o644)
+			if appCompiler == "kotlinc" {
+				if kotlinc == "" || plugin == "" {
+					t.Skip("kotlinc or Metro 1.6.0's compiler plugin not found")
+				}
+				args := []string{"-nowarn", "-jvm-target", "17", "-Xplugin=" + plugin, "-module-name", "app", "-cp", strings.Join([]string{libOut, rt}, string(os.PathListSeparator)), "-d", appOut, appFile}
+				if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
+					t.Fatalf("kotlinc app: %v\n%s", err, out)
+				}
+			} else if err := Compile([]string{appFile}, Options{OutDir: appOut, Jobs: 1, ClassPath: []string{lib, rt, libOut}, ModuleName: "app", Metro: true, JVMTarget: "17"}); err != nil {
+				t.Fatalf("compile app: %v", err)
+			}
+			cp := strings.Join([]string{appOut, libOut, rt, lib}, string(os.PathListSeparator))
+			out, err := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", cp, "app.MainKt").CombinedOutput()
+			if err != nil {
+				t.Fatalf("java: %v\n%s", err, out)
+			}
+			if string(out) != want {
+				t.Errorf("got %q, want %q", out, want)
+			}
+		})
+	}
+	t.Run("bad option", func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), "a.kt")
+		os.WriteFile(file, []byte(header+"@Inject class A\n"), 0o644)
+		err := Compile([]string{file}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib, rt}, Metro: true, MetroOptions: map[string]string{"generate-factories": "yes"}, JVMTarget: "17"})
+		if want := "option generate-factories=yes is not true or false"; err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("got %v, want %s", err, want)
+		}
+	})
+}
+
 // metroInteropJars returns the jars that testdata/metro-interop.out was
 // generated with: javax.inject 1, jakarta.inject-api 2.0.1 and Dagger
 // 2.57, which kc's output needs, and Metro's interop-javax,

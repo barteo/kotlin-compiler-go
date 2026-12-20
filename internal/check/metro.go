@@ -59,6 +59,12 @@ type MetroPlan struct {
 	// a graph's creators are also static, in a companion block of the
 	// graph (see mGraph.blockCreator).
 	blockCreators bool
+	// pluginData are Metro's metadata of classes, by internal name, which
+	// generate-factories writes (see metrofactory.go).
+	pluginData map[string][]byte
+	// factoryDefaults are, by the internal name of a class whose
+	// factories copy default values, where the class declares them.
+	factoryDefaults map[string][]mDefaultSite
 	// blockDefaults are, by the internal name of a graph whose static
 	// creator copies default values of its factory function, the internal
 	// names of the classes that declare them, by parameter, or "" (see
@@ -119,6 +125,9 @@ func PlanMetro(files []*syntax.File, lib *Library, features langfeat.Set) (*Metr
 		return nil, []*syntax.Error{{Msg: "kc: " + err.Error(), Feature: "metro"}}
 	}
 	m.run()
+	if m.generateFactories {
+		m.plan.pluginData = m.facts.encode()
+	}
 	if broken {
 		// The program's own errors, which checking reports, may be why.
 		m.errs = nil
@@ -170,6 +179,15 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			m.functionProviders = v != "false"
 		case key == "enable-derived-bindings":
 			m.derivedBindings = strings.TrimSpace(v) == "true"
+		case key == "generate-factories":
+			// kc's own option.
+			switch strings.TrimSpace(v) {
+			case "true":
+				m.generateFactories = true
+			case "false", "":
+			default:
+				return fmt.Errorf("option generate-factories=%s is not true or false", v)
+			}
 		case key == "optional-binding-behavior":
 			if v != "DEFAULT" && v != "" {
 				return fmt.Errorf("Metro option %s=%s is not supported", key, v)
@@ -350,11 +368,29 @@ func (c *Checker) metroInsert() {
 				if owners := plan.blockDefaults[name]; owners != nil {
 					c.metroBlockDefaults(members, owners, prefix)
 				}
+				if sites := plan.factoryDefaults[name]; sites != nil {
+					metroFactoryDefaults(cd, members, sites)
+				}
 				cd.Members = append(cd.Members, members...)
 			}
 		}
 	}
 	visit(c.file.Decls, prefix)
+	if len(plan.pluginData) > 0 {
+		var data func(decls []syntax.Decl, outer string)
+		data = func(decls []syntax.Decl, outer string) {
+			for _, d := range decls {
+				if cd, ok := d.(*syntax.ClassDecl); ok {
+					name := outer + cd.Name
+					if b, ok := plan.pluginData[name]; ok {
+						cd.PluginData = map[string][]byte{metroPluginID: b}
+					}
+					data(cd.Members, name+"$")
+				}
+			}
+		}
+		data(c.file.Decls, prefix)
+	}
 	if calls := plan.calls[c.file.Path]; len(calls) > 0 {
 		c.inferGraphTypeArgs() // as the plan's calls were found
 		metroCalls(c.file, func(x *syntax.Call) {
