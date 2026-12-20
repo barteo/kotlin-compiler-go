@@ -380,7 +380,18 @@ fun h(x: Int) = listOf(1).map(::h)
 val a = listOf(1).map(::b)
 fun b(x: Int) = a.size + x
 `, Options{}, []string{"2:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "3:CANNOT_INFER_PARAMETER_TYPE", "3:INAPPLICABLE_CANDIDATE",
-			"4:CANNOT_INFER_PARAMETER_TYPE", "4:INAPPLICABLE_CANDIDATE", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM"}},
+			"4:CANNOT_INFER_PARAMETER_TYPE", "4:INAPPLICABLE_CANDIDATE", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "5:UNRESOLVED_REFERENCE"}},
+		// A member of a property whose inference is in progress, read
+		// through an implicit receiver, is unresolved, as K2 finds no
+		// member of the recursion's error type (regressions/Jet81.kt).
+		{"member of a property being inferred", `
+class T {
+    private val a = object {
+        init { b }
+    }
+    val b = a.x
+}
+`, Options{}, []string{"4:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "4:UNINITIALIZED_VARIABLE", "6:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "6:UNRESOLVED_REFERENCE"}},
 		// A single value for a vararg named in an annotation is one
 		// mismatch, and in a nested annotation, a call's error.
 		{"single value for a named vararg", `
