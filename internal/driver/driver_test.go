@@ -2329,8 +2329,6 @@ func TestMetro(t *testing.T) {
 		"generic contributed interface": {src: "@ContributesTo(AppScope::class) interface C<T>\n@DependencyGraph(AppScope::class) interface G", feature: true},
 		"provides in a generic supertype": {src: "interface M<T> { @Provides fun l(x: T): List<T> = listOf(x) }\n@DependencyGraph interface G : M<String> { val l: List<String>\n@Provides fun s(): String = \"\" }",
 			msg: "[Metro/MissingBinding]"},
-		"companion blocks": {src: "@DependencyGraph interface G", feature: true, msg: "companion-mode=companion-block requires -Xcompanion-blocks",
-			options: map[string]string{"companion-mode": "companion-block"}},
 		"dynamic graph type of a parameter": {src: "@DependencyGraph interface G\n@BindingContainer object C\nfun use(g: G) {}\nfun g() = use(createDynamicGraph(C))", feature: true},
 		"dynamic graph of a non-container": {src: "@DependencyGraph interface G\nclass C\nfun g() = createDynamicGraph<G>(C())",
 			msg: "5:33: `createDynamicGraph` only accepts concrete, non-local binding container types as arguments. 'C' is not a binding container."},
@@ -2466,6 +2464,101 @@ func TestMetroClassPath(t *testing.T) {
 			}
 			if string(out) != tc.want {
 				t.Errorf("got %q, want %q", out, tc.want)
+			}
+		})
+	}
+}
+
+// TestMetroCompanionModes compiles graphs with companion-mode
+// companion-block and compatibility, which need companion blocks: a
+// library's, with kc and, if found, with kotlinc and Metro's plugin, and
+// a program's, with kc, which uses both the library's and its own
+// graphs' static creators and companion blocks' @Provides. Without
+// -Xcompanion-blocks or generate-classes-in-ir=true, kc reports Metro's
+// errors.
+func TestMetroCompanionModes(t *testing.T) {
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("java not found on PATH")
+	}
+	lib := stdlib()
+	rt, plugin := metroJars()
+	if lib == "" || rt == "" {
+		t.Skip("kotlin-stdlib.jar or Metro 1.6.0's runtime not found")
+	}
+	var lang langfeat.Args
+	lang.CompanionBlocksFlag()
+	features := lang.Set()
+	const header = "import dev.zacsweers.metro.*\n\n"
+	const libSrc = "@DependencyGraph interface Empty {\ncompanion { @Provides val providedText: String get() = \"empty\" }\nval text: String\ncompanion object { val marker = \"user\" }\n}\n" +
+		"@DependencyGraph interface Sam { val text: String\n@DependencyGraph.Factory fun interface Factory { fun build(@Provides text: String): Sam } }\n" +
+		"@DependencyGraph interface Abstract { val n: Int\n@DependencyGraph.Factory abstract class Factory { abstract fun create(@Provides n: Int): Abstract } }\n" +
+		"@DependencyGraph interface Defaults { @Named(\"t\") val text: String\nval suffix: String\n" +
+		"@DependencyGraph.Factory interface Factory {\nfun build(@Provides @Named(\"t\") text: String = defaultText(), @Provides suffix: String = text + \"-s\"): Defaults\nfun defaultText(): String = \"d\"\n} }\n"
+	const appSrc = "@DependencyGraph interface Own { val n: Long\ncompanion { @Provides fun n(): Long = 9 } }\n" +
+		"@DependencyGraph interface Single { val text: String\n@Provides fun t(): String = \"single\"\ncompanion object : Single by createGraph() }\n" +
+		"fun main() {\nval ref: (String) -> Sam = Sam::build\n" +
+		"println(\"${createGraph<Empty>().text} ${Empty().text} ${Empty.marker} ${createGraphFactory<Sam.Factory>().build(\"f\").text} ${Sam.build(\"s\").text} ${ref(\"r\").text}\")\n" +
+		"println(\"${createGraphFactory<Abstract.Factory>().create(1).n} ${Abstract.factory().create(2).n} ${Defaults.build().suffix} ${Defaults.build(\"c\").suffix}\")\n" +
+		"println(\"${Own().n} ${createGraph<Own>().n} ${Single.text} ${Single().text}\")\n}"
+	const want = "empty empty user f s r\n1 2 d-s c-s\n9 9 single single\n"
+	kotlinc, _ := exec.LookPath("kotlinc")
+	for _, mode := range []string{"companion-block", "compatibility"} {
+		options := map[string]string{"companion-mode": mode, "generate-classes-in-ir": "true"}
+		for _, libCompiler := range []string{"kc", "kotlinc"} {
+			t.Run(mode+"/"+libCompiler, func(t *testing.T) {
+				libDir, libOut, appDir, appOut := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+				libFile, appFile := filepath.Join(libDir, "lib.kt"), filepath.Join(appDir, "main.kt")
+				os.WriteFile(libFile, []byte("package lib\n\n"+header+libSrc), 0o644)
+				os.WriteFile(appFile, []byte("package app\n\n"+header+"import lib.*\n\n"+appSrc+"\n"), 0o644)
+				if libCompiler == "kotlinc" {
+					if kotlinc == "" || plugin == "" {
+						t.Skip("kotlinc or Metro 1.6.0's compiler plugin not found")
+					}
+					args := []string{"-nowarn", "-jvm-target", "17", "-Xcompanion-blocks", "-Xplugin=" + plugin, "-module-name", "lib", "-cp", rt, "-d", libOut}
+					for _, k := range slices.Sorted(maps.Keys(options)) {
+						args = append(args, "-P", "plugin:"+MetroPluginID+":"+k+"="+options[k])
+					}
+					if out, err := compileKotlinc(t, kotlinc, nil, append(args, libFile)...); err != nil {
+						t.Fatalf("kotlinc lib: %v\n%s", err, out)
+					}
+				} else {
+					opts := Options{OutDir: libOut, Jobs: 1, ClassPath: []string{lib, rt}, ModuleName: "lib", Metro: true, MetroOptions: options, Features: features, JVMTarget: "17"}
+					if err := Compile([]string{libFile}, opts); err != nil {
+						t.Fatalf("compile lib: %v", err)
+					}
+				}
+				opts := Options{OutDir: appOut, Jobs: 1, ClassPath: []string{lib, rt, libOut}, ModuleName: "app", Metro: true, MetroOptions: options, Features: features, JVMTarget: "17"}
+				if err := Compile([]string{appFile}, opts); err != nil {
+					t.Fatalf("compile app: %v", err)
+				}
+				cp := strings.Join([]string{appOut, libOut, rt, lib}, string(os.PathListSeparator))
+				out, err := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", cp, "app.MainKt").CombinedOutput()
+				if err != nil {
+					t.Fatalf("java: %v\n%s", err, out)
+				}
+				if string(out) != want {
+					t.Errorf("got %q, want %q", out, want)
+				}
+			})
+		}
+	}
+	for name, tc := range map[string]struct {
+		options  map[string]string
+		features langfeat.Set
+		msg      string
+	}{
+		"without companion blocks": {map[string]string{"companion-mode": "companion-block", "generate-classes-in-ir": "true"}, 0,
+			"companion-mode=companion-block requires -Xcompanion-blocks or -Xcompanion-blocks-and-extensions."},
+		"without classes in IR": {map[string]string{"companion-mode": "COMPATIBILITY"}, features,
+			"companion-mode=compatibility requires generate-classes-in-ir=true."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "a.kt")
+			os.WriteFile(file, []byte(header+"@DependencyGraph interface G\n"), 0o644)
+			err := Compile([]string{file}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib, rt}, Metro: true, MetroOptions: tc.options, Features: tc.features, JVMTarget: "17"})
+			if err == nil || !strings.Contains(err.Error(), tc.msg) {
+				t.Errorf("got %v, want %s", err, tc.msg)
 			}
 		})
 	}
