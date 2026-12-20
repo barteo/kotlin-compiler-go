@@ -791,6 +791,18 @@ fun test() {
     baz<String>(1)
 }
 `, Options{}, []string{"11:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "12:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "13:ARGUMENT_TYPE_MISMATCH", "13:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "14:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		// A lambda for a variable whose function-typed bounds are one
+		// shape, one of them suspend, is suspend: it takes the Int as
+		// it, which isn't unresolved
+		// (postponedArgumentsAnalysis/suspendFunctionsAfter.kt).
+		{"lambda for suspend and plain function-typed bounds", `
+fun <K> id(x: K): K = x
+fun <T : suspend (Int) -> Unit, K : T> takeSuspend(x: T, y: K) = x
+fun main() {
+    val x1: suspend (Int) -> Unit = takeSuspend(id { it }, { x -> x })
+    val x2: (Int) -> Unit = takeSuspend(id { it }, { x -> x })
+}
+`, Options{}, []string{"6:ARGUMENT_TYPE_MISMATCH", "6:INITIALIZER_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

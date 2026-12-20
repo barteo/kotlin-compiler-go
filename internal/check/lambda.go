@@ -5203,6 +5203,11 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 				want = u
 			}
 		}
+		if want.K == types.Invalid && !l.Anon && l.Ref == nil {
+			if u, ok := s.suspendBoundHint(pt); ok {
+				want = u
+			}
+		}
 		n := len(c.errs)
 		lt := c.lambda(l, want)
 		if pt.K != types.TypeVar || l.Ref == nil {
