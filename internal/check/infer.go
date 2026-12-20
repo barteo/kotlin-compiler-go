@@ -1863,6 +1863,22 @@ func (s *system) fix(tv *tvar) {
 		tv.uninferred = true
 		val = types.InvalidType
 	}
+	if ls := s.uninferredResultLambdas(tv); len(ls) > 0 {
+		// A lambda passed for it whose result has a variable that isn't
+		// inferred, id { emptyList() }: K2's variable of the lambda's
+		// return type, which isn't inferred either, is reported at the
+		// lambda as an uninferred implicit parameter, and leaves the
+		// variable uninferred where nothing else bounds it
+		// (collectionLiterals/multipleOverloads/lambdaInCL.kt).
+		for _, l := range ls {
+			s.errs = append(s.errs, inferError{syntax.StartPos(l), "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for implicit value parameter 'it'. Specify it explicitly."})
+		}
+		if !tv.uninferred && s.errorLambdaVar(tv, map[*tvar]bool{}) {
+			s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+			tv.uninferred = true
+			val = types.InvalidType
+		}
+	}
 	if !tv.uninferred && val.K != types.Invalid && len(tv.lits) == 0 && len(lowers) > 0 && !slices.ContainsFunc(lowers, func(l types.Type) bool {
 		return !l.Has(func(u types.Type) bool { return u.K == types.Invalid && !reportedError(u) })
 	}) && c.inUninferredRecv() {
@@ -1883,6 +1899,9 @@ func (s *system) fix(tv *tvar) {
 	tv.approx = captured
 	if s.vals == nil {
 		s.vals = types.Subst{}
+	}
+	if tv.uninferred && val.K == types.Invalid && !val.D {
+		val = uninferredType
 	}
 	s.vals[tv.v] = types.Arg{T: val}
 	if val.K == types.Invalid {
@@ -3064,6 +3083,78 @@ func (c *Checker) finishUninformedPartials(partials []*system) bool {
 		s.finish()
 	}
 	return true
+}
+
+// finishImproperPartials completes on their own the systems of
+// partials, the generic calls passed to ambiguous call x, if one of them
+// has a variable that only other variables constrain, and reports
+// whether the type ts gives such an argument then has an error in it,
+// of a variable that isn't inferred. It leaves them as they are, and
+// reports false, if one of them has lambdas not checked yet, literals or
+// simple names that the call's candidate would resolve.
+func (c *Checker) finishImproperPartials(x *syntax.Call, ts []types.Type, partials []*system) bool {
+	if !slices.ContainsFunc(partials, (*system).improper) ||
+		slices.ContainsFunc(partials, func(s *system) bool { return len(s.lambdas) > 0 || len(s.csrAtoms) > 0 || len(s.clAtoms) > 0 }) {
+		return false
+	}
+	for _, s := range partials {
+		s.finish()
+	}
+	for i, a := range x.Args {
+		if !isCallArg(a) {
+			continue
+		}
+		t := ts[i]
+		for _, s := range partials {
+			t = s.apply(t)
+		}
+		if t.HasVars() || t.Has(func(u types.Type) bool { return u.K == types.Invalid }) {
+			return true
+		}
+	}
+	return false
+}
+
+// improper reports whether the system has a variable that no proper
+// type constrains but its declared bounds, only other variables: T of
+// of({ LambdaCollection() }), whose lambda's call's variable is T's
+// alone.
+func (s *system) improper() bool {
+	return slices.ContainsFunc(s.vars, func(tv *tvar) bool {
+		return !tv.fixed && len(tv.lits) == 0 && !tv.star && !tv.synth && !tv.selectUp && !tv.throwUp &&
+			!slices.ContainsFunc(tv.lower, s.proper) &&
+			!slices.ContainsFunc(tv.upper, func(u types.Type) bool { return !slices.Contains(tv.declUp, u) && s.proper(u) })
+	})
+}
+
+// uninferredResultLambdas returns the lambdas passed for tv, a variable
+// whose one lower bound is a lambda's function type, if that type's
+// result has a variable of s that wasn't inferred: the lambda of id {
+// emptyList() }, whose E is the result's.
+func (s *system) uninferredResultLambdas(tv *tvar) []*syntax.Lambda {
+	if len(tv.lower) != 1 || !tv.lower[0].IsFunc() {
+		return nil
+	}
+	ret := tv.lower[0].A.Get(tv.lower[0].A.Len() - 1).T
+	if !ret.Has(func(u types.Type) bool {
+		if isUninferred(u) {
+			return true
+		}
+		if u.K != types.TypeVar {
+			return false
+		}
+		o := s.byVar[u.Param()]
+		return o != nil && o != tv && o.uninferred
+	}) {
+		return nil
+	}
+	var ls []*syntax.Lambda
+	for _, a := range tv.args {
+		if l, ok := a.(*syntax.Lambda); ok && l.Ref == nil {
+			ls = append(ls, l)
+		}
+	}
+	return ls
 }
 
 // errorLambdaArg reports whether tv, to be fixed to val, a function type

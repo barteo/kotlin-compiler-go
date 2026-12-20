@@ -2543,6 +2543,17 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(match), name, strings.Join(names, ", "))
 				c.ambiguousLambdas(x)
 				return types.InvalidType
+			} else if c.finishImproperPartials(x, ts, partials) {
+				// As K2, which completes an ambiguous call's generic
+				// arguments on their own and doesn't report the ambiguity
+				// when one of them is then an error: of what only its
+				// lambda's result would infer, f1(of({ LambdaCollection()
+				// })) of f1(LambdaCollection<Int>) and
+				// f1(LambdaCollection<String>), which reports of's and the
+				// lambda's call's variables uninferred
+				// (collectionLiterals/multipleOverloads/lambdaInCL.kt).
+				c.ambiguousLambdas(x)
+				return types.InvalidType
 			} else {
 				c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take (%s)", len(match), name, strings.Join(names, ", "))
 				c.ambiguities++

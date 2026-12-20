@@ -453,13 +453,6 @@ own tests.
     `kotlinc` reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
   - A callable reference in a literal for a type variable bounded by a
     fun interface isn't resolved by that bound.
-  - An overloaded call whose argument leaves a variable uninferred
-    through a lambda, `f1(LambdaCollection.of({ LambdaCollection() }))`
-    or `f1([{ LambdaCollection() }])` of `f1(LambdaCollection<Int>)` and
-    `f1(LambdaCollection<String>)`, is `OVERLOAD_RESOLUTION_AMBIGUITY`.
-    `kotlinc` reports the argument's `CANNOT_INFER_PARAMETER_TYPE` (and
-    a literal's lambda's `CANNOT_INFER_IT_PARAMETER_TYPE`), in place of
-    the ambiguity for a call that isn't a literal.
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
