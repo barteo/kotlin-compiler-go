@@ -398,6 +398,34 @@ fun test(x: () -> Nothing?, u: F<Nothing?>, v: F<Unit>) {
     val e: Int = c
 }
 `, Options{}, []string{"10:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "11:INITIALIZER_TYPE_MISMATCH"}},
+		// A call that a builder's smart-cast value, an X & B, fixes to
+		// the intersection is uninferred with the builder's X, as K2
+		// infers it with the builder's (intersectionExpectedTypes.kt).
+		{"call fixed to an intersection with a builder's variable", `
+interface B
+fun <T> two(x: T, y: T) {}
+fun <T> one(x: T) {}
+class Box<U> { fun put(x: U) {}; fun get(): U = null!! }
+fun <X> buildBox(block: Box<X>.() -> Unit): X = null!!
+fun f() {
+    buildBox {
+        val x = get()
+        x as B
+        two(unres, x)
+    }
+    buildBox {
+        val x = get()
+        x as B
+        one(x)
+    }
+    val n: Int = buildBox {
+        val x = get()
+        x as B
+        one(x)
+        put(1)
+    }
+}
+`, Options{}, []string{"8:CANNOT_INFER_PARAMETER_TYPE", "11:CANNOT_INFER_PARAMETER_TYPE", "11:UNRESOLVED_REFERENCE", "13:CANNOT_INFER_PARAMETER_TYPE", "16:CANNOT_INFER_PARAMETER_TYPE"}},
 		// The capture of an argument's call's in K, below the out X that
 		// the stubs' common supertype makes the outer call's variable, is
 		// K2's contradiction of the outer call, TYPE_MISMATCH, with K

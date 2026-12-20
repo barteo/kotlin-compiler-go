@@ -460,10 +460,6 @@ own tests.
     `kotlinc` reports the argument's `CANNOT_INFER_PARAMETER_TYPE` (and
     a literal's lambda's `CANNOT_INFER_IT_PARAMETER_TYPE`), in place of
     the ambiguity for a call that isn't a literal.
-  - A literal passed with a builder's smart-cast value,
-    `expectThroughTV([42], x)` after `x as B` of `x = get()`, reports
-    the literal unresolved, but not the call's uninferred variable
-    (`CANNOT_INFER_PARAMETER_TYPE`).
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`

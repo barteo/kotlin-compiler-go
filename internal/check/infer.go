@@ -2291,6 +2291,7 @@ func (s *system) finish() {
 			s.resolveCLAtoms()
 			s.complete()
 		}
+		s.deferStubIntersections()
 	}
 	// A fixup may add errors and fixups of its own, as the one that writes
 	// the results of a builder's lambda does (see pclaSession): they are
@@ -2312,6 +2313,43 @@ func (s *system) finish() {
 	}
 	report()
 	s.c.pclaPostpone(s)
+}
+
+// deferStubIntersections has the variables of s, a call that didn't
+// join a builder's run, that were fixed to an intersection with one of
+// the builder's variables, as T of one(x) for an x as B smart cast from
+// an X, reported uninferred if the builder's variable is: K2 infers the
+// call with the builder's, as it doesn't fix a variable to a type with
+// one not yet inferred.
+func (s *system) deferStubIntersections() {
+	c := s.c
+	if len(c.stubs) == 0 || c.pclaRun() == nil {
+		return
+	}
+	for _, tv := range s.vars {
+		a, ok := s.vals[tv.v]
+		if !tv.fixed || !ok || !a.T.IsIntersection() {
+			continue
+		}
+		var stubs []*types.TypeParamSym
+		for _, b := range a.T.Param().Bounds {
+			if b.K == types.TypeVar && c.stubs[b.Param()] != nil {
+				stubs = append(stubs, b.Param())
+			}
+		}
+		if len(stubs) == 0 {
+			continue
+		}
+		pos, name := tv.pos, tv.v.Name
+		c.pclaDefer(func(sub types.Subst) {
+			for _, v := range stubs {
+				if a, ok := sub[v]; ok && a.T.K == types.Invalid {
+					c.errorf(pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", name)
+					return
+				}
+			}
+		})
+	}
 }
 
 // final returns t with all variables replaced: those that could not be
