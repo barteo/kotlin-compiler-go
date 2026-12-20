@@ -1186,6 +1186,9 @@ func (c *Checker) typeArgs(x *syntax.Call) []types.Type {
 	if x.TypeArgs == nil {
 		return nil
 	}
+	if ts, ok := c.callTypeArgs[x]; ok && x == c.retypeArgs {
+		return ts
+	}
 	ts := make([]types.Type, len(x.TypeArgs))
 	for i, a := range x.TypeArgs {
 		if a.Variance != types.Inv {
@@ -1502,6 +1505,73 @@ func (c *Checker) uninferredArgs(x *syntax.Call) {
 			c.errorf(calleePos(y), "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", p.Name)
 		}
 	}
+}
+
+// wrongCountFallback returns the one candidate of byArity without type
+// parameters, of a call x given type arguments that the candidates ok
+// take, which K2 keeps as a candidate, one with the wrong number of type
+// arguments: if none of ok applies, it calls it (see resolveWrongCount).
+// Only for a call of a function without lambdas, not inferred with
+// another call.
+func wrongCountFallback(x *syntax.Call, byArity, ok []callee, sink *system) (callee, bool) {
+	if len(ok) == 0 || len(ok) == len(byArity) || sink != nil || x.Ctor != nil || hasLambda(x.Args) {
+		return callee{}, false
+	}
+	var fb []callee
+	for _, cl := range byArity {
+		if len(cl.tparams) == 0 && !cl.f.Hidden {
+			fb = append(fb, cl)
+		}
+	}
+	if len(fb) != 1 {
+		return callee{}, false
+	}
+	return fb[0], true
+}
+
+// resolveWrongCount resolves call x, of the function name, to the
+// candidates ok, which take its type arguments, and, if none of them
+// applies to its arguments, to fb, which takes no type arguments, as K2
+// does: all being inapplicable, the one without type parameters is the
+// most specific. bar<Int>("") of fun <T> bar(x: T) and fun bar(a: Any)
+// calls bar(Any), WRONG_NUMBER_OF_TYPE_ARGUMENTS, and so does a call
+// whose @NoInfer parameter doesn't take the argument
+// (annotationsForResolve/noInferAnnotation.kt).
+func (c *Checker) resolveWrongCount(x *syntax.Call, name string, ok []callee, fb callee, want types.Type) types.Type {
+	n := len(c.errs)
+	saved := c.retypeArgs
+	c.retypeArgs = x
+	defer func() { c.retypeArgs = saved }()
+	t := c.resolve1(x, ok, want, nil)
+	if !c.argMismatchSince(n, x) {
+		return t
+	}
+	c.errs = c.errs[:n]
+	c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for '%s'", name)
+	targs := x.TypeArgs
+	x.TypeArgs = nil
+	t = c.resolve1(x, []callee{fb}, want, nil)
+	x.TypeArgs = targs
+	return t
+}
+
+// argMismatchSince reports whether the errors since the first n are of
+// call x's candidates not taking its arguments: a mismatch at the call
+// or one of its arguments, or none applicable.
+func (c *Checker) argMismatchSince(n int, x *syntax.Call) bool {
+	at := map[syntax.Pos]bool{x.P: true, calleePos(x): true}
+	for _, a := range x.Args {
+		at[a.Pos()], at[syntax.StartPos(a)] = true, true
+	}
+	for _, e := range c.errs[n:] {
+		switch e.Name {
+		case "ARGUMENT_TYPE_MISMATCH", "TYPE_MISMATCH", "NONE_APPLICABLE", "INAPPLICABLE_CANDIDATE":
+			if at[e.Pos] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func countArgs(n int) string {
@@ -1956,6 +2026,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			if len(cl.tparams) == len(targs) {
 				ok = append(ok, cl)
 			}
+		}
+		if fb, try := wrongCountFallback(x, byArity, ok, sink); try && x != c.retypeArgs {
+			return c.resolveWrongCount(x, name, ok, fb, want)
 		}
 		if len(ok) == 0 && len(byArity) > 1 && !slices.ContainsFunc(byArity, func(cl callee) bool { return len(cl.tparams) > 0 }) {
 			// As K2, none of the candidates, which take no type

@@ -771,6 +771,26 @@ fun bar(s: String) {
 }
 `, Options{}, []string{"10:RETURN_NOT_ALLOWED", "4:RETURN_NOT_ALLOWED", "4:RETURN_TYPE_MISMATCH", "5:RETURN_NOT_ALLOWED", "6:RETURN_NOT_ALLOWED", "6:RETURN_TYPE_MISMATCH",
 			"7:RETURN_NOT_ALLOWED", "8:RETURN_NOT_ALLOWED", "8:RETURN_TYPE_MISMATCH", "9:RETURN_NOT_ALLOWED", "9:RETURN_TYPE_MISMATCH"}},
+		// Of overloads given type arguments that only the generic ones
+		// take, none applying to the arguments, the one without type
+		// parameters is called: WRONG_NUMBER_OF_TYPE_ARGUMENTS
+		// (inference/annotationsForResolve/noInferAnnotation.kt).
+		{"a call's type arguments only inapplicable candidates take", `
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+fun <T> foo(x: @kotlin.internal.NoInfer T) {}
+fun foo(a: Any) {}
+fun <T> bar(x: T) {}
+fun bar(a: Any) {}
+fun <T> baz(x: @kotlin.internal.NoInfer T) {}
+fun baz(a: Int) {}
+fun test() {
+    foo<String>("")
+    foo<Int>("")
+    bar<Int>("")
+    baz<Int>("")
+    baz<String>(1)
+}
+`, Options{}, []string{"11:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "12:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "13:ARGUMENT_TYPE_MISMATCH", "13:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "14:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
