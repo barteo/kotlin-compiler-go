@@ -579,17 +579,11 @@ own tests.
   - The experimental features `ExpectRefinement` and
     `DirectJavaActualization` can't be turned on.
 
-  Context-sensitive resolution differs from `kotlinc`'s in these
-  shapes (the conformance tests' gaps are listed in `bench/results/`):
-  - In an `if` or a `when` without an expected type, a name resolves by
-    the types of the branches before its own, `Right` of
-    `if (b) MySealed.Left else Right`, but not by those after it.
-  - A `+=` whose `plusAssign` takes a generic call with a name that
-    resolves to nothing, `listOfSets += setOf(A)` of a
-    `MutableList<Set<E>>`, reports `CANNOT_INFER_PARAMETER_TYPE` on
-    the call; `kotlinc` tries `listOfSets = listOfSets + setOf(A)`
-    then, and reports `VAL_REASSIGNMENT` and
-    `ASSIGNMENT_TYPE_MISMATCH`.
+  Context-sensitive resolution differs from `kotlinc`'s in one shape
+  (the conformance tests' gaps are listed in `bench/results/`): in an
+  `if` or a `when` without an expected type, a name resolves by the
+  types of the branches before its own, `Right` of
+  `if (b) MySealed.Left else Right`, but not by those after it.
 
   Explicit context arguments are evaluated in the order written, except
   that in a call of an inline function of the program being compiled

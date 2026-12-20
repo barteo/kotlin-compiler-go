@@ -2511,6 +2511,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				// error, that of a generic call nothing infers:
 				// foo(emptyList()) of foo(Int) and foo(String).
 				if len(match) > 0 {
+					c.hiddenAmbiguities++
 					c.ambiguousLambdas(x)
 				}
 				return types.InvalidType
@@ -2532,6 +2533,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				// generic argument call, foo(id(X)) of foo(MyEnum1) and
 				// foo(MyEnum2): as in K2, the name resolves to nothing,
 				// not the call to several candidates.
+				c.hiddenAmbiguities++
 			} else if c.refArgFailsAll(x, len(match), func(k, i int) types.Type { return match[k].sys.apply(match[k].params[i]) }) {
 				c.ambiguousLambdas(x)
 				return types.InvalidType
@@ -2552,6 +2554,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				// f1(LambdaCollection<String>), which reports of's and the
 				// lambda's call's variables uninferred
 				// (collectionLiterals/multipleOverloads/lambdaInCL.kt).
+				c.hiddenAmbiguities++
 				c.ambiguousLambdas(x)
 				return types.InvalidType
 			} else {

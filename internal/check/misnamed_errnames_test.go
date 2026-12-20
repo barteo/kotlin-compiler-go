@@ -888,6 +888,30 @@ fun test() {
 			"7:CANNOT_INFER_PARAMETER_TYPE", "8:CANNOT_INFER_IT_PARAMETER_TYPE", "8:CANNOT_INFER_PARAMETER_TYPE",
 			"8:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_IT_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE",
 			"9:CANNOT_INFER_PARAMETER_TYPE"}},
+		// x += v for a val MutableList<Set<E>> x, whose plusAssign of an
+		// element and of a collection both take v's Set, an ambiguity K2
+		// doesn't report where v's type is an error: it takes
+		// x = x + v, whose plus of a collection is more specific, and
+		// reports the reassignment and its mismatch
+		// (contextSensitiveResolutionUsingExpectedType/
+		// alignmentWithCollectionLiterals/kt83304mutableCollectionOperators.kt).
+		{"+= whose plusAssign is ambiguous through an error argument", `
+enum class Something { A, B }
+fun test() {
+    val l = mutableListOf<Set<Something>>()
+    l += setOf(A)
+    var m = mutableListOf<Set<Something>>()
+    m += setOf(A)
+    l += setOf(undefined)
+    l += emptySet()
+    l += setOf()
+    val n = mutableListOf<Something>()
+    n += listOf(A)
+}
+`, Options{Features: langfeat.Set(0).With(langfeat.ContextSensitiveResolutionUsingExpectedType, true)}, []string{
+			"10:ASSIGNMENT_TYPE_MISMATCH", "10:VAL_REASSIGNMENT", "5:ASSIGNMENT_TYPE_MISMATCH", "5:UNRESOLVED_REFERENCE",
+			"5:VAL_REASSIGNMENT", "7:ASSIGNMENT_TYPE_MISMATCH", "7:UNRESOLVED_REFERENCE", "8:ASSIGNMENT_TYPE_MISMATCH",
+			"8:UNRESOLVED_REFERENCE", "8:VAL_REASSIGNMENT", "9:ASSIGNMENT_TYPE_MISMATCH", "9:VAL_REASSIGNMENT"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
