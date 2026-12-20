@@ -1825,6 +1825,18 @@ func (s *system) fix(tv *tvar) {
 		tv.uninferred = true
 		val = types.InvalidType
 	}
+	if !tv.uninferred && val.K != types.Invalid && len(tv.lits) == 0 && len(lowers) > 0 && !slices.ContainsFunc(lowers, func(l types.Type) bool {
+		return !l.Has(func(u types.Type) bool { return u.K == types.Invalid && !reportedError(u) })
+	}) && c.inUninferredRecv() {
+		// Bounded only by the type of a parameter of a lambda whose
+		// receiver's variable its call couldn't infer, it of b { }
+		// for a fun <R> b(lambda: R.(List<R>) -> Unit): K2's types of
+		// the uninferred R, which leave it uninferred too, T of
+		// it.extension() (stubTypeReceiverRestriction.kt).
+		s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+		tv.uninferred = true
+		val = types.InvalidType
+	}
 	if !s.onlyInputOK(tv, val) {
 		s.errs = append(s.errs, inferError{tv.pos, "TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "type inference failed. The value of the type parameter '" + tv.v.Name +
 			"' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly."})

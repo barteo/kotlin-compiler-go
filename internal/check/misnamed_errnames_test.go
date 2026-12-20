@@ -685,6 +685,19 @@ fun f() {
     val b = setOf(foo7()).contains(::Foo7)
 }
 `, Options{}, []string{"5:CANNOT_INFER_PARAMETER_TYPE", "5:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "6:CANNOT_INFER_PARAMETER_TYPE", "6:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR"}},
+		{"calls on a parameter of a lambda of an uninferred receiver", `
+fun <R> b(lambda: R.(List<R>) -> Unit) {}
+fun <T> T.extension() {}
+fun <T> id(t: T): T = t
+val <T> T.genericLambda: T.((T) -> Unit) -> Unit get() = {}
+fun f() {
+    b {
+        id(it)
+        it.extension()
+        genericLambda { it.extension() }
+    }
+}
+`, Options{}, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "10:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "7:CANNOT_INFER_PARAMETER_TYPE", "7:CANNOT_INFER_RECEIVER_PARAMETER_TYPE", "8:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
