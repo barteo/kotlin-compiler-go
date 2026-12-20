@@ -45,7 +45,10 @@ type File struct {
 	// that holds its top-level declarations, Facade__FileKt, whose
 	// non-private ones Facade, the multi-file class, calls. Others call
 	// them through Facade, and the private ones in the file directly.
-	Part    string
+	Part string
+	// Common is set by the checker on a file of a common
+	// (multiplatform) fragment.
+	Common  bool
 	Imports []*Import
 	Decls   []Decl
 	// Expects are the file's expect declarations. kc compiles for the

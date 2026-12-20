@@ -2,19 +2,37 @@ package driver
 
 import (
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"testing"
 
+	"github.com/barteo/kotlin-compiler-go/internal/check"
 	"github.com/barteo/kotlin-compiler-go/internal/metadump"
 )
 
 // TestMetadataDump compiles testdata/metadata/ with kotlinc and kc and
 // compares the Kotlin metadata both write, as bench/metadump prints it:
-// the typealiases types are written as, and the annotations on types and
-// type parameters, among the rest. kotlinc 2.5 compiles with
-// -jvm-default=enable.
+// the typealiases types are written as, the annotations on types and
+// type parameters, and local and anonymous classes, among the rest.
 func TestMetadataDump(t *testing.T) {
+	compareMetadata(t, "../../testdata/metadata", nil, Options{})
+}
+
+// TestMetadataDumpCommon compares the metadata of a multiplatform
+// module's common and platform sources, testdata/metadata-common/'s
+// common.kt and jvm.kt.
+func TestMetadataDumpCommon(t *testing.T) {
+	dir := "../../testdata/metadata-common"
+	common := filepath.Join(dir, "common.kt")
+	fragments := []check.Fragment{{Name: "common", Paths: []string{filepath.Clean(common)}}, {Name: "platform", Refines: []string{"common"}, Rest: true}}
+	compareMetadata(t, dir, []string{"-Xmulti-platform", "-Xcommon-sources=" + common}, Options{MultiPlatform: true, Fragments: fragments})
+}
+
+// compareMetadata compiles the sources in dir with kotlinc, given
+// kotlincArgs, and with kc, given opts, and requires the same metadata
+// lines of both. kotlinc 2.5 compiles with -jvm-default=enable.
+func compareMetadata(t *testing.T, dir string, kotlincArgs []string, opts Options) {
 	lib := stdlib()
 	if lib == "" {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
@@ -23,12 +41,14 @@ func TestMetadataDump(t *testing.T) {
 	if err != nil {
 		t.Skip("kotlinc not found on PATH")
 	}
-	srcs := sources(t, "../../testdata/metadata")
+	srcs := sources(t, dir)
 	kotlincOut, kcOut := t.TempDir(), t.TempDir()
-	if out, err := compileKotlinc(t, kotlinc, nil, append([]string{"-nowarn", "-d", kotlincOut}, srcs...)...); err != nil {
+	args := append(append([]string{"-nowarn", "-d", kotlincOut}, kotlincArgs...), srcs...)
+	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc: %v\n%s", err, out)
 	}
-	if err := Compile(srcs, Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: kcOut, JVMDefaultCompat: true}); err != nil {
+	opts.Jobs, opts.ClassPath, opts.OutDir, opts.JVMDefaultCompat = runtime.NumCPU(), []string{lib}, kcOut, true
+	if err := Compile(srcs, opts); err != nil {
 		t.Fatalf("compile: %v", err)
 	}
 	want, err := metadump.Dir(kotlincOut)
@@ -49,7 +69,7 @@ func TestMetadataDump(t *testing.T) {
 			t.Errorf("only kc writes:\n%s", l)
 		}
 	}
-	if len(want) < 50 {
+	if len(want) < 20 {
 		t.Errorf("compared only %d lines", len(want))
 	}
 }

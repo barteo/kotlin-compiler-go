@@ -65,15 +65,26 @@ func (g *gen) writeMetadata() {
 			}
 			g.annotateMeta(c, h)
 		}
-		if cd.Local {
-			// The serialization plugin's companion and $serializer.
-			for _, m := range cd.Members {
-				if nd, ok := m.(*syntax.ClassDecl); ok && nd.Sym != nil && (nd.Synthetic || nd.Generated) {
-					visit(nd)
-				}
+		// Its nested classes, which are no members of g.file.Anon:
+		// inner classes and the serialization plugin's companion and
+		// $serializer.
+		for _, m := range cd.Members {
+			if nd, ok := m.(*syntax.ClassDecl); ok && nd.Sym != nil {
+				visit(nd)
 			}
 		}
 	}
+}
+
+// inLocalClass reports whether cls is nested, at any depth, in a local
+// class or an object expression's class.
+func inLocalClass(cls *types.ClassSym) bool {
+	for o := cls.Outer; o != nil; o = o.Outer {
+		if o.Local || o.Anonymous {
+			return true
+		}
+	}
+	return false
 }
 
 // publicABI reports whether d is the class of an object expression in an inline function that other modules copy.
@@ -217,8 +228,9 @@ func classID(c *types.ClassSym) string {
 		return c.KotlinName
 	case c.Func:
 		return "kotlin/Function" + strconv.Itoa(len(c.TypeParams)-1)
-	case c.Local && !c.Anonymous:
-		// Its JVM name, whose '$'s mark it local, also in a class.
+	case c.Local || c.Anonymous:
+		// Its JVM name, whose '$'s mark it local, also in a class:
+		// an object expression's is Outer$prop$1.
 		return c.Name
 	case c.Outer != nil:
 		// The simple name, which may start with $: Point$$serializer's
@@ -349,7 +361,10 @@ func (s *metaScope) typ(t types.Type) *kmeta.Type {
 			if t.A != nil {
 				oargs = t.A.List[n:]
 			}
-			kt.Outer = s.typ(types.GenericType(t.C.Outer, oargs))
+			if !inLocalClass(t.C) {
+				// kotlinc writes none for an inner class of a local class.
+				kt.Outer = s.typ(types.GenericType(t.C.Outer, oargs))
+			}
 			if t.A != nil {
 				t.A = types.MakeArgs(t.A.List[:n])
 			}
@@ -1073,9 +1088,9 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		c.Name = cls.Name
 	case inEnumEntry(cls):
 		c.Flags = kmeta.MakeClassFlags(annotated(cd.AllAnnotations(), all), kmeta.Local, mod, kind)
-	case cls.Outer != nil && cls.Outer.Local && (cd.Synthetic || cd.Generated):
-		// The serialization plugin's companion and $serializer of a local
-		// class, local too.
+	case inLocalClass(cls):
+		// A class nested in a local class, such as the serialization
+		// plugin's companion and $serializer of one, is local too.
 		c.Flags = kmeta.MakeClassFlags(annotated(cd.Annotations, all), kmeta.Local, mod, kind)
 	}
 	if cd.Data {
@@ -1185,7 +1200,12 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 	} else if cls.FullValue && cls.Final {
 		c.Funcs = append(c.Funcs, objectMembersMeta(cd, nil)...)
 	}
-	if cls.Value {
+	switch {
+	case cls.Value && g.file.Common:
+		// In common sources, kotlinc writes the instance methods'
+		// signatures, not the static -impl ones.
+		c.Funcs = append(c.Funcs, objectMembersMeta(cd, nil)...)
+	case cls.Value:
 		c.Funcs = append(c.Funcs, objectMembersMeta(cd, &cls.Underlying.Type)...)
 	}
 	for _, dl := range cd.Delegated {
