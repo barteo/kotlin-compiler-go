@@ -1058,13 +1058,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `private fun f(b: Boolean) = if (b) 1 else ""`, erases to the
   intersection's first type (here `Comparable`), where kotlinc erases it
   to `Object`.
-- K2's compatibility resolution isn't done: of the functions of an
-  inner scope, as an object's members, a candidate whose variable is
-  inferred into an empty intersection
-  (`INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING`) is chosen,
-  with the warning, where K2 goes on to the outer scopes and calls a
-  candidate there that infers without one. Where none does, both choose
-  the first, with the warning.
+- A generic candidate of an inner level of scope that doesn't apply once
+  its type variables are inferred, out of its bounds or into an empty
+  intersection (`INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING`),
+  gives way to an outer level's that does, as in K2's tower and its
+  compatibility resolution, between a class's members and the objects in
+  scope and top-level functions, a local function and top-level ones,
+  and a receiver's members and its extensions, but is decided before the
+  call's lambdas are checked: a candidate that only a lambda argument
+  makes inapplicable keeps the call. Where no outer candidate infers
+  without the empty intersection, both choose the first, with the
+  warning.
 - Variables are fixed in K2's readiness order, but their constraints
   are bounds without K2's kinds and origins: an invariant argument is
   two bounds rather than an equality, and of the origins only declared
