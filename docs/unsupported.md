@@ -1345,6 +1345,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
     command line shows it: the tests also mark its second range, the
     arguments after one that always jumps, which can be on a later
     line (`deadCode/commentsInDeadCode.kt`).
+  - `ARGUMENT_TYPE_MISMATCH` at a class's declaration, of its `this`
+    that a lambda called where it is written, `{ data: Int -> }()`,
+    takes as its first argument: the command line reports it there,
+    where the tests, whose framework leaves out diagnostics with no
+    source of their own, don't
+    (`diagnostics/instanceAccessBeforeSuperCallErrorOnRed.kt`).
   - An error that `@Suppress` names but that leaves code the backend
     can't generate, which `kc` reports all the same, with
     `ERROR_SUPPRESSION` on the name: `UNRESOLVED_REFERENCE`, named by a
@@ -1354,16 +1360,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
     (`coercionToUnit/coercionToUnitWithNothingType.kt`). The diagnostics
     tests stop at the frontend.
 - A few errors `kc` reports on the line kotlinc does, under another
-  name, where K2's choice follows from its inference order or its
-  tower of candidates: a lambda passed to a secondary constructor's
-  `this(...)` call with a syntax error after it, which K2 takes the
-  class's `this` as the argument of
-  (`instanceAccessBeforeSuperCallErrorOnRed.kt`); and lambdas that are
-  `suspend` by one of their variable's function-typed bounds, passed
-  for `K : T` of `<T : (Int) -> Unit, K : T>`, which K2 analyzes
-  before it fixes `T`, so that their type is `T`'s and out of its
-  bound (`UPPER_BOUND_VIOLATED`), where `kc` fixes `T` first and
-  reports the call's result
+  name, where K2's choice follows from its inference order: lambdas
+  that are `suspend` by one of their variable's function-typed bounds,
+  passed for `K : T` of `<T : (Int) -> Unit, K : T>` with another
+  call, `id { it }`, for `T`, which K2 analyzes before it fixes `T`, so
+  that their type is `T`'s and out of its bound
+  (`UPPER_BOUND_VIOLATED`), where `kc` fixes `T` first and reports the
+  call's result
   (`postponedArgumentsAnalysis/suspendFunctionsAfter.kt`).
 
 **Classes and members**
