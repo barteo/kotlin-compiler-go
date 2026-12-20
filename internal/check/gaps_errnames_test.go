@@ -381,6 +381,23 @@ val a = listOf(1).map(::b)
 fun b(x: Int) = a.size + x
 `, Options{}, []string{"2:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "3:CANNOT_INFER_PARAMETER_TYPE", "3:INAPPLICABLE_CANDIDATE",
 			"4:CANNOT_INFER_PARAMETER_TYPE", "4:INAPPLICABLE_CANDIDATE", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "5:UNRESOLVED_REFERENCE"}},
+		// A typealias constructor whose expansion's projected argument
+		// is the bound of another type parameter is K2's inapplicable
+		// substituted constructor, whose variables aren't inferred
+		// (typealias/typeAliasConstructorCrazyProjections.kt); one
+		// within the bound only the projection's error.
+		{"typealias constructor out of a captured bound", `
+class Bound<X, Y : X>(val x: X, val y: Y)
+typealias BOutIn<T> = Bound<out List<T>, in T>
+typealias BOut<T> = Bound<out List<T>, List<T>>
+typealias BIn<T> = Bound<in List<T>, List<T>>
+fun <T> lst(): List<T> = null!!
+val t1 = BOutIn(lst(), null!!)
+val t2 = BOut(lst<Int>(), lst<Int>())
+val t3 = BIn(lst<Int>(), lst<Int>())
+`, Options{}, []string{"7:CANNOT_INFER_PARAMETER_TYPE", "7:CANNOT_INFER_PARAMETER_TYPE", "7:CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR", "7:INAPPLICABLE_CANDIDATE",
+			"8:CANNOT_INFER_PARAMETER_TYPE", "8:CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR", "8:INAPPLICABLE_CANDIDATE",
+			"9:CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR"}},
 		// A member of a property whose inference is in progress, read
 		// through an implicit receiver, is unresolved, as K2 finds no
 		// member of the recursion's error type (regressions/Jet81.kt).

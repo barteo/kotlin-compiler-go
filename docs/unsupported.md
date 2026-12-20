@@ -1031,13 +1031,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   bound is a function type, `arrayOf<() -> Nothing?>().indexOf { }`,
   takes the lambda's own type, `() -> Unit`, for the variable, and the
   receiver is then a mismatch, where K2 joins the two (`() -> Unit?`,
-  `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` for `indexOf`). A typealias
-  constructor call whose expansion projects a bounded type parameter's
-  argument, `BOutIn(listOf(), null!!)` for `typealias BOutIn<T> =
-  Bound<out List<T>, in T>` and a `Bound<X, Y : X>`, is the projection's
-  error with its arguments' mismatches, where K2 reports its substituted
-  constructor `INAPPLICABLE_CANDIDATE`
-  (`typealias/typeAliasConstructorCrazyProjections.kt`).
+  `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` for `indexOf`).
 - `dynamic`, which only Kotlin/JS has, is `UNSUPPORTED` as in
   `kotlinc`'s JVM compiler. Of the calls on such a receiver, K2 checks
   only those of a simple name in an extension on `dynamic`, as `kc`
