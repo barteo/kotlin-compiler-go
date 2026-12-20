@@ -1359,15 +1359,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
     `kotlinc`'s JVM backend fails
     (`coercionToUnit/coercionToUnitWithNothingType.kt`). The diagnostics
     tests stop at the frontend.
-- A few errors `kc` reports on the line kotlinc does, under another
-  name, where K2's choice follows from its inference order: lambdas
-  that are `suspend` by one of their variable's function-typed bounds,
-  passed for `K : T` of `<T : (Int) -> Unit, K : T>` with another
-  call, `id { it }`, for `T`, which K2 analyzes before it fixes `T`, so
-  that their type is `T`'s and out of its bound
-  (`UPPER_BOUND_VIOLATED`), where `kc` fixes `T` first and reports the
-  call's result
-  (`postponedArgumentsAnalysis/suspendFunctionsAfter.kt`).
 
 **Classes and members**
 

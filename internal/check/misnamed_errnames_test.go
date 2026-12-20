@@ -795,14 +795,20 @@ fun test() {
 		// shape, one of them suspend, is suspend: it takes the Int as
 		// it, which isn't unresolved
 		// (postponedArgumentsAnalysis/suspendFunctionsAfter.kt).
+		//
+		// The variable is then fixed to the lambdas' suspend type, out of
+		// a declared bound that isn't suspend, UPPER_BOUND_VIOLATED, but
+		// within the expected type.
 		{"lambda for suspend and plain function-typed bounds", `
 fun <K> id(x: K): K = x
 fun <T : suspend (Int) -> Unit, K : T> takeSuspend(x: T, y: K) = x
+fun <T : (Int) -> Unit, K : T> takeSimpleFunction(x: T, y: K) = x
 fun main() {
     val x1: suspend (Int) -> Unit = takeSuspend(id { it }, { x -> x })
     val x2: (Int) -> Unit = takeSuspend(id { it }, { x -> x })
+    val x3: suspend (Int) -> Unit = takeSimpleFunction(id { it }, { x -> x })
 }
-`, Options{}, []string{"6:ARGUMENT_TYPE_MISMATCH", "6:INITIALIZER_TYPE_MISMATCH"}},
+`, Options{}, []string{"7:ARGUMENT_TYPE_MISMATCH", "7:INITIALIZER_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH", "8:UPPER_BOUND_VIOLATED"}},
 		// A generic extension's call whose receiver it can't take, the
 		// result of a lambda inferred with the call it is passed to: K2
 		// reports the receiver as that call's argument too, but not of
