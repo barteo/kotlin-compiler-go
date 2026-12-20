@@ -976,6 +976,7 @@ type ClassDecl struct {
 	Name       string
 	Interface  bool
 	Fun        bool // a fun interface
+	FunP       Pos  // of a fun interface's fun keyword
 	Object     bool // an object declaration, or a companion object
 	TypeParams []*TypeParam
 	CtorParams []*CtorParam
