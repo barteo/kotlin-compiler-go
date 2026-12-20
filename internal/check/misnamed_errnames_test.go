@@ -677,6 +677,14 @@ fun f(seq: Sequence<String>) {
     val x = seq.flatMap { it.length2 }
 }
 `, Options{}, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "3:UNRESOLVED_REFERENCE"}},
+		{"reference of uninferred type arguments as an only-input argument", `
+class Foo7<T>
+fun foo7() = null as Foo7<Int>
+fun f() {
+    val a = ::Foo7 in setOf(foo7())
+    val b = setOf(foo7()).contains(::Foo7)
+}
+`, Options{}, []string{"5:CANNOT_INFER_PARAMETER_TYPE", "5:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "6:CANNOT_INFER_PARAMETER_TYPE", "6:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {
