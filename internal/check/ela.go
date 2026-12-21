@@ -433,12 +433,7 @@ func (c *Checker) inlinesArg(x *syntax.Call, cl *callee, k int) bool {
 func (c *Checker) markArgInline(x *syntax.Call, cl *callee, k int, l *syntax.Lambda) {
 	i := cl.paramIndex(k)
 	if d := syntax.SourceInline(cl.f); d != nil {
-		l.Inline = true
-		j := c.jumps[l]
-		j.callee, j.composable, j.suspends = cl.f.Name, cl.f.Composable, cl.f.Suspend
-		j.crossinline = j.crossinline || d.Params[i].Crossinline
-		l.Crossinline = j.crossinline
-		c.jumps[l] = j
+		c.markSourceInline(l, cl.f, d, i)
 		return
 	}
 	b, _ := inlineBody(cl.f, cl.omitted(len(x.Args)) > 0 && !cl.f.Composable)

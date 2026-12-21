@@ -829,9 +829,14 @@ Java classes directly for the rest. Also:
   error, as with `kotlinc` (`INLINE_FROM_HIGHER_PLATFORM`).
 - The program's inline function inlines the lambdas of a parameter that
   its body only invokes, as `c(x)` or `c.invoke(x)`, or passes on to
-  another inline function. A lambda for a crossinline parameter that it
-  uses in a lambda, an object expression or a local function is a
-  function object, where `kotlinc` copies the lambda into theirs. A call
+  another inline function, or, for a crossinline parameter, only invokes
+  or passes on in the lambdas and object expressions of its body, which
+  each copy then copies the lambda into, as `kotlinc` does. A lambda for
+  a crossinline parameter that a local function or class uses, that a
+  nested suspend, composable, `@JvmSerializableLambda` or reflected
+  lambda or an object expression with classes of its own invokes, or
+  that uses the `this` of a value class, is a function object, where
+  `kotlinc` copies the lambda into theirs too. A call
   of a suspend function in a lambda that `kotlinc` inlines into a suspend
   function or lambda and `kc` doesn't is reported as not supported.
 - Open and interface inline members, which `kotlinc` accepts with
@@ -1458,9 +1463,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   functions' methods. The same goes for a crossinline suspend lambda an
   object captures (`Flow.map`): it is a `SuspendLambda` passed to the
   copy.
-- An object expression in the program's inline function is one class for
-  all copies, using a crossinline lambda as a function object; `kotlinc`
-  copies the class per call.
+- The lambdas of a copy of the program's inline function, the copied
+  crossinline lambdas' included, are `invokedynamic` lambdas, where
+  `kotlinc` regenerates the function's lambda classes per call site
+  (`Caller$f$$inlined$lambdaOf$1`). A copy of an object expression that
+  a nested copy makes is named after the innermost function
+  (`K$go$$inlined$action$2`), where `kotlinc` names it after the
+  outermost call (`K$go$$inlined$twice$1`). The lines of a lambda copied
+  into a nested lambda or object aren't mapped in its SMAP.
 - The `DefaultImpls` method of the program's interface inline member
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.

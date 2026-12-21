@@ -390,7 +390,24 @@ parts:
 parameters become, and a lambda the body only invokes (decided from the
 body's syntax) isn't created but generated at the invoke, as the
 caller's code. Since the AST is shared, a copy saves and restores its
-variables' locals, for copies nested through lambdas. Reified type
+variables' locals, for copies nested through lambdas.
+
+A crossinline parameter may also be invoked in the body's lambdas and
+object expressions (`FunDecl.CopiedNested`); its lambda is then
+`Lambda.Copied`, and the checker records its captures as a closure's,
+boxing the vars it assigns. Each copy, under `inlineMu`, replaces the
+parameter in the nested code's captures by the lambda's captures, and
+by a synthetic `this$0` local holding the caller's `this` when the
+lambda uses it (`codegen/copied.go`). The object expressions' classes
+are already renamed per copy (`nameObjects`), so they get those as
+fields. A gen for that nested code inherits the copies around it
+(`gen.copied`), and an invoke of the parameter there generates the
+lambda's body, reading the caller's variables from the captures and its
+`this` from `this$0`. Where that can't work (a local function or class
+uses the parameter, a nested suspend or composable lambda or an object
+with classes of its own invokes it, or the lambda uses a value class's
+`this`), the copy makes the lambda an object in a local first, as for a
+parameter that isn't inlinable. Reified type
 arguments (`syntax.Call.Reified`) are substituted in the copy. The
 function's own method, which other modules copy, marks reified operations
 with `Intrinsics.reifiedOperationMarker`, as `kotlinc` does.
