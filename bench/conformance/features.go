@@ -63,6 +63,7 @@ var kcFeatures = map[string]bool{
 	"ProhibitGenericQualifiersOnConstructorCalls":              true,
 	"LocalTypeAliases":                                         true,
 	"ForbidUselessTypeArgumentsIn26":                           true,
+	"ReportEscapingCapturedVariable":                           true,
 }
 
 // kcToggles reports whether kc can set the LANGUAGE directive's value f,

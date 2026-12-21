@@ -92,7 +92,7 @@ own tests.
   `SYNTHETIC_PROPERTY_WITHOUT_JAVA_ORIGIN` and
   `TYPE_MISMATCH_WHEN_FLEXIBILITY_CHANGES`. Others need a feature
   that is off by default:
-  `MISSING_BRANCH_FOR_NON_ABSTRACT_SEALED_CLASS`, `ESCAPING_CAPTURED_VARIABLE`
+  `MISSING_BRANCH_FOR_NON_ABSTRACT_SEALED_CLASS`
   and `INEFFICIENT_EQUALS_OVERRIDING_IN_VALUE_CLASS`. Some have no report
   site in K2: `REDUNDANT_LABEL_WARNING`,
   `RESOLVED_TO_UNDERSCORE_NAMED_CATCH_PARAMETER`,
@@ -424,7 +424,15 @@ own tests.
   errors of useless type arguments
   (`-XXLanguage:+ForbidUselessTypeArgumentsIn26`: the KTLC-390 warnings
   are errors, and a typealias of an object written with type arguments
-  as a value is the object, `val v by TObj<Int>`, as in `kotlinc`) and the
+  as a value is the object, `val v by TObj<Int>`, as in `kotlinc`),
+  the warning of escaping captured variables
+  (`-XXLanguage:+ReportEscapingCapturedVariable` with `-Wextra`, and
+  `-Xescaping-functions`: `ESCAPING_CAPTURED_VARIABLE` of a local `var`
+  read in a lambda passed to `Thread`, `Executor.execute` and the like,
+  which a write after the lambda is created, or in another lambda, may
+  change while it runs; `kc` follows the code's structure, through ifs,
+  whens, tries and loops, where `kotlinc` follows its control flow
+  graph, so a write after a `return` or a `break` still counts) and the
   error for
   wrapped assignment targets
   (`-XXLanguage:+ForbidParenthesizedLhsInAssignments`): `(x) = v`,
