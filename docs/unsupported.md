@@ -26,7 +26,9 @@ own tests.
     parameter's class literal),
     `EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING` (of `Unit<T>`
     and a typealias to an object) and
-    `WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING`. Its own
+    `WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING`, each the
+    error it becomes in Kotlin 2.6 with
+    `-XXLanguage:+ForbidUselessTypeArgumentsIn26` (see below). Its own
     parser doesn't take type arguments without a call (`Unit<Int>`,
     `C<Int>.x`, `C<Int>?.x`); a file it rejects only for those is
     compiled from the tree of `kotlinc`'s grammar instead, as is
@@ -418,7 +420,11 @@ own tests.
   `+CollectionLiteralsBasedAnnotationResolution`), local typealiases
   (`-Xlocal-type-aliases`, or `-XXLanguage:+LocalTypeAliases`:
   `typealias` in a block or a local class, resolved where it is
-  declared, with pre-release binaries, as `kotlinc` writes them) and the
+  declared, with pre-release binaries, as `kotlinc` writes them), the
+  errors of useless type arguments
+  (`-XXLanguage:+ForbidUselessTypeArgumentsIn26`: the KTLC-390 warnings
+  are errors, and a typealias of an object written with type arguments
+  as a value is the object, `val v by TObj<Int>`, as in `kotlinc`) and the
   error for
   wrapped assignment targets
   (`-XXLanguage:+ForbidParenthesizedLhsInAssignments`): `(x) = v`,

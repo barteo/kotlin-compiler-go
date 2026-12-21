@@ -91,6 +91,10 @@ const (
 	// LocalTypeAliases: typealias T = X in a block, and in a local class,
 	// which the block's code after it sees (experimental).
 	LocalTypeAliases
+	// ForbidUselessTypeArgumentsIn26: type arguments that mean nothing,
+	// Unit<Int>, C<Int>::class of a typealias, a package's p<Int>.C, are
+	// errors rather than warnings (since 2.6, KTLC-390).
+	ForbidUselessTypeArgumentsIn26
 	numFeatures
 )
 
@@ -115,6 +119,7 @@ var names = [numFeatures]string{
 	CallableReferencesToContextual:                           "CallableReferencesToContextual",
 	ProhibitGenericQualifiersOnConstructorCalls:              "ProhibitGenericQualifiersOnConstructorCalls",
 	LocalTypeAliases:                                         "LocalTypeAliases",
+	ForbidUselessTypeArgumentsIn26:                           "ForbidUselessTypeArgumentsIn26",
 }
 
 // String is kotlinc's name of the feature.
