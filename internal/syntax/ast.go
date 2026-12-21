@@ -2319,6 +2319,12 @@ type Lambda struct {
 	// are recorded as a lambda object's are, and the vars it captures
 	// are shared.
 	Copied bool
+	// Template is set by the checker, with Inline and Copied, on a lambda
+	// passed for a parameter of a library's inline function that the
+	// function passes to the constructor of a lambda or object of its
+	// own, which the copy regenerates with the lambda inlined in its
+	// methods (see inline.Regen).
+	Template bool
 	// Marked is set by the checker on a composable lambda that a return
 	// from the lambda of an inline composable returns from (see
 	// Jump.ToMarker): its body takes the Composer's marker first.

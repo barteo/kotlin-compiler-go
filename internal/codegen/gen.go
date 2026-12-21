@@ -115,6 +115,9 @@ type gen struct {
 	// generated there, the capture that holds the this of its code.
 	copied   []*srcInline
 	copyThis *types.VarSym
+	// ownClass is the suspend lambda that materialize gave a class of
+	// the copy's, which its object's creation generates.
+	ownClass *syntax.Lambda
 	// inlineParams are, in the method of an inline function, its
 	// parameters whose lambdas its copies inline, and passedOn the
 	// arguments that pass one of them on to another inline function:

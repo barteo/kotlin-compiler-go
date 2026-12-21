@@ -39,8 +39,9 @@ const (
 func (g *gen) suspendLambda(x *syntax.Lambda) {
 	ctor := g.suspendLambdaCtor(x)
 	// A copy of the inline function that declares x creates an object of
-	// the class the function's file generates, unless the copy reifies.
-	gen := !g.declaredInCopy(x) || len(g.reifiedSubst()) > 0
+	// the class the function's file generates, unless the copy reifies or
+	// gave x a class of its own.
+	gen := !g.declaredInCopy(x) || len(g.reifiedSubst()) > 0 || g.ownClass == x
 	reified := false
 	if x.SAM != nil {
 		if gen {

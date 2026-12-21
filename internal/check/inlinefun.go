@@ -405,7 +405,9 @@ func (c *Checker) sourceInlineCall(x *syntax.Call, cl *callee, d *syntax.FunDecl
 		if !ok || i < 0 || i >= len(d.Inlinable) {
 			continue
 		}
-		if !d.Inlinable[i] {
+		// A callable reference, whose bound receiver the call evaluates,
+		// is passed as an object to a parameter that nested code invokes.
+		if !d.Inlinable[i] || l.Ref != nil && i < len(d.CopiedNested) && d.CopiedNested[i] {
 			c.markFrontInline(l, inlineParam(cl.f, i), d.Params[i].Crossinline)
 			continue
 		}

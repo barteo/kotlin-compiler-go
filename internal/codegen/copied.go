@@ -104,8 +104,9 @@ func (g *gen) thisClassIn(decl []*srcInline) *types.ClassSym {
 // the checker didn't give a class, gets one of the copy's, named as its
 // objects' copies are (see nameObjects).
 func (g *gen) materialize(d *syntax.FunDecl, v *types.VarSym, l *syntax.Lambda, decl []*srcInline) {
-	saved, inline, class := g.srcInl, l.Inline, l.Class
+	saved, inline, class, own := g.srcInl, l.Inline, l.Class, g.ownClass
 	if l.Suspend && l.Class == "" {
+		g.ownClass = l
 		base := g.cls.Name + "$" + g.code.Name() + "$$inlined$" + d.Name
 		for l.Class == "" || g.file.Named[l.Class] {
 			g.shared.count[base]++
@@ -114,7 +115,7 @@ func (g *gen) materialize(d *syntax.FunDecl, v *types.VarSym, l *syntax.Lambda, 
 	}
 	g.srcInl, l.Inline = decl, false
 	g.lambda(l)
-	g.srcInl, l.Inline, l.Class = saved, inline, class
+	g.srcInl, l.Inline, l.Class, g.ownClass = saved, inline, class, own
 	g.setSlot(v, g.code.AllocLocal(desc(v.Type)))
 	g.code.Local(cf.ASTORE, g.slot(v))
 }

@@ -437,7 +437,7 @@ func (c *Checker) markArgInline(x *syntax.Call, cl *callee, k int, l *syntax.Lam
 		return
 	}
 	b, _ := inlineBody(cl.f, cl.omitted(len(x.Args)) > 0 && !cl.f.Composable)
-	c.markInline(l, cl.f, b, i)
+	c.markInline(l, cl.f, b, i, nil)
 }
 
 // elaFit returns the candidates of match that lambda l, of type bt,

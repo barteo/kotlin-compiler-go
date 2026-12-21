@@ -124,4 +124,48 @@ fun main() {
     val once: Int
     onceLater { once = 41 }
     println(once + 1)
+
+    // A suspend lambda that a copy passes on to a nested suspend call,
+    // which gets a class of the copy's, and a bound reference, which is
+    // passed as an object.
+    var got = ""
+    suspend {
+        flowOf(1, 2, 3, 4).mapNotNull { if (it % 2 == 0) it * 10 else null }.collect { got += "$it " }
+    }.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
+    println(got)
+    println(Host("ab").both)
+}
+
+interface Flo<out T> {
+    suspend fun collect(c: Col<T>)
+}
+
+fun interface Col<in T> {
+    suspend fun emit(value: T)
+}
+
+inline fun <T, R> Flo<T>.transform(crossinline f: suspend Col<R>.(value: T) -> Unit): Flo<R> = object : Flo<R> {
+    override suspend fun collect(c: Col<R>) {
+        this@transform.collect { value -> c.f(value) }
+    }
+}
+
+inline fun <T, R : Any> Flo<T>.mapNotNull(crossinline f: suspend (value: T) -> R?): Flo<R> = transform { value ->
+    val r = f(value) ?: return@transform
+    emit(r)
+}
+
+fun <T> flowOf(vararg xs: T): Flo<T> = object : Flo<T> {
+    override suspend fun collect(c: Col<T>) {
+        for (x in xs) c.emit(x)
+    }
+}
+
+inline fun pair(crossinline f: () -> String) = object {
+    fun go() = f() + f()
+}.go()
+
+class Host(val s: String) {
+    fun part() = s
+    val both = pair(::part)
 }
