@@ -1098,9 +1098,8 @@ type checking struct {
 	// x[i], whose errors kc names UNRESOLVED_REFERENCE, as K2 does in a
 	// builder's lambda, rather than NO_GET_METHOD (see noIndexMethod).
 	incDecIndex int
-	// elvisFull is the initializer being checked of a local declared
-	// without a type, which nothing else is expected of: an elvis that
-	// is one is completed on its own.
+	// elvisFull is the elvis being checked, if any, that is completed on
+	// its own (see standalone).
 	elvisFull *syntax.Binary
 	// samArg is the call being checked as an argument for a parameter of
 	// a fun interface type: see ownParamArg.

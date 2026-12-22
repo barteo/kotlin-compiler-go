@@ -759,8 +759,13 @@ own tests.
     `Unit`, where K2 infers a captured type.
   - The right side of an elvis gives the call on its left its
     variables before that call's lambda is analyzed, as K2's `K` of
-    `elvis(x: K?, y: K)` does, only in the initializer of a local
-    declared without a type: `val x = find { it.length } ?: ""`.
+    `elvis(x: K?, y: K)` does, where the elvis's type is inferred from
+    it alone: `val x = find { it.length } ?: ""`, an inferred body, a
+    receiver or a statement. Not where the elvis is a generic call's
+    argument, `listOf(find { it.length } ?: "")`, nor where the right
+    side has a lambda, an `if`, a `when` or a `try`, or is a call on a
+    literal, `1 to 2`. On the right of `==`, or in `"" + x`, `kc`
+    compiles it, where K2 expects an `Any?` and rejects it.
   - A call with two lambdas whose first returns a builder's call,
     `b(first = { buildList { add("") } }, second = { it.myExt() })`,
     infers the builder's variable before it checks the second lambda,

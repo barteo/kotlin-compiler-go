@@ -12,7 +12,7 @@ import (
 // casts that follow from them.
 
 func (c *Checker) isExpr(x *syntax.Is) types.Type {
-	st := c.value(x.X, noWant)
+	st := c.value(c.standalone(x.X), noWant)
 	declared := types.InvalidType
 	var known []types.Type
 	if v := c.narrowSym(x.X); v != nil {
