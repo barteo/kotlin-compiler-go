@@ -326,6 +326,9 @@ type Options struct {
 	// sealed class or interface lists its subclasses in its
 	// PermittedSubclasses attribute.
 	JVMTarget uint16
+	// JavaParameters is kotlinc's -java-parameters: methods list their
+	// parameters' names for reflection (cf.Class.ParamNames).
+	JavaParameters bool
 	// StringConcat is kotlinc's -Xstring-concat: how string templates
 	// are concatenated from Java 9, ConcatIndyWithConstants (the default
 	// if ""), ConcatIndy or ConcatInline. Below 9 they are ConcatInline.
@@ -418,6 +421,7 @@ func (g *gen) hidden(name string) bool {
 func (g *gen) newClass(access uint16, name, super string) *cf.Class {
 	c := cf.NewClass(access, name, super)
 	c.Hidden = g.hidden
+	c.ParamNames = g.shared.opts.JavaParameters
 	return c
 }
 
@@ -2011,7 +2015,9 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 	}
 	g.code = g.cls.NewMethod(acc, f.JVM(), md)
 	if m := g.cls.LastMethod(); true {
-		if !value {
+		if value {
+			g.nameFun(m, f, nil, f.Params, nil, valueParam)
+		} else {
 			g.signFun(m, f, nil, d, types.InvalidType)
 		}
 		nullability(methodAdder(m), f.Ret)
@@ -3282,6 +3288,7 @@ func (g *gen) enumMethods(cd *syntax.ClassDecl) {
 
 	g.code = g.cls.NewMethod(cf.AccPublic|cf.AccStatic, "valueOf", "(Ljava/lang/String;)"+self)
 	g.code.AllocLocal("Ljava/lang/String;")
+	g.cls.LastMethod().NameParams(cf.ParamName{Name: "value"})
 	g.code.LdcClass(cls.Name)
 	g.code.Local(cf.ALOAD, 0)
 	g.code.Invoke(cf.INVOKESTATIC, "java/lang/Enum", "valueOf", "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;")
@@ -3423,6 +3430,9 @@ func (g *gen) bridge(nameDesc, targetName string, params []*types.VarSym, result
 		access |= cf.AccFinal // as kotlinc's
 	}
 	g.code = g.cls.NewMethod(access, name, d)
+	if name == "charAt" {
+		g.cls.LastMethod().NameParams(paramNamed("index")...)
+	}
 	g.cls.Throws(bridgeThrows(over, impl)...)
 	g.code.AllocLocal("L" + g.owner.Name + ";")
 	from, to := cf.DescParams(d), cf.DescParams(target)

@@ -321,7 +321,7 @@ func moduleDeps(path string, outs map[string]string, def []string) []string {
 
 // flagOptions sets the options for kotlinc's flags -jvm-default (enable
 // without it, kotlinc's default),
-// -Xdebug, -Xmulti-platform, -Xjvm-expose-boxed, -jvm-target <version>, -Xstring-concat=<mode>,
+// -Xdebug, -Xmulti-platform, -java-parameters, -Xjvm-expose-boxed, -jvm-target <version>, -Xstring-concat=<mode>,
 // -api-version <version>, -Xjsr305=<level>, -Xjspecify-annotations=<level>,
 // -Xnullability-annotations=<@fq:level>, -opt-in=<marker>,
 // -Xname-based-destructuring=<mode>, -Xexplicit-context-arguments,
@@ -333,6 +333,7 @@ func flagOptions(opts *Options, flags []string) {
 	// kotlinc's default is enable, as kc's.
 	opts.JVMDefaultCompat = !opts.NoJVMDefault && !slices.Contains(flags, "-jvm-default=no-compatibility")
 	opts.Debug = slices.Contains(flags, "-Xdebug")
+	opts.JavaParameters = slices.Contains(flags, "-java-parameters")
 	opts.JvmExposeBoxed = slices.Contains(flags, "-Xjvm-expose-boxed")
 	opts.AllowKotlinPackage = slices.Contains(flags, "-Xallow-kotlin-package")
 	if i := slices.Index(flags, "-jvm-target"); i >= 0 && i+1 < len(flags) {

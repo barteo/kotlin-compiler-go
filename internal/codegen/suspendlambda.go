@@ -139,6 +139,7 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 	ctor := g.suspendLambdaCtor(x)
 	ctor = ctor[:strings.Index(ctor, types.ContinuationDesc)] + ")V"
 	code := c.NewMethod(access, "<init>", ctor)
+	c.LastMethod().NameParams(suspendFrameParams(x)...)
 	code.AllocLocal(self)
 	slots, thisSlot, bound := map[*types.VarSym]int{}, -1, -1
 	for _, v := range x.Captures {
@@ -540,6 +541,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	// The constructor.
 	ctor := g.suspendLambdaCtor(x)
 	code := c.NewMethod(access, "<init>", ctor)
+	c.LastMethod().NameParams(suspendFrameParams(x)...)
 	code.AllocLocal(self)
 	slots := map[*types.VarSym]int{}
 	for _, v := range x.Captures {
@@ -626,6 +628,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 		finishCode(code)
 
 		mg.code = c.NewMethod(cf.AccPublic|cf.AccFinal, "invoke", typed)
+		nameInvoke(c.LastMethod(), typed)
 		code = mg.code
 		code.AllocLocal(self)
 		code.Local(cf.ALOAD, 0)
@@ -641,6 +644,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 		code.Checkcast(name)
 	} else {
 		mg.code = c.NewMethod(cf.AccPublic|cf.AccFinal, "invoke", typed)
+		nameInvoke(c.LastMethod(), typed)
 		code = mg.code
 		code.AllocLocal(self)
 		args := make([]int, len(params))

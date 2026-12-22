@@ -125,6 +125,7 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, param
 	slots := make([]int, len(params))
 	d := methodDesc(params, types.UnitType)
 	g.code = c.NewMethod(cf.AccPublic, "<init>", d)
+	g.nameFun(c.LastMethod(), &types.FunSym{}, nil, params, nil)
 	g.code.AllocLocal(self)
 	for i, p := range params {
 		slots[i] = g.code.AllocLocal(desc(p.Type))
@@ -214,6 +215,7 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, param
 	// equals compares the values of the annotation's methods, on both
 	// sides, so that an instance equals the JVM's of the same annotation.
 	g.code = c.NewMethod(cf.AccPublic|cf.AccFinal, "equals", "(Ljava/lang/Object;)Z")
+	c.LastMethod().NameParams(paramNamed("other")...)
 	g.code.AllocLocal(self)
 	g.code.AllocLocal("Ljava/lang/Object;")
 	other := g.code.AllocLocal("L" + ann.Name + ";")
