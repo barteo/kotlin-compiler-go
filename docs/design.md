@@ -158,7 +158,9 @@ and null checks, `as`, `!!`, `&&`/`||`, early returns, `when` branches
 and guards, and the standard library's contracts. A `var`'s narrowing
 follows the flow (`internal/check/flow.go`): assignments narrow, branches
 join, and loops and `try`s drop what they assign. A value smart-cast to
-an unrelated type has both types' members (`castView`). The checker marks
+an unrelated type is of both, an intersection, `Box<T> & Named`
+(`narrowedIntersection`), or for the types `kc` doesn't intersect has both
+types' members (`castView`). The checker marks
 where a cast changes a value's class, and codegen casts there.
 
 **Lambdas and references.** An expected function type gives a lambda its

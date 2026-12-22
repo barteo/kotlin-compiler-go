@@ -1045,9 +1045,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - Intersection types (`A & B`) are inferred only for the shared
   supertypes of Kotlin classes and generic Java ones (a Java class's
   non-generic interfaces only when nothing else is shared), smart casts between a class type, `String` or a
-  primitive type and an unrelated interface (`Int & A`), or of such an intersection to another (`C & A & B`),
+  primitive type and an unrelated interface (`Int & A`, `Box<T> & A`), or of such an intersection to another (`C & A & B`),
   smart casts of a value of a type parameter's type to a class
-  type, a primitive type or `String` (`String & T`, `Int & T`), identity or safe equality of two
+  type, a primitive type, `String` or another type parameter
+  (`String & T`, `Int & T`, `T & R`), identity or safe equality of two
   generic class types or a cast of one to the other (`Box<T> & Box<A>`),
   an `is` check or cast of one to a subclass of another instance
   (`B & A<T>` for a `B : A<Int>`) or to a third instance of the class
@@ -1055,8 +1056,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   type with one of a class type that has another instance as a
   supertype (`C & MyList<E>` for a `C : MyList<String>`), and
   incomparable upper bounds of a variable. Other smart casts are to the
-  target type alone: a class type of a generic or Java type, a type
-  parameter to another. A member called on an intersection has the
+  target type alone. A member called on an intersection has the
   return type of the component it's taken from, where K2 intersects
   the components' return types: after `b as Box<Int>` of a
   `Box<String>`, `b.get()` is an `Int`, not `String & Int`. A call on an
@@ -1156,7 +1156,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   method's `r.set(r.get())` of an `AtomicReference<*>`, and
   `encodeToString(sv.serializer, sv.value)` for a callee's own type
   parameter). Not a value stored in a local first, nor one read through
-  `!!`, an `if` or a scope function's result. A function value passed
+  `!!`, an `if` or a scope function's result, most of which K2 rejects
+  too, as it approximates the capture. A function value passed
   for such a parameter can't return the capture, and a
   member's type parameter, explicit or inferred, is checked against a
   bound with a projection approximated as such a parameter is (`E :
