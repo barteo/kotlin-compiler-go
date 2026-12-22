@@ -57,6 +57,7 @@ type lambdaWant struct {
 	prop1  bool // with prop: the expected type is a KProperty1, which has a receiver
 	kprop  bool // a callable reference to a property may be a KProperty object
 	sam    bool // the lambda is converted to a fun interface or a Java interface
+	noThis bool // a callable reference ::p isn't this::p, which didn't check
 	// stars are the parameters whose type is a star projection, which
 	// any declared type takes, as the captured type's Nothing below it.
 	stars []bool
@@ -408,15 +409,18 @@ func functionResult(t types.Type) (types.Type, bool) {
 
 // funRef makes reference x, of function type t with n parameters, a
 // FunctionReference too, as kotlinc's, which equals the references to the
-// same function, as an AdaptedFunctionReference if it is adapted.
+// same function, as an AdaptedFunctionReference if it is adapted, or, of
+// a property, the KProperty that it is without an expected function type.
 //
 // A reference of a composable function type is one if it is to a
 // composable function: see syntax.Lambda.ComposableRef.
 func (c *Checker) funRef(x *syntax.Lambda, t types.Type, n int) {
 	if x.Ref != nil && x.KFun == nil && c.u.ext.kotlin && !x.Inline && x.SAM == nil && t.K == types.Class && n <= types.MaxArity {
-		if call := kfunCall(x); call != nil && hasJVMOwner(call) && call.Sym.Composable == x.Composable {
+		if call := refCall(x); call != nil && (call.Sym != nil && call.Sym.Composable) == x.Composable {
 			c.setKFun(x, call)
 			x.KFunAdapted, x.KFunFlags = refAdaptation(x, call)
+		} else if x.Ref.Prop != nil && !x.Suspend && !x.Composable {
+			x.KProp = x.Ref.Prop
 		}
 	}
 	if x.Ref != nil && x.Composable && x.KFun == nil && !x.Inline {
@@ -440,9 +444,10 @@ func (c *Checker) samRef(l *syntax.Lambda) {
 	if l.Ref == nil || l.KFun != nil || !iface.Fun || !c.u.ext.kotlin || l.Inline || l.Composable {
 		return
 	}
-	if call := kfunCall(l); call != nil && hasJVMOwner(call) {
+	if call := refCall(l); call != nil {
 		if l.SAM.Suspend {
-			l.KFun = call
+			l.KFun = call // which keeps its Class
+			l.Ref.Lib = c.refLib(l, call)
 		} else {
 			c.setKFun(l, call)
 		}
@@ -451,9 +456,16 @@ func (c *Checker) samRef(l *syntax.Lambda) {
 }
 
 // hasJVMOwner reports whether the function that call calls has a class
-// for a FunctionReference to name: not an intrinsic as arrayOf.
+// for a FunctionReference to name: not an intrinsic as typeOf.
 func hasJVMOwner(call *syntax.Call) bool {
 	f := call.Sym
+	switch f.Builtin {
+	case types.ArrayGet, types.ArraySet, types.ArrayClone:
+		return true // the array's
+	}
+	if f.Lib != nil {
+		return true
+	}
 	_, local := f.Decl.(*syntax.LocalFun)
 	return f.Builtin == 0 && (call.Ctor != nil || f.Owner != nil || f.Facade != "" || local)
 }
@@ -464,6 +476,12 @@ func refAdaptation(x *syntax.Lambda, call *syntax.Call) (bool, int32) {
 	f := call.Sym
 	var flags int32
 	adapted := false
+	ret := call.Type()
+	if f == nil {
+		f = &types.FunSym{Ret: ret} // a built-in member
+	} else if f.Ret.K != types.Invalid {
+		ret = f.Ret // an assertion's Sym has none
+	}
 	if i := slices.IndexFunc(f.Params, func(p *types.VarSym) bool { return p.Vararg }); i >= 0 {
 		if !slices.ContainsFunc(call.Args, isSpread) {
 			flags |= 2
@@ -476,7 +494,7 @@ func refAdaptation(x *syntax.Lambda, call *syntax.Call) (bool, int32) {
 	if x.Suspend && !f.Suspend {
 		flags |= 4 // converted to a suspend function type
 	}
-	if x.Ret.K == types.Unit && (f.Ret.K != types.Unit || call.Ctor != nil) {
+	if x.Ret.K == types.Unit && (ret.K != types.Unit || call.Ctor != nil) {
 		flags |= 8 // the result, a constructor's object too, ignored
 	}
 	return adapted || flags != 0, flags
