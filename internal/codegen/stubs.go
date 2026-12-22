@@ -68,7 +68,7 @@ func (g *gen) ctorOverloads(m *syntax.Modifiers, ctor *types.FunSym, params []*s
 	if m.Find("", "JvmOverloads") == nil {
 		return
 	}
-	d := defaultsDesc(methodDesc(ctor.Params, types.UnitType), len(ctor.Params), ctorMarker)
+	d := defaultsDesc(methodDesc(ctor.Params, types.UnitType), ctor.Params, len(ctor.Params), ctorMarker)
 	var defaults []int
 	for i, p := range params {
 		if p.Default != nil {
@@ -119,13 +119,14 @@ func (g *gen) ctorOverloads(m *syntax.Modifiers, ctor *types.FunSym, params []*s
 		for i, p := range ctor.Params {
 			pd := desc(p.Type)
 			if mask.has(i) {
-				g.zero(pd)
+				g.omit(p)
 				continue
 			}
 			slot := g.code.AllocLocal(pd)
 			g.code.NameLocal(slot, p.Name)
 			g.checkParam(slot, p.Type, p.Name)
 			g.code.Local(loadOpOf(pd), slot)
+			g.boxDefault(p)
 		}
 		g.pushMask(mask, len(ctor.Params))
 		g.code.Invoke(cf.INVOKESPECIAL, ctor.Owner.Name, "<init>", d)
@@ -179,10 +180,10 @@ func (g *gen) emptyConstructor(cd *syntax.ClassDecl, params []*syntax.Param) {
 	g.code.Line(cd.P.Line)
 	g.code.Local(cf.ALOAD, g.code.AllocLocal("L"+cls.Name+";"))
 	for _, p := range ctor.Params {
-		g.zero(desc(p.Type))
+		g.omit(p)
 	}
 	g.pushMask(allMask(len(params)), len(ctor.Params))
-	g.code.Invoke(cf.INVOKESPECIAL, cls.Name, "<init>", defaultsDesc(methodDesc(ctor.Params, types.UnitType), len(ctor.Params), ctorMarker))
+	g.code.Invoke(cf.INVOKESPECIAL, cls.Name, "<init>", defaultsDesc(methodDesc(ctor.Params, types.UnitType), ctor.Params, len(ctor.Params), ctorMarker))
 	g.code.Op(cf.RETURN)
 	g.check()
 }
@@ -193,7 +194,7 @@ func (g *gen) emptyConstructor(cd *syntax.ClassDecl, params []*syntax.Param) {
 func (g *gen) overloads(fd *syntax.FunDecl, owner *types.ClassSym, access uint16) {
 	f := fd.Sym
 	access |= synthetic(&fd.Modifiers)
-	d := defaultsDesc(funDesc(f), types.DefaultBits(f), objMarker)
+	d := defaultsDesc(funDesc(f), f.Params, types.DefaultBits(f), objMarker)
 	if owner != nil {
 		d = "(L" + owner.Name + ";" + d[1:]
 	}
@@ -225,13 +226,14 @@ func (g *gen) overloads(fd *syntax.FunDecl, owner *types.ClassSym, access uint16
 		for i, p := range f.Params {
 			pd := desc(p.Type)
 			if o.omitted.has(i) {
-				g.zero(pd)
+				g.omit(p)
 				continue
 			}
 			slot := g.code.AllocLocal(pd)
 			g.code.NameLocal(slot, p.Name)
 			g.checkParam(slot, p.Type, p.Name)
 			g.code.Local(loadOpOf(pd), slot)
+			g.boxDefault(p)
 		}
 		if f.Suspend {
 			k := g.code.AllocLocal(types.ContinuationDesc)
@@ -705,7 +707,7 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 		if m.decl != nil && hasDefaults(m.decl.Params) && !m.decl.Sym.Composable {
 			// name$default, which calls the interface's.
 			i := strings.IndexByte(m.desc, ')')
-			d := defaultsDesc("("+self+m.desc[1:], types.DefaultBits(m.decl.Sym), objMarker)
+			d := defaultsDesc("("+self+m.desc[1:], m.decl.Sym.Params, types.DefaultBits(m.decl.Sym), objMarker)
 			code := c.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccSynthetic, m.name+"$default", d)
 			code.Line(m.line)
 			for _, pd := range cf.DescParams(d) {

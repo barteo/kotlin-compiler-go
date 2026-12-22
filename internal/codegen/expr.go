@@ -15,11 +15,13 @@ import (
 func boxClass(k types.Kind) string { return types.PrimOf(k).Box }
 
 func (g *gen) box(t types.Type) {
+	t = types.HeldAs(t)
 	c := boxClass(t.K)
 	g.code.Invoke(cf.INVOKESTATIC, c, "valueOf", "("+desc(t.NonNull())+")L"+c+";")
 }
 
 func (g *gen) unbox(t types.Type) {
+	t = types.HeldAs(t)
 	p := types.PrimOf(t.K)
 	g.code.Invoke(cf.INVOKEVIRTUAL, p.Box, p.Unbox, "()"+desc(t.NonNull()))
 }
@@ -28,6 +30,7 @@ func (g *gen) unbox(t types.Type) {
 // The checker guarantees from is assignable to to, a smart cast of it,
 // or a numeric type that widens to it.
 func (g *gen) coerce(from, to types.Type) {
+	from, to = types.HeldAs(from), types.HeldAs(to)
 	if from.K == types.Nothing && !from.N {
 		// A call that returns Nothing never returns: on the JVM it has a
 		// result, a java.lang.Void, but the code after it is unreachable.
@@ -142,6 +145,7 @@ func (g *gen) castToSuper(from, to types.Type) {
 // castErased converts a value read as the erasure of a type parameter to
 // type to: a cast to its class, then unboxing for primitives.
 func (g *gen) castErased(erased, to types.Type) {
+	to = types.HeldAs(to)
 	if to.K == types.Nothing || to.K == types.Null || to.K == types.Any {
 		return
 	}
@@ -566,7 +570,7 @@ func instanceClass(t types.Type) string {
 // instanceOf replaces the value on the stack, of type from, with whether
 // it is an instance of t, 1 or 0. For a nullable t, null is one.
 func (g *gen) instanceOf(from, t types.Type) {
-	t = g.reify(t)
+	from, t = types.HeldAs(from), g.reify(t)
 	switch {
 	case from.IsPrimitive():
 		g.box(from)
@@ -673,6 +677,10 @@ func functionArity(t types.Type) (int, bool) {
 // parameter is unchecked: it casts to the parameter's erasure.
 func (g *gen) as(x *syntax.As) {
 	from, to := x.X.Type(), g.reify(x.Target)
+	if held := types.HeldAs(x.Target); x.Target.IsParam() && held.IsPrimitive() && !x.Safe {
+		// To T : Int, whose box is unboxed after the cast.
+		defer g.unbox(held)
+	}
 	switch {
 	case x.Target.IsParam() && to.IsPrimitive():
 		// In a copy of an inline function, where values of type T are
@@ -722,14 +730,14 @@ func (g *gen) as(x *syntax.As) {
 		nn.N = false
 		g.code.Op(cf.DUP)
 		g.reifiedMarker(nn, reifiedIs)
-		g.code.InstanceOf(className(desc(to)))
+		g.code.InstanceOf(instanceClass(to))
 		g.code.Jump(cf.IFNE, ok)
 		g.code.Op(cf.POP)
 		g.code.Op(cf.ACONST_NULL)
 		g.code.Jump(cf.GOTO, end)
 		g.code.Place(ok)
 		g.reifiedMarker(nn, reifiedAs)
-		g.code.Checkcast(className(desc(to)))
+		g.code.Checkcast(instanceClass(to))
 		g.code.Place(end)
 		return
 	}
@@ -740,11 +748,11 @@ func (g *gen) as(x *syntax.As) {
 			kind = reifiedSafeAs
 		}
 		g.reifiedMarker(to, kind)
-		g.code.Checkcast(className(desc(to)))
+		g.code.Checkcast(instanceClass(to))
 		return
 	}
 	if to.IsParam() && (!x.Safe || desc(to) == objectDesc) {
-		if d := desc(to); d != desc(from) {
+		if d := desc(to.Nullable()); d != desc(from) {
 			g.code.Checkcast(className(d))
 		}
 		return
@@ -1195,11 +1203,30 @@ func (g *gen) unspillBelow(stack []int, t types.Type) {
 	c.Retire(tmp)
 }
 
+// heldRecv returns the type of the receiver of the member call m, as its
+// expression's code leaves it on the stack: m.T, the type whose member it
+// is, but for a value of T : Int, T : Comparable<Int>, an int, one of
+// whose bounds m.T may be.
+func heldRecv(m *syntax.Member) types.Type {
+	if t := m.X.Type().NonNull(); t.IsPrimitive() && !m.T.NonNull().IsPrimitive() {
+		return t
+	}
+	return m.T
+}
+
 // boundReceiver casts a receiver of a type parameter's type, on the
 // stack, to the class of member f if f is of another bound than the
 // first, which the receiver erases to: Variant's serializedName of an E
 // where E : Enum<E>, E : Variant. It returns the receiver's type.
 func (g *gen) boundReceiver(rt types.Type, f *types.FunSym) types.Type {
+	if rt.IsPrimitive() && f.Owner != nil && f.Owner.Name != "java/lang/Object" {
+		// A value of T : Int, T : Comparable<Int>, boxed (see
+		// boxReceiver), whose member is the interface's.
+		if g.code.Reachable() {
+			g.code.Checkcast(f.Owner.Name)
+		}
+		return types.ClassType(f.Owner)
+	}
 	if !rt.IsParam() || f.Owner == nil {
 		return rt
 	}
@@ -1683,6 +1710,12 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 		// takes its parameters: T's erasure, a box, for f's IC.
 		f = o
 	}
+	// Whether a default value is used, which makes it a call of f$default: a
+	// vararg parameter without one that gets no arguments is an empty array.
+	boxes := false
+	for j, p := range f.Params {
+		boxes = boxes || !f.Composable && (p.Default || !p.Vararg) && !slices.Contains(x.ArgMap, j)
+	}
 	jvm := cf.DescParams(funDesc(f))
 	if f.Impl {
 		jvm = jvm[1:] // a class-path value class's member takes the value first
@@ -1755,7 +1788,11 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 		case len(args) == 0:
 			// Omitted, or a vararg parameter with a default value that
 			// gets no arguments.
-			g.zero(jvm[j])
+			if boxes {
+				g.omit(p)
+			} else {
+				g.zero(jvm[j])
+			}
 			mask.set(len(f.Contexts) + j) // as kotlinc's, the contexts count
 		default:
 			if slot, ok := stored[arg]; ok {
@@ -1764,6 +1801,9 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 			} else {
 				h.before(g, args[0])
 				g.argAs(args[0], paramType(f, j))
+			}
+			if boxes {
+				g.boxDefault(p)
 			}
 		}
 	}
@@ -1891,7 +1931,7 @@ func (g *gen) invokeStatic(owner string, f *types.FunSym, mask argMask, iface bo
 	name, d := f.JVM(), funDesc(f)
 	if mask.any() {
 		g.pushMask(mask, types.DefaultBits(f))
-		d = defaultsDesc(d, types.DefaultBits(f), objMarker)
+		d = defaultsDesc(d, f.Params, types.DefaultBits(f), objMarker)
 		name += "$default"
 	}
 	switch {
@@ -1946,7 +1986,7 @@ func (g *gen) invokeDefault(f *types.FunSym, mask argMask) {
 	if f.Owner.Value {
 		self = desc(f.Owner.Underlying.Type)
 	}
-	d := defaultsDesc("("+self+funDesc(f)[1:], types.DefaultBits(f), objMarker)
+	d := defaultsDesc("("+self+funDesc(f)[1:], f.Params, types.DefaultBits(f), objMarker)
 	switch {
 	case f.Owner.HasDefaultImpls():
 		// A Kotlin interface compiled without default methods: the
@@ -2290,7 +2330,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		if mask.any() {
 			// The constructor for omitted arguments takes masks and a marker.
 			g.pushMask(mask, len(x.Sym.Params))
-			d = defaultsDesc(d, len(x.Sym.Params), ctorMarker)
+			d = defaultsDesc(d, x.Sym.Params, len(x.Sym.Params), ctorMarker)
 		} else if g.viaMarker(x.Sym) {
 			g.useMarker(x.Sym)
 			d = g.marker(d)
@@ -2355,7 +2395,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 				g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name, f.Name, "(L"+f.Owner.Name+";"+f.Desc[1:])
 				return
 			}
-			g.boxReceiver(m.T)
+			g.boxReceiver(heldRecv(m))
 			rt := g.boundReceiver(m.T, f)
 			g.contextArgs(x, f)
 			g.invokeMember(f, rt, g.callArgs(x, f))
@@ -2408,7 +2448,12 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		}
 		if m, ok := x.Fun.(*syntax.Member); ok {
 			cls := recvClass(m.T)
-			g.safeCall(m, types.JVMRet(f), x.T, func() { invoke(cls, m.T.NonNull()) })
+			g.safeCall(m, types.JVMRet(f), x.T, func() {
+				if t := heldRecv(m); t.IsPrimitive() && !m.T.NonNull().IsPrimitive() {
+					g.box(t)
+				}
+				invoke(cls, m.T.NonNull())
+			})
 			return
 		}
 		g.loadThis() // implicit this
@@ -3027,8 +3072,7 @@ func (g *gen) tailCall(x *syntax.Call, t *tailrec) {
 	}
 	mask := g.callArgs(x, f)
 	for i := len(f.Params) - 1; i >= 0; i-- {
-		p := f.Params[i]
-		g.code.Local(storeOp(p.Type), g.slot(p))
+		g.storeArg(f, i, mask)
 	}
 	if recv {
 		g.code.Local(storeOp(fd.RecvSym.Type), g.slot(fd.RecvSym))
