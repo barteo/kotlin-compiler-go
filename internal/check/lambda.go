@@ -58,6 +58,9 @@ type lambdaWant struct {
 	kprop  bool // a callable reference to a property may be a KProperty object
 	sam    bool // the lambda is converted to a fun interface or a Java interface
 	noThis bool // a callable reference ::p isn't this::p, which didn't check
+	// builtinLHS is how a callable reference String?::m is read: see
+	// builtinCompanionRef.
+	builtinLHS builtinLHS
 	// stars are the parameters whose type is a star projection, which
 	// any declared type takes, as the captured type's Nothing below it.
 	stars []bool
@@ -3360,8 +3363,9 @@ func (c *Checker) lambdaFits(l *syntax.Lambda, p types.Type) bool {
 	n := 0
 	if l.Ref != nil && takesNothing(t) {
 		// An unbound reference takes its receiver: property(Map.Entry<K, *>::key)
-		// isn't property(KProperty0<V>).
-		if _, ok := c.refRecvType(l.Ref); ok {
+		// isn't property(KProperty0<V>). One that may be bound to a
+		// companion doesn't, String?::toString.
+		if _, ok := c.refRecvType(l.Ref); ok && !c.mayBindBuiltinCompanion(l.Ref) {
 			return false
 		}
 	}

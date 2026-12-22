@@ -470,6 +470,51 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	return c.checkRef1(x, w)
 }
 
+// builtinLHS is how the left side of a reference String?::m, of a
+// built-in type whose companion has an m, is read.
+type builtinLHS uint8
+
+const (
+	lhsEither    builtinLHS = iota // as builtinCompanionRef chooses
+	lhsCompanion                   // the companion, which the reference is bound to
+	lhsType                        // the nullable type, whose value it takes
+)
+
+// builtinCompanionRef checks reference x, X?::m of a built-in type X whose
+// companion has an m, against expected function type w: as in K2, it is
+// bound to the companion, String?::toString for a () -> String, unless
+// only a reference that takes an X? fits, for a (String?) -> String.
+func (c *Checker) builtinCompanionRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.Type, bool) {
+	r, n, nw := x.Ref, len(c.errs), len(c.warns)
+	w.builtinLHS = lhsCompanion
+	ps, rt, ok := c.checkRef1(x, w)
+	if len(c.errs) == n {
+		return ps, rt, ok
+	}
+	undo := func() {
+		c.errs = c.errs[:n]
+		for _, e := range c.warns[nw:] {
+			delete(c.warned, warnKey{e.Pos, e.Name, e.Msg})
+		}
+		c.warns = c.warns[:nw]
+		r.Bound, r.BoundExpr = nil, nil
+	}
+	undo()
+	w.builtinLHS = lhsType
+	if ps, rt, ok := c.checkRef1(x, w); len(c.errs) == n {
+		return ps, rt, ok
+	}
+	undo()
+	// Neither fits: the companion's errors, or for an argument, that
+	// none of the candidates does.
+	w.builtinLHS = lhsCompanion
+	ps, rt, ok = c.checkRef1(x, w)
+	if c.lambdaMismatch(x) == "ARGUMENT_TYPE_MISMATCH" {
+		c.noneApplicableRef(n, x.P, r, 2)
+	}
+	return ps, rt, ok
+}
+
 // checkRef1 is checkRef, of a reference whose receiver may be implied.
 func (c *Checker) checkRef1(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.Type, bool) {
 	r := x.Ref
@@ -525,6 +570,10 @@ func (c *Checker) checkRef1(x *syntax.Lambda, w lambdaWant) ([]types.Type, types
 			// stubInference.
 			r.Bound, r.BoundExpr = nil, nil
 		}
+	}
+	var companion syntax.Expr // the companion of a built-in type, String?::hashCode's
+	if r.Bound == nil && w.builtinLHS != lhsType {
+		companion, _ = c.builtinCompanionLHS(r)
 	}
 	var st staticLHS
 	isStatic := false
@@ -591,12 +640,16 @@ func (c *Checker) checkRef1(x *syntax.Lambda, w lambdaWant) ([]types.Type, types
 			recvType = c.classLitType(&syntax.TypeRef{P: st.namePos(), Name: st.name}, true).NonNull()
 			static = st.cls
 		}
-	case r.Type != nil && r.Bound == nil && c.builtinCompanionLHS(r) != nil:
+	case companion != nil:
 		// String?::hashCode, bound to String's companion (see
 		// builtinCompanionLHS).
-		obj := c.builtinCompanionLHS(r)
-		c.bindRef(r, c.value(obj, noWant))
-		r.BoundExpr = obj
+		if w.known && w.builtinLHS == lhsEither {
+			return c.builtinCompanionRef(x, want)
+		}
+		c.warnf(r.Type.P, "INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING",
+			"qualifiers in left-hand side of bound callable reference cannot have type arguments or '?'. This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-84956")
+		c.bindRef(r, c.value(companion, noWant))
+		r.BoundExpr = companion
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
 	case st.kind == staticObject && st.args && !st.nullMark && st.alias == nil || c.unitArgsLHS(r):
 		// Obj<Int>::f, an object named with type arguments: K2 resolves
