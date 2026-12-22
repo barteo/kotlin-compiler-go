@@ -611,6 +611,83 @@ func TestParallelInlineObjects(t *testing.T) {
 	}
 }
 
+// TestParallelInlineLambdas checks that files copying inline functions
+// whose suspend lambdas are objects of classes of their own compile in
+// parallel as on one thread, and that the class the copies share is the
+// one the function's file generates. Each copying file once generated it
+// too, when the lambda was in the method of a copied object or the
+// function had reified type parameters, and the last one written counted.
+// Run it with -race.
+func TestParallelInlineLambdas(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("no kotlin-stdlib.jar")
+	}
+	dir := t.TempDir()
+	srcs := map[string]string{"Lib.kt": `package repro
+
+fun interface Sink<in T> { suspend fun emit(v: T) }
+interface Src<out T> { suspend fun collect(s: Sink<T>) }
+suspend fun hop() {}
+
+inline fun <T> unsafe(crossinline b: suspend Sink<T>.() -> Unit): Src<T> = object : Src<T> {
+    override suspend fun collect(s: Sink<T>) { s.b() }
+}
+
+inline fun <T, R> Src<T>.trans(crossinline t: suspend Sink<R>.(T) -> Unit): Src<R> = unsafe { collect { v -> hop(); t(v) } }
+
+inline fun <reified T> isA(): suspend (Any) -> Boolean = { it is T }
+`}
+	const users = 32
+	for i := range users {
+		n := strconv.Itoa(i)
+		srcs["Use"+n+".kt"] = "package repro\n\n" +
+			"class C" + n + "\n" +
+			"fun use" + n + "(s: Src<Any>): Src<String> = s.trans { emit(\"$it-" + n + "\") }\n" +
+			"fun is" + n + "(): suspend (Any) -> Boolean = isA<C" + n + ">()\n"
+	}
+	var files []string
+	for name, src := range srcs {
+		f := filepath.Join(dir, name)
+		if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+	}
+	slices.Sort(files)
+	compile := func(jobs int) map[string]string {
+		out := t.TempDir()
+		if err := Compile(files, Options{OutDir: out, Jobs: jobs, ClassPath: []string{lib}}); err != nil {
+			t.Fatalf("-j %d: %v", jobs, err)
+		}
+		return outputFiles(t, out)
+	}
+	want := compile(1)
+	for _, name := range []string{"repro/LibKt$trans$1.class", "repro/LibKt$isA$1.class"} {
+		if c := want[name]; !strings.Contains(c, "Lib.kt") || strings.Contains(c, "Use") {
+			t.Errorf("%s isn't the class of the function's file", name)
+		}
+	}
+	for i := range users {
+		name := fmt.Sprintf("repro/Use%dKt$is%[1]d$$inlined$isA$1.class", i)
+		if !strings.Contains(want[name], fmt.Sprintf("repro/C%d", i)) {
+			t.Errorf("no class %s that checks for C%d", name, i)
+		}
+	}
+	jobs := max(runtime.NumCPU(), 8)
+	for range 5 {
+		got := compile(jobs)
+		for name, b := range want {
+			if got[name] != b {
+				t.Fatalf("-j %d: %s differs from -j 1's", jobs, name)
+			}
+		}
+		if len(got) != len(want) {
+			t.Fatalf("-j %d: %d files, -j 1: %d", jobs, len(got), len(want))
+		}
+	}
+}
+
 // TestRetained checks that a compilation keeps nothing once it is done:
 // compiling again and again in one process, as these tests do, mustn't
 // make the heap grow. Each compilation used to stay reachable from the

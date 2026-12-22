@@ -224,6 +224,12 @@ type fileState struct {
 	// lambdasIn are the lambdas of the inline functions the file copies,
 	// by function: see declaredInCopy.
 	lambdasIn map[*syntax.FunDecl]map[*syntax.Lambda]bool
+	// lambdaCopies are the names of the classes of suspend lambdas in
+	// the copies that reify: see nameCopy.
+	lambdaCopies map[lambdaCopy]string
+	// publicLambdas are the lambdas in the file's inline functions that
+	// aren't private: see copiedAbroad.
+	publicLambdas map[*syntax.Lambda]bool
 	// classes are the file's classes, written once all are generated:
 	// a class's static accessors of private properties are added when
 	// its nested classes use them.

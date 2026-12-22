@@ -420,6 +420,15 @@ arguments (`syntax.Call.Reified`) are substituted in the copy. The
 function's own method, which other modules copy, marks reified operations
 with `Intrinsics.reifiedOperationMarker`, as `kotlinc` does.
 
+A suspend lambda in the body has a class of its own, which only the
+function's file generates: every copy, in any file, creates objects of
+it, so it is public unless the function is private. A copy with reified
+type arguments has them in the lambda's code, so it generates a class of
+its own instead, `Caller$method$$inlined$f$N` (`nameCopy`). The files of
+a program are generated in parallel, and each class must come from one of
+them: if two wrote a class of the same name, the last would count, and
+the output would depend on scheduling (`TestParallelInlineLambdas`).
+
 **Library inline functions** are copied from bytecode. The checker reads
 a body on the first call that resolves to it. `internal/inline` follows
 its control flow: a function-typed parameter the body only loads and
