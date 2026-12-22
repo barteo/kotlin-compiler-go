@@ -1340,11 +1340,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   extension doesn't take). Their warnings aren't reported.
 - An instance of a Java annotation of the program's Java sources,
   `J(x)`, must be given the arguments of the elements whose default
-  value is a class literal (`default String.class`) or an annotation
-  (`default @Inner(7)`): `kc` evaluates only a Java source's constant,
-  enum and array defaults. Nor can an instance of a library's
-  annotation, Java or Kotlin, omit an argument whose default value is
-  an instance of a Java annotation.
+  value is, or holds, an annotation of the program's own Kotlin code
+  (`default @K(x = 1)`) or a class literal of a class that `kc` doesn't
+  find.
 - Where annotations are written isn't checked for Java annotations
   without `@Target` or from Java sources, nor whether they repeat on a
   property or with a use-site target, nor, for any annotation, for
