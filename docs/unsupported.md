@@ -596,6 +596,10 @@ own tests.
     (`deprecatedAnnotationOnlyOnActual_useInCommon`).
   - The experimental features `ExpectRefinement` and
     `DirectJavaActualization` can't be turned on.
+  - An actual declaration whose types are written with a typealias that
+    has type parameters (`typealias L<T> = List<T>`) doesn't match an
+    expect one written with what it stands for, and is reported; other
+    typealiases are expanded.
 
   Context-sensitive resolution differs from `kotlinc`'s in one shape
   (the conformance tests' gaps are listed in `bench/results/`): in an
