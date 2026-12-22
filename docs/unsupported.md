@@ -1477,13 +1477,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - `-java-parameters` gives the parameters of the synthetic methods that
   `kc` writes differently, those of lambdas and local functions, `kc`'s
   own names.
-- Under `-jvm-default=disable`, the `DefaultImpls` method of an
-  interface that inherits a `suspend` member with a body from a generic
-  interface takes the member's own erased parameters,
-  `d(J, Object, Continuation)`, where `kotlinc` takes those of the
-  supertype's arguments, `d(J, String, Continuation)`. A class
-  that one compiler compiles can't inherit such a member from a
-  subinterface that the other does.
 - The `DefaultImpls` method of the program's interface inline member
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.

@@ -1271,13 +1271,15 @@ func (g *gen) member(x *syntax.Member) {
 		g.superThis(s)
 		if x.Getter != nil {
 			g.composeArgs(x.Getter, nil, nil)
-			g.invokeSuperBody(s, x.Getter.Owner, x.Getter.JVM(), x.Getter.Desc)
-			g.coerce(types.JVMRet(x.Getter), x.T)
+			f := g.superFun(s, x.Getter)
+			g.invokeSuperBody(s, f)
+			g.coerce(types.JVMRet(f), x.T)
 			return
 		}
 		g.composeGetterRead(x.Prop)
-		g.invokeSuperBody(s, x.Prop.Owner, types.GetterJVM(x.Prop), composeGetterDesc(x.Prop, "()"+desc(types.GetterType(x.Prop))))
-		g.coerce(types.GetterType(x.Prop), x.T)
+		f := g.superGetter(s, x.Prop)
+		g.invokeSuperBody(s, f)
+		g.coerce(types.JVMRet(f), x.T)
 		return
 	}
 	switch {
@@ -1554,31 +1556,31 @@ func (g *gen) invokeSuper(s *syntax.Super, name, d string) {
 	g.code.Invoke(cf.INVOKESTATIC, host.Name, m.accessor(), "(L"+host.Name+";"+d[1:])
 }
 
-// invokeSuperBody calls the body of a property accessor of super s's
-// supertype, of owner, as invokeSuper does, or, of an interface compiled
+// invokeSuperBody calls the body of member f of super s's supertype, as
+// superFun returns it, as invokeSuper does, or, of an interface compiled
 // without JVM default methods, its DefaultImpls class's static method,
 // which takes the receiver first.
-func (g *gen) invokeSuperBody(s *syntax.Super, owner *types.ClassSym, name, d string) {
-	if impls := superImpls(s, owner); impls != "" {
-		g.code.Invoke(cf.INVOKESTATIC, impls+"$DefaultImpls", name, "(L"+impls+";"+d[1:])
+func (g *gen) invokeSuperBody(s *syntax.Super, f *types.FunSym) {
+	if impls := superImpls(s, f.Owner); impls != nil && !f.Abstract {
+		g.code.Invoke(cf.INVOKESTATIC, impls.Name+"$DefaultImpls", f.JVM(), "(L"+impls.Name+";"+funDesc(f)[1:])
 		return
 	}
-	g.invokeSuper(s, name, d)
+	g.invokeSuper(s, f.JVM(), funDesc(f))
 }
 
 // superImpls is the interface whose DefaultImpls class has the body of
-// super s's member of owner, or "": s's own, compiled without JVM default
+// super s's member of owner, or nil: s's own, compiled without JVM default
 // methods, or, as with kotlinc, owner, compiled so, from which s's
 // interface, compiled with them, inherits it and so has no default
 // method to call.
-func superImpls(s *syntax.Super, owner *types.ClassSym) string {
+func superImpls(s *syntax.Super, owner *types.ClassSym) *types.ClassSym {
 	switch {
 	case s.Cls.HasDefaultImpls():
-		return s.Cls.Name
+		return s.Cls
 	case s.Cls.Interface && owner != nil && owner != s.Cls && owner.Interface && owner.HasDefaultImpls():
-		return owner.Name
+		return owner
 	}
-	return ""
+	return nil
 }
 
 func (g *gen) args(x *syntax.Call, f *types.FunSym) {
@@ -2069,21 +2071,11 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 	}
 	if m, ok := x.Fun.(*syntax.Member); ok {
 		if s, ok := m.X.(*syntax.Super); ok {
-			f := x.Sym
-			if sf := g.superBridge(s.Cls, f); sf != nil {
-				// The superclass's bridge of the interface member, which
-				// its erased one calls virtually.
-				f = sf
-			}
+			f := g.superFun(s, x.Sym)
 			g.superThis(s)
 			g.contextArgs(x, f)
 			g.callArgs(x, f)
-			if impls := superImpls(s, f.Owner); impls != "" && !f.Abstract {
-				// The body in the interface's DefaultImpls class.
-				g.code.Invoke(cf.INVOKESTATIC, impls+"$DefaultImpls", f.JVM(), "(L"+impls+";"+funDesc(f)[1:])
-			} else {
-				g.invokeSuper(s, f.JVM(), funDesc(f))
-			}
+			g.invokeSuperBody(s, f)
 			g.coerce(types.JVMRet(f), x.T)
 			return
 		}
