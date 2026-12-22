@@ -3082,7 +3082,7 @@ func (g *gen) tailCall(x *syntax.Call, t *tailrec) {
 		g.code.Local(storeOp(p.Type), g.slot(p))
 	}
 	for i, p := range f.Params {
-		if mask.has(i) && fd.Params[i].Default != nil {
+		if mask.has(len(f.Contexts)+i) && fd.Params[i].Default != nil {
 			g.argAs(fd.Params[i].Default, p.Type)
 			g.code.Local(storeOp(p.Type), g.slot(p))
 		}
