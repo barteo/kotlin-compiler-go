@@ -1348,12 +1348,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   property or with a use-site target, nor, for any annotation, for
   use-site targets on expressions other than `@all:`, nor across a typealias's expansion
   (`@A T` where `typealias T = @A Int`).
-- A class that inherits a member from a Java interface written first
-  and from a Kotlin class, `class X : Base, Derived()`, has the Java
-  method's parameter types, as in `kotlinc`, so `x.delete(s)` takes a
-  `String?` for Java's `String` (KT-50850), but only where neither
-  class nor the member is generic: otherwise it has the Kotlin
-  member's, which `kc` rejects the `String?` for.
 - A few diagnostics `kc` reports as the `kotlinc` command line does,
   where Kotlin's diagnostics tests expect otherwise:
   - `EXTENDING_AN_ANNOTATION_CLASS_ERROR` on each class that inherits
