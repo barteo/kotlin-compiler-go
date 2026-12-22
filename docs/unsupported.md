@@ -829,10 +829,12 @@ Java classes directly for the rest. Also:
   error, as with `kotlinc` (`INLINE_FROM_HIGHER_PLATFORM`).
 - The program's inline function inlines the lambdas of a parameter that
   its body only invokes, as `c(x)` or `c.invoke(x)`, or passes on to
-  another inline function, or, for a crossinline parameter, only invokes
+  another inline function, an operator too (`a + c`), or, for a
+  crossinline parameter, only invokes
   or passes on in the lambdas and object expressions of its body, which
   each copy then copies the lambda into, as `kotlinc` does. A lambda for
-  a crossinline parameter that a local function or class uses, that a
+  a crossinline parameter that a local function or class uses, that is
+  passed on to an operator, that a
   nested suspend, composable, `@JvmSerializableLambda` or reflected
   lambda or an object expression with classes of its own invokes, or
   that uses the `this` of a value class, is a function object, where
