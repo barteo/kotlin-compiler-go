@@ -1314,11 +1314,16 @@ func (g *gen) function(fd *syntax.FunDecl, access uint16) cf.MemberRef {
 	}
 	if sym.Suspend {
 		// The continuation calls the function to resume it.
-		facade, cls, name, d := g.cls.Name, g.owner, sym.JVM(), funDesc(sym)
+		facade, cls, name, d, implsThis, sd := g.cls.Name, g.owner, sym.JVM(), funDesc(sym), g.implsThis, d
 		g.resume = &resumeCall{this: access&cf.AccStatic == 0, public: objectForInline(g.owner, fd), call: func(g *gen) {
-			if access&cf.AccStatic != 0 {
+			switch {
+			case implsThis && implsPrivate(sym):
+				g.callImplsPrivate(facade, name, sd)
+			case implsThis:
+				g.code.Invoke(cf.INVOKESTATIC, facade, name, sd)
+			case access&cf.AccStatic != 0:
 				g.callStatic(sym, facade, name, d)
-			} else {
+			default:
 				g.callMethod(sym, cls, name, d)
 			}
 		}}
@@ -1690,7 +1695,15 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				setAcc |= cf.AccStatic
 			}
 		}
-		if cls.HasDefaultImpls() && !p.Abstract && !p.Private && p.Getter != nil {
+		if cls.HasDefaultImpls() && p.Private && p.Getter != nil {
+			// Only the accessors' bodies.
+			bodies = append(bodies, p.Getter.Decl.(*syntax.FunDecl))
+			if p.Mutable && p.Setter != nil {
+				bodies = append(bodies, p.Setter.Decl.(*syntax.FunDecl))
+			}
+			continue
+		}
+		if cls.HasDefaultImpls() && !p.Abstract && p.Getter != nil {
 			// Abstract accessors, and their bodies in DefaultImpls.
 			gd := composeGetterDesc(p, "()"+desc(types.GetterType(p)))
 			c.AddAbstractMethod(acc&(cf.AccPublic|cf.AccProtected)|cf.AccAbstract, types.GetterJVM(p), gd)
@@ -3593,8 +3606,9 @@ func (g *gen) callMethod(f *types.FunSym, cls *types.ClassSym, name, d string) {
 	switch {
 	case implsPrivate(f):
 		// A private member of an interface compiled without JVM default
-		// methods: a static method of its DefaultImpls class.
-		g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name+"$DefaultImpls", name, "(L"+f.Owner.Name+";"+d[1:])
+		// methods: a static method of its DefaultImpls class, which other
+		// classes call through its accessor.
+		g.callImplsPrivate(f.Owner.Name+"$DefaultImpls", name, "(L"+f.Owner.Name+";"+d[1:])
 	case selfStatic(f):
 		g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name, name, "(L"+f.Owner.Name+";"+d[1:])
 	case f.Static && f.Owner != nil && f.Owner.Object:
@@ -3772,6 +3786,17 @@ func selfStatic(f *types.FunSym) bool {
 func implsPrivate(f *types.FunSym) bool {
 	fd, ok := f.Decl.(*syntax.FunDecl)
 	return ok && fd.Visibility == syntax.Private && f.Owner != nil && f.Owner.HasDefaultImpls()
+}
+
+// callImplsPrivate calls private static method name of DefaultImpls class
+// impls, of descriptor d with the instance, through its accessor from
+// another class.
+func (g *gen) callImplsPrivate(impls, name, d string) {
+	if g.cls.Name != impls {
+		g.shared.methods[privateMethod{class: impls, name: name, desc: d, static: true}] = true
+		name = "access$" + name
+	}
+	g.code.Invoke(cf.INVOKESTATIC, impls, name, d)
 }
 
 // callStatic calls a top-level function of the program, as callMethod a
@@ -4095,6 +4120,11 @@ func (g *gen) getProp(cls *types.ClassSym, p *types.VarSym) {
 		g.getField(p)
 		return
 	}
+	if p.Private && p.Getter != nil && implsPrivate(p.Getter) {
+		g.callMethod(p.Getter, cls, types.GetterJVM(p), "()"+desc(types.GetterType(p)))
+		g.coerce(types.GetterType(p), p.Type)
+		return
+	}
 	if p.Private {
 		g.shared.access[p] |= 1
 		if p.StaticField() {
@@ -4172,6 +4202,10 @@ func (g *gen) setProp(cls *types.ClassSym, p *types.VarSym) {
 	case p.StaticSetter && p.Owner.CompanionOf == nil && !p.Private && !p.SetterPrivate:
 		g.dropUnder(ft)
 		g.code.Invoke(cf.INVOKESTATIC, p.Owner.Name, types.SetterJVM(p), "("+d+")V")
+		return
+	}
+	if p.Private && p.Setter != nil && implsPrivate(p.Setter) {
+		g.callMethod(p.Setter, cls, types.SetterJVM(p), "("+d+")V")
 		return
 	}
 	if p.Private || p.SetterPrivate {

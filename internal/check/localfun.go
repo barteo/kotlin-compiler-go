@@ -135,7 +135,7 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		d.Continuation = c.anonName()
 	}
 	c.loopsOutside = c.loopsOutside || len(c.loops) > 0
-	c.loops, c.ctorArgs, c.allowRange = nil, false, false
+	c.loops, c.allowRange = nil, false
 	// A default value can use the parameters before it, and what the
 	// enclosing code can.
 	// Nor those of a default value it is in, nor the ones after it.

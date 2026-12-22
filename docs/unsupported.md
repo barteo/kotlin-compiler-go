@@ -847,6 +847,11 @@ Java classes directly for the rest. Also:
   reference (`f(::bar)`) for such a parameter. A call
   of a suspend function in a lambda that `kotlinc` inlines into a suspend
   function or lambda and `kc` doesn't is reported as not supported.
+- A `return`, `break` or `continue` out of a lambda that a library's
+  inline function calls in a `try` with a `finally` isn't compiled if
+  the function's class file lacks the markers `kotlinc` writes around
+  the `finally` block, which it copies before the jump: neither the
+  jump nor passing such a parameter on as an inline one.
 - Open and interface inline members, which `kotlinc` accepts with
   `@Suppress("DECLARATION_CANT_BE_INLINED")`, are inlined from the
   declaration a call resolves to, as with `kotlinc`, and stay virtual
@@ -1465,6 +1470,16 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`K$go$$inlined$action$2`), where `kotlinc` names it after the
   outermost call (`K$go$$inlined$twice$1`). The lines of a lambda copied
   into a nested lambda or object aren't mapped in its SMAP.
+- `-java-parameters` gives the parameters of the synthetic methods that
+  `kc` writes differently, those of lambdas and local functions, `kc`'s
+  own names.
+- Under `-jvm-default=disable`, the `DefaultImpls` method of an
+  interface that inherits a `suspend` member with a body from a generic
+  interface takes the member's own erased parameters,
+  `d(J, Object, Continuation)`, where `kotlinc` takes those of the
+  supertype's arguments, `d(J, String, Continuation)`. A class
+  that one compiler compiles can't inherit such a member from a
+  subinterface that the other does.
 - The `DefaultImpls` method of the program's interface inline member
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.

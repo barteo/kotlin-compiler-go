@@ -358,7 +358,7 @@ func (g *gen) implsClass(cd *syntax.ClassDecl, fds []*syntax.FunDecl) {
 	g.cls, g.implsThis = c, true
 	for _, fd := range fds {
 		access := uint16(cf.AccPublic | cf.AccStatic)
-		if fd.Visibility == syntax.Private {
+		if implsPrivate(fd.Sym) {
 			access = cf.AccPrivate | cf.AccStatic
 		}
 		g.function(fd, access)

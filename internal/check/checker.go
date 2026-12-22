@@ -1223,13 +1223,6 @@ type state struct {
 	// being resolved, which its class's type parameters aren't in scope
 	// of (see aliasCaptures).
 	nestedAlias *types.AliasSym
-	// ctorArgs is set while the arguments of an annotation's
-	// constructor call are checked: on the JVM, the object is already on
-	// the stack, uninitialized. It isn't set for those of this(...) and
-	// super(...), whose receiver, this, can be kept in a local meanwhile,
-	// nor for other constructor calls and enum entries, whose arguments
-	// codegen evaluates first if they have a try.
-	ctorArgs bool
 	// shadowNotes is set while a property reference's get and set are
 	// checked: the shadowed Java fields they use go to it, and
 	// kpropLambda reports them of a bound reference.

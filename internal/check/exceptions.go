@@ -13,11 +13,6 @@ import (
 // finally block's value is discarded.
 func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.Type {
 	sink := c.takeBranchSink()
-	if valueUsed && c.ctorArgs {
-		// Its handlers would start with an empty stack, without the
-		// object under construction.
-		c.unsupported(x.P, "try in constructor argument", "a try expression can't be an argument of a constructor call")
-	}
 	// The catch and finally blocks don't know how far the body got: its
 	// assignments drop the vars' narrowing there, and after the try.
 	bodyVars := c.watchedVars(x.Body)
