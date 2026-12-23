@@ -731,10 +731,14 @@ own tests.
     type, `TargetType`, as in K2 (KT-59426); the lambda's own tree keeps
     the type the other calls gave it.
   - A builder's variable whose only bound is a top-level `Any?`, as of
-    `consumeNullableAny(getTypeVariable())`, isn't inferred, where K2
-    infers `Any?` (but not after `this as DerivedBuildee<*>`,
-    KT-55281). One that a type argument gives,
-    `Controller<S>` as a `Controller<out Any?>`, infers it, as in K2.
+    `consumeNullableAny(getTypeVariable())`, is inferred as `Any?`, as
+    in K2, but not where the builder is smart cast, after
+    `this as DerivedBuildee<*>` (KT-55281). There K2 still counts the
+    bound of a local that the value was assigned to first,
+    `val x = getTypeVariable()`, and kc doesn't.
+  - A `var x: Any?` assigned a value of a builder's variable's type is
+    smart cast to it as an argument of an overloaded function, where K2
+    chooses by the declared type: `x = get(); println(x)` is ambiguous.
   - A collection literal whose expected type is a builder's variable,
     `getOrPut(k) { [] }`, is postponed as in K2 and takes its class from
     the builder's other constraints. A smart cast of a builder's value,
