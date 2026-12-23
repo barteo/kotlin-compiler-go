@@ -1088,15 +1088,16 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   type with one of a class type that has another instance as a
   supertype (`C & MyList<E>` for a `C : MyList<String>`), and
   incomparable upper bounds of a variable. Other smart casts are to the
-  target type alone. A member called on an intersection has the
-  return type of the component it's taken from, where K2 intersects
-  the components' return types: after `b as Box<Int>` of a
-  `Box<String>`, `b.get()` is an `Int`, not `String & Int`. A call on an
+  target type alone. A member called on an intersection whose
+  components are instances of one class has the return type of the one
+  it's taken from, where K2 intersects them: after `b as Box<Int>` of a
+  `Box<String>`, `b.get()` is an `Int`, not `String & Int`. So has a
+  generic member, or one whose results are type parameters, of
+  components of different classes. A call on an
   intersection takes the first component with a member of the name
   whose parameters take its arguments (of those without parameters, the
   one with the most specific result, a Kotlin one over a Java method's
-  platform type), and a property read on one is
-  the intersection of its types only over components of the same class;
+  platform type);
   where a call's variable is constrained by an intersection whose
   components are different instances of one class, inference forks
   over them as K2 does, taking the first whose constraint system holds,
