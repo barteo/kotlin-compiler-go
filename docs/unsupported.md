@@ -849,9 +849,10 @@ Java classes directly for the rest. Also:
   lambda or an object expression with classes of its own invokes, or
   that uses the `this` of a value class, is a function object, where
   `kotlinc` copies the lambda into theirs too, and so is a callable
-  reference (`f(::bar)`) for such a parameter. A call
-  of a suspend function in a lambda that `kotlinc` inlines into a suspend
-  function or lambda and `kc` doesn't is reported as not supported.
+  reference (`f(::bar)`) for such a parameter. A suspend call in a
+  lambda for a parameter that isn't crossinline is inlined with it, and
+  would be reported as not supported if `kc` didn't inline the lambda;
+  no code is known to need that.
 - A `return`, `break` or `continue` out of a lambda that a library's
   inline function calls in a `try` with a `finally` isn't compiled if
   the `finally` block never completes normally (it ends in a `throw`, or
