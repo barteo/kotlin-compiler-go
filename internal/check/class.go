@@ -2862,6 +2862,11 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 	sc := d.Sym.Super
 	c.state = state{scope: c.ctorScope(d.Sym), tparams: d.Sym.TypeParams, staticCls: d.Sym}
 	c.inAnon(d.Sym)
+	if d.Sym.Anonymous {
+		c.around = c.anon[d.Sym].around
+	} else {
+		c.around = &state{cls: d.Sym, init: true}
+	}
 	c.lookupCls = d.Sym // its nested classes
 	c.superCtorCall = x
 	defer func() { c.lookupCls, c.superCtorCall = nil, nil }()

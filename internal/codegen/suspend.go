@@ -233,7 +233,7 @@ func objectForInline(cls *types.ClassSym, fd *syntax.FunDecl) bool {
 		return false
 	}
 	cd, ok := cls.Decl.(*syntax.ClassDecl)
-	if !ok || !inInline(cd) || cd.EnclosingFun.Private {
+	if !ok || !publicABI(cd) {
 		return false
 	}
 	for _, v := range cd.Captures {

@@ -248,7 +248,7 @@ func (in *inliner) instantiate(t *inline.Template) bool {
 		}
 	}
 	reifiable := t.Reifiable(reified)
-	copies, err := t.Instantiate(name, reified, sigs, names)
+	copies, err := t.Instantiate(name, reified, sigs, names, in.renamed)
 	if err != nil && reifiable {
 		// A class whose markers kc can't keep: a copy erased, which the
 		// function's copiers can't copy.
@@ -258,7 +258,7 @@ func (in *inliner) instantiate(t *inline.Template) bool {
 				reified[p] = "java/lang/Object"
 			}
 		}
-		copies, err = t.Instantiate(name, reified, sigs, names)
+		copies, err = t.Instantiate(name, reified, sigs, names, in.renamed)
 	}
 	if err != nil {
 		panic(err)

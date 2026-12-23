@@ -469,7 +469,7 @@ func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
 		}
 	}
 	for _, cd := range f.Anon {
-		if objectInInline(cd) {
+		if cd.InlineFun != nil {
 			// Copies in other files rename its class: see copyObject.
 			g.lockInline()
 			defer g.unlockInline()
@@ -2162,7 +2162,7 @@ func (g *gen) constructor(cd *syntax.ClassDecl) {
 	case cls.CompanionOf != nil:
 		access = cf.AccPrivate
 		defer g.markerConstructor(cls.Ctor)
-	case cls.Anonymous && inInline(cd):
+	case cls.Anonymous && cd.InlineFun != nil:
 		access = cf.AccPublic // copies of the function create it, as with kotlinc
 	case cls.Anonymous || cd.EnumEntry:
 		access = 0 // as kotlinc's
@@ -2285,16 +2285,6 @@ func omitsArgs(x *syntax.Call, f *types.FunSym) bool {
 		if !given[j] && (p.Default || !p.Vararg) {
 			return true
 		}
-	}
-	return false
-}
-
-// inInline reports whether object expression cd is in an inline
-// function, whose copies in other packages create it.
-func inInline(cd *syntax.ClassDecl) bool {
-	if f := cd.EnclosingFun; f != nil {
-		fd, ok := f.Decl.(*syntax.FunDecl)
-		return ok && fd.Inline
 	}
 	return false
 }

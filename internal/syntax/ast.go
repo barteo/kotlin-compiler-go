@@ -1048,7 +1048,11 @@ type ClassDecl struct {
 	// function: a property initializer or an init block. Its enclosing
 	// method is the class's primary constructor.
 	EnclosingInit *ClassDecl
-	Entries       []*EnumEntry // an enum class's entries
+	// InlineFun is set by the checker on an object expression's class in
+	// an inline function, also in the members of another object
+	// expression there: the function, whose copies may copy the class.
+	InlineFun *types.FunSym
+	Entries   []*EnumEntry // an enum class's entries
 	// EntriesList is set on an enum class when the standard library is
 	// there: the class gets E.entries, an EnumEntries<E>.
 	EntriesList bool

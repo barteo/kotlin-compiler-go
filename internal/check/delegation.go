@@ -1126,6 +1126,7 @@ func (c *Checker) checkDelegates(d *syntax.ClassDecl) {
 		}
 		c.state = state{scope: c.ctorScope(d.Sym), tparams: d.Sym.TypeParams, staticCls: d.Sym}
 		c.inAnon(d.Sym)
+		c.around = &state{cls: d.Sym, init: true}
 		c.lookupCls = d.Sym
 		want := st.T
 		if t, ok := c.delegatedTwice[st]; ok {

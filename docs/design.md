@@ -421,7 +421,10 @@ with classes of its own invokes it, or the lambda uses a value class's
 parameter that isn't inlinable. Reified type
 arguments (`syntax.Call.Reified`) are substituted in the copy. The
 function's own method, which other modules copy, marks reified operations
-with `Intrinsics.reifiedOperationMarker`, as `kotlinc` does.
+with `Intrinsics.reifiedOperationMarker`, as `kotlinc` does. A copy with
+reified type arguments copies the object expressions' classes too, and
+with them those of the object expressions in their members
+(`ClassDecl.InlineFun`).
 
 A suspend lambda in the body has a class of its own, which only the
 function's file generates: every copy, in any file, creates objects of

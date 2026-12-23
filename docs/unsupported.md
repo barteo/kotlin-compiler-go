@@ -1474,6 +1474,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`K$go$$inlined$action$2`), where `kotlinc` names it after the
   outermost call (`K$go$$inlined$twice$1`). The lines of a lambda copied
   into a nested lambda or object aren't mapped in its SMAP.
+- In a copy of a library's object or lambda class, `x as? T` of a reified
+  `T` calls a private synthetic method of the class (`safeAs$0`), where
+  `kotlinc` writes the check in place. A suspend member of such an object
+  that captures a crossinline lambda is copied from the member, where
+  `kotlinc` copies its `name$$forInline` twin: a cast to `T` that
+  `kotlinc` left out of the member (`f() as? T`, of the lambda's result)
+  isn't checked.
 - `-java-parameters` gives the parameters of the synthetic methods that
   `kc` writes differently, those of lambdas and local functions, `kc`'s
   own names.
