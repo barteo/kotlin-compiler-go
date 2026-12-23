@@ -768,9 +768,14 @@ own tests.
     receiver or a statement. Not where the elvis is a generic call's
     argument, `listOf(find { it.length } ?: "")`, nor in a builder's
     lambda where the right side has a lambda, an `if`, a `when` or a
-    `try`, or is a call on a literal, `1 to 2`. On the right of `==`,
-    or in `"" + x`, `kc` compiles it, where K2 expects an `Any?` and
-    rejects it.
+    `try`, or is a call on a literal, `1 to 2`. A branch of the right
+    side that only its expected type infers, the `nul()` of
+    `find { it.length } ?: if (b) nul() else ""`, isn't inferred. On the
+    right of `==`, or in `"" + x`, `kc` compiles it, where K2 expects an
+    `Any?` and rejects it.
+  - A builder's variable read on the left of an elvis that is an
+    `Any?` argument, `consume(get() ?: 1)`, is inferred from the right
+    side, `Int?`, where K2 infers `Any?`.
   - A call with two lambdas whose first returns a builder's call,
     `b(first = { buildList { add("") } }, second = { it.myExt() })`,
     infers the builder's variable before it checks the second lambda,
