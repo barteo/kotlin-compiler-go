@@ -772,12 +772,13 @@ own tests.
     variables before that call's lambda is analyzed, as K2's `K` of
     `elvis(x: K?, y: K)` does, where the elvis's type is inferred from
     it alone: `val x = find { it.length } ?: ""`, an inferred body, a
-    receiver or a statement. Not where the elvis is a generic call's
-    argument, `listOf(find { it.length } ?: "")`, nor in a builder's
+    receiver, a statement or an argument for a type that the call
+    infers, `listOf(find { it.length } ?: "")`. Not in a builder's
     lambda where the right side has a lambda, an `if`, a `when` or a
-    `try`, or is a call on a literal, `1 to 2`. A branch of the right
-    side that only its expected type infers, the `nul()` of
-    `find { it.length } ?: if (b) nul() else ""`, isn't inferred. On the
+    `try`, or is a call on a literal, `1 to 2`. An elvis whose two sides
+    are both generic calls that only the outer call's parameter infers
+    isn't inferred where that call has overloads, as `yieldAll` and
+    `buildList`'s `addAll` in `addAll(nul() ?: emptyList())`. On the
     right of `==`, or in `"" + x`, `kc` compiles it, where K2 expects an
     `Any?` and rejects it.
   - A builder's variable read on the left of an elvis that is an

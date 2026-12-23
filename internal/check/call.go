@@ -2301,6 +2301,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			continue
 		}
+		if !slices.ContainsFunc(cs, func(cd *candidate) bool { return !cd.params[i].HasVars() }) {
+			// An elvis passed for a type the call infers has no proper
+			// type expected of it: K2 fixes its variable first.
+			a = c.standalone(a)
+		}
 		ts[i] = c.value(a, noWant)
 	}
 	c.resetUnstable(lambdaVars, was)
