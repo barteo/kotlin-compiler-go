@@ -1142,9 +1142,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   takes an expected receiver and context parameters as its first
   parameters, as in K2, only where it is a branch's value, the
   initializer of a property or variable of a declared type, or an
-  argument for a parameter whose type is a type parameter. Only a branch lambda written without parameters
-  (`{ -> }`) of an `if` or `when` that is a generic call's argument is
-  postponed with the call, as K2's synthetic call's arguments are.
+  argument for a parameter whose type is a type parameter. The branch
+  lambdas and references of an `if` or `when` that is a call's argument
+  are postponed with the call, as K2's synthetic call's arguments are,
+  where the parameter is of a function type, a fun interface or a type
+  parameter (`list.map(if (b) { { it.length } } else { { 1 } })`), but
+  not a lambda after other statements of its branch, nor one passed to a
+  SAM constructor with type arguments that is an argument itself
+  (`f("a", F<String, Int>(if (b) { { it.length } } else { { 1 } }))`).
 - Conversions during inference are partial. A function value passed for
   a suspend function type with variables gives the converted type's
   constraint, and so does a generic call's result (`id(f)`) whose
