@@ -829,6 +829,9 @@ type composeState struct {
 	// passed for them to generic ones, not yet put in their places in the
 	// tree (see composableSAMLambda and placeSAMObjects).
 	samObjs map[*syntax.Lambda]syntax.Expr
+	// samIfaces are the fun interfaces that samImpls found lambdas
+	// converted to which call bodies in DefaultImpls classes.
+	samIfaces []*types.ClassSym
 	// samTrials are the copies of such lambdas that samTrial checks, as
 	// lambdas, to infer their interfaces' type arguments.
 	samTrials map[*syntax.Lambda]bool

@@ -1330,9 +1330,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   each with such arguments: not function types, nor a nested class's
   type with its outer class's arguments. Through other supertypes the
   name stays unresolved in the signatures `kc` reads.
-- Without an expected type, a reference to a generic function whose
-  type parameters its receiver's type doesn't give (`Box<Int>::first`
-  for `fun <T> Box<T>.first()` is fine) is an error.
 - A value of an error type has members without errors where K2
   reports some of them unresolved: an element of an array of such a
   type, or a property whose delegate has no `getValue`. (The members
@@ -1529,21 +1526,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   primitive type that has a default value (`@Composable fun <T : Int>
   P(t: T = 1)`) is the primitive; the Compose compiler plugin's is the
   box.
-- A class's members that class delegation implements (`class X(i: I<Int>)
-  : I<Int> by i`), and its overrides of member extension properties,
-  whose results are of a type parameter that is a primitive type there,
-  return the primitive; `kotlinc`'s return the box (`Integer getP()`). So
-  do, under `-jvm-default=disable`, the methods that call a generic
-  interface's `DefaultImpls`.
-- Under `-jvm-default=disable`, an interface that overrides a generic
-  interface's member has no bridge with the erased descriptor;
-  `kotlinc`'s has. Under `enable`, a class that inherits such an override
-  of a suspend member lacks its erased bridge.
-- The checked members of a class that extends a Kotlin collection class
-  (`contains(int)` of an `AbstractList<Int>`) aren't marked as bridges,
-  and an `AbstractMap`'s has no `getOrDefault` of its own types.
-  `remove` of a `MutableList<Long>` or a `MutableSet<Long>` takes the box,
-  and `kotlinc`'s the primitive.
 - Annotations on type parameters, and on types, are in metadata, but not
   in `RuntimeVisibleTypeAnnotations` attributes, where `kotlinc` writes
   those on type parameters (and those on types too with

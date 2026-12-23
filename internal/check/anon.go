@@ -335,6 +335,8 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 			}
 		}
 	}
+	c.boxedReturns()
+	c.settleDelegated()
 	// The serialization plugin's code, which needs the types.
 	for _, d := range c.classes {
 		c.lookupCls = d.Sym

@@ -2311,7 +2311,9 @@ type Lambda struct {
 	Class   string        // the class of a suspend lambda that isn't inlined
 	// SerialClass is set on a lambda annotated @JvmSerializableLambda:
 	// the name of its class, which extends kotlin.jvm.internal.Lambda,
-	// Serializable, as kotlinc's.
+	// Serializable, as kotlinc's. It is also set on one converted to a
+	// fun interface that has bodies in DefaultImpls classes, whose class
+	// has the methods that call them (see types.ClassSym.SAMImpls).
 	SerialClass string
 	// Inline is set on a lambda passed to an inline function that
 	// invokes it: its body is generated where the function's inlined body
