@@ -346,7 +346,11 @@ parts:
   interfaces, type arguments and nullable types where `null` must stay
   apart; `types.Unboxed` decides. Members are static `-impl` methods, and
   functions taking value classes get `kotlinc`'s mangled names
-  (`take-ggICe2c`). `==` and `equals` with a value of a value class on
+  (`take-ggICe2c`). A type parameter bounded by one, or by a primitive
+  type, is held as its bound (`types.HeldAs`), in descriptors and names
+  too, and `codegen/heldparams.go` gives expressions that type. A
+  parameter with a default value is boxed in `name$default` if `null`
+  couldn't stand for an omitted one otherwise (`types.BoxedDefault`). `==` and `equals` with a value of a value class on
   the left call its `equals-impl0` (both values unboxed, of the class) or
   `equals-impl` (the other boxed), as `kotlinc`'s `specializeEqualsCall`
   makes them, null-checking a nullable side first; unsigned numbers

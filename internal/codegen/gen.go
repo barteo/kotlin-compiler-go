@@ -2829,7 +2829,7 @@ func (g *gen) fillDefaults(params []*syntax.Param, syms []*types.VarSym) {
 func (g *gen) fillDefaultsCont(params []*syntax.Param, syms []*types.VarSym, shift int, suspend bool, prologue func()) int {
 	boxes := map[*types.VarSym]int{} // the locals of the boxed ones
 	for _, p := range syms {
-		if boxedDefault(p) {
+		if types.BoxedDefault(p) {
 			boxes[p] = g.code.AllocLocal(types.BoxedDesc(types.HeldAs(p.Type)))
 			continue
 		}
@@ -2858,7 +2858,7 @@ func (g *gen) fillDefaultsCont(params []*syntax.Param, syms []*types.VarSym, shi
 			g.code.Jump(cf.GOTO, end)
 			g.code.Place(skip)
 			g.code.Local(cf.ALOAD, box)
-			g.unbox(t)
+			g.unboxHeld(t)
 			g.code.Place(end)
 			g.setSlot(syms[j], g.code.AllocLocal(desc(t)))
 			g.named(syms[j])
