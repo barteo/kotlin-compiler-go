@@ -114,7 +114,7 @@ func mangledName(f *FunSym) string {
 			ps = append(ps, f.Recv)
 		}
 		for _, p := range f.Params {
-			ps = append(ps, p.Type)
+			ps = append(ps, defaultType(f, p))
 		}
 		if f.Suspend {
 			ps = append(ps, AnyType) // the continuation
@@ -138,7 +138,8 @@ func mangledName(f *FunSym) string {
 	return f.Name
 }
 
-// NullDefault reports whether the method for omitted arguments takes
+// NullDefault reports whether the method for omitted arguments, or a
+// composable function that takes them itself (see TakesMasks), takes
 // parameter p, which has a default value, as one of a nullable type, null
 // if it is omitted: one of a value class, or of a type parameter bounded
 // by one or by a primitive type. A value class over a primitive isn't, and
@@ -196,6 +197,75 @@ func BoxDefaults(d string, params []*VarSym) string {
 		}
 	}
 	return "(" + strings.Join(pds, "") + d[strings.IndexByte(d, ')'):]
+}
+
+// TakesMasks reports whether f is a composable function that takes the
+// masks of its omitted arguments itself: as Compose's compiler plugin
+// does, it takes those that BoxedDefault reports boxed, and its name's
+// hash has those that NullDefault reports as nullable.
+func TakesMasks(f *FunSym) bool { return f.Composable && f.Defaults > 0 }
+
+// defaultType returns the type of parameter p of f in the hash of f's
+// name.
+func defaultType(f *FunSym, p *VarSym) Type {
+	if TakesMasks(f) && NullDefault(p) {
+		return p.Type.Nullable()
+	}
+	return p.Type
+}
+
+// ComposeDefaultsJVM returns the JVM name of the method that computes the
+// omitted arguments of f, an open composable function (see
+// FunSym.ComposeDefaults): name$default, with a hash of its parameters'
+// types, f's, its class, f's receiver and the Composer and ints, if f's
+// own name has one. With compat, it is that of the method that takes
+// arguments as f declares them: see ComposeCompat.
+func ComposeDefaultsJVM(f *FunSym, compat bool) string {
+	g := FunSym{Name: f.Name + "$default", Owner: f.Owner, Ret: f.Ret, Module: f.Module, Composable: true, Changed: f.Changed, Defaults: DefaultInts(len(f.Params))}
+	g.Params = append(g.Params, f.Params...)
+	g.Params = append(g.Params, &VarSym{Type: AnyType})
+	if f.Ext {
+		g.Params = append(g.Params, &VarSym{Type: f.Recv})
+	}
+	if compat {
+		return CompatJVM(&g)
+	}
+	return g.JVM()
+}
+
+// CompatJVM returns the JVM name of the method that takes the masks of
+// f's omitted arguments, but its parameters as f declares them: see
+// ComposeCompat.
+func CompatJVM(f *FunSym) string {
+	g := *f
+	g.JVMName = ""
+	g.Params = make([]*VarSym, len(f.Params))
+	for i, p := range f.Params {
+		g.Params[i] = &VarSym{Type: p.Type}
+	}
+	return g.JVM()
+}
+
+// ComposeCompat reports whether Compose's compiler plugin keeps, hidden,
+// the method of composable function f that takes the masks of omitted
+// arguments, but its parameters as f declares them, for code compiled
+// when it took those: f is public and a parameter with a default value is
+// of a value class whose underlying value is a reference that isn't
+// nullable, or of a type parameter bounded by a value class.
+func ComposeCompat(f *FunSym) bool {
+	for _, p := range f.Params {
+		t := HeldAs(p.Type)
+		if !p.Default || !IsValue(t) || t.N {
+			continue
+		}
+		if p.Type.IsParam() {
+			return true
+		}
+		if u := Repr(t); !primitiveUnder(t) && !MayBeNull(u) {
+			return true
+		}
+	}
+	return false
 }
 
 // Mangles reports whether a parameter of type t gives a function a

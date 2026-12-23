@@ -1629,6 +1629,9 @@ func (g *gen) args(x *syntax.Call, f *types.FunSym) {
 			g.javaArg = a
 		}
 		g.argAs(a, paramType(f, i))
+		if types.TakesMasks(f) {
+			g.boxDefault(f.Params[i])
+		}
 	}
 	h.release(g)
 	g.continuationArg(x)
@@ -1724,7 +1727,8 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 	}
 	// Whether a default value is used, which makes it a call of f$default: a
 	// vararg parameter without one that gets no arguments is an empty array.
-	boxes := false
+	// So is a composable function's that takes the masks.
+	boxes := types.TakesMasks(f)
 	for j, p := range f.Params {
 		boxes = boxes || !f.Composable && (p.Default || !p.Vararg) && !slices.Contains(x.ArgMap, j)
 	}
@@ -1990,7 +1994,7 @@ func (g *gen) invokeDefault(f *types.FunSym, mask argMask) {
 		f = o
 	}
 	if f.ComposeDefaults {
-		g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name+"$ComposeDefaultImpls", f.JVM()+"$default", composeDefaultsDesc(f))
+		g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name+"$ComposeDefaultImpls", types.ComposeDefaultsJVM(f, false), composeDefaultsDesc(f))
 		return
 	}
 	g.pushMask(mask, types.DefaultBits(f))

@@ -123,7 +123,7 @@ func (g *gen) boxDefault(p *types.VarSym) {
 // for code that copies f's body rather than call name$default.
 func (g *gen) storeArg(f *types.FunSym, i int, mask argMask) {
 	p := f.Params[i]
-	if mask.any() && !f.Composable && types.BoxedDefault(p) {
+	if types.BoxedDefault(p) && (mask.any() || f.Composable) {
 		if mask.has(len(f.Contexts) + i) {
 			g.code.Op(cf.POP) // null: its default value is stored later
 			return

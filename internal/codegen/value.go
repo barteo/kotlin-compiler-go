@@ -182,6 +182,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 		if hasDefaults(fd.Params) && !f.Composable { // a composable's default values are its own
 			g.defaults(fd, cls)
 		}
+		g.composeCompat(fd, cf.AccPublic|cf.AccStatic|cf.AccFinal)
 		if fd.Override {
 			declared[types.InstanceJVM(f)+funDesc(f)] = true
 			g.valueOverride(f, fd.Plugin, fd)

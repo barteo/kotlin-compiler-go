@@ -1525,10 +1525,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `<T : Int, U : T>`, is the box in descriptors, as `T?` is. `kotlinc`
   uses the primitive (`int`), which holds no null: its code fails
   verification where one is passed.
-- A `@Composable` function's parameter of a type parameter bounded by a
-  primitive type that has a default value (`@Composable fun <T : Int>
-  P(t: T = 1)`) is the primitive; the Compose compiler plugin's is the
-  box.
 - With `-jvm-default=disable`, the `$default` method of an interface
   function without a body is in the interface if none of the interface's
   functions has a body; `kotlinc` puts it in `DefaultImpls`.

@@ -2068,6 +2068,9 @@ func FunDesc(f *FunSym) string {
 		d = SuspendDesc(d)
 	}
 	if f.Composable {
+		if TakesMasks(f) {
+			d = BoxDefaults(d, f.Params)
+		}
 		d = ComposeDesc(d, f.Changed+f.Defaults)
 	}
 	return d
