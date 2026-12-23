@@ -69,6 +69,12 @@ type gen struct {
 	// private, which other files' copies call private members from
 	// through their accessors.
 	publicInline bool
+	// marksFinally is set in the method of an inline function, whose
+	// finally blocks are marked for inliners, and finallyDepth is how
+	// many of their copies the code being generated is in: see
+	// finallyBlock.
+	marksFinally bool
+	finallyDepth int
 	// inlineSingletons is set in the methods of the ComposableSingletons
 	// lambdas of public inline functions: see compatSingleton.
 	inlineSingletons bool
@@ -1268,6 +1274,7 @@ func (g *gen) function(fd *syntax.FunDecl, access uint16) cf.MemberRef {
 		g.lockInline()
 		defer g.unlockInline()
 	}
+	defer g.markFinally(fd)()
 	if (fd.Inline || inlineAccessor(fd)) && !sym.Private || objectForInline(g.owner, fd) {
 		// Copied by other modules: an object expression's suspend member
 		// too, with its lambdas (see memberForInline).
@@ -2723,6 +2730,7 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 	}
 	g.code = g.cls.NewMethod(access, f.JVM()+"$default", defaultsDesc("("+recv+d[1:], f.Params, types.DefaultBits(f), objMarker))
 	g.cls.Throws(f.Throws...) // as kotlinc declares them
+	defer g.markFinally(fd)()
 	copied := (fd.Inline || inlineAccessor(fd)) && !f.Private
 	if copied {
 		// Copied by other modules too, with the lambdas of the default

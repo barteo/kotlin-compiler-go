@@ -853,9 +853,12 @@ Java classes directly for the rest. Also:
   function or lambda and `kc` doesn't is reported as not supported.
 - A `return`, `break` or `continue` out of a lambda that a library's
   inline function calls in a `try` with a `finally` isn't compiled if
-  the function's class file lacks the markers `kotlinc` writes around
-  the `finally` block, which it copies before the jump: neither the
-  jump nor passing such a parameter on as an inline one.
+  the `finally` block never completes normally (it ends in a `throw`, or
+  leaves the function or a loop), as its class file has no end for the
+  copy that `kotlinc` makes before the jump, or if the class file lacks
+  the markers around the block, as those of libraries that older versions
+  of `kc` built do: neither the jump nor passing such a parameter on as
+  an inline one. Build the library again for the latter.
 - Open and interface inline members, which `kotlinc` accepts with
   `@Suppress("DECLARATION_CANT_BE_INLINED")`, are inlined from the
   declaration a call resolves to, as with `kotlinc`, and stay virtual

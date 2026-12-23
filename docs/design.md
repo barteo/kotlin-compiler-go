@@ -318,7 +318,10 @@ parts:
 
 - **Classes.** Data classes, enums, objects, companions, class
   delegation (`$$delegate_N`), bridges and `name$default` methods as
-  `kotlinc` writes them. A `finally` block is copied to every exit. A
+  `kotlinc` writes them. A `finally` block is copied to every exit; in
+  an inline function's method, `InlineMarker.finallyStart` and
+  `finallyEnd` bracket each copy, by which inliners in other modules find
+  the block that a jump out of an inlined lambda runs. A
   class implementing Kotlin's read-only collections gets the bridges and
   `UnsupportedOperationException` stubs `kotlinc` adds for Java
   (`codegen/collections.go`).

@@ -209,6 +209,7 @@ func (g *gen) forInline(fd *syntax.FunDecl, access uint16) {
 	g.lockInline()
 	defer g.unlockInline()
 	sym := fd.Sym
+	defer g.markFinally(fd)()
 	if !sym.Private {
 		saved := g.publicInline
 		g.publicInline = true
