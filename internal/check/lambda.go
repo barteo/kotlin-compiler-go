@@ -3334,10 +3334,7 @@ func (c *Checker) samTrial(s *system, l *syntax.Lambda, p types.Type, noSAM, var
 	}
 	lc := cloneTree(l)
 	trial := s.clone()
-	// The objects and local classes it declares aren't the program's.
-	n, a, checked, classes, anons := len(c.errs), c.ambiguities, c.checked, c.classes, c.file.Anon
-	anon, named, objs := maps.Clone(c.anonCount), maps.Clone(c.file.Named), maps.Clone(c.samObjs)
-	c.checked = maps.Clone(checked)
+	n, undo := len(c.errs), c.startTrial()
 	if c.samTrials == nil {
 		c.samTrials = map[*syntax.Lambda]bool{}
 	}
@@ -3347,8 +3344,7 @@ func (c *Checker) samTrial(s *system, l *syntax.Lambda, p types.Type, noSAM, var
 	trial.fixVarsIn(pt)
 	q := trial.apply(pt).Flex().NonNull()
 	errs := slices.Clone(c.errs[n:])
-	c.errs, c.ambiguities, c.checked, c.classes, c.file.Anon = c.errs[:n], a, checked, classes, anons[:len(anons):len(anons)]
-	c.anonCount, c.file.Named, c.samObjs = anon, named, objs
+	undo()
 	if q.HasVars() || !trial.ok {
 		c.errs = append(c.errs, errs...)
 		return pt
