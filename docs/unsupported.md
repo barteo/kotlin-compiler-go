@@ -49,7 +49,9 @@ own tests.
     type arguments), `DATA_CLASS_COPY_VISIBILITY_WILL_BE_CHANGED_WARNING`,
     `DATA_CLASS_INVISIBLE_COPY_USAGE_WARNING`,
     `NON_PUBLIC_DATA_COPY_CALL_FROM_PUBLIC_INLINE_WARNING` (not of a
-    library's data class in an inline function),
+    library's data class in an inline function; these three are errors,
+    under their `_ERROR` names, with
+    `ErrorAboutDataClassCopyVisibilityChange`),
     `TYPE_PARAMETER_AS_REIFIED_DEPRECATION_WARNING`,
     `TYPE_INTERSECTION_AS_REIFIED_DEPRECATION_WARNING`,
     `IDENTITY_SENSITIVE_OPERATIONS_WITH_VALUE_TYPE` and
@@ -421,6 +423,11 @@ own tests.
   (`-Xlocal-type-aliases`, or `-XXLanguage:+LocalTypeAliases`:
   `typealias` in a block or a local class, resolved where it is
   declared, with pre-release binaries, as `kotlinc` writes them), the
+  constructor's visibility of a data class's `copy()`
+  (`-Xconsistent-data-class-copy-visibility`, or
+  `-XXLanguage:+DataClassCopyRespectsConstructorVisibility`), the errors
+  of a `copy()` that exposes a non-public constructor
+  (`-XXLanguage:+ErrorAboutDataClassCopyVisibilityChange`), the
   errors of useless type arguments
   (`-XXLanguage:+ForbidUselessTypeArgumentsIn26`: the KTLC-390 warnings
   are errors, and a typealias of an object written with type arguments

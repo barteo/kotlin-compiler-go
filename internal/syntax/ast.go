@@ -1080,6 +1080,8 @@ type ClassDecl struct {
 	// WrittenPrimary is set if the class's header declares a primary
 	// constructor's parameter list, if an empty one: interface I().
 	WrittenPrimary bool
+	// PrimaryP is the position of that list's (.
+	PrimaryP Pos
 	// Parcelize is set by the checker on a class annotated @Parcelize, to
 	// which it adds the parcelize plugin's members: its static field
 	// CREATOR holds an instance of its class Creator.
