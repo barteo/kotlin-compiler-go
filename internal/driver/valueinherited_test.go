@@ -10,7 +10,8 @@ import (
 // with kotlinc and kc and compares, in each method, the calls: callers
 // holding a value class's value call the members it inherits from
 // Kotlin interfaces, and Any's toString and hashCode, through the
-// class's static methods, without boxing it, as kotlinc does.
+// class's static methods, without boxing it, as kotlinc does in its
+// default -jvm-default=enable mode.
 func TestValueClassInherited(t *testing.T) {
 	describe := func(_ string, in classfile.Insn) string {
 		switch in.Op {
@@ -23,5 +24,5 @@ func TestValueClassInherited(t *testing.T) {
 		}
 		return ""
 	}
-	compareShapes(t, []string{"../../testdata/run/valueInheritedCalls.kt"}, "1.8", "valueinherited.golden", describe, nil)
+	compareShapesIn(t, []string{"../../testdata/run/valueInheritedCalls.kt"}, "1.8", "valueinherited.golden", describe, nil, true)
 }

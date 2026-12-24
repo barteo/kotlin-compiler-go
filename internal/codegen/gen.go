@@ -335,6 +335,9 @@ type Options struct {
 	// does: classes get bridges to the default methods they inherit from
 	// Kotlin interfaces. See defaultBridges.
 	JVMDefaultCompat bool
+	// NoJVMDefault is set to compile as kotlinc's -jvm-default=disable
+	// does: the program's interfaces keep their bodies in DefaultImpls.
+	NoJVMDefault bool
 	// APIVersion is kotlinc's -api-version, or "" for the latest, which
 	// some of the code kotlinc generates depends on: see apiBelow.
 	APIVersion string
@@ -2228,6 +2231,9 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 		return
 	}
 	for _, b := range f.Bridges {
+		if b == name+md {
+			continue // a value class's instance method, which is the method itself
+		}
 		if !g.cache().collectionBridge(g.owner, b) { // a collection's own bridge, as contains(Object)
 			g.bridge(b, f.JVM(), params, types.JVMRet(f), slices.Contains(f.BoxingBridges, b), f.BridgeOf[b], f)
 		}

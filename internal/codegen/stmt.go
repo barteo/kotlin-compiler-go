@@ -1072,8 +1072,8 @@ func (g *gen) implLvalue(p *types.VarSym, t, vt types.Type, recv func()) (lvalue
 		return lvalue{}, false
 	}
 	cls := vt.NonNull().C
-	gn, gd, ok := inheritedImpl(cls, p.Getter)
-	sn, sd, ok2 := inheritedImpl(cls, p.Setter)
+	gn, gd, ok := g.inheritedImpl(cls, p.Getter)
+	sn, sd, ok2 := g.inheritedImpl(cls, p.Setter)
 	if !ok || !ok2 {
 		return lvalue{}, false
 	}

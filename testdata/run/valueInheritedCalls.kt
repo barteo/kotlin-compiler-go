@@ -8,8 +8,8 @@ interface Greeter {
     fun id(): Int
     val p: Int get() = 7
     var v: Int
-        get() = log.size
-        set(value) { log += value }
+        get() = total
+        set(value) { total += value }
     fun Int.ext(): Int = this + 1
     fun String.sized(n: Int): Int = length + n
     val Int.twice: Int get() = this * 2
@@ -19,7 +19,7 @@ interface Loud : Greeter {
     override fun greet(): String = "HI" + id()
 }
 
-val log = mutableListOf<Int>()
+var total = 0
 
 @JvmInline value class Small(val x: Int) : Greeter {
     override fun id() = x
@@ -74,9 +74,9 @@ fun primitive(i: Int, l: Long, d: Double, b: Boolean, c: Char) = "" + i.hashCode
 fun main() {
     println(small(Small(4)))
     Small(9).bump()
-    println(log)
+    println(total)
     println(wide(Wide(3L)))
-    println(log)
+    println(total)
     println(text(Text("abc")))
     println(chars(Chars("xyz")))
     println(nullable(Small(1)) + " " + nullable(null))

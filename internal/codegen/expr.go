@@ -1398,7 +1398,7 @@ func (g *gen) member(x *syntax.Member) {
 			g.checkRecv(x.X, x.Safe, f.Recv)
 			g.coerceRecv(rt, f.Recv)
 			if impl != nil {
-				name, d, _ := inheritedImpl(impl, f)
+				name, d, _ := g.inheritedImpl(impl, f)
 				g.code.Invoke(cf.INVOKESTATIC, impl.Name, name, d)
 				return
 			}
@@ -2303,7 +2303,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			g.coerceRecv(rt, f.Recv)
 			if impl != nil {
 				g.callArgs(x, f)
-				name, d, _ := inheritedImpl(impl, f)
+				name, d, _ := g.inheritedImpl(impl, f)
 				g.code.Invoke(cf.INVOKESTATIC, impl.Name, name, d)
 			} else if mask := g.callArgs(x, f); f.Static {
 				g.invokeStatic(f.Owner.Name, f, mask, false) // an object's @JvmStatic extension

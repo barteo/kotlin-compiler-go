@@ -228,7 +228,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	// the class path's Kotlin ones, as kotlinc writes them: an instance
 	// method that calls the default method, and the static one.
 	for _, i := range cls.Interfaces {
-		if !i.JVMDefault || i.Java != nil {
+		if !g.forwardsDefaults(i) {
 			continue
 		}
 		for _, m := range allBodies(i) {
@@ -236,7 +236,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 				continue
 			}
 			declared[m.name+m.desc] = true
-			g.code = c.NewMethod(cf.AccPublic|m.synthetic(), m.name, m.desc)
+			g.code = c.NewMethod(cf.AccPublic|cf.AccBridge|m.synthetic(), m.name, m.desc)
 			if !m.hidden {
 				fd, _ := m.fun.Decl.(*syntax.FunDecl)
 				g.nameFun(c.LastMethod(), m.fun, fd, m.fun.Params, nil)
@@ -574,6 +574,14 @@ func inheritedImplName(f *types.FunSym) string {
 	return name
 }
 
+// forwardsDefaults reports whether a value class has methods that call
+// the JVM default methods it inherits from Kotlin interface i, and static
+// ones for callers with the value, as kotlinc writes them unless in
+// -jvm-default=no-compatibility, where the class only inherits them.
+func (g *gen) forwardsDefaults(i *types.ClassSym) bool {
+	return i.JVMDefault && i.Java == nil && (g.shared.opts.JVMDefaultCompat || g.shared.opts.NoJVMDefault)
+}
+
 // inheritedElsewhere reports whether value class cls inherits body m of
 // its interface i from another of its interfaces, one that overrides it.
 func inheritedElsewhere(cls, i *types.ClassSym, m defaultBody) bool {
@@ -595,7 +603,7 @@ func inheritedElsewhere(cls, i *types.ClassSym, m defaultBody) bool {
 // does: Any's toString and hashCode, and the members with bodies of
 // Kotlin interfaces that cls inherits, for which it has static methods
 // (see valueClass). It returns the method's name and descriptor.
-func inheritedImpl(cls *types.ClassSym, f *types.FunSym) (name, d string, ok bool) {
+func (g *gen) inheritedImpl(cls *types.ClassSym, f *types.FunSym) (name, d string, ok bool) {
 	if cls == nil || !cls.Value || cls.External || cls.Underlying == nil || f == nil || f.Owner == nil || f.Owner == cls ||
 		f.Abstract || f.Inline != nil || f.Suspend || f.Static || len(f.Contexts) > 0 {
 		return "", "", false
@@ -613,6 +621,9 @@ func inheritedImpl(cls *types.ClassSym, f *types.FunSym) (name, d string, ok boo
 	o := f.Owner
 	if !o.Interface || o.Java != nil || o.Annotation || o.External && o.KotlinName == "" || !cls.IsSubclassOf(o) {
 		return "", "", false
+	}
+	if o.JVMDefault && !g.forwardsDefaults(o) {
+		return "", "", false // the class inherits the default method
 	}
 	return inheritedImplName(f), "(" + ud + funDesc(f)[1:], true
 }
@@ -834,7 +845,7 @@ func (g *gen) inheritedImplCall(x *syntax.Call, f *types.FunSym, rt types.Type) 
 	if !types.Unboxed(rt) || omits(x, f) {
 		return false
 	}
-	name, d, ok := inheritedImpl(rt.NonNull().C, f)
+	name, d, ok := g.inheritedImpl(rt.NonNull().C, f)
 	if !ok {
 		return false
 	}
@@ -850,7 +861,7 @@ func (g *gen) inheritedImplGet(f *types.FunSym, rt types.Type) bool {
 	if !types.Unboxed(rt) {
 		return false
 	}
-	name, d, ok := inheritedImpl(rt.NonNull().C, f)
+	name, d, ok := g.inheritedImpl(rt.NonNull().C, f)
 	if !ok {
 		return false
 	}
@@ -896,7 +907,7 @@ func (g *gen) implDispatch(m *syntax.Member, f *types.FunSym, omitted bool) *typ
 		if !types.Unboxed(t) {
 			return nil
 		}
-		if _, _, ok := inheritedImpl(t.NonNull().C, f); !ok {
+		if _, _, ok := g.inheritedImpl(t.NonNull().C, f); !ok {
 			return nil
 		}
 		g.expr(m.DispatchThis)
@@ -906,7 +917,7 @@ func (g *gen) implDispatch(m *syntax.Member, f *types.FunSym, omitted bool) *typ
 		if o == nil || !o.Value || !types.Unboxed(o.This()) {
 			return nil
 		}
-		if _, _, ok := inheritedImpl(o, f); !ok {
+		if _, _, ok := g.inheritedImpl(o, f); !ok {
 			return nil
 		}
 		g.loadThis()
