@@ -12,10 +12,11 @@
 //   KC         kc binary (default: kc on PATH)
 //   KC_STRICT  1: a kc failure fails the build. Otherwise kotlinc compiles that module instead,
 //              from scratch, and the build log says so.
-//   KC_IGNORE_ARGS  comma-separated free compiler arguments, such as -Xlambdas or
-//              -Xlambdas=class, that kc may leave out. Otherwise a module with a free compiler
-//              argument that kc doesn't know, and that may change its class files, is left to
-//              kotlinc with a warning that names it, or fails the build under KC_STRICT=1.
+//   KC_IGNORE_ARGS  comma-separated free compiler arguments, such as
+//              -Xno-optimized-callable-references, that kc may leave out. Otherwise a module
+//              with a free compiler argument that kc doesn't know, and that may change its class
+//              files, is left to kotlinc with a warning that names it, or fails the build under
+//              KC_STRICT=1.
 //   KC_SKIP    comma-separated task paths to leave to kotlinc, such as :app:compileDebugKotlin
 //   KC_ANY_KOTLIN  1: kc compiles a module whatever the project's Kotlin version. Otherwise a
 //              module whose Kotlin Gradle plugin is of another minor version than the kotlinc kc
