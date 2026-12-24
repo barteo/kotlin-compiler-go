@@ -2068,6 +2068,49 @@ func (g *gen) loadDelegate(st *syntax.SuperType) {
 	}
 }
 
+// subclassNamed reports whether class c is or extends the class named
+// name on the JVM: a Kotlin type's mapped Java class, CharSequence of
+// String, is another symbol.
+func subclassNamed(c *types.ClassSym, name string) bool {
+	found := false
+	c.Supertypes(func(s *types.ClassSym) bool {
+		found = s.Name == name
+		return !found
+	})
+	return found
+}
+
+// delegateClass returns the JVM name of the class of the delegate that
+// loadDelegate loads for st, or a value class's value, if it is another
+// than owner, the interface whose member is called, and extends it, and
+// whether it is an interface: the class of the property, where st names
+// one, or of the value; "" if it is owner, a field's of its own, which
+// has the interface's type, or a value class's, boxed.
+func (g *gen) delegateClass(st *syntax.SuperType, value bool, owner string) (string, bool) {
+	var t types.Type
+	switch {
+	case value:
+		t = g.owner.Underlying.Type
+	case st != nil && !strings.HasPrefix(st.Field, "$$"):
+		p := g.owner.Prop(st.Field)
+		if p == nil {
+			return "", false
+		}
+		t = p.Type
+	default:
+		return "", false
+	}
+	switch t = t.NonNull(); {
+	case t.K == types.String:
+		if owner == "java/lang/CharSequence" || owner == "java/lang/Comparable" {
+			return "java/lang/String", false
+		}
+	case t.K == types.Class && !types.Unboxed(t) && !t.IsParam() && t.C.Name != owner && subclassNamed(t.C, owner):
+		return t.C.Name, t.C.Interface
+	}
+	return "", false
+}
+
 // delegated generates a member that class delegation implements: it
 // calls the interface's member on the delegate, and has the bridges an
 // override would. A composable one is a function of the class (see
@@ -2100,7 +2143,13 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 		md, first = "("+self+d[1:], 1
 		acc |= cf.AccStatic
 	}
-	g.code = g.cls.NewMethod(acc, f.JVM(), md)
+	name := f.JVM()
+	if g.owner.Value && !value {
+		// The instance method of a value class, which implements the
+		// interface's (see valueInherited).
+		name = types.InstanceJVM(f)
+	}
+	g.code = g.cls.NewMethod(acc, name, md)
 	if m := g.cls.LastMethod(); true {
 		if value {
 			g.nameFun(m, f, nil, f.Params, nil, valueParam)
@@ -2147,10 +2196,15 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 		}
 		g.convertDesc(pd, to[i])
 	}
-	if dl.Impls != "" {
+	switch c, iface := g.delegateClass(st, value, target.Owner.Name); {
+	case dl.Impls != "":
 		// The body of a Kotlin interface's member, which takes this first.
 		g.code.Invoke(cf.INVOKESTATIC, dl.Impls, target.JVM(), "(L"+target.Owner.Name+";"+td[1:])
-	} else {
+	case c != "" && iface:
+		g.code.InvokeInterface(c, target.JVM(), td) // as kotlinc calls it, on the delegate's type
+	case c != "":
+		g.code.Invoke(cf.INVOKEVIRTUAL, c, target.JVM(), td) // String's charAt
+	default:
 		g.code.InvokeInterface(target.Owner.Name, target.JVM(), td)
 	}
 	ret, tret := cf.RetDesc(d), cf.RetDesc(td)
@@ -3518,13 +3572,17 @@ func (g *gen) bridge(nameDesc, targetName string, params []*types.VarSym, result
 	access := uint16(cf.AccPublic | cf.AccSynthetic | cf.AccBridge)
 	if (nameDesc == "length()I" || nameDesc == "charAt(I)C") && g.owner.IsSubclassOf(charSequenceClass(g.owner)) {
 		// CharSequence's methods, which call length and get: as
-		// kotlinc's, ordinary final ones.
-		access = cf.AccPublic | cf.AccFinal
+		// kotlinc's, final bridges that aren't synthetic, except a value
+		// class's length.
+		if !g.owner.Value || nameDesc != "length()I" {
+			access = cf.AccPublic | cf.AccFinal | cf.AccBridge
+		}
 	}
 	if numberBridge[nameDesc] && numberClass(g.owner) != nil {
 		// java.lang.Number's intValue() and the others, which call toInt()
-		// and the others: as kotlinc's, ordinary final ones.
-		access = cf.AccPublic | cf.AccFinal
+		// and the others: as kotlinc's, final bridges that aren't
+		// synthetic.
+		access = cf.AccPublic | cf.AccFinal | cf.AccBridge
 	}
 	spread := d == types.VarArityDesc && len(params) > types.MaxArity
 	if spread {

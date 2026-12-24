@@ -346,7 +346,10 @@ parts:
   interfaces, type arguments and nullable types where `null` must stay
   apart; `types.Unboxed` decides. Members are static `-impl` methods, and
   functions taking value classes get `kotlinc`'s mangled names
-  (`take-ggICe2c`). A type parameter bounded by one, or by a primitive
+  (`take-ggICe2c`). The members with bodies that a value class inherits
+  from Kotlin interfaces, and `Any`'s `toString` and `hashCode`, have
+  static `-impl` methods too, which callers holding the value call
+  without boxing it (`inheritedImpl`). A type parameter bounded by one, or by a primitive
   type, is held as its bound (`types.HeldAs`), in descriptors and names
   too, and `codegen/heldparams.go` gives expressions that type. A
   parameter with a default value is boxed in `name$default`, and in a

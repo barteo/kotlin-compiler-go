@@ -1478,7 +1478,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - In a string template or `+` chain, `toString()` called on an implicit
   `this` is concatenated as the `String` it returns; `kotlinc`
   concatenates `this`.
-- A value class's inherited members are called on the box.
+- A call of the `length` or `get` of a class that implements
+  `CharSequence`, or of the `size` of one that implements a collection
+  type, calls its `getLength()`, `get(int)` or `getSize()`, where
+  `kotlinc`'s calls the bridge of the Java name, `length()`, `charAt(int)`
+  or `size()`. A class that delegates to a `$$delegate_0` field calls the
+  delegate's members through the interface, where `kotlinc`'s field has
+  the delegate's type, whose members it calls.
+- The `$default` method of a member of an interface or of an open or
+  abstract class doesn't check its marker argument, for which
+  `kotlinc`'s throws an `UnsupportedOperationException` ("Super calls
+  with default arguments not supported") if it isn't null.
 - With `-Xassertions=jvm`, the assertions of an interface's bodies, of
   a suspend lambda, of an object expression and of a copy of an inline
   function call `desiredAssertionStatus()` each time, where `kotlinc`
