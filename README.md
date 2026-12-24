@@ -176,6 +176,7 @@ Arguments can be files or directories. Flags:
 | `-jvm-default` | how interface bodies compile, as in `kotlinc` (default `enable`, as `kotlinc`'s: default methods, and `DefaultImpls` classes too) |
 | `-jvm-target` | the JVM version the class files are for, as in `kotlinc`: `1.8` (the default), or `9` to `28`; a library's inline functions built for a higher one are errors |
 | `-java-parameters` | write the names of methods' parameters into the class files for Java reflection (`java.lang.reflect.Parameter`), as in `kotlinc` |
+| `-Xemit-jvm-type-annotations` | write the annotations of the types in declarations' signatures as JVM type annotations too (`RuntimeVisibleTypeAnnotations`), as in `kotlinc` |
 | `-Xstring-concat` | how string templates compile for a `-jvm-target` of 9 or later, as in `kotlinc`: `indy-with-constants` (the default: `StringConcatFactory.makeConcatWithConstants`), `indy` (`makeConcat`) or `inline` (`StringBuilder`, as for 1.8) |
 | `-Xlambdas` | how lambdas of function types compile, as in `kotlinc`: `indy` (the default: `invokedynamic`, `LambdaMetafactory`) or `class` (a class of its own for each, which extends `kotlin.jvm.internal.Lambda`) |
 | `-Xsam-conversions` | how lambdas and function values converted to Java and fun interfaces compile, as in `kotlinc`: `indy` (the default: `invokedynamic`, `LambdaMetafactory`) or `class` (a class of its own for each lambda, a wrapper class for function values) |
