@@ -767,7 +767,7 @@ func (c *Checker) checkRef1(x *syntax.Lambda, w lambdaWant) ([]types.Type, types
 			return nil, types.InvalidType, false
 		}
 		// Only a Kotlin fun interface has a constructor to refer to.
-		if cls := c.lookupClass(r.Name); c.javaSAMIface(cls) {
+		if cls := c.classPastBuiltin(r.Name, c.lookupClass(r.Name)); c.javaSAMIface(cls) {
 			c.errorf(p, "JAVA_SAM_INTERFACE_CONSTRUCTOR_REFERENCE", "Java SAM interface constructor references are prohibited: %s", refString(r))
 			return nil, types.InvalidType, false
 		}
@@ -2029,7 +2029,7 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 		if c.stringCtorRef(r) {
 			return nil // String(), see stringCtorRef
 		}
-		if cls := c.lookupClass(r.Name); cls != nil {
+		if cls := c.classPastBuiltin(r.Name, c.lookupClass(r.Name)); cls != nil {
 			cls.Ensure()
 			if f := c.samCtorRef(cls); f != nil {
 				fs = append(fs, f) // ::KRunnable

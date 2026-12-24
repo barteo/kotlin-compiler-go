@@ -292,6 +292,9 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 	if alt := c.packageClassTaking(name, cls, x); alt != nil {
 		cls = alt
 	}
+	if alias == nil {
+		cls = c.classPastBuiltin(name, cls)
+	}
 	if alias == nil && c.ctorUnusable(cls, x) {
 		if k := c.ctorClassPast(name, x); k != (classifier{}) {
 			alias, cls = k.alias, k.cls
@@ -1513,6 +1516,33 @@ func (c *Checker) packageClassTaking(name string, cls *types.ClassSym, x *syntax
 	return alt
 }
 
+// classPastBuiltin returns the class that a call or a constructor
+// reference of simple name name, which resolves to class cls, is of. That
+// is cls, unless it is a built-in interface that a default import gives,
+// as kotlin.Function: K2 resolves those before the star imports, but they
+// have neither a constructor nor a SAM constructor, so a call goes to the
+// next level of scope. With import java.util.function.*, Function { } is
+// java.util.function.Function's SAM constructor, although the type
+// Function is kotlin.Function; with import java.awt.*, List(3) constructs
+// a java.awt.List. Classifiers of several star imports are ambiguous, and
+// K2 skips them.
+func (c *Checker) classPastBuiltin(name string, cls *types.ClassSym) *types.ClassSym {
+	if cls == nil || !builtinClasses[name] || !c.u.ext.kotlin || !cls.External {
+		return cls
+	}
+	if cls.Ensure(); !cls.Interface || isAnnotationClass(cls) || cls != c.defaultClass(name) {
+		return cls
+	}
+	ks := c.starNearest(name)
+	if len(ks) != 1 || ks[0].cls == nil {
+		return cls
+	}
+	if alt := ks[0].cls; constructible(alt) || alt.Interface && c.sam(alt) != nil {
+		return alt
+	}
+	return cls
+}
+
 // packageClassifierPastBounds returns the class or typealias named name of
 // the code's package when name is an explicitly imported typealias whose
 // expansion, with call x's type arguments, gives its class a type argument
@@ -1633,7 +1663,7 @@ func (c *Checker) importTakes(name string, x *syntax.Call) bool {
 // inner class's takes none without an outer instance in scope: Inner()
 // in a companion with fun Inner(x: String) is that function's call.
 func (c *Checker) ctorTakes(name string, x *syntax.Call) bool {
-	cls := c.findClass(name)
+	cls := c.classPastBuiltin(name, c.findClass(name))
 	if cls == nil || cls.Object || cls.Interface {
 		return false
 	}

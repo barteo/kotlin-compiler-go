@@ -5562,7 +5562,7 @@ func (c *Checker) objectForFunction(f *types.FunSym, x *syntax.Call) bool {
 			if _, isLambda := k.Args[0].(*syntax.Lambda); isLambda {
 				var cls *types.ClassSym
 				if id, ok := k.Fun.(*syntax.Ident); ok {
-					cls = c.findClass(id.Name)
+					cls = c.classPastBuiltin(id.Name, c.findClass(id.Name))
 				} else if q := c.qualifiedName(k.Fun); q != "" {
 					cls = c.u.ext.class(strings.ReplaceAll(q, ".", "/"))
 				}
