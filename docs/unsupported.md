@@ -1125,11 +1125,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   but only over the call's own constraints, not its value's use, and
   with the cast's type first. A variable whose upper constraints don't meet its declared
   bounds, as `T` of `fun <T : Foo> foo(): T?` for a `Bar?`, is inferred
-  from the constraints alone, where Kotlin infers `Foo & Bar`. A private
-  declaration whose inferred type is an intersection, as
-  `private fun f(b: Boolean) = if (b) 1 else ""`, erases to the
-  intersection's first type (here `Comparable`), where kotlinc erases it
-  to `Object`.
+  from the constraints alone, where Kotlin infers `Foo & Bar`. A local
+  variable whose inferred type is an intersection, as
+  `val v = if (b) 1 else ""`, has the intersection's first type (here
+  `Comparable`) in the local variable table, where kotlinc's has
+  `Object`; declarations are approximated as kotlinc's are.
 - A generic candidate of an inner level of scope that doesn't apply once
   its type variables are inferred, out of its bounds or into an empty
   intersection (`INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING`),
