@@ -2330,6 +2330,10 @@ type Lambda struct {
 	Ret      types.Type      // the body's result type, as the function type sees it
 	Captures []*types.VarSym // locals and parameters of enclosing functions it uses
 	This     bool            // it uses the enclosing class's this
+	// ThisAt is the number of the captures it used before it first used
+	// this: where the method of a lambda created with invokedynamic
+	// takes this among them, as kotlinc's, in the order of first use.
+	ThisAt int
 	// Outer is set on the frame of an object expression's class: the
 	// capture that stands for the enclosing class's this.
 	Outer   *types.VarSym

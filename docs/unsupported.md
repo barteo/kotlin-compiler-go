@@ -1424,10 +1424,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Classes and members**
 
-- Lambda methods take and return erased types (`Object`), where
+- The methods of lambdas whose parameters or results are value classes,
+  reified type parameters, `Unit`, `Nothing` or `null`, and of suspend
+  and composable lambdas, take and return erased types (`Object`), where
   `kotlinc`'s take the lambda's own types and let `LambdaMetafactory`
-  box. They take the enclosing object before the captures, and lambdas in
-  objects take the object rather than read `INSTANCE`. A local function
+  box. A value class's lambda takes its `this` boxed. A local function
   in an `init` block, and a lambda in a property's initializer, take the
   values of the `val` constructor parameters they use, where `kotlinc`'s
   read their fields.

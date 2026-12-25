@@ -343,9 +343,14 @@ parts:
   for `KProperty.getDelegate`.
 - **Lambdas** that aren't inlined are private static methods created
   through `invokedynamic` and `LambdaMetafactory`, named as `kotlinc`
-  names them (`main$lambda$0`); local functions are `main$g`. Without the
-  standard library, function types are `kc/jvm/functions/FunctionN`
-  interfaces written to the output directory.
+  names them (`main$lambda$0`, `x_delegate$lambda$0` in `x`'s delegate);
+  local functions are `main$g`. As `kotlinc`'s, a lambda's method takes
+  and returns the lambda's own types, which the call site's instantiated
+  type boxes, and takes `this` among the captures where the body first
+  uses it (`Lambda.ThisAt`); an object's lambdas read its instance
+  rather than capture it. Without the standard library, function types
+  are `kc/jvm/functions/FunctionN` interfaces written to the output
+  directory.
 - **Value classes** (`internal/types/value.go`, `codegen/value.go`) are
   their underlying value where the type is known, and boxed as `Any`,
   interfaces, type arguments and nullable types where `null` must stay

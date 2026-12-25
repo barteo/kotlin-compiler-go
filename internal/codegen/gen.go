@@ -1048,6 +1048,7 @@ func (g *gen) facade() *cf.Class {
 				continue
 			}
 			ft := types.FieldType(p.Sym)
+			g.prefix = propLambdas(p.Name)
 			g.exprAs(p.Init, ft)
 			g.code.FieldInsn(cf.PUTSTATIC, g.file.Class(), p.Name, desc(ft))
 		}
@@ -2568,7 +2569,7 @@ func (g *gen) initializers(cd *syntax.ClassDecl) {
 				continue
 			}
 			g.code.Local(cf.ALOAD, 0)
-			g.prefix = m.Name + "$lambda" // as kotlinc names its lambdas
+			g.prefix = propLambdas(m.Name)
 			g.exprAs(m.Init, types.FieldType(m.Sym))
 			g.code.FieldInsn(cf.PUTFIELD, cls.Name, m.Name, desc(types.FieldType(m.Sym)))
 		case *syntax.InitBlock:
@@ -2634,13 +2635,13 @@ func (g *gen) staticInits(od *syntax.ClassDecl) {
 				// with the @JvmField ones.
 				g.line(m.P)
 				g.loadThis()
-				g.prefix = m.Name + "$lambda"
+				g.prefix = propLambdas(m.Name)
 				g.exprAs(m.Init, types.FieldType(m.Sym))
 				g.code.FieldInsn(cf.PUTFIELD, od.Sym.Name, m.Name, desc(types.FieldType(m.Sym)))
 				continue
 			}
 			g.line(m.P)
-			g.prefix = m.Name + "$lambda"
+			g.prefix = propLambdas(m.Name)
 			g.exprAs(m.Init, types.FieldType(m.Sym))
 			g.staticField(cf.PUTSTATIC, m.Sym)
 		case *syntax.InitBlock:
@@ -4414,4 +4415,11 @@ func recvClass(t types.Type) *types.ClassSym {
 		t = types.Erase(t).NonNull()
 	}
 	return t.C
+}
+
+// propLambdas returns the prefix of the names of the methods of the
+// lambdas in the initializer of the field of property field name: as
+// kotlinc's, the name, with a delegate's x$delegate as x_delegate.
+func propLambdas(name string) string {
+	return strings.ReplaceAll(name, "$", "_") + "$lambda"
 }
