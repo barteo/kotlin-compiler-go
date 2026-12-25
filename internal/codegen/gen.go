@@ -1365,6 +1365,11 @@ func (g *gen) function(fd *syntax.FunDecl, access uint16) cf.MemberRef {
 		defer func() { g.inlineParams = saved }()
 	}
 	d := funDesc(sym)
+	if fd.PluginAccess && fd.Visibility == syntax.Private && sym.Owner != nil {
+		// A compiler plugin's code in another class, maybe of another
+		// file, calls it through its accessor (see FunDecl.PluginAccess).
+		g.shared.methods[privateAccess(sym, sym.JVM(), d)] = true
+	}
 	if g.implsThis {
 		d = "(L" + g.owner.Name + ";" + d[1:] // a DefaultImpls body takes this first
 	}
@@ -1679,6 +1684,13 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 	c.SourceFile = filepath.Base(g.file.Path)
 	c.Permitted = g.permitted(cls)
 	g.cls, g.owner = c, cls
+	for _, m := range cd.Members {
+		if pd, ok := m.(*syntax.PropDecl); ok && pd.PluginAccess != 0 && pd.Sym != nil {
+			// A compiler plugin's code in another class, maybe of another
+			// file, uses its accessors (see PropDecl.PluginAccess).
+			g.shared.access[pd.Sym] |= pd.PluginAccess
+		}
+	}
 	if !cls.Object || cls.CompanionOf != nil {
 		g.assertionsField(c, classCode(cd))
 	}
@@ -2313,6 +2325,9 @@ func (g *gen) constructor(cd *syntax.ClassDecl) {
 		marker = true // and public, as Java calls it with boxes
 	case hasValueParam(cls.Ctor) || cls.Ctor.Private:
 		access, marker = cf.AccPrivate, true
+		if cd.CtorPluginAccess {
+			g.useMarker(cls.Ctor) // a compiler plugin's code in another class calls it
+		}
 	case cd.CtorMods.Visibility == syntax.Protected:
 		access = cf.AccProtected
 	}
@@ -2487,6 +2502,8 @@ func (g *gen) secondary(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 		access = cf.AccPrivate
 		if eagerMarker(f) {
 			defer g.markerConstructor(f)
+		} else if sc.PluginAccess {
+			g.useMarker(f) // a compiler plugin's code in another class calls it
 		}
 	case sc.Visibility == syntax.Protected:
 		access = cf.AccProtected
@@ -3864,13 +3881,25 @@ func (g *gen) callMethod(f *types.FunSym, cls *types.ClassSym, name, d string) {
 			g.code.Invoke(cf.INVOKESPECIAL, f.Owner.Name, name, d)
 		}
 	default:
-		g.shared.methods[privateMethod{class: f.Owner.Name, name: name, desc: d, iface: f.Owner.Interface}] = true
+		g.shared.methods[privateAccess(f, name, d)] = true
 		if f.Owner.Interface {
 			g.code.InvokeStaticInterface(f.Owner.Name, "access$"+name, "(L"+f.Owner.Name+";"+d[1:])
 		} else {
 			g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name, "access$"+name, "(L"+f.Owner.Name+";"+d[1:])
 		}
 	}
+}
+
+// privateAccess returns the accessor through which other classes call
+// private method f of the program, by its JVM name and descriptor d: a
+// static access$name of its class, or for a private member of an
+// interface compiled without JVM default methods, of its DefaultImpls
+// class (see callImplsPrivate).
+func privateAccess(f *types.FunSym, name, d string) privateMethod {
+	if implsPrivate(f) {
+		return privateMethod{class: f.Owner.Name + "$DefaultImpls", name: name, desc: "(L" + f.Owner.Name + ";" + d[1:], static: true}
+	}
+	return privateMethod{class: f.Owner.Name, name: name, desc: d, iface: f.Owner.Interface}
 }
 
 // accessor returns the name of the accessor of m: access$name, and for a

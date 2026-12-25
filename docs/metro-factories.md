@@ -80,6 +80,15 @@ Metro's compiler jar, under `dev/zacsweers/metro/compiler/proto`.
 4. **The graph's own code stays as it is.** `Impl` keeps calling
    declarations directly. Factories are only for Metro's graphs in other
    modules, so `kc`'s output is unchanged apart from the extra classes.
+   The one exception is a private constructor, `@Provides` or injected
+   member of the class path, which `kc` doesn't read from the metadata:
+   its graphs find it in the class file and call the static function
+   that its factory or members injector declares, `newInstance`, the
+   provider's name or `injectX`, with the types that the function, or
+   for a provider its `declarationMirror`, declares. Metro hides these
+   classes, deprecated with level `HIDDEN`, and its metadata doesn't name
+   their companion objects, so the calls suppress `DEPRECATION_ERROR` and
+   name `Companion`.
 5. **Tests.** `TestMetroFactories` in `internal/driver` compiles a
    library with `kc` and the option, and a program against it with
    `kotlinc` and Metro 1.6.0 and with `kc`, runs both and compares their

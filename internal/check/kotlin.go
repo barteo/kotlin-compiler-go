@@ -2089,6 +2089,14 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 			cls.Companion, comp.CompanionOf = comp, cls
 		}
 	}
+	if kc.Kind() == kmeta.KindCompanion && cls.CompanionOf == nil && info.Inner != nil && info.Inner.Outer != "" {
+		// A companion object whose class's metadata doesn't name it, as
+		// those of Metro's factories: its instance is still in the
+		// static field of the class named after it.
+		if o := t.class(info.Inner.Outer); o != nil {
+			cls.CompanionOf = o
+		}
+	}
 	// A protected nested class is public on the JVM, for subclasses:
 	// clikt's AbstractHelpFormatter.RenderedSection.
 	friend := t.friend(cls.Name)
