@@ -439,17 +439,10 @@
 + StdlibSequencesKt$main$doubling$1 debug s=L$0,I$0,I$3
 + StdlibSequencesKt$main$doubling$1 field I$3 I 0x0
 - StdlibSequencesKt$main$doubling$1 debug s=L$0,L$1,I$2
+- StdlibSequencesKt$main$doubling$1 field L$1 Ljava/lang/Object; 0x0
 + StdlibSequencesKt$primes$1 debug s=L$0,L$1,I$0
 + StdlibSequencesKt$primes$1 field I$0 I 0x0
 - StdlibSequencesKt$primes$1 debug s=L$0,L$1,L$2
-
-# Temporaries of kc's code that kotlinc's doesn't have, which are on the
-# operand stack when a call suspends: the receiver of a safe call
-# (left?.let).
-+ Tree$walk$1 debug s=L$0,L$3,L$0,L$0,L$3
-+ Tree$walk$1 field L$2 Ljava/lang/Object; 0x0
-+ Tree$walk$1 field L$3 Ljava/lang/Object; 0x0
-- Tree$walk$1 debug s=L$0,L$1,L$0,L$0,L$1
 
 # Inlined functions: kotlinc names the locals of the copies of inline
 # functions (v$iv, element$iv) and saves them; kc's inliner leaves them
@@ -460,17 +453,12 @@
 - Account$deposit$1 debug n=$this$withLock_u24default$iv,n,$this$withLock_u24default$iv,n,b
 + Account$deposit$1 debug n=owner$iv,$this$withLock_u24default$iv,n,owner$iv,$this$withLock_u24default$iv,n,b
 - Account$deposit$1 debug s=L$0,I$0,L$0,I$0,I$1
-+ Account$deposit$1 debug s=L$2,L$3,I$0,L$2,L$3,I$0,I$1
++ Account$deposit$1 debug s=L$0,L$1,I$0,L$0,L$1,I$0,I$1
 + Account$deposit$1 field L$1 Ljava/lang/Object; 0x0
-+ Account$deposit$1 field L$2 Ljava/lang/Object; 0x0
-+ Account$deposit$1 field L$3 Ljava/lang/Object; 0x0
 + Sources$update$1 debug l=214
-+ StdlibCoroutinesBasicsKt$main$1$cancelled$1 field L$0 Ljava/lang/Object; 0x0
-+ StdlibCoroutinesChannelsKt$main$1 debug s=L$0,L$1,L$0,L$1,L$2,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$8,L$10,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,I$0,I$3,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,I$0
-- StdlibCoroutinesChannelsKt$main$1 debug s=L$0,L$1,L$0,L$1,L$2,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$8,L$9,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,I$0,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,I$0,I$3,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,I$0
-+ StdlibCoroutinesChannelsKt$main$1 field L$10 Ljava/lang/Object; 0x0
 + StdlibCoroutinesChannelsKt$main$1$consumer$1 debug s=I$0,I$3
 - StdlibCoroutinesChannelsKt$main$1$consumer$1 debug s=L$0,I$2
+- StdlibCoroutinesChannelsKt$main$1$consumer$1 field L$0 Ljava/lang/Object; 0x0
 + StdlibCoroutinesChannelsKt$main$1$consumer$1 field I$4 I 0x0
 - StdlibCoroutinesChannelsKt$main$1$consumer$1 field L$1 Ljava/lang/Object; 0x0
 - StdlibCoroutinesChannelsKt$main$1$consumer$1 field L$2 Ljava/lang/Object; 0x0
@@ -483,8 +471,8 @@
 - StdlibCoroutinesFlowKt$main$1 debug s=L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$2,L$0,L$1,L$2,L$3,L$4,L$5
 + StdlibCoroutinesFlowKt$main$1 debug s=L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$2,L$0,L$1,L$2,L$3,L$4,L$5,L$6
 + StdlibCoroutinesFlowKt$main$1 field L$6 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSyncKt$main$1 debug s=L$0,L$1,L$2,L$3,L$5,L$6,L$0,L$1,L$2,L$3,L$0,L$1,L$2,L$3,L$4,L$0,L$1,L$2,L$3,L$4,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,L$9,L$10,L$11
-+ StdlibCoroutinesSyncKt$main$1 debug s=L$0,L$1,L$2,L$3,L$5,L$7,L$0,L$1,L$2,L$3,L$0,L$1,L$2,L$3,L$4,L$0,L$1,L$2,L$3,L$4,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,L$0,L$1,L$2,L$3,L$4,L$5,L$6,L$7,L$8,L$9,L$10,L$11
+- StdlibCoroutinesSyncKt$main$1$a$1 field L$0 Ljava/lang/Object; 0x0
+- StdlibCoroutinesSyncKt$main$1$b$1 field L$0 Ljava/lang/Object; 0x0
 + StdlibCoroutinesSyncKt$main$1$workers$1 debug i=0,1
 + StdlibCoroutinesSyncKt$main$1$workers$1 debug n=$this$withPermit$iv,$this$withPermit$iv
 + StdlibCoroutinesSyncKt$main$1$workers$1 debug s=L$0,L$0
@@ -535,18 +523,12 @@
 - StdlibSuspendInlineKt$inlineSuspend$1 debug l=67,69,73,45
 + StdlibSuspendInlineKt$lambdas$1 debug n=sum,it,$this$forEach$iv,element$iv,sum,it,sum,sum,it,name$iv,sum,x,$this$map$iv,$this$mapTo$iv$iv,destination$iv$iv,item$iv$iv,k,sum,x,y,v
 - StdlibSuspendInlineKt$lambdas$1 debug n=sum,it,sum,$this$forEach$iv,element$iv,it,sum,sum,it,sum,name$iv,x,sum,$this$map$iv,$this$mapTo$iv$iv,destination$iv$iv,item$iv$iv,k,x,y,v
-+ StdlibSuspendInlineKt$lambdas$1 debug s=I$0,I$3,L$0,L$2,I$0,I$1,I$0,I$0,I$1,L$0,I$0,I$1,L$0,L$1,L$2,L$4,L$8,I$0,I$1,I$2,I$3
++ StdlibSuspendInlineKt$lambdas$1 debug s=I$0,I$3,L$0,L$2,I$0,I$1,I$0,I$0,I$1,L$0,I$0,I$1,L$0,L$1,L$2,L$4,L$7,I$0,I$1,I$2,I$3
 - StdlibSuspendInlineKt$lambdas$1 debug s=L$0,I$2,L$0,L$1,L$3,I$0,L$0,L$0,I$0,L$0,L$1,I$0,L$0,L$1,L$2,L$3,L$5,L$6,I$0,I$1,I$2
 + StdlibSuspendInlineKt$lambdas$1 field I$4 I 0x0
-+ StdlibSuspendInlineKt$lambdas$1 field L$9 Ljava/lang/Object; 0x0
-- StdlibSuspendInlineKt$resources$1 debug s=L$1,L$0,L$2
-+ StdlibSuspendInlineKt$resources$1 debug s=L$3,L$0,L$4
-+ StdlibSuspendInlineKt$resources$1 field L$3 Ljava/lang/Object; 0x0
-+ StdlibSuspendInlineKt$resources$1 field L$4 Ljava/lang/Object; 0x0
 - StdlibSuspendMembersKt$take$1 debug s=L$0,L$1,I$0,I$2
 + StdlibSuspendMembersKt$take$1 debug s=L$0,L$1,I$0,I$3
 + StdlibSuspendMembersKt$take$1 field I$3 I 0x0
-+ StdlibSuspendMembersKt$take$1 field L$3 Ljava/lang/Object; 0x0
 
 # A function whose only suspend calls are of inline suspend functions
 # without suspension points in their bodies, as named() calls
@@ -588,13 +570,6 @@
 + StdlibCoroutinesCombineManyKt$combine6$1 field $transform Lkotlin/jvm/functions/Function7; 0x1010
 + StdlibCoroutinesCombineManyKt$combine6$1 field L$0 Ljava/lang/Object; 0x1000
 + StdlibCoroutinesCombineManyKt$combine6$1 field label I 0x0
-+ StdlibCoroutinesCombineManyKt$main$1 field I$0 I 0x0
-+ StdlibCoroutinesCombineManyKt$main$1 field I$1 I 0x0
-+ StdlibCoroutinesCombineManyKt$main$1 field I$2 I 0x0
-+ StdlibCoroutinesCombineManyKt$main$1 field L$2 Ljava/lang/Object; 0x0
-+ StdlibCoroutinesCombineManyKt$main$1 field L$3 Ljava/lang/Object; 0x0
-+ StdlibCoroutinesCombineManyKt$main$1 field L$4 Ljava/lang/Object; 0x0
-+ StdlibCoroutinesCombineManyKt$main$1 field L$5 Ljava/lang/Object; 0x0
 + StdlibCoroutinesCombineManyKt$main$1$1 debug c=StdlibCoroutinesCombineManyKt$main$1$1
 + StdlibCoroutinesCombineManyKt$main$1$1 debug f=stdlibCoroutinesCombineMany.kt
 + StdlibCoroutinesCombineManyKt$main$1$1 debug i=
@@ -727,20 +702,12 @@
 - StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 field result Ljava/lang/Object; 0x1000
 - StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 field this$0 LStdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2; 0x1010
 
-# A callable reference passed for a crossinline suspend function type
-# (map(String::uppercase)), whose function kotlinc inlines into its copy
-# of map's object: kc's main$1 saves the locals of the inlined map and
-# onEach calls across collect() and toList().
-
 # Builders whose types are inferred (stdlibCoroutinesBuilders.kt): kc
-# saves the locals of the inlined buildMap and suspendCancellableCoroutine
-# across the suspending calls they are in, and gives the latter's
-# suspension the line of the call, where kotlinc's is the inlined body's.
+# gives suspendCancellableCoroutine's suspension the line of the call,
+# where kotlinc's is the inlined body's.
 # It also saves the subject of when (val m = ...) at the emit after the
 # when, after its last use. Its map { } after transformLatest { } is a
 # crossinline suspend lambda in an object, as above: summaries$3.
-+ Repository$methods$1 field L$2 Ljava/lang/Object; 0x0
-+ Repository$methods$1 field L$3 Ljava/lang/Object; 0x0
 + Repository$optional$1 debug i=0,0,1,1,2,2,2,3,3
 + Repository$optional$1 debug n=$this$flow,m,$this$flow,m,$this$flow,r,m,$this$flow,e
 + Repository$optional$1 debug s=L$0,L$1,L$0,L$1,L$0,L$1,L$2,L$0,L$1
@@ -803,11 +770,9 @@
 # Function values passed for suspend function types (stdlibSuspendConversion.kt):
 # kc converts each to a SuspendLambda class, main$1$1, main$2 to $7 and
 # main$8$1, that calls it, where kotlinc passes adapters that have no
-# continuation class. kc's main$1 and main$8 also save the inlined
-# let's locals across the calls they pass the conversions to.
+# continuation class. kc's main$1 and main$8 also save the function
+# value they convert across the calls they pass the conversions to.
 + StdlibSuspendConversionKt$main$1 field L$0 Ljava/lang/Object; 0x0
-+ StdlibSuspendConversionKt$main$1 field L$1 Ljava/lang/Object; 0x0
-+ StdlibSuspendConversionKt$main$1 field L$2 Ljava/lang/Object; 0x0
 + StdlibSuspendConversionKt$main$1$1 debug c=StdlibSuspendConversionKt$main$1$1
 + StdlibSuspendConversionKt$main$1$1 debug f=stdlibSuspendConversion.kt
 + StdlibSuspendConversionKt$main$1$1 debug i=
@@ -889,8 +854,6 @@
 + StdlibSuspendConversionKt$main$7 field $$f Lkotlin/jvm/functions/Function0; 0x1010
 + StdlibSuspendConversionKt$main$7 field label I 0x0
 + StdlibSuspendConversionKt$main$8 field L$0 Ljava/lang/Object; 0x0
-+ StdlibSuspendConversionKt$main$8 field L$1 Ljava/lang/Object; 0x0
-+ StdlibSuspendConversionKt$main$8 field L$2 Ljava/lang/Object; 0x0
 + StdlibSuspendConversionKt$main$8$1 debug c=StdlibSuspendConversionKt$main$8$1
 + StdlibSuspendConversionKt$main$8$1 debug f=stdlibSuspendConversion.kt
 + StdlibSuspendConversionKt$main$8$1 debug i=

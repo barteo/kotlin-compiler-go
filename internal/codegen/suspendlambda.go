@@ -304,6 +304,9 @@ func (g *gen) suspendLambdaBody(c *cf.Class, x *syntax.Lambda, ps []lambdaParam,
 		d := paramDesc(p.sym.Type) // a Unit parameter holds kotlin.Unit
 		if !sm.forInline {
 			sm.useField(p.field)
+			if p.field[0] == 'L' {
+				sm.initRefs++
+			}
 		}
 		g.setSlot(p.sym, code.AllocLocal(d))
 		if p.sym == x.Recv {

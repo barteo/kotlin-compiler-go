@@ -723,6 +723,21 @@ func (c *Code) Jump(op byte, l *Label) {
 	}
 }
 
+// Detour emits a goto to l, code elsewhere that jumps back to the
+// instruction after it, a frame label placed there. The traces of
+// liveness take it to fall through: the code at l is a detour that
+// writes no local, and only l's code can tell whether it is needed, which
+// Patch turns into nops otherwise.
+func (c *Code) Detour(l *Label) {
+	if !c.reachable {
+		return
+	}
+	at := len(c.buf)
+	c.buf = append(c.buf, GOTO, 0, 0)
+	c.branch(l, fixup{at: at, patch: at + 1})
+	c.reachable = false
+}
+
 // branch records an edge from the current state to l, whose offset goes
 // where f says.
 func (c *Code) branch(l *Label, f fixup) {

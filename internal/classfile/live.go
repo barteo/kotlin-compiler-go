@@ -23,6 +23,7 @@ const (
 	traceBranch                  // may jump to its labels, or fall through
 	traceGoto                    // jumps to its labels
 	traceEnd                     // returns or throws
+	traceMark                    // does nothing: a point Preceding asks about
 )
 
 type traceEntry struct {
@@ -49,6 +50,91 @@ func (c *Code) traceEnd() {
 	}
 }
 
+// TraceMark records a node of the control flow graph at the current
+// position, whose index Preceding takes, or -1 if the code doesn't trace.
+func (c *Code) TraceMark() int {
+	if !c.tracing || !c.reachable {
+		return -1
+	}
+	c.trace(traceMark, -1)
+	return len(c.traces) - 1
+}
+
+// Preceding returns, for each mark of begins, the indexes of the marks of
+// ends from which a path reaches it without passing another mark of
+// begins: the suspension points that run last before one, which tell the
+// fields of the continuation it must clear. A mark of -1 has none, and
+// reaches none. The code must be complete.
+func (c *Code) Preceding(begins, ends []int) [][]int {
+	first, succ := c.successors()
+	at := map[int]int{} // begins' indexes, by their marks
+	for k, b := range begins {
+		if b >= 0 {
+			at[b] = k
+		}
+	}
+	out := make([][]int, len(begins))
+	seen := make([]int, len(c.traces)) // the end that visited it, plus one
+	for j, e := range ends {
+		if e < 0 {
+			continue
+		}
+		work := []int32{int32(e)}
+		for len(work) > 0 {
+			i := work[len(work)-1]
+			work = work[:len(work)-1]
+			if seen[i] == j+1 {
+				continue
+			}
+			seen[i] = j + 1
+			if k, ok := at[int(i)]; ok && int(i) != e {
+				if !slices.Contains(out[k], j) {
+					out[k] = append(out[k], j)
+				}
+				continue
+			}
+			work = append(work, succ[first[i]:first[i+1]]...)
+		}
+	}
+	return out
+}
+
+// successors returns the edges of the traced instructions: those of
+// instruction i are succ[first[i]:first[i+1]].
+func (c *Code) successors() (first, succ []int32) {
+	tr := c.traces
+	n := len(tr)
+	// at returns the first traced instruction at or after offset pos.
+	at := func(pos int) int {
+		return sort.Search(n, func(i int) bool { return tr[i].pos >= pos })
+	}
+	first = make([]int32, n+1)
+	succ = make([]int32, 0, n+n/2)
+	for i, e := range tr {
+		first[i] = int32(len(succ))
+		if e.kind != traceGoto && e.kind != traceEnd && i+1 < n {
+			succ = append(succ, int32(i+1))
+		}
+		for _, l := range e.labels {
+			if l.pos < 0 {
+				continue // never placed: a jump that was turned into nops
+			}
+			if t := at(l.pos); t < n {
+				succ = append(succ, int32(t))
+			}
+		}
+		for _, h := range c.handlers {
+			if h.start <= e.pos && e.pos < h.end {
+				if t := at(h.handler.pos); t < n {
+					succ = append(succ, int32(t))
+				}
+			}
+		}
+	}
+	first[n] = int32(len(succ))
+	return first, succ
+}
+
 // LiveAt reports whether the value of local slot at code offset pos may
 // be read later: on some path from pos, a load of the local comes before
 // a store to it. Exceptions thrown in a handler's range go to the
@@ -65,31 +151,13 @@ func (c *Code) LiveAt(pos, slot int) bool {
 func (c *Code) liveness() {
 	tr := c.traces
 	n := len(tr)
-	// at returns the first traced instruction at or after offset pos.
-	at := func(pos int) int {
-		return sort.Search(n, func(i int) bool { return tr[i].pos >= pos })
-	}
 	// The successors of instruction i are succ[first[i]:first[i+1]], and
 	// words is the number of words a set of the traced locals takes.
-	first := make([]int32, n+1)
-	succ := make([]int32, 0, n+n/2)
+	first, succ := c.successors()
 	words := 1
-	for i, e := range tr {
-		first[i] = int32(len(succ))
-		if e.kind != traceGoto && e.kind != traceEnd {
-			succ = append(succ, int32(i+1))
-		}
-		for _, l := range e.labels {
-			succ = append(succ, int32(at(l.pos)))
-		}
-		for _, h := range c.handlers {
-			if h.start <= e.pos && e.pos < h.end {
-				succ = append(succ, int32(at(h.handler.pos)))
-			}
-		}
+	for _, e := range tr {
 		words = max(words, e.slot/64+1)
 	}
-	first[n] = int32(len(succ))
 	// The sets, and the one being computed, share one array.
 	all := make([]uint64, (n+2)*words)
 	live := make([]bitset, n+1)

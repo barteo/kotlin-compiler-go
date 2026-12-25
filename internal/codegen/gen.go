@@ -60,9 +60,17 @@ type gen struct {
 	// unboxes without a check: see operandAs.
 	unboxed syntax.Expr
 	loops   []loopLabels
-	tries   []*tryCtx       // the try blocks the code is in, innermost last
-	lam     *lambdaCtx      // set in a lambda's method
-	inl     []*inlineLambda // the inlined lambdas being generated, innermost last
+	tries   []*tryCtx  // the try blocks the code is in, innermost last
+	lam     *lambdaCtx // set in a lambda's method
+	// backEdges counts the copies of library inline functions being
+	// generated whose bodies branch backward: a suspension point in them
+	// may be reached again (see clearFields).
+	backEdges int
+	// copyDead are, for each copy of a library inline function at a
+	// suspension point or a lambda it invokes, its temporaries that are
+	// dead there (see deadAfter).
+	copyDead []map[int]bool
+	inl      []*inlineLambda // the inlined lambdas being generated, innermost last
 	// nonNull holds the parameters and locals whose values are never
 	// null, of which a safe call doesn't check for null: see knownNonNull.
 	nonNull map[*types.VarSym]bool

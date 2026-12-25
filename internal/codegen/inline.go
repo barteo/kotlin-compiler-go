@@ -369,12 +369,50 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 	in.gaps = &tryCtx{loops: len(g.loops)}
 	g.tries = append(g.tries, in.gaps)
 	scope := c.Scope()
+	loops := b.HasBackEdge()
+	if loops {
+		g.backEdges++
+	}
 	in.copy()
+	if loops {
+		g.backEdges--
+	}
 	g.tries = g.tries[:len(g.tries)-1]
 	c.Place(in.end)
 	c.EndScope(scope)
 	c.Line(line) // after the copy's lines and its inlined lambdas', the call's again
 	g.unspill(spilled, ret)
+	// The copy's temporaries are dead after it: the suspension points
+	// after it don't save them.
+	for _, l := range in.locals {
+		if name, _ := c.Named(l); name == "" && l != in.cont {
+			c.Retire(l)
+		}
+	}
+}
+
+// deadAfter returns the copy's temporaries, the locals of the body
+// without a name, that are dead after its instruction i, or hold null
+// there: a suspension point there, or in a lambda that it invokes,
+// doesn't save them, but restores them as zero, as kotlinc's state
+// machine spills only live temporaries, and restores null for those that
+// hold it.
+func (in *inliner) deadAfter(i int) map[int]bool {
+	if sm := in.g.sm; sm == nil || sm.cls == "" {
+		return nil
+	}
+	var dead map[int]bool
+	for key, l := range in.locals {
+		if name, _ := in.c.Named(l); name != "" || l == in.cont ||
+			in.b.LiveAfter(i, key.slot) && !(key.kind == 'A' && in.b.NullAfter(i, key.slot)) {
+			continue
+		}
+		if dead == nil {
+			dead = map[int]bool{}
+		}
+		dead[l] = true
+	}
+	return dead
 }
 
 // inlineLambdas finds the call's lambdas that are inlined, and the
@@ -615,7 +653,13 @@ func (in *inliner) copy() {
 					c.Local(cf.ASTORE, in.cont)
 				}
 			}
-			in.point = in.g.inlineSuspend(k, in.point)
+			if k == inline.BeforeSuspend {
+				in.g.copyDead = append(in.g.copyDead, in.deadAfter(i))
+				in.point = in.g.inlineSuspend(k, in.point)
+				in.g.copyDead = in.g.copyDead[:len(in.g.copyDead)-1]
+			} else {
+				in.point = in.g.inlineSuspend(k, in.point)
+			}
 		}
 		if in.loadsContinuation(i) && in.g.wrapsContinuation() {
 			continue // wrapped at the marker
@@ -1018,6 +1062,7 @@ func (in *inliner) invoke(i int) {
 			g.tries = append(g.tries, &tryCtx{loops: len(g.loops), copyFinally: func() { in.copyFinally(f) }})
 		}
 		line := c.LastLine()
+		g.copyDead = append(g.copyDead, in.deadAfter(i))
 		if owner := in.owners[l]; owner != nil {
 			// A forwarded lambda: the code of that copy's caller.
 			saved, savedNoLines, savedLines := g.srcInl, g.noLines, g.lines
@@ -1027,6 +1072,7 @@ func (in *inliner) invoke(i int) {
 		} else {
 			g.inlineLambda(l)
 		}
+		g.copyDead = g.copyDead[:len(g.copyDead)-1]
 		if g.libLine > 0 {
 			c.Line(line) // after the lambda's lines, the body's again
 		}
@@ -1199,6 +1245,12 @@ func (g *gen) inlineLambda(l *syntax.Lambda) {
 		g.setSlot(p, c.AllocLocal(desc(p.Type)))
 		g.named(p)
 		c.Local(storeOp(p.Type), g.slot(p))
+	}
+	// The arguments are in the parameters' locals now: a suspension
+	// point in the lambda doesn't save them, as kotlinc's copy, which
+	// stores them there directly, has no others.
+	for _, a := range args {
+		c.Retire(a)
 	}
 	// The lambda is the caller's code: its calls of inline functions
 	// are mapped for their own lines.
