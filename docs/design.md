@@ -576,7 +576,19 @@ A point saves what `kotlinc` saves. Dead references go through
 `SpillingKt.nullOutSpilledVariable`, and a liveness analysis at the end
 turns the calls for live ones into `nop`s (`internal/classfile/live.go`:
 the sets of live locals, one per instruction that reads or writes a
-local or jumps, are rows of one array). Continuation classes carry
+local or jumps, are rows of one array). Temporaries are saved only
+where they may be read again: those of a statement are dead after it,
+and those of a library inline function's copy are judged by a liveness
+analysis of the function's bytecode (`internal/inline/live.go`), which
+also leaves out, as `kotlinc`, those that hold null there, restored as
+null. As `kotlinc`'s, a point also stores null in the reference fields
+that the points before it may have filled and it doesn't use, so that
+the suspended coroutine doesn't keep their objects: it emits the stores
+for the fields used so far, and, in a loop or a `tailrec` function, a `goto` to a stub at the end
+of the method for the fields only later points use; once the method is
+complete, the points before each are found in the same traces
+(`Code.Preceding`), and the stores and gotos it doesn't need become
+`nop`s. Continuation classes carry
 `@DebugMetadata`. A suspend lambda is its own continuation, a
 `SuspendLambda` subclass. Suspension points in inlined code belong to the
 caller's state machine; library inline suspend functions are copied from

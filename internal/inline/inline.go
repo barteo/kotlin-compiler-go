@@ -83,6 +83,10 @@ type Body struct {
 	// instructions create, as sortedBy's compareBy comparator, by index:
 	// classes that Regens may regenerate.
 	anon map[int]string
+	// liveOut are the locals live after each instruction (see LiveAfter).
+	liveOut [][]uint64
+	// nullOut are the locals that hold null after each (see NullAfter).
+	nullOut [][]uint64
 }
 
 // FinallyMark is a marker of the start or the end of a copy of a finally

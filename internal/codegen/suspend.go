@@ -92,6 +92,10 @@ type stateMachine struct {
 	// hoisted are the resume points, as resumes, that don't check the
 	// result themselves: the dispatch does (see suspendCheck).
 	hoisted []bool
+	// initRefs is the number of reference fields that hold values where
+	// the state machine starts: a suspend lambda's parameters', which are
+	// L$0 on, as kotlinc's initialVarsCountByType.
+	initRefs int
 }
 
 // suspendPoint is a call of a suspend function being generated.
@@ -120,6 +124,20 @@ type suspendPoint struct {
 	// inline is set on the call of an inline function: its suspension
 	// points are in its body.
 	inline bool
+	// refs is the number of references the point saves, in L$0 on, and
+	// cleanups the stores of null that it emits in the reference fields
+	// after them, as far as the state machine has used, which endSuspend
+	// keeps for the fields that the points before it may have left an
+	// object in (see clearFields). Where a backward branch may reach the
+	// point, a goto to a stub follows them, back, for the fields that only
+	// points after it use; begin and end are its marks in the control flow
+	// graph, before the saves and where the code goes on after the call.
+	refs       int
+	cleanups   []cleanup
+	stub, back *cf.Label
+	gotoPos    int
+	stubFrom   int
+	begin, end int
 	// noWrap is set on a point of a function in tail form whose call
 	// takes the continuation as it is (see wrapContinuation): one that
 	// wrapped it already, or a call of FunctionN's invoke, whose array
@@ -282,6 +300,9 @@ func (g *gen) fakeContinuation(cont, desc string, k int) {
 	g.mark(inline.AfterFakeContinuation)
 	code.Op(cf.POP)
 }
+
+// cleanup is the store of null in reference field L$k, of n bytes at pos.
+type cleanup struct{ k, pos, n int }
 
 // savedLocal is a local stored in a field of the continuation: a named
 // variable, or a temporary. A null-out is the call that stores a dead
@@ -490,6 +511,7 @@ func (g *gen) endSuspend() {
 	c.Sconst("call to 'resume' before 'invoke' with coroutine")
 	c.Invoke(cf.INVOKESPECIAL, "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V")
 	c.Op(cf.ATHROW)
+	g.resolveClears(sm)
 	g.check()
 	for _, p := range sm.saved {
 		sm.nextLines = append(sm.nextLines, c.NextLine(p.pos, p.line))
@@ -1030,7 +1052,7 @@ func (g *gen) saveLocals(p *suspendPoint) {
 		}
 		d := c.LocalDesc(slot)
 		name, inScope := c.Named(slot)
-		if name != "" && !inScope || name == "" && c.Retired(slot) || strings.HasPrefix(name, "$i$") {
+		if name != "" && !inScope || name == "" && (c.Retired(slot) || g.deadInCopy(slot)) || strings.HasPrefix(name, "$i$") {
 			// Its value isn't used again: it is zero when the code
 			// resumes. So are the markers of inlined code, which
 			// kotlinc doesn't save.
@@ -1045,7 +1067,11 @@ func (g *gen) saveLocals(p *suspendPoint) {
 		}
 	}
 	counts := map[byte]int{}
-	for _, s := range append(refs, prims...) {
+	p.begin, p.refs = c.TraceMark(), len(refs)
+	for i, s := range append(refs, prims...) {
+		if i == len(refs) {
+			g.clearFields(p)
+		}
 		k := fieldKind(s.desc)
 		s.field = string(k) + "$" + strconv.Itoa(counts[k])
 		counts[k]++
@@ -1059,11 +1085,109 @@ func (g *gen) saveLocals(p *suspendPoint) {
 		c.FieldInsn(cf.PUTFIELD, sm.cls, s.field, fieldDesc(s.field))
 		p.saved = append(p.saved, s)
 	}
+	if len(prims) == 0 {
+		g.clearFields(p)
+	}
 	c.Local(cf.ALOAD, sm.cont)
 	c.Iconst(int32(len(sm.resumes) + 1))
 	c.FieldInsn(cf.PUTFIELD, sm.cls, "label", "I")
 	p.line, p.pos = c.LastLine(), c.Pos()
 	sm.saved = append(sm.saved, p)
+}
+
+// clearFields emits, after the references point p saves, the stores of
+// null in the reference fields after theirs that the state machine has
+// used so far, and, where a backward branch may reach p, a goto to a stub
+// for the others, which endSuspend generates if a point before it uses
+// them: as kotlinc's, a point clears the fields its predecessors used and
+// it doesn't, so that the suspended coroutine doesn't keep their objects.
+func (g *gen) clearFields(p *suspendPoint) {
+	sm, c := g.sm, g.code
+	used := sm.initRefs
+	for _, f := range sm.fields {
+		if f[0] == 'L' {
+			n, _ := strconv.Atoi(f[2:])
+			used = max(used, n+1)
+		}
+	}
+	for k := p.refs; k < used; k++ {
+		pos := c.Pos()
+		c.Local(cf.ALOAD, sm.cont)
+		c.Op(cf.ACONST_NULL)
+		c.FieldInsn(cf.PUTFIELD, sm.cls, "L$"+strconv.Itoa(k), objectDesc)
+		p.cleanups = append(p.cleanups, cleanup{k, pos, c.Pos() - pos})
+	}
+	p.stubFrom = max(used, p.refs)
+	if len(g.loops) == 0 && g.backEdges == 0 && g.tail == nil || !c.Reachable() {
+		return
+	}
+	// The call's arguments on the stack go to locals meanwhile: the jump
+	// back from the stub is a backward branch, at which HotSpot compiles
+	// on stack replacement only with an empty stack (see spillStack).
+	args, ok := c.Spill()
+	if !ok {
+		return // an object that new created isn't constructed yet
+	}
+	p.stub = c.NewFrameLabel(nil, c.Assigned())
+	p.gotoPos = c.Pos()
+	c.Detour(p.stub)
+	p.back = c.NewFrameLabel(nil, c.Assigned())
+	c.Place(p.back)
+	c.Unspill(args)
+}
+
+// resolveClears keeps, of the stores of null that each point emits, those
+// of the fields that a point before it, its predecessors, may have left an
+// object in, as kotlinc's calculateVariablesToCleanup: the fields from
+// the point's own references to the most of its predecessors', or of the
+// initial ones if none precedes it. It generates the stubs of the fields
+// past those the point's own stores cover.
+func (g *gen) resolveClears(sm *stateMachine) {
+	c := g.code
+	begins, ends := make([]int, len(sm.saved)), make([]int, len(sm.saved))
+	for i, p := range sm.saved {
+		begins[i], ends[i] = p.begin, p.end
+	}
+	preds := c.Preceding(begins, ends)
+	for i, p := range sm.saved {
+		need := sm.initRefs
+		if len(preds[i]) > 0 {
+			need = 0
+			for _, j := range preds[i] {
+				need = max(need, sm.saved[j].refs)
+			}
+		}
+		for _, cl := range p.cleanups {
+			if cl.k >= need {
+				c.Patch(cl.pos, cl.n)
+			}
+		}
+		if p.stub == nil {
+			continue
+		}
+		if need <= p.stubFrom {
+			c.Patch(p.gotoPos, 3)
+			continue
+		}
+		c.Place(p.stub)
+		for k := p.stubFrom; k < need; k++ {
+			c.Local(cf.ALOAD, sm.cont)
+			c.Op(cf.ACONST_NULL)
+			c.FieldInsn(cf.PUTFIELD, sm.cls, "L$"+strconv.Itoa(k), objectDesc)
+		}
+		c.Jump(cf.GOTO, p.back)
+	}
+}
+
+// deadInCopy reports whether a local is a temporary of a library inline
+// function's copy that is dead where the code being generated is.
+func (g *gen) deadInCopy(slot int) bool {
+	for _, d := range g.copyDead {
+		if d[slot] {
+			return true
+		}
+	}
+	return false
 }
 
 // notSpilled reports whether a local is left out of the continuation's
@@ -1196,6 +1320,7 @@ func (g *gen) suspendCheck(p *suspendPoint) {
 	}
 	c.Place(join)
 	p.join = c.Pos()
+	p.end = c.TraceMark()
 }
 
 // suspendFinish puts the values that were on the stack before the call of

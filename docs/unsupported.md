@@ -1558,9 +1558,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 **Coroutines**
 
 - The dispatch is at the end of the method.
-- Copied inline functions' temporaries dead at a suspension point are
-  saved, not nulled out as `kotlinc` does. The lines after suspension
-  points come from `kc`'s line tables.
+- When a suspension point in a loop (or a `tailrec` function) has to
+  clear continuation fields that only a later point fills, it jumps to a
+  stub at the end of the method that stores null in them; `kotlinc`
+  stores it in place. The lines after suspension points come from
+  `kc`'s line tables.
 
 **Debug information and metadata**
 
