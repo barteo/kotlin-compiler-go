@@ -101,6 +101,9 @@ func (c *Checker) subtype1(t, u types.Type) bool {
 	if u.IsParam() {
 		return c.reachesParam(t, u.Param(), u.N || t.D) // E & Any isn't null, whatever bounds E
 	}
+	if u.P {
+		u = javaArrayUpper(u)
+	}
 	t, u = t.NonNull(), u.NonNull()
 	if t.IsParam() {
 		if len(t.Param().Bounds) == 0 {
@@ -150,6 +153,19 @@ func (c *Checker) subtype1(t, u types.Type) bool {
 		return ok && c.argsFit(sup, u)
 	}
 	return t.K == u.K && t.K != types.Class && t.K != types.Any
+}
+
+// javaArrayUpper returns u, a platform type, as its upper bound if it is a
+// Java array's: Kotlin sees T[] as Array<(out) T>!, which takes arrays of
+// T's subtypes, also as a type argument, so that a List<Object[]>
+// parameter takes a List<Array<Long>>. As a subtype it is Array<T>, so
+// that an invariant argument, Consumer<Object[]>, takes an Array<Any> or
+// an Array<out Any> but not an Array<Long>, as in kotlinc.
+func javaArrayUpper(u types.Type) types.Type {
+	if u.K != types.Class || u.C != types.ArrayClass || u.A.Get(0).V != types.Inv {
+		return u
+	}
+	return types.GenericType(u.C, []types.Arg{{V: types.Out, T: u.A.Get(0).T}}).Platform()
 }
 
 // reachesParam reports whether t is the type parameter p, or a parameter

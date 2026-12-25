@@ -62,4 +62,5 @@ fun main() {
     println("$found $none")
     interop.interopDemo()
     exposed.exposedDemo()
+    util.batchDemo()
 }
