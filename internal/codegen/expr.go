@@ -18,6 +18,7 @@ func (g *gen) box(t types.Type) {
 	t = types.HeldAs(t)
 	c := boxClass(t.K)
 	g.code.Invoke(cf.INVOKESTATIC, c, "valueOf", "("+desc(t.NonNull())+")L"+c+";")
+	g.code.MarkBox() // an inlined body may take the primitive back: see inliner.webs
 }
 
 func (g *gen) unbox(t types.Type) {
@@ -30,6 +31,9 @@ func (g *gen) unbox(t types.Type) {
 // The checker guarantees from is assignable to to, a smart cast of it,
 // or a numeric type that widens to it.
 func (g *gen) coerce(from, to types.Type) {
+	if p := g.inlinedPrim; p != nil {
+		g.inlinedPrim, from = nil, *p
+	}
 	from, to = types.HeldAs(from), types.HeldAs(to)
 	if from.K == types.Nothing && !from.N {
 		// A call that returns Nothing never returns: on the JVM it has a

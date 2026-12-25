@@ -181,6 +181,10 @@ type gen struct {
 	tail *tailrec
 	// compose is set in a composable function's method.
 	compose *composeFn
+	// inlinedPrim is set when an inline function's copy leaves its result
+	// as this primitive, not the box its body returns (see inliner.webs):
+	// the coercion of the call's result that follows takes it.
+	inlinedPrim *types.Type
 	// erasedCast is the last checkcast of a value read as a type
 	// parameter's erasure, which uncastErased takes back.
 	erasedCast erasedCast

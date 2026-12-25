@@ -87,6 +87,9 @@ type Body struct {
 	liveOut [][]uint64
 	// nullOut are the locals that hold null after each (see NullAfter).
 	nullOut [][]uint64
+	// Webs are the values that only carry a boxed primitive, which a copy
+	// may keep as the primitive (see Web).
+	Webs []*Web
 }
 
 // FinallyMark is a marker of the start or the end of a copy of a finally
@@ -795,6 +798,7 @@ func analyzeWith(m *cf.Method, read func(name, desc string) (*cf.Method, error),
 			}
 		}
 	}
+	b.findWebs()
 	return b, nil
 }
 

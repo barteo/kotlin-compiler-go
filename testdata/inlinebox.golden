@@ -1,8 +1,2 @@
 # Methods whose boxing differs from kotlinc's in
 # testdata/run/stdlibInlineBoxing.kt (see TestInlineBoxing), each with why.
-
-# A generic value that the inlined body keeps in a local of its own, as
-# fold's accumulator and maxOf's maximum: kotlinc's inliner unboxes the
-# local, kc keeps it boxed.
-StdlibInlineBoxingKt.folded([I)I
-StdlibInlineBoxingKt.maxSquare([I)I
