@@ -184,6 +184,108 @@ type Param struct {
 	// hold it.
 	Field string
 	into  []intoUse
+	// Boxes gives, for each of Invokes, the instructions that box its
+	// arguments, by argument, or -1: a primitive's valueOf whose value
+	// only the invoke takes, in the same basic block. Unboxes gives, for
+	// each of them, the instructions that unbox its result right after
+	// it. kotlinc's inliner leaves both out where the lambda takes or
+	// returns the primitive, as the copy can (see Boxing).
+	Boxes   map[int][]int
+	Unboxes map[int]Unboxing
+}
+
+// Unboxing is the unboxing of an invoke's result: a checkcast and the
+// call of the primitive's xxxValue, or the pop of a result that is
+// dropped, whose Prim is "V".
+type Unboxing struct {
+	Insns []int
+	Prim  string // the primitive's descriptor, or V
+}
+
+// BoxPrim returns the descriptor of the primitive that the body's
+// instruction i boxes, or "" if it boxes none.
+func (b *Body) BoxPrim(i int) string { return boxPrim(&b.Insns[i]) }
+
+// boxClasses are the classes of boxed primitives, by descriptor.
+var boxClasses = map[string]string{
+	"Z": "java/lang/Boolean", "B": "java/lang/Byte", "C": "java/lang/Character", "S": "java/lang/Short",
+	"I": "java/lang/Integer", "J": "java/lang/Long", "F": "java/lang/Float", "D": "java/lang/Double",
+}
+
+// boxPrim returns the descriptor of the primitive that in boxes, as
+// Integer.valueOf(int) or the coroutines' Boxing.boxInt, or "".
+func boxPrim(in *cf.Insn) string {
+	if in.Op != cf.INVOKESTATIC {
+		return ""
+	}
+	prim, ret, ok := strings.Cut(strings.TrimPrefix(in.Desc, "("), ")")
+	if !ok || len(prim) != 1 || ret != "L"+boxClasses[prim]+";" {
+		return ""
+	}
+	switch {
+	case in.Owner == boxClasses[prim] && in.Name == "valueOf",
+		in.Owner == "kotlin/coroutines/jvm/internal/Boxing" && strings.HasPrefix(in.Name, "box"):
+		return prim
+	}
+	return ""
+}
+
+// unboxPrims are the primitives that the unboxing methods return, by
+// name: Number's, Boolean's and Character's.
+var unboxPrims = map[string]string{
+	"intValue": "I", "longValue": "J", "floatValue": "F", "doubleValue": "D", "shortValue": "S", "byteValue": "B",
+	"booleanValue": "Z", "charValue": "C",
+}
+
+// unboxing returns how the result of the invoke at index i is unboxed
+// right after it, if it is: a checkcast to Number or the box class and
+// the call of the primitive's xxxValue, or a pop. Neither may be jumped
+// to.
+func (b *Body) unboxing(i int, joins map[int]bool) (Unboxing, bool) {
+	if i+1 >= len(b.Insns) || joins[b.Insns[i+1].Off] || b.Drop[i+1] {
+		return Unboxing{}, false
+	}
+	if cc := &b.Insns[i+1]; cc.Op == cf.POP {
+		return Unboxing{Insns: []int{i + 1}, Prim: "V"}, true
+	}
+	if i+2 >= len(b.Insns) || joins[b.Insns[i+2].Off] || b.Drop[i+2] {
+		return Unboxing{}, false
+	}
+	cc, call := &b.Insns[i+1], &b.Insns[i+2]
+	if cc.Op != cf.CHECKCAST || call.Op != cf.INVOKEVIRTUAL || call.Owner != cc.Class {
+		return Unboxing{}, false
+	}
+	prim := unboxPrims[call.Name]
+	if prim == "" || call.Desc != "()"+prim || cc.Class != "java/lang/Number" && cc.Class != boxClasses[prim] ||
+		cc.Class == "java/lang/Number" && (prim == "Z" || prim == "C") {
+		return Unboxing{}, false
+	}
+	return Unboxing{Insns: []int{i + 1, i + 2}, Prim: prim}, true
+}
+
+// joins returns the offsets that control reaches other than from the
+// instruction before: branch and switch targets, handlers and the
+// starts of their ranges, and those that have frames.
+func (b *Body) joins() map[int]bool {
+	js := map[int]bool{}
+	for off := range b.Frames {
+		js[off] = true
+	}
+	for _, in := range b.Insns {
+		switch op := in.Op; {
+		case cf.IFEQ <= op && op <= cf.IF_ACMPNE, op == cf.IFNULL, op == cf.IFNONNULL, op == cf.GOTO:
+			js[in.Target] = true
+		case op == cf.TABLESWITCH, op == cf.LOOKUPSWITCH:
+			js[in.Target] = true
+			for _, t := range in.Targets {
+				js[t] = true
+			}
+		}
+	}
+	for _, h := range b.Handlers {
+		js[h.Start], js[h.End], js[h.Handler] = true, true, true
+	}
+	return js
 }
 
 // intoUse is the passing of a function-typed parameter to the
@@ -672,6 +774,7 @@ func analyzeWith(m *cf.Method, read func(name, desc string) (*cf.Method, error),
 		if why, ok := escaped[i]; ok {
 			p.Why = why
 			p.Loads, p.Invokes, p.Swaps, p.InTry, p.into = nil, nil, nil, nil, nil
+			p.Boxes, p.Unboxes = nil, nil
 			continue
 		}
 		if len(p.into) > 0 {
@@ -973,6 +1076,9 @@ type val struct {
 	// newAt is 1 + the index of the new instruction that created the
 	// object under construction, or 0.
 	newAt int32
+	// box is 1 + the index of the instruction that boxed the value, a
+	// primitive's valueOf (see boxPrim), or 0.
+	box int32
 }
 
 // flow runs the analysis: it follows the control flow from the start
@@ -982,6 +1088,21 @@ type val struct {
 func (b *Body) flow(escaped map[int]string) error {
 	for _, p := range b.Params {
 		p.Loads, p.Invokes, p.Swaps, p.into = nil, nil, nil, nil
+		p.Boxes, p.Unboxes = nil, nil
+	}
+	joins := b.joins()
+	// boxedFor returns the instruction that boxed v, if only the
+	// instruction at i, in its basic block, takes the box.
+	boxedFor := func(v val, i int) int {
+		if v.box == 0 {
+			return -1
+		}
+		for k := int(v.box); k <= i; k++ {
+			if joins[b.Insns[k].Off] {
+				return -1
+			}
+		}
+		return int(v.box) - 1
 	}
 	bySlot := map[int]int{}
 	for i, p := range b.Params {
@@ -1035,7 +1156,7 @@ func (b *Body) flow(escaped map[int]string) error {
 		st := append([]val(nil), states[in.Off]...)
 		for _, h := range b.Handlers {
 			if h.Start <= in.Off && in.Off < h.End {
-				if err := reach(h.Handler, []val{{1, -1, 0}}); err != nil {
+				if err := reach(h.Handler, []val{{size: 1, param: -1}}); err != nil {
 					return err
 				}
 			}
@@ -1072,10 +1193,10 @@ func (b *Body) flow(escaped map[int]string) error {
 				return err
 			}
 			if pushes > 0 {
-				st = append(st, val{int8(pushes), -1, 0})
+				st = append(st, val{size: int8(pushes), param: -1})
 			}
 		case op == cf.ALOAD:
-			v := val{1, -1, 0}
+			v := val{size: 1, param: -1}
 			if pi, ok := bySlot[in.Local]; ok {
 				v.param = int8(pi)
 				b.Params[pi].Loads = append(b.Params[pi].Loads, i)
@@ -1097,7 +1218,7 @@ func (b *Body) flow(escaped map[int]string) error {
 				return fmt.Errorf("stack underflow at %d", in.Off)
 			}
 			st = st[:len(st)-1] // this, of the aload_0 before
-			v := val{1, -1, 0}
+			v := val{size: 1, param: -1}
 			if _, esc := escaped[pi]; !esc {
 				v.param = int8(pi)
 				b.Params[pi].Loads = append(b.Params[pi].Loads, i-1, i)
@@ -1146,10 +1267,25 @@ func (b *Body) flow(escaped map[int]string) error {
 				if recv.param >= 0 && b.Params[recv.param].Arity == n {
 					p := b.Params[recv.param]
 					p.Invokes = append(p.Invokes, i)
-					for _, v := range st[len(st)-n:] {
+					boxes, any := make([]int, n), false
+					for k, v := range st[len(st)-n:] {
 						escape(v, "the body passes it to another function")
+						boxes[k] = boxedFor(v, i)
+						any = any || boxes[k] >= 0
 					}
-					st = append(st[:len(st)-n-1], val{1, -1, 0})
+					if any {
+						if p.Boxes == nil {
+							p.Boxes = map[int][]int{}
+						}
+						p.Boxes[i] = boxes
+					}
+					if u, ok := b.unboxing(i, joins); ok {
+						if p.Unboxes == nil {
+							p.Unboxes = map[int]Unboxing{}
+						}
+						p.Unboxes[i] = u
+					}
+					st = append(st[:len(st)-n-1], val{size: 1, param: -1})
 					break
 				}
 			}
@@ -1170,15 +1306,21 @@ func (b *Body) flow(escaped map[int]string) error {
 				if st, ok = cf.Permute(op, slices.Clone(st), func(v val) int { return int(v.size) }); !ok {
 					return fmt.Errorf("stack underflow at %d", in.Off)
 				}
+				for k := range st {
+					st[k].box = 0 // a box that is copied or moved isn't left out
+				}
 			default:
 				if err := pop(pops); err != nil {
 					return err
 				}
 				if pushes > 0 {
-					st = append(st, val{int8(pushes), -1, 0})
+					st = append(st, val{size: int8(pushes), param: -1})
 				}
 				if op == cf.NEW {
 					st[len(st)-1].newAt = int32(i + 1)
+				}
+				if boxPrim(in) != "" {
+					st[len(st)-1].box = int32(i + 1)
 				}
 			}
 			switch {

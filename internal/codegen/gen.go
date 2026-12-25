@@ -36,6 +36,9 @@ type loopLabels struct {
 }
 
 type gen struct {
+	// superCallCheck is the name of the member whose name$default method
+	// fillDefaultsCont starts with the check of the super call marker.
+	superCallCheck string
 	// preArgs are the value arguments of calls that explicitContextArgs
 	// evaluated, and the locals that hold them.
 	preArgs map[syntax.Expr]int
@@ -2908,6 +2911,11 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 			prologue = func() { g.loadCaptures(cd, 0) }
 		}
 	}
+	if owner != nil && (owner.Interface || !owner.Final || isEnum(owner)) {
+		// As kotlinc's: a member of a class that may be subclassed rejects
+		// the marker that a super call would pass (IR's isFinalClass).
+		g.superCallCheck = f.Name
+	}
 	k := g.fillDefaultsCont(fd.Params, f.Params, len(f.Contexts), f.Suspend, prologue)
 	if copied && (fd.Body != nil || fd.ExprBody != nil) {
 		// As kotlinc's, the body follows the default values, rather than
@@ -2993,7 +3001,21 @@ func (g *gen) fillDefaultsCont(params []*syntax.Param, syms []*types.VarSym, shi
 		k = g.code.AllocLocal(types.ContinuationDesc)
 		g.code.NameLocal(k, "$completion")
 	}
-	masks := g.allocMasks(shift+len(params), objMarker)
+	masks, marker := g.allocMasksMarker(shift+len(params), objMarker)
+	if name := g.superCallCheck; name != "" {
+		// The marker, after the masks, isn't null in a super call, which
+		// kotlinc's $default methods of members reject.
+		g.superCallCheck = ""
+		passed := cf.NewLabel()
+		g.code.Local(cf.ALOAD, marker)
+		g.code.Jump(cf.IFNULL, passed)
+		g.code.New("java/lang/UnsupportedOperationException")
+		g.code.Op(cf.DUP)
+		g.code.Sconst("Super calls with default arguments not supported in this target, function: " + name)
+		g.code.Invoke(cf.INVOKESPECIAL, "java/lang/UnsupportedOperationException", "<init>", "(Ljava/lang/String;)V")
+		g.code.Op(cf.ATHROW)
+		g.code.Place(passed)
+	}
 	if prologue != nil {
 		prologue()
 	}

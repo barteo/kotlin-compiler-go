@@ -66,6 +66,15 @@ abstract class AB {
 }
 class D : AB()
 `, Options{}, []string{"3:INCOMPATIBLE_MODIFIERS", "3:INCOMPATIBLE_MODIFIERS", "5:INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR"}},
+		// So is a private abstract property, but not to an abstract class
+		// (diagnostics/incompatibleModifiers.kt).
+		{"private abstract property", `
+abstract class K {
+    private abstract val i2: Int
+}
+private open class L : K()
+private abstract class M : K()
+`, Options{}, []string{"3:INCOMPATIBLE_MODIFIERS", "3:INCOMPATIBLE_MODIFIERS", "5:INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR"}},
 		// A class of a function type with context parameters is invoked
 		// with the context's value.
 		{"invoke of a context function type's subclass", `

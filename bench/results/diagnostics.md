@@ -76,27 +76,25 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 30548 of the 30551 expected errors (100.0%) on their lines under kotlinc's names, and 1 (0.0% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 30549 of the 30551 expected errors (100.0%) on their lines under kotlinc's names, and 0 (0.0% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 0 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 1 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 0 are *mixed*.
+Of those, 0 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 0 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 0 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
 | secondary | 0 |  |
-| other name | 1 | `INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR` 1 |
+| other name | 0 |  |
 | mixed | 0 |  |
 
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
-| `INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR` | 5 | 5 | 4 | 1 |
 
 What kc reports instead, by the expected error and kc's names of the errors on its line (`-` for an error kc doesn't name):
 
 | Expected | kc | Count |
 |:---|:---|---:|
-| `INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR` | `ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED` | 1 |
 
 Names kc gives its errors that kotlinc doesn't declare as errors (a plugin's, or a mistake): `ACTUAL_ANNOTATION_CONFLICTING_DEFAULT_ARGUMENT_VALUE` (3), `AMBIGUOUS_ACTUALS` (2), `NO_ACTUAL_FOR_EXPECT` (14).
 

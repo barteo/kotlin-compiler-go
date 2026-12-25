@@ -43,7 +43,11 @@ import (
 // stored in new locals, converted to the lambda's parameter types, and the
 // lambda's body is generated there, as part of the enclosing function:
 // its locals, this, loops and trys are the function's. Its result is boxed,
-// as invoke's is. A body that invokes a lambda twice gets two copies of it.
+// as invoke's is. As in kotlinc's inliner, a primitive that the body boxes
+// only for the invoke is passed as it is to a lambda that takes it, and a
+// primitive result that the body unboxes right after it is left as it is
+// (see inliner.unbox). A body that invokes a lambda twice gets two copies
+// of it.
 
 // invokeFun calls a top-level or extension function of the class path,
 // whose arguments are on the stack, or copies its body there if it is
@@ -151,6 +155,13 @@ type inliner struct {
 	lambdas map[int]*syntax.Lambda
 	invokes map[int]*syntax.Lambda
 	skip    map[int]bool
+	// unboxedArgs are, for the invokes whose arguments' boxes the copy
+	// leaves out, the primitives that the lambda takes in their place, by
+	// argument ("" for a boxed one); unboxedRet is, for those whose
+	// result's unboxing it leaves out, the primitive the lambda leaves, or
+	// V for a result that the body drops (see inline.Param.Boxes).
+	unboxedArgs map[int][]string
+	unboxedRet  map[int]string
 	// owners are the copies of the program's inline functions whose
 	// callers' code forwarded lambdas are: see srcInline.owners.
 	owners map[*syntax.Lambda]*srcInline
@@ -315,6 +326,7 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 	in := &inliner{g: g, c: c, b: b, x: x, locals: map[localKey]int{}, refs: map[int]cf.VType{}, reified: g.reified,
 		labels: map[int]*cf.Label{}, pos: map[int]int{},
 		lambdas: map[int]*syntax.Lambda{}, invokes: map[int]*syntax.Lambda{}, skip: map[int]bool{}, typed: map[int]bool{},
+		unboxedArgs: map[int][]string{}, unboxedRet: map[int]string{},
 		callerLocals: c.MaxLocals(), cont: -1, contParam: -1}
 	in.inlineLambdas()
 	if preset != nil {
@@ -458,9 +470,47 @@ func (in *inliner) inlineLambdas() {
 		}
 		for _, inv := range p.Invokes {
 			in.invokes[inv] = l
+			if !l.Composable {
+				in.unbox(inv, p, l)
+			}
 		}
 	}
 	in.findRegens()
+}
+
+// unbox leaves out the boxing of the arguments of the invoke at index
+// inv of the lambda l, and the unboxing of its result, where the lambda
+// takes or returns the primitive, as kotlinc's inliner does.
+func (in *inliner) unbox(inv int, p *inline.Param, l *syntax.Lambda) {
+	params := l.ParamSyms()
+	if boxes := p.Boxes[inv]; len(boxes) == len(params) {
+		var prims []string
+		for k, bi := range boxes {
+			if bi < 0 {
+				continue
+			}
+			prim := in.b.BoxPrim(bi)
+			if t := params[k].Type; !t.IsPrimitive() || desc(t) != prim {
+				continue
+			}
+			if prims == nil {
+				prims = make([]string, len(boxes))
+			}
+			prims[k] = prim
+			in.skip[bi] = true
+		}
+		if prims != nil {
+			in.unboxedArgs[inv] = prims
+		}
+	}
+	if u, ok := p.Unboxes[inv]; ok {
+		if r := l.Ret; u.Prim == "V" && r.K == types.Unit && !r.N || r.IsPrimitive() && desc(r) == u.Prim {
+			in.unboxedRet[inv] = u.Prim
+			for _, k := range u.Insns {
+				in.skip[k] = true
+			}
+		}
+	}
 }
 
 // kind returns the kind of local that holds a value of a JVM type.
@@ -1067,10 +1117,10 @@ func (in *inliner) invoke(i int) {
 			// A forwarded lambda: the code of that copy's caller.
 			saved, savedNoLines, savedLines := g.srcInl, g.noLines, g.lines
 			g.srcInl, g.noLines, g.lines = owner.outer, owner.noLines, owner.lines
-			g.inlineLambda(l)
+			g.inlineLambdaAs(l, in.unboxedArgs[i], in.unboxedRet[i])
 			g.srcInl, g.noLines, g.lines = saved, savedNoLines, savedLines
 		} else {
-			g.inlineLambda(l)
+			g.inlineLambdaAs(l, in.unboxedArgs[i], in.unboxedRet[i])
 		}
 		g.copyDead = g.copyDead[:len(g.copyDead)-1]
 		if g.libLine > 0 {
@@ -1219,7 +1269,13 @@ func (g *gen) reifiedClasses(x *syntax.Call) (map[string]string, map[string]type
 // inlineLambda generates the body of an inlined lambda where the function
 // invokes it. The invoke's arguments are on the stack, as Objects; the
 // lambda's result is left there, as an Object.
-func (g *gen) inlineLambda(l *syntax.Lambda) {
+func (g *gen) inlineLambda(l *syntax.Lambda) { g.inlineLambdaAs(l, nil, "") }
+
+// inlineLambdaAs is inlineLambda where the arguments whose prims are set
+// are those primitives, the boxes that the body leaves out (see
+// inliner.unbox), and where ret, if set, is the primitive that the
+// lambda's result is left as, or V for none.
+func (g *gen) inlineLambdaAs(l *syntax.Lambda, prims []string, ret string) {
 	c := g.code
 	if !c.Reachable() {
 		return
@@ -1233,11 +1289,20 @@ func (g *gen) inlineLambda(l *syntax.Lambda) {
 	params := l.ParamSyms()
 	args := make([]int, len(params))
 	for k := len(args) - 1; k >= 0; k-- {
+		if k < len(prims) && prims[k] != "" {
+			// The primitive the parameter takes, stored there directly.
+			p := params[k]
+			args[k] = -1
+			g.setSlot(p, c.AllocLocal(desc(p.Type)))
+			g.named(p)
+			c.Local(storeOp(p.Type), g.slot(p))
+			continue
+		}
 		args[k] = c.AllocLocal("Ljava/lang/Object;")
 		c.Local(cf.ASTORE, args[k])
 	}
 	for k, p := range params {
-		if size(p.Type) == 0 {
+		if size(p.Type) == 0 || args[k] < 0 {
 			continue
 		}
 		c.Local(cf.ALOAD, args[k])
@@ -1250,7 +1315,9 @@ func (g *gen) inlineLambda(l *syntax.Lambda) {
 	// point in the lambda doesn't save them, as kotlinc's copy, which
 	// stores them there directly, has no others.
 	for _, a := range args {
-		c.Retire(a)
+		if a >= 0 {
+			c.Retire(a)
+		}
 	}
 	// The lambda is the caller's code: its calls of inline functions
 	// are mapped for their own lines.
@@ -1262,6 +1329,12 @@ func (g *gen) inlineLambda(l *syntax.Lambda) {
 	// locals meanwhile: see spillStack.
 	spilled, _ := g.spillStack()
 	ctx := &inlineLambda{l: l, end: cf.NewJoin("Ljava/lang/Object;"), depth: c.Depth(), tries: len(g.tries)}
+	resultDesc := "Ljava/lang/Object;"
+	if ret != "" {
+		// The result as the body takes it after leaving out its unboxing:
+		// the primitive, or none.
+		ctx.end, ctx.direct, resultDesc = join(l.Ret), true, retDesc(l.Ret)
+	}
 	g.inl = append(g.inl, ctx)
 	restore := g.composeInlineStart(ctx, composer, flags, g.scope())
 	if l.Ret.K == types.Unit {
@@ -1274,7 +1347,7 @@ func (g *gen) inlineLambda(l *syntax.Lambda) {
 	restore()
 	g.inl = g.inl[:len(g.inl)-1]
 	c.Place(ctx.end)
-	g.unspill(spilled, "Ljava/lang/Object;")
+	g.unspill(spilled, resultDesc)
 }
 
 // inlineResult boxes the result of an inlined lambda, of its result type
