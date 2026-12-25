@@ -1500,9 +1500,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   mangled method and boxes its result, where `kotlinc`'s calls the
   companion's boxed form. The metadata of a `@JvmSerializableLambda`'s
   class lists its strings in another order than `kotlinc`'s.
-- A property delegated to a final property or a property reference keeps
-  the delegate in a field; `kotlinc` reads it each time through
-  `getX$delegate`. A local delegated property's accessors are inlined
+- A property delegated to a final property, `val s by impl`, keeps the
+  delegate in a field; `kotlinc` reads it again each time and returns it
+  from `getX$delegate`. So does one delegated to a reference to an
+  extension property, and a local one delegated to a property reference,
+  whose accessors `kotlinc` makes local functions. A delegate's receiver
+  that a local class captures is kept in `x$receiver`, where `kotlinc`
+  reads the capture. A local delegated property's accessors are inlined
   where used. The program's own inline `getValue` always gets a
   `KProperty`.
 - The spread operator copies with `clone()` and `System.arraycopy`, not

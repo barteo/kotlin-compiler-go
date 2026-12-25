@@ -2278,7 +2278,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		m := x.Fun.(*syntax.Member)
 		rt := m.T
 		under := m.Safe || x.CtxAt != nil // the receiver is evaluated first
-		var impl *types.ClassSym // a value class, whose static method is called
+		var impl *types.ClassSym          // a value class, whose static method is called
 		dispatch := func() {
 			if impl = g.implDispatch(m, f, omits(x, f)); impl == nil {
 				g.dispatch(m, f.Owner)

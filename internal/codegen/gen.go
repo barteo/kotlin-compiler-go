@@ -1043,6 +1043,10 @@ func (g *gen) facade() *cf.Class {
 				continue // as kotlinc, which keeps the empty initializer
 			}
 			g.line(p.P)
+			if refNoField(p) {
+				g.exprStmt(p.Init)
+				continue
+			}
 			ft := types.FieldType(p.Sym)
 			g.exprAs(p.Init, ft)
 			g.code.FieldInsn(cf.PUTSTATIC, g.file.Class(), p.Name, desc(ft))
@@ -1089,7 +1093,11 @@ func (g *gen) topProps(c *cf.Class, props []*syntax.PropDecl, methods uint16, fi
 		sym := p.Sym
 		ft := types.FieldType(sym)
 		d := desc(ft)
-		if p.Recv == nil && sym.HasField() {
+		if p.Recv == nil && sym.HasField() && refNoField(p) {
+			if p.Init != nil {
+				inits = append(inits, p) // the receiver's evaluation
+			}
+		} else if p.Recv == nil && sym.HasField() {
 			fc := c
 			if fields != nil && !sym.Const {
 				fc = fields(sym)
@@ -1158,6 +1166,9 @@ func (g *gen) topProps(c *cf.Class, props []*syntax.PropDecl, methods uint16, fi
 			g.code.FieldInsn(cf.PUTSTATIC, sym.FieldClass(), p.Name, d)
 			g.code.Op(cf.RETURN)
 			g.check()
+		}
+		if p.RefDelegate != nil && !sym.Private {
+			g.refDelegateMethod(p)
 		}
 	}
 	return inits
@@ -1517,6 +1528,8 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 				g.ret(types.UnitType)
 			} // else the end of the restart group follows
 		}
+	} else if fd.RefDelegate != nil {
+		g.refAccessor(fd)
 	} else {
 		g.line(syntax.StartPos(fd.ExprBody))
 		g.exprAs(fd.ExprBody, types.JVMRet(sym))
@@ -1662,7 +1675,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 	}
 	inClinit := initsInOuter(cd)
 	for _, p := range cls.Props {
-		if !p.HasField() || p.Const || p.StaticField() && p.ConstOwner() != cls {
+		if !p.HasField() || p.Const || p.StaticField() && p.ConstOwner() != cls || refNoField(p.Decl) {
 			continue // a companion's @JvmField, which its outer class holds
 		}
 		g.propField(c, p, inClinit)
@@ -1852,6 +1865,9 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.code.Op(cf.RETURN)
 				g.check()
 			}
+		}
+		if pd != nil && pd.RefDelegate != nil && !p.Private {
+			g.refDelegateMethod(pd)
 		}
 		if !p.Abstract && !p.Private {
 			g.exposedAccessor(p, true, acc)
@@ -2547,6 +2563,10 @@ func (g *gen) initializers(cd *syntax.ClassDecl) {
 				continue // the field's value already, as kotlinc skips it
 			}
 			g.line(m.P)
+			if refNoField(m) {
+				g.exprStmt(m.Init) // the receiver of a reference, evaluated once
+				continue
+			}
 			g.code.Local(cf.ALOAD, 0)
 			g.prefix = m.Name + "$lambda" // as kotlinc names its lambdas
 			g.exprAs(m.Init, types.FieldType(m.Sym))
@@ -2599,6 +2619,11 @@ func (g *gen) staticInits(od *syntax.ClassDecl) {
 		switch m := m.(type) {
 		case *syntax.PropDecl:
 			if m.Init == nil || m.Sym == nil || m.Sym.Const || defaultInit(m.Sym, m.Init) {
+				continue
+			}
+			if refNoField(m) {
+				g.line(m.P)
+				g.exprStmt(m.Init) // the receiver of a reference, evaluated once
 				continue
 			}
 			if !m.Sym.StaticField() {
@@ -2759,7 +2784,7 @@ func companionFields(cd *syntax.ClassDecl) []*types.VarSym {
 	}
 	var out []*types.VarSym
 	for _, p := range ccd.Sym.Props {
-		if p.StaticField() && p.HasField() && p.ConstOwner() != p.Owner {
+		if p.StaticField() && p.HasField() && p.ConstOwner() != p.Owner && !refNoField(p.Decl) {
 			out = append(out, p)
 		}
 	}

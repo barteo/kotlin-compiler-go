@@ -335,7 +335,12 @@ parts:
   `field` or is `external`. Delegated properties are rewritten by the
   parser into `x$delegate` and accessors calling `getValue`/`setValue`
   with a `KProperty` from `$$delegatedProperties`, left out where an
-  inline `getValue` doesn't read it (`by lazy`).
+  inline `getValue` doesn't read it (`by lazy`). A property delegated to
+  a property reference, `val x by s::p` (`check/refdelegate.go`), has no
+  delegate, as `kotlinc`'s: its accessors read and write `p` on the
+  receiver, kept in `x$receiver` unless they can evaluate it again, and
+  a static `getX$delegate`, which metadata names, makes the reference
+  for `KProperty.getDelegate`.
 - **Lambdas** that aren't inlined are private static methods created
   through `invokedynamic` and `LambdaMetafactory`, named as `kotlinc`
   names them (`main$lambda$0`); local functions are `main$g`. Without the
