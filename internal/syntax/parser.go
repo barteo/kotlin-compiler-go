@@ -3293,9 +3293,11 @@ func (p *parser) parsePostfix() Expr {
 				if p.toks[p.i+1].Kind == LPAREN && p.gtInParens(p.i+1) {
 					p.ltParen = true
 				}
-			case *Call:
-				// f()<T>(): an invoke operator's type arguments, on the
-				// result of a call.
+			default:
+				// f()<T>() and "price"<BigDecimal>(): an invoke
+				// operator's type arguments, on the result of a call or
+				// on any other receiver, as kotlinc's grammar takes them
+				// after every postfix expression.
 				if p.typeArgsAhead() {
 					x = p.parseCall(x, p.parseTypeArgs())
 					continue
