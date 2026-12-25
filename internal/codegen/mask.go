@@ -154,12 +154,17 @@ func (g *gen) pushMask(m argMask, n int) {
 // allocMasks allocates the locals of the masks of n parameters, and of the
 // marker, of type marker, and returns the masks'.
 func (g *gen) allocMasks(n int, marker string) []int {
+	masks, _ := g.allocMasksMarker(n, marker)
+	return masks
+}
+
+// allocMasksMarker is allocMasks that also returns the marker's local.
+func (g *gen) allocMasksMarker(n int, marker string) ([]int, int) {
 	masks := make([]int, types.MaskInts(n))
 	for k := range masks {
 		masks[k] = g.code.AllocLocal("I")
 	}
-	g.code.AllocLocal(marker)
-	return masks
+	return masks, g.code.AllocLocal(marker)
 }
 
 // jumpIfPassed jumps to skip if bit i of the masks in locals masks is

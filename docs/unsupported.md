@@ -1486,10 +1486,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   or `size()`. A class that delegates to a `$$delegate_0` field calls the
   delegate's members through the interface, where `kotlinc`'s field has
   the delegate's type, whose members it calls.
-- The `$default` method of a member of an interface or of an open or
-  abstract class doesn't check its marker argument, for which
-  `kotlinc`'s throws an `UnsupportedOperationException` ("Super calls
-  with default arguments not supported") if it isn't null.
 - With `-Xassertions=jvm`, the assertions of an interface's bodies, of
   a suspend lambda, of an object expression and of a copy of an inline
   function call `desiredAssertionStatus()` each time, where `kotlinc`
@@ -1516,10 +1512,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Inlining**
 
-- A library's inline functions, inlined from their bytecode, have their
-  lambdas take and return boxed `Object`s, their arguments always go
-  through locals, with a cast after each reference load, and their
-  `$default` bodies' masks tested at run time rather than folded.
+- A library's inline functions, inlined from their bytecode, keep the
+  boxing of the primitives their lambdas take and return, which
+  `kotlinc`'s inliner leaves out, but where the body boxes a value that
+  only the lambda's call takes, for a parameter of the primitive's type,
+  or unboxes the lambda's result right after the call, of the
+  primitive's type (`IntArray.forEach`, `repeat`, `sumOf`). A value the
+  body keeps in a local of its own, as `fold`'s accumulator or `maxOf`'s
+  maximum, or returns as its result, as `Uuid.toLongs`, stays boxed.
+  Their arguments always go through locals, with a cast after each
+  reference load, and their `$default` bodies' masks are tested at run
+  time rather than folded.
 - A lambda passed for a crossinline parameter that a library's inline
   function keeps in a lambda or object of its own, a template
   (`ComparisonsKt__ComparisonsKt$thenBy$1`, `sortedBy`'s and `Iterable { }`'s
@@ -1629,7 +1632,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   where those are supertypes, as a list read to `List` or the receiver of
   `toPersistentList` to `Iterable`; `kc`'s doesn't, and casts the
   elements of a value class that it reads into a list to the class.
-- `Uuid` is written with an inlined `toLongs`, whose lambda's arguments
+- `Uuid` is written with an inlined `toLongs`, whose lambda's result
   `kc` boxes (see Inlining).
 - A reference to a composable converted to a fun interface whose method
   is composable, outside composable code, is a `FunctionReferenceImpl`
