@@ -502,7 +502,14 @@ Copying a body (`codegen/inline.go`):
 
 An inlined lambda's body is generated at each invoke, with no capture
 boundary; `return@label` jumps to its end, and a plain `return`, `break`
-or `continue` leaves the enclosing function's code.
+or `continue` leaves the enclosing function's code. The invoke passes and
+returns `Object`s, but as in `kotlinc`'s inliner, a primitive that the
+body boxes in the invoke's basic block only to pass it (`Integer.valueOf`
+before `forEach`'s call) goes to a lambda parameter of that primitive's
+type as it is, and a result that the body unboxes right after the call
+(`checkcast Number; intValue()`, or a `pop`) is left as the lambda's
+primitive, or not at all: `internal/inline` finds both (`Param.Boxes`,
+`Param.Unboxes`), and the copy leaves them out.
 
 **Debug information** of inlined code is `kotlinc`'s (`codegen/smap.go`,
 `classfile/smap.go`), so debuggers step into inline functions and stack
