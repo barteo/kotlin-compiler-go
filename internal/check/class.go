@@ -2498,6 +2498,20 @@ invisible:
 			for _, p := range s.Props {
 				if p.Abstract {
 					if q := c.implementingProp(cls, s, p.Name, p.Contexts); (q == nil || q.Abstract) && !c.javaPropImplements(cls, this, s, p.Name, p.Type, p.Contexts, p.Mutable) {
+						if p.Private && p.Owner != cls && !s.External && !d.Enum {
+							// A private abstract property, which the class
+							// can't implement, as K2's
+							// INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER.
+							if !reported[p.Name] {
+								reported[p.Name] = true
+								what := "class '" + cls.DisplayName() + "'"
+								if cls.Object {
+									what = "object '" + cls.DisplayName() + "'"
+								}
+								c.errorf(d.P, "INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR", "%s inherits invisible abstract member '%s' of %s, which it can't implement", what, p.Name, p.Owner.DisplayName())
+							}
+							continue
+						}
 						if v := inheritedVal(cls, p); v != nil && !reported[p.Name] && !d.Enum {
 							// As K2's VAR_IMPLEMENTED_BY_INHERITED_VAL: a
 							// superclass's val would implement the var.
