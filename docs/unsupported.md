@@ -1512,17 +1512,25 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Inlining**
 
-- A library's inline functions, inlined from their bytecode, keep the
-  boxing of the primitives their lambdas take and return, which
-  `kotlinc`'s inliner leaves out, but where the body boxes a value that
-  only the lambda's call takes, for a parameter of the primitive's type,
-  or unboxes the lambda's result right after the call, of the
-  primitive's type (`IntArray.forEach`, `repeat`, `sumOf`). A value the
-  body keeps in a local of its own, as `fold`'s accumulator or `maxOf`'s
-  maximum, or returns as its result, as `Uuid.toLongs`, stays boxed.
-  Their arguments always go through locals, with a cast after each
-  reference load, and their `$default` bodies' masks are tested at run
-  time rather than folded.
+- A library's inline functions, inlined from their bytecode, leave out
+  the boxing of a primitive that only goes between the caller, their
+  lambdas, their locals and their result, as `kotlinc`'s inliner does:
+  `IntArray.forEach`'s element, `fold`'s accumulator, `maxOf`'s maximum,
+  `let`'s receiver and result. Other boxing stays: a value whose web (see
+  `docs/design.md`) has any other use, a value of an inline suspend
+  function's body, and a caller's box that a later argument's branch
+  keeps in place, which the copy unboxes again. In a copy in a suspend
+  function, as with `kotlinc`, only a value that goes straight from the
+  caller to the lambda or from the lambda to the result is unboxed
+  (`let`, `run`); the boxing that stays is `valueOf`, where `kotlinc`'s
+  is `Boxing.boxInt` and the others. Their arguments always go through
+  locals, with a cast after each reference load, and their `$default`
+  bodies' masks are tested at run time rather than folded.
+- The program's own inline functions, copied from their AST, box a
+  primitive passed to a generic parameter and unbox it where the body
+  passes it to a lambda or returns it (`inline fun <T, R> f(x: T, g: (T)
+  -> R) = g(x)` called with an `Int`); `kotlinc`'s inliner leaves both
+  out.
 - A lambda passed for a crossinline parameter that a library's inline
   function keeps in a lambda or object of its own, a template
   (`ComparisonsKt__ComparisonsKt$thenBy$1`, `sortedBy`'s and `Iterable { }`'s

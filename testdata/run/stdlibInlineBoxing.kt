@@ -71,6 +71,38 @@ fun shorts(a: ShortArray): Int {
     return s
 }
 
+fun lets(x: Int) = x.let { it + 1 }
+
+fun longLet(x: Long) = x.let { it * 3 }
+
+fun runs(x: Int): Int = run { x * 2 }
+
+fun withs(s: String): Int = with(s) { length + 1 }
+
+fun alsos(x: Int): Int {
+    var seen = 0
+    val y = x.also { seen = it }
+    return y + seen
+}
+
+fun charLet(c: Char) = c.let { it + 1 }
+
+fun orElse(l: List<Int>) = l.getOrElse(5) { it * 2 }
+
+fun longFold(l: List<Int>) = l.fold(0L) { acc, v -> acc + v * 1_000_000_000L }
+
+fun minDouble(a: DoubleArray) = a.minOf { it * 2 }
+
+fun maxLong(a: LongArray) = a.maxOf { it }
+
+fun maxOrNull(a: IntArray) = a.maxOfOrNull { it * it }
+
+fun maybe(x: Int): Int? = x.let { if (it > 0) it else null }
+
+fun kept(x: Int) = x.takeIf { it > 1000 }
+
+fun parsed(s: String) = runCatching { s.toInt() }.fold({ it * 1000 }, { -1000 })
+
 fun main() {
     val a = intArrayOf(1, 2, 3, 300, 600, 1000)
     println(sumArray(a))
@@ -90,4 +122,22 @@ fun main() {
     println(nested(intArrayOf(1, 2), intArrayOf(300, 400)))
     println(flags(booleanArrayOf(true, false, false)))
     println(shorts(shortArrayOf(1000, 2000)))
+    println(lets(1000))
+    println(longLet(5_000_000_000L))
+    println(runs(1000))
+    println(withs("abc"))
+    println(alsos(1000))
+    println(charLet('a'))
+    println(orElse(listOf(1, 2)))
+    println(longFold(listOf(1, 2, 3)))
+    println(minDouble(doubleArrayOf(3.5, -1.25, 2.0)))
+    println(maxLong(longArrayOf(-5_000_000_000L, 7L)))
+    println(maxOrNull(a))
+    println(maxOrNull(intArrayOf()))
+    println(maybe(-1000))
+    println(maybe(1000))
+    println(kept(5))
+    println(kept(5000))
+    println(parsed("12"))
+    println(parsed("x"))
 }

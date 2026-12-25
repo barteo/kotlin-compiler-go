@@ -163,6 +163,11 @@ type Label struct {
 	ext     bitset
 	reached bool
 	jumped  bool // a jump targets it, so it needs a frame in StackMapTable
+	// edge is 1 + the offset of the first branch to it or of the code
+	// that falls into it, 0 if none yet; caught is set if it is a handler.
+	// They tell Place which boxes MarkBox marked are on every path to it.
+	edge   int
+	caught bool
 }
 
 // fixup is a branch offset to patch once its label is placed: at patch,
@@ -252,6 +257,20 @@ type Code struct {
 	traces  []traceEntry
 	live    []bitset
 	retired bitset
+	// boxes are the boxes of primitives that MarkBox marked whose values
+	// are still on the stack, by their entries there, in order; lastLabel
+	// is the offset of the last label placed, reachable or not (see
+	// RemoveBox).
+	boxes     []boxMark
+	lastLabel int
+}
+
+// boxMark is a box of a primitive that MarkBox marked: the offset of its
+// invokestatic, the index of its value's entry on the stack, and the
+// primitive's descriptor.
+type boxMark struct {
+	pos, idx int
+	prim     string
 }
 
 func newCode(pool *Pool, class string, access uint16, name, desc string) *Code {
@@ -337,6 +356,9 @@ func (c *Code) pop() vtype {
 	t := c.stack[len(c.stack)-1]
 	c.stack = c.stack[:len(c.stack)-1]
 	c.depth -= t.size()
+	if n := len(c.boxes); n > 0 && c.boxes[n-1].idx >= len(c.stack) {
+		c.boxes = c.boxes[:n-1] // a box's value is used
+	}
 	return t
 }
 
@@ -415,6 +437,7 @@ func (c *Code) Op(op byte) {
 			c.pop()
 		}
 	case DUP, DUP_X1, DUP_X2, DUP2, DUP2_X1, DUP2_X2, SWAP:
+		c.boxes = nil // a box's value may be copied or moved
 		st, ok := Permute(op, c.stack, vtype.size)
 		if !ok {
 			c.fail("operand stack underflow at offset %d", len(c.buf))
@@ -742,6 +765,9 @@ func (c *Code) Detour(l *Label) {
 // where f says.
 func (c *Code) branch(l *Label, f fixup) {
 	l.jumped = true
+	if l.edge == 0 {
+		l.edge = f.at + 1
+	}
 	switch {
 	case l.pos >= 0:
 		c.checkBackward(l)
@@ -932,10 +958,14 @@ func (c *Code) checkFrame(l *Label) {
 // l's merged state.
 func (c *Code) Place(l *Label) {
 	l.pos = len(c.buf)
+	c.lastLabel = l.pos
 	for _, f := range l.fixups {
 		c.patch(f, l.pos)
 	}
 	l.fixups = nil
+	if c.reachable && l.edge == 0 {
+		l.edge = l.pos + 1
+	}
 	switch {
 	case c.reachable:
 		c.merge(l)
@@ -947,6 +977,16 @@ func (c *Code) Place(l *Label) {
 		return // unreachable, and nothing jumps here yet
 	}
 	c.reachable = true
+	// The stack is the frame's. A box marked before every edge to it
+	// whose value is still there is on every path, as kc's code leaves
+	// the values below an expression's alone, if a loop's too.
+	boxes := c.boxes[:0]
+	for _, m := range c.boxes {
+		if !l.caught && l.edge > m.pos+3 && m.idx < len(l.frame.stack) {
+			boxes = append(boxes, m)
+		}
+	}
+	c.boxes = boxes
 	c.stack = append(c.stack[:0], l.frame.stack...)
 	c.depth = 0
 	for _, t := range c.stack {
@@ -1024,7 +1064,7 @@ func (c *Code) Catch(s Snapshot, ranges [][2]int, l *Label, catchType string) {
 	if len(c.handlers) == n {
 		return
 	}
-	l.jumped = true
+	l.jumped, l.caught = true, true
 	if !l.fixed {
 		l.frame = &state{stack: []vtype{exc}, assigned: slices.Clone(s.assigned), uninitThis: s.uninitThis}
 	}
@@ -1362,7 +1402,131 @@ func (c *Code) Uncast(at, end int, top VType) bool {
 	}
 	c.buf = c.buf[:at]
 	c.stack[len(c.stack)-1] = top
+	for len(c.boxes) > 0 && c.boxes[len(c.boxes)-1].pos >= at {
+		c.boxes = c.boxes[:len(c.boxes)-1]
+	}
 	return true
+}
+
+// MarkBox marks the instruction just emitted, an invokestatic of a box
+// class's valueOf that boxes a primitive, so that RemoveBox can take it
+// back while its value is on the stack.
+func (c *Code) MarkBox() {
+	if !c.reachable || len(c.buf) < 3 || len(c.stack) == 0 || c.buf[len(c.buf)-3] != INVOKESTATIC {
+		return
+	}
+	prim := boxedPrims[c.StackTop().Class()]
+	if prim == "" {
+		return
+	}
+	c.boxes = append(c.boxes, boxMark{pos: len(c.buf) - 3, idx: len(c.stack) - 1, prim: prim})
+}
+
+// boxedPrims are the descriptors of the primitives that java.lang's box
+// classes box, by class name.
+var boxedPrims = map[string]string{
+	"java/lang/Boolean": "Z", "java/lang/Byte": "B", "java/lang/Character": "C", "java/lang/Short": "S",
+	"java/lang/Integer": "I", "java/lang/Long": "J", "java/lang/Float": "F", "java/lang/Double": "D",
+}
+
+// BoxedPrim returns the descriptor of the primitive whose box MarkBox
+// marked for the value n entries below the top of the stack, or "".
+func (c *Code) BoxedPrim(n int) string {
+	if m, ok := c.boxAt(len(c.stack) - 1 - n); ok {
+		return m.prim
+	}
+	return ""
+}
+
+func (c *Code) boxAt(idx int) (boxMark, bool) {
+	for _, m := range c.boxes {
+		if m.idx == idx {
+			// A frame's type, if a label is after the box, is the box's
+			// class still, or the box was another path's.
+			if t := c.stack[idx]; t.tag != tObject || boxedPrims[t.name] != m.prim {
+				return boxMark{}, false
+			}
+			return m, true
+		}
+	}
+	return boxMark{}, false
+}
+
+// RemoveBox removes the box that MarkBox marked of the value on top of
+// the stack, which becomes the primitive again, if the code after the box
+// is only instructions that load values and store them in locals, and
+// boxes that MarkBox marked, without a label, a line, a local's range, a
+// handler or a liveness trace after it: removing the box moves them. It
+// reports whether it did.
+func (c *Code) RemoveBox() bool {
+	m, ok := c.boxAt(len(c.stack) - 1)
+	if !ok || !c.reachable || c.lastLabel > m.pos {
+		return false
+	}
+	if n := len(c.lines); n > 0 && c.lines[n-1].pc > m.pos {
+		return false
+	}
+	if n := len(c.traces); n > 0 && c.traces[n-1].pos > m.pos {
+		return false
+	}
+	for _, v := range c.vars {
+		if v.start > m.pos || v.end > m.pos {
+			return false
+		}
+	}
+	for _, h := range c.handlers {
+		if h.start > m.pos || h.end > m.pos {
+			return false
+		}
+	}
+	for pos := m.pos + 3; pos < len(c.buf); {
+		n := c.plainLen(pos)
+		if n == 0 {
+			return false
+		}
+		pos += n
+	}
+	c.buf = append(c.buf[:m.pos], c.buf[m.pos+3:]...)
+	kept := c.boxes[:0]
+	for _, b := range c.boxes {
+		switch {
+		case b.idx == m.idx:
+			continue
+		case b.pos > m.pos:
+			b.pos -= 3
+		}
+		kept = append(kept, b)
+	}
+	c.boxes = kept
+	t := typeOf(m.prim)
+	c.stack[len(c.stack)-1] = t
+	c.depth += t.size() - 1
+	c.max += t.size() - 1 // the code since may have had the box under its values
+	return true
+}
+
+// plainLen returns the length of the instruction at offset pos if it only
+// loads a value, stores one in a local or is a box that MarkBox marked:
+// code that refers to no offset. Else it returns 0.
+func (c *Code) plainLen(pos int) int {
+	switch op := c.buf[pos]; {
+	case op == NOP, ACONST_NULL <= op && op <= DCONST_1, ILOAD_0 <= op && op < ILOAD_0+20,
+		ISTORE_0 <= op && op < ISTORE_0+20, op == POP, op == POP2:
+		return 1
+	case op == BIPUSH, op == LDC, ILOAD <= op && op <= ALOAD, ISTORE <= op && op <= ASTORE:
+		return 2
+	case op == SIPUSH, op == LDC_W, op == LDC2_W, op == GETSTATIC, op == GETFIELD:
+		return 3
+	case op == WIDE && pos+1 < len(c.buf) && (ILOAD <= c.buf[pos+1] && c.buf[pos+1] <= ALOAD || ISTORE <= c.buf[pos+1] && c.buf[pos+1] <= ASTORE):
+		return 4
+	case op == INVOKESTATIC:
+		for _, b := range c.boxes {
+			if b.pos == pos {
+				return 3
+			}
+		}
+	}
+	return 0
 }
 
 func (c *Code) finish() error {

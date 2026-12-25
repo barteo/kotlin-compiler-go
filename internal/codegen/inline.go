@@ -184,6 +184,17 @@ type inliner struct {
 	// last parameter, and contParam the parameter's slot in the body; -1
 	// if the call isn't of a suspend function.
 	cont, contParam int
+
+	// The webs that the copy keeps as primitives (see webs): webSlots are
+	// the body's locals that hold them, webParams the parameters whose
+	// arguments enter them, and compares the Comparable.compareTo calls of
+	// two of their values, each with the primitive's descriptor; retPrim
+	// is the call's result type if the body returns one.
+	webSlots, webParams, compares map[int]string
+	retPrim                       types.Type
+	// webStack are the frames' values of webs kept as primitives, by
+	// offset and index in the frame's stack.
+	webStack map[[2]int]string
 }
 
 // nullable reports whether a marked operation's type is nullable: the
@@ -332,12 +343,23 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 	if preset != nil {
 		preset(in)
 	}
+	in.webs()
 	for i := len(b.Params) - 1; i >= 0; i-- {
 		p := b.Params[i]
 		if in.lambdas[i] != nil {
 			if p.Field == "" {
 				c.Op(cf.POP) // the placeholder of an inlined lambda
 			}
+			continue
+		}
+		if prim := in.webParams[i]; prim != "" {
+			// The primitive the caller boxed, taken back if nothing since
+			// refers to where it is.
+			if !c.RemoveBox() {
+				box := boxClasses[prim]
+				c.Invoke(cf.INVOKEVIRTUAL, box[0], box[1], "()"+prim)
+			}
+			c.Local(storeOpOf(prim), in.local(p.Slot, 'A'))
 			continue
 		}
 		k := kind(p.Desc)
@@ -374,7 +396,9 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 	in.prefix, in.start, in.snap = c.Stack(), c.Assigned(), c.Snapshot()
 	ret := b.Ret()
 	in.end = cf.NewLabel()
-	if ret[0] == 'L' || ret[0] == '[' {
+	if in.retPrim.K != types.Invalid {
+		ret = desc(in.retPrim)
+	} else if ret[0] == 'L' || ret[0] == '[' {
 		in.end = cf.NewJoin(ret)
 	}
 	line := c.LastLine()
@@ -394,6 +418,9 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 	c.EndScope(scope)
 	c.Line(line) // after the copy's lines and its inlined lambdas', the call's again
 	g.unspill(spilled, ret)
+	if in.retPrim.K != types.Invalid && c.Reachable() {
+		g.inlinedPrim = &in.retPrim // see coerce
+	}
 	// The copy's temporaries are dead after it: the suspension points
 	// after it don't save them.
 	for _, l := range in.locals {
@@ -513,6 +540,180 @@ func (in *inliner) unbox(inv int, p *inline.Param, l *syntax.Lambda) {
 	}
 }
 
+// webs decides which of the body's webs (inline.Web) the copy keeps as
+// primitives, as kotlinc's inliner does: one whose values are all of one
+// primitive type, its lambdas' results and parameters, the caller's
+// arguments, which it boxed, and the call's result type. It records them
+// for the copy.
+func (in *inliner) webs() {
+	x, c := in.x, in.c
+	if x == nil || x.Sym == nil || x.Sym.Suspend || len(in.b.Webs) == 0 || !c.Reachable() {
+		return
+	}
+	onStack := 0
+	for _, p := range in.b.Params {
+		if p.Field == "" {
+			onStack++
+		}
+	}
+	for _, w := range in.b.Webs {
+		if in.g.sm != nil && !direct(in.b, w) {
+			// In a suspend function's state machine, kotlinc keeps fold's,
+			// maxOf's and also's values boxed, with the spills that kc's
+			// must have too.
+			continue
+		}
+		prim, ok := "", true
+		is := func(d string) {
+			if prim == "" {
+				prim = d
+			}
+			ok = ok && d != "" && d == prim
+		}
+		for _, i := range w.Sources {
+			l := in.invokes[i]
+			if l == nil || l.Composable || !l.Ret.IsPrimitive() {
+				ok = false
+				break
+			}
+			is(desc(l.Ret))
+		}
+		for inv, args := range w.Args {
+			l := in.invokes[inv]
+			if l == nil || l.Composable {
+				ok = false
+				break
+			}
+			n := strings.Count(in.b.Insns[inv].Desc, ";") - 1 // FunctionN.invoke's Objects
+			params := l.ParamSyms()
+			if len(params) != n {
+				ok = false
+				break
+			}
+			for _, k := range args {
+				if t := params[k].Type; t.IsPrimitive() {
+					is(desc(t))
+				} else {
+					ok = false
+				}
+			}
+		}
+		for _, d := range w.Unboxes {
+			is(d)
+		}
+		for _, pi := range w.Params {
+			if in.b.Params[pi].Field != "" {
+				ok = false
+				break
+			}
+			is(c.BoxedPrim(onStack - 1 - pi))
+		}
+		if w.Returns {
+			if t := leftAs(x); t.IsPrimitive() {
+				is(desc(t))
+			} else {
+				ok = false
+			}
+		}
+		if !ok || prim == "" {
+			continue
+		}
+		if in.webSlots == nil {
+			in.webSlots, in.webParams, in.compares = map[int]string{}, map[int]string{}, map[int]string{}
+		}
+		for _, s := range w.Slots {
+			in.webSlots[s] = prim
+		}
+		for off, ks := range w.Stack {
+			if in.webStack == nil {
+				in.webStack = map[[2]int]string{}
+			}
+			for _, k := range ks {
+				in.webStack[[2]int{off, k}] = prim
+			}
+		}
+		for _, pi := range w.Params {
+			in.webParams[pi] = prim
+		}
+		for _, i := range w.Sources {
+			in.unboxedRet[i] = prim
+		}
+		for inv, args := range w.Args {
+			prims := in.unboxedArgs[inv]
+			if prims == nil {
+				prims = make([]string, len(in.invokes[inv].ParamSyms()))
+				in.unboxedArgs[inv] = prims
+			}
+			for _, k := range args {
+				prims[k] = prim
+			}
+		}
+		for i := range w.Unboxes {
+			in.skip[i] = true
+		}
+		for _, i := range w.Casts {
+			in.skip[i] = true
+		}
+		for _, i := range w.Compares {
+			in.compares[i] = prim
+		}
+		if w.Returns {
+			in.retPrim = leftAs(x)
+		}
+	}
+}
+
+// direct reports whether a web goes from where it enters to where it is
+// used without a local of the body's own, a compareTo or a join, and
+// isn't both an argument and the result (also's receiver): let's receiver
+// and result.
+func direct(b *inline.Body, w *inline.Web) bool {
+	if len(w.Compares) > 0 || len(w.Stack) > 0 || len(w.Params) > 0 && w.Returns {
+		return false
+	}
+	for _, s := range w.Slots {
+		if !slices.ContainsFunc(w.Params, func(i int) bool { return b.Params[i].Slot == s }) {
+			return false
+		}
+	}
+	return true
+}
+
+// compare copies the Comparable.compareTo call at index i of two values
+// of a web kept as the primitive prim: as kotlinc's inliner, a comparison
+// of ints that a branch on its result follows is the branch on the two,
+// and one of longs lcmp; other primitives are compared as their boxes'
+// compare does.
+func (in *inliner) compare(i int, prim string) {
+	b, c := in.b, in.c
+	switch prim {
+	case "J":
+		c.Op(cf.LCMP)
+	case "F":
+		c.Invoke(cf.INVOKESTATIC, "java/lang/Float", "compare", "(FF)I")
+	case "D":
+		c.Invoke(cf.INVOKESTATIC, "java/lang/Double", "compare", "(DD)I")
+	default:
+		if i+1 < len(b.Insns) {
+			if next := &b.Insns[i+1]; cf.IFEQ <= next.Op && next.Op <= cf.IFLE && !b.Drop[i+1] && !in.skip[i+1] && b.Frames[next.Off] == nil {
+				c.Jump(cf.IF_ICMPEQ+(next.Op-cf.IFEQ), in.label(next.Target))
+				in.skip[i+1] = true
+				return
+			}
+		}
+		c.Invoke(cf.INVOKESTATIC, intrinsics, "compare", "(II)I")
+	}
+}
+
+// boxClasses are the box class of each primitive, by descriptor, and the
+// method that unboxes it.
+var boxClasses = map[string][2]string{
+	"Z": {"java/lang/Boolean", "booleanValue"}, "B": {"java/lang/Byte", "byteValue"},
+	"C": {"java/lang/Character", "charValue"}, "S": {"java/lang/Short", "shortValue"},
+	"I": {"java/lang/Integer", "intValue"}, "J": {"java/lang/Long", "longValue"},
+	"F": {"java/lang/Float", "floatValue"}, "D": {"java/lang/Double", "doubleValue"},
+}
+
 // kind returns the kind of local that holds a value of a JVM type.
 func kind(desc string) byte {
 	switch desc[0] {
@@ -549,7 +750,11 @@ func (in *inliner) local(slot int, k byte) int {
 	key := localKey{slot, k}
 	l, ok := in.locals[key]
 	if !ok {
-		l = in.c.AllocLocal(kindDesc[k])
+		d := kindDesc[k]
+		if prim := in.webSlots[slot]; k == 'A' && prim != "" {
+			d = prim // a web's, kept as the primitive
+		}
+		l = in.c.AllocLocal(d)
 		in.locals[key] = l
 	}
 	return l
@@ -582,6 +787,8 @@ func (in *inliner) label(off int) *cf.Label {
 				cls = ru.name
 			}
 			t = cf.UninitType(cls, pos)
+		} else if prim := in.webStack[[2]int{off, k}]; prim != "" {
+			t = cf.TypeOf(prim)
 		} else if t.Tag() == cf.VObject && in.renamed[t.Class()] != "" {
 			t = cf.ObjectType(in.cls(t.Class()))
 		}
@@ -954,6 +1161,10 @@ func (in *inliner) insn(i int) {
 		case cf.ConstClass:
 			c.LdcClass(ins.Class)
 		}
+	case op == cf.ALOAD && in.webSlots[ins.Local] != "":
+		c.Local(loadOpOf(in.webSlots[ins.Local]), in.local(ins.Local, 'A'))
+	case op == cf.ASTORE && in.webSlots[ins.Local] != "":
+		c.Local(storeOpOf(in.webSlots[ins.Local]), in.local(ins.Local, 'A'))
 	case op == cf.ALOAD:
 		t, ok := in.refs[ins.Local]
 		if ok && t.Tag() == cf.VNull {
@@ -1099,6 +1310,10 @@ func (in *inliner) invoke(i int) {
 	ins := &b.Insns[i]
 	if sub := b.Calls[i]; sub != nil {
 		in.g.inline(sub, nil)
+		return
+	}
+	if prim := in.compares[i]; prim != "" {
+		in.compare(i, prim)
 		return
 	}
 	if l := in.invokes[i]; l != nil {

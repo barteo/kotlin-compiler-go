@@ -511,6 +511,27 @@ type as it is, and a result that the body unboxes right after the call
 primitive, or not at all: `internal/inline` finds both (`Param.Boxes`,
 `Param.Unboxes`), and the copy leaves them out.
 
+A boxed primitive that goes further, through the body's locals, a
+`compareTo`, a join or its result, is a web (`inline.Web`, as `kotlinc`'s
+`RedundantBoxingMethodTransformer` finds them): the references that only
+carry it from where it enters, a parameter's argument or an inlined
+lambda's result, to where it is used, a lambda's argument, a
+`Comparable.compareTo` of two of its values, an unboxing call or the
+body's `areturn`, with checkcasts to the box's supertypes between. Any
+other use of a value leaves the web out. At a call, the copy keeps a web
+as a primitive `P` if every lambda that gives or takes its values does so
+as `P`, the caller boxed each argument that enters it from a `P`, and
+the call's result, if it returns one, is a `P` (`inliner.webs`): its
+locals and the frames that meet with its values hold `P`, its
+`compareTo` is `if_icmpXX`, `lcmp` or `Float`/`Double.compare`, and the
+call leaves its result as `P` for the coercion after it (`gen.inlinedPrim`).
+The caller's box goes away where nothing since refers to its offset
+(`Code.MarkBox`, `Code.RemoveBox`); otherwise the copy unboxes it again.
+In a suspend function's state machine only a web without a local of the
+body's own, a `compareTo` or a join, and not both an argument and the
+result, is kept as `P`, as `kotlinc`'s inliner does there: its spills
+are `kotlinc`'s (`testdata/spillcleanup`).
+
 **Debug information** of inlined code is `kotlinc`'s (`codegen/smap.go`,
 `classfile/smap.go`), so debuggers step into inline functions and stack
 traces name their lines:
