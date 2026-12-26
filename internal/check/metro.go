@@ -169,33 +169,16 @@ func PlanMetro(files []*syntax.File, lib *Library, features langfeat.Set) (*Metr
 	return m.plan, m.errs
 }
 
-// metroOptions are the Metro plugin's options that change the code it
-// writes, with their defaults. kc refuses the others but those that only
-// tune Metro's own code generation, reports or diagnostics.
-var metroOptions = map[string]string{
-	"contributes-as-inject":                           "true",
-	"enable-function-providers":                       "true",
-	"optional-binding-behavior":                       "DEFAULT",
-	"generate-contribution-providers":                 "false",
-	"enable-top-level-function-injection":             "false",
-	"generate-assisted-factories":                     "false",
-	"enable-dagger-runtime-interop":                   "false",
-	"enable-guice-runtime-interop":                    "false",
-	"enable-dagger-anvil-interop":                     "false",
-	"enable-kclass-to-class-interop":                  "false",
-	"enable-suspend-providers":                        "false",
-	"interop-include-javax-annotations":               "false",
-	"interop-include-jakarta-annotations":             "false",
-	"interop-include-dagger-annotations":              "false",
-	"interop-include-kotlin-inject-annotations":       "false",
-	"interop-include-anvil-annotations":               "false",
-	"interop-include-kotlin-inject-anvil-annotations": "false",
-	"interop-include-hilt-annotations":                "false",
-	"interop-include-guice-annotations":               "false",
-	"enable-circuit-codegen":                          "false",
-	"enable-derived-bindings":                         "false",
-	"companion-mode":                                  "COMPANION_OBJECT",
-	"enable-private-provider-properties":              "false",
+// metroExperimentalOptions are the options that Metro 1.6.0 marks
+// experimental, with their defaults, which kc refuses other values of.
+// kc implements Metro's other options that change the code it writes,
+// and ignores those that only tune Metro's own code generation, reports
+// or diagnostics.
+var metroExperimentalOptions = map[string]string{
+	"enable-top-level-function-injection": "false",
+	"enable-suspend-providers":            "false",
+	"interop-include-hilt-annotations":    "false",
+	"enable-circuit-codegen":              "false",
 }
 
 // options reads the plugin's options.
@@ -214,7 +197,7 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 	m.guiceInterop = strings.TrimSpace(opts["interop-include-guice-annotations"]) == "true" ||
 		strings.TrimSpace(opts["enable-guice-runtime-interop"]) == "true"
 	for key, v := range opts {
-		def, known := metroOptions[key]
+		def, experimental := metroExperimentalOptions[key]
 		switch {
 		case key == "contributes-as-inject":
 			m.contributesAsInject = v != "false"
@@ -251,7 +234,7 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 		case key == "companion-mode":
 			// Metro reads companion-object and COMPANION_OBJECT alike.
 			switch mode := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(v), "-", "_")); mode {
-			case def, "":
+			case "COMPANION_OBJECT", "":
 			case "NONE":
 				m.plan.noCompanions = true
 			case "COMPANION_BLOCK", "COMPATIBILITY":
@@ -270,9 +253,9 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			}
 		case metroInteropOptions[key]:
 			// Read by metroRoles.
-		case known:
-			if v != def && v != "" {
-				return fmt.Errorf("Metro option %s=%s is not supported", key, v)
+		case experimental:
+			if strings.TrimSpace(v) != def && strings.TrimSpace(v) != "" {
+				return fmt.Errorf("Metro option %s=%s is not supported: it is experimental in Metro 1.6.0", key, v)
 			}
 		}
 	}

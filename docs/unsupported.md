@@ -1055,7 +1055,7 @@ As in Metro, requests of `dagger.MembersInjector` and Guice's `MembersInjector`,
 
 Not supported, and reported as such:
 
-- options that change Metro's output, other than `enabled`, `contributes-as-inject`, `enable-function-providers`, `enable-derived-bindings`, `enable-private-provider-properties`, `generate-assisted-factories`, `optional-binding-behavior`, `enable-kclass-to-class-interop`, `generate-contribution-providers`, `companion-mode`, `enable-dagger-anvil-interop`, `enable-guice-runtime-interop`, the `custom-*` options and the javax, Jakarta, Dagger, Anvil, Guice, kotlin-inject and kotlin-inject-anvil interop options;
+- the options that Metro 1.6.0 marks experimental, `enable-top-level-function-injection`, `enable-suspend-providers`, `interop-include-hilt-annotations` and `enable-circuit-codegen`, with other values than their defaults; `kc` implements Metro's other options that change its output, and ignores those that only tune Metro's own code generation, reports or diagnostics;
 - graphs and contributed interfaces with type parameters, on which Metro 1.6.0 itself fails;
 - calls of `createDynamicGraph` and `createDynamicGraphFactory` whose type argument is inferred other than from a declared type, a return type or a delegation, as from a parameter's type, and whose arguments are other than objects and calls of binding containers' constructors.
 

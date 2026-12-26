@@ -3076,7 +3076,9 @@ func TestMetroOptions(t *testing.T) {
 		t.Skip("kotlin-stdlib.jar or Metro 1.6.0's runtime not found")
 	}
 	for name, options := range map[string]map[string]string{
-		"gradle defaults":       {"enable-derived-bindings": "false", "derived-binding-overlap-severity": "NONE", "enable-private-provider-properties": "true", "generate-assisted-factories": "false", "optional-binding-behavior": "DEFAULT"},
+		"gradle defaults": {"enable-derived-bindings": "false", "derived-binding-overlap-severity": "NONE", "enable-private-provider-properties": "true", "generate-assisted-factories": "false", "optional-binding-behavior": "DEFAULT",
+			"generate-contribution-providers": "false", "enable-kclass-to-class-interop": "false", "enable-top-level-function-injection": "false", "enable-suspend-providers": "false",
+			"interop-include-hilt-annotations": "false", "enable-circuit-codegen": "false", "interop-include-kotlin-inject-annotations": "false"},
 		"companion-object":      {"companion-mode": "companion-object"},
 		"COMPANION_OBJECT":      {"companion-mode": "COMPANION_OBJECT"},
 		"provider getters":      {"force-provider-getters": "true"},
@@ -3088,6 +3090,17 @@ func TestMetroOptions(t *testing.T) {
 			os.WriteFile(file, []byte("import dev.zacsweers.metro.*\n\n@DependencyGraph interface G { val s: String\n@Provides fun s(): String = \"s\" }\n"), 0o644)
 			if err := Compile([]string{file}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib, rt}, Metro: true, MetroOptions: options}); err != nil {
 				t.Error(err)
+			}
+		})
+	}
+	// The options that Metro 1.6.0 marks experimental are refused.
+	for _, key := range []string{"enable-top-level-function-injection", "enable-suspend-providers", "interop-include-hilt-annotations", "enable-circuit-codegen"} {
+		t.Run(key, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "a.kt")
+			os.WriteFile(file, []byte("import dev.zacsweers.metro.*\n\n@DependencyGraph interface G\n"), 0o644)
+			err := Compile([]string{file}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib, rt}, Metro: true, MetroOptions: map[string]string{key: "true"}})
+			if want := "Metro option " + key + "=true is not supported: it is experimental"; err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("got %v, want %s", err, want)
 			}
 		})
 	}
