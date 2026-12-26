@@ -185,6 +185,15 @@ func (m *metroAnalysis) factoryParam(name string, t types.Type, as []*mAnn) (mPa
 		}
 		p.anns = src + " "
 	}
+	if ob := m.findRole(as, rOptionalBinding); ob != nil {
+		// Which Metro reads from the mirror with
+		// optional-binding-behavior REQUIRE_OPTIONAL_BINDING.
+		src, err := m.kotlinAnnSrc(ob)
+		if err != nil {
+			return mParam{}, false
+		}
+		p.anns += src + " "
+	}
 	x := backtick(name)
 	w := m.wrapperOf(t)
 	inner := t
@@ -896,6 +905,11 @@ func capitalize(s string) string {
 func (m *metroAnalysis) withDefaults(owner string, ps []mParam, decls []*syntax.Param, site mDefaultSite) {
 	for i := range ps {
 		if i >= len(decls) || decls[i].Default == nil {
+			continue
+		}
+		if m.optionalBehavior == "DISABLED" && ps[i].assisted == "" {
+			// As Metro's factories, which then copy only assisted
+			// parameters' default values.
 			continue
 		}
 		ps[i].def = decls[i].Default

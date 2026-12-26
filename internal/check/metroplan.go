@@ -308,6 +308,9 @@ type metroAnalysis struct {
 	// privateProviderProps is enable-private-provider-properties: @Provides
 	// properties may be private.
 	privateProviderProps bool
+	// optionalBehavior is optional-binding-behavior: "" (DEFAULT),
+	// DISABLED or REQUIRE_OPTIONAL_BINDING (see optionalDep).
+	optionalBehavior string
 	// roles are the annotations and types of each role.
 	roles *mRoles
 
@@ -367,6 +370,7 @@ func (m *metroAnalysis) run() {
 			m.contributions(c, d)
 			m.memberInjectionSite(c, d)
 			m.multibindingSite(c, d)
+			m.optionalSites(c, d)
 			m.derivedSite(c, d)
 			if m.generateFactories {
 				m.factories(c, d)
@@ -1407,6 +1411,62 @@ func (m *metroAnalysis) multibindingSite(c *Checker, d *syntax.ClassDecl) {
 			continue
 		}
 		m.errorf(c, p, "", "`@IntoSet`, `@IntoMap`, and `@ElementsIntoSet` must be used in conjunction with `@Provides` or `@Binds` annotations.")
+	}
+}
+
+// optionalDep reports whether a dependency is optional, as Metro's
+// computeMetroDefault: by default if its parameter has a default value;
+// with optional-binding-behavior DISABLED never; with
+// REQUIRE_OPTIONAL_BINDING only if it also is annotated @OptionalBinding.
+func (m *metroAnalysis) optionalDep(hasDefault bool, anns []*mAnn) bool {
+	switch m.optionalBehavior {
+	case "DISABLED":
+		return false
+	case "REQUIRE_OPTIONAL_BINDING":
+		return hasDefault && m.findRole(anns, rOptionalBinding) != nil
+	}
+	return hasDefault
+}
+
+// optionalSites reports Metro's errors for the parameters of a class's
+// injected constructor and @Provides functions annotated
+// @OptionalBinding (validateInjectionSiteType): such a parameter needs a
+// default value, and optional-binding-behavior DISABLED allows none.
+// Metro also warns that the annotation is redundant by default, which kc
+// doesn't.
+func (m *metroAnalysis) optionalSites(c *Checker, d *syntax.ClassDecl) {
+	check := func(p *syntax.Param, anns []*mAnn) {
+		if m.findRole(anns, rOptionalBinding) == nil || m.findRole(anns, rAssisted) != nil {
+			return
+		}
+		switch {
+		case m.optionalBehavior == "DISABLED":
+			m.errorf(c, p.P, "", "@OptionalBinding is disabled in this project.")
+		case p.Default == nil && p.Type != nil:
+			m.errorf(c, p.Type.P, "", "@OptionalBinding-annotated parameters must have a default value.")
+		}
+	}
+	cls := d.Sym
+	if ctor, _, _, _ := m.ctorOf(cls); ctor != nil {
+		if ctor == cls.Ctor && d.HasPrimary {
+			for _, p := range d.CtorParams {
+				check(&p.Param, c.fromSource(p.Modifiers.Annotations, cls))
+			}
+		}
+		for _, md := range d.Members {
+			if sc, ok := md.(*syntax.SecondaryCtor); ok && sc.Sym == ctor {
+				for _, p := range sc.Params {
+					check(p, c.fromSource(p.Annotations, cls))
+				}
+			}
+		}
+	}
+	for _, md := range d.Members {
+		if f, ok := md.(*syntax.FunDecl); ok && m.findRole(c.fromSource(f.Annotations, cls), rProvides) != nil {
+			for _, p := range f.Params {
+				check(p, c.fromSource(p.Annotations, cls))
+			}
+		}
 	}
 }
 

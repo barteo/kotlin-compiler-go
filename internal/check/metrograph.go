@@ -677,7 +677,7 @@ func (gr *mGraph) lifecycle() {
 					return nil
 				}
 				r.name = p.Name
-				r.optional = i < len(mm.defaults) && mm.defaults[i]
+				r.optional = gr.m.optionalDep(i < len(mm.defaults) && mm.defaults[i], pa)
 				x := gr.expr(r, mm.owner.DisplayName()+"."+mm.name)
 				if x == "" && !r.optional {
 					return nil
@@ -1158,7 +1158,7 @@ func (gr *mGraph) providesBinding(mm *mMember, recv string) *mBinding {
 			return nil
 		}
 		r.name = p.Name
-		r.optional = i < len(mm.defaults) && mm.defaults[i]
+		r.optional = m.optionalDep(i < len(mm.defaults) && mm.defaults[i], pa)
 		deps = append(deps, r)
 	}
 	name := backtick(mm.name) + mm.typeArgs
@@ -2128,7 +2128,7 @@ func (gr *mGraph) ctorBinding(r *mReq, cls *types.ClassSym, ctor *types.FunSym, 
 			return nil, false
 		}
 		dr.name = p.Name
-		dr.optional = i < len(defs) && defs[i]
+		dr.optional = m.optionalDep(i < len(defs) && defs[i], as)
 		deps = append(deps, dr)
 	}
 	ts, ok := kotlinTypeSrc(r.t)
