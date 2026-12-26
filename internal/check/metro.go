@@ -241,8 +241,8 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 	return nil
 }
 
-// metroInteropOptions are the options of Metro's interop with javax,
-// Jakarta and Dagger that kc implements.
+// metroInteropOptions are the options of Metro's interop with other
+// frameworks that kc implements.
 var metroInteropOptions = map[string]bool{
 	"interop-include-javax-annotations":   true,
 	"interop-include-jakarta-annotations": true,
@@ -251,9 +251,11 @@ var metroInteropOptions = map[string]bool{
 	"enable-dagger-anvil-interop":         true,
 	// Metro then calls the factories that Dagger generated for the class
 	// path's declarations, and kc calls the declarations themselves.
-	"enable-dagger-runtime-interop":     true,
-	"interop-include-guice-annotations": true,
-	"enable-guice-runtime-interop":      true,
+	"enable-dagger-runtime-interop":                   true,
+	"interop-include-guice-annotations":               true,
+	"enable-guice-runtime-interop":                    true,
+	"interop-include-kotlin-inject-annotations":       true,
+	"interop-include-kotlin-inject-anvil-annotations": true,
 }
 
 // metroRoles returns the annotations and types of each role that the
@@ -270,6 +272,12 @@ func metroRoles(opts map[string]string) (*mRoles, error) {
 	}
 	if on("interop-include-guice-annotations") {
 		rs.guice()
+	}
+	if on("interop-include-kotlin-inject-annotations") {
+		rs.kotlinInject()
+	}
+	if on("interop-include-kotlin-inject-anvil-annotations") {
+		rs.kotlinInjectAnvil()
 	}
 	if on("interop-include-javax-annotations") {
 		rs.javax("javax/inject")

@@ -217,6 +217,39 @@ func (rs *mRoles) guice() {
 	rs.javax("jakarta/inject")
 }
 
+// kotlinInject adds kotlin-inject's annotations, as Metro's
+// includeKotlinInjectAnnotations: its @Component is a graph.
+func (rs *mRoles) kotlinInject() {
+	const k = "me/tatarka/inject/annotations/"
+	rs.add(rAssisted, k+"Assisted")
+	rs.add(rAssistedFactory, k+"AssistedFactory")
+	rs.add(rGraph, k+"Component")
+	rs.add(rInject, k+"Inject")
+	rs.add(rIntoMap, k+"IntoMap")
+	rs.add(rIntoSet, k+"IntoSet")
+	rs.add(rProvides, k+"Provides")
+	rs.add(rQualifier, k+"Qualifier")
+	rs.add(rScope, k+"Scope")
+}
+
+// kotlinInjectAnvil adds kotlin-inject-anvil's annotations, which Metro
+// reads as its own, and kotlin-inject's, as Metro's
+// includeKotlinInjectAnvilAnnotations: its contributions, whose
+// @ContributesBinding with multibinding = true contributes into a set,
+// @MergeComponent, a graph, @ContributesSubcomponent, a graph extension,
+// with its factory, and its @Origin. Unlike Anvil's, a contribution's rank
+// isn't its priority.
+func (rs *mRoles) kotlinInjectAnvil() {
+	const a = "software/amazon/lastmile/kotlin/inject/anvil/"
+	rs.add(rContributesBinding, a+"ContributesBinding")
+	rs.add(rContributesTo, a+"ContributesTo")
+	rs.add(rGraph, a+"MergeComponent")
+	rs.add(rGraphExtension, a+"ContributesSubcomponent")
+	rs.add(rGraphExtensionFactory, a+"ContributesSubcomponent.Factory")
+	rs.add(rOrigin, a+"internal/Origin")
+	rs.kotlinInject()
+}
+
 // packages returns the packages, dotted, of the classes of all roles
 // that aren't Metro's.
 func (rs *mRoles) packages() []string {
@@ -485,6 +518,11 @@ func (m *metroAnalysis) annsOf(cls *types.ClassSym) []*mAnn {
 				cp.cls = metroRoleClass[r]
 				if r == rContributesIntoSet && m.mapKeyAnn(as) != nil {
 					cp.cls = mContributesIntoMap // as Anvil's @ContributesMultibinding with a map key
+				}
+				if mb, ok := a.args["multibinding"]; ok && r == rContributesBinding && mb.num != 0 {
+					// kotlin-inject-anvil's, into a set, with or
+					// without a map key, as Metro's isKiaIntoMultibinding.
+					cp.cls = mContributesIntoSet
 				}
 				as[i] = &cp
 			}
