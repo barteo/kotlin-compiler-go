@@ -496,6 +496,35 @@ func TestExpectGetOfCharSequence(t *testing.T) {
 	}
 }
 
+// TestExpectObjectAliasJvmField checks that an actual typealias for a
+// class-path object has the object's @JvmField properties, static fields
+// of its class, for the expect object's properties, as Ktor's
+// `actual typealias Charsets = kotlin.text.Charsets` does, and still
+// lacks one it doesn't declare.
+func TestExpectObjectAliasJvmField(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	for _, tc := range []struct{ prop, want string }{
+		{"UTF_8", ""},
+		{"UTF_9", "platform.kt:1:8: actual typealias 'Charsets' has no corresponding members for expected class members"},
+	} {
+		c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+		os.WriteFile(c, []byte("import java.nio.charset.Charset\nexpect object Charsets {\n    val "+tc.prop+": Charset\n    val UTF_32: Charset\n}\n"), 0o644)
+		os.WriteFile(p, []byte("actual typealias Charsets = kotlin.text.Charsets\n"), 0o644)
+		fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+		err := Compile([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs})
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: compile: %v", tc.prop, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("%s: error %v, want %q", tc.prop, err, tc.want)
+		}
+	}
+}
+
 // TestNestedAliasesAndSyntaxErrors checks that an expect member's type
 // written as a nested typealias matches the actual's expanded type, and
 // that a module with a syntax error is still matched expect against
