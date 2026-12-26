@@ -217,6 +217,8 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			default:
 				return fmt.Errorf("Metro option %s=%s is not one of DEFAULT, DISABLED and REQUIRE_OPTIONAL_BINDING", key, v)
 			}
+		case key == "enable-kclass-to-class-interop":
+			m.kclassInterop = strings.TrimSpace(v) == "true"
 		case key == "generate-assisted-factories":
 			// Read by MetroAssistedFactories.
 		case key == "generate-factories":

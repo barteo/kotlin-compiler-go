@@ -311,6 +311,10 @@ type metroAnalysis struct {
 	// optionalBehavior is optional-binding-behavior: "" (DEFAULT),
 	// DISABLED or REQUIRE_OPTIONAL_BINDING (see optionalDep).
 	optionalBehavior string
+	// kclassInterop is enable-kclass-to-class-interop: map multibindings
+	// keyed by java.lang.Class are keyed by KClass, and converted where a
+	// map keyed by Class is requested.
+	kclassInterop bool
 	// roles are the annotations and types of each role.
 	roles *mRoles
 

@@ -306,6 +306,11 @@ func (gr *mGraph) addElem(mu *mMulti, e *mElem) {
 
 // multi returns the multibinding of a key, which it creates.
 func (gr *mGraph) multi(t types.Type, q string) *mMulti {
+	if gr.m.kclassInterop && isMapType(t) && isClassType(t.A.List[0].T) {
+		args := slices.Clone(t.A.List)
+		args[0].T = gr.kclassOf(args[0].T)
+		t = types.GenericType(t.C, args)
+	}
 	key := gr.multiKey(t, q)
 	mu := gr.multis[key]
 	if mu == nil {
@@ -953,8 +958,12 @@ func (gr *mGraph) mapElem(key *mAnn, v types.Type, q string, b *mBinding) error 
 	if err != nil {
 		return err
 	}
-	if val.tag == 'c' && kt.K == types.Class && kt.C.Name == "java/lang/Class" {
-		src += ".java" // a Java annotation's key, as Dagger's @ClassKey
+	if val.tag == 'c' && isClassType(kt) {
+		if m.kclassInterop {
+			kt = gr.kclassOf(kt) // as Metro's keys, which convert back
+		} else {
+			src += ".java" // a Java annotation's key, as Dagger's @ClassKey
+		}
 	}
 	mapCls := gr.c.u.ext.kclass("kotlin/collections/Map")
 	mt := types.GenericType(mapCls, []types.Arg{{V: types.Inv, T: kt}, {V: types.Inv, T: v}})
@@ -976,6 +985,9 @@ func (gr *mGraph) multiKey(t types.Type, q string) string {
 		kc := "?"
 		if kt.K == types.Class {
 			kc = kt.C.Name
+			if gr.m.kclassInterop && isClassType(kt) {
+				kc = "kotlin/reflect/KClass"
+			}
 		} else {
 			kc, _ = kotlinTypeSrc(kt)
 		}
@@ -2290,10 +2302,44 @@ func (gr *mGraph) expr(r *mReq, site string) string {
 		return ""
 	}
 	x := fn + "()"
+	if b.multi != nil && b.multi.isMap && isMapType(r.t) && isClassType(r.t.A.List[0].T) && !isClassType(b.multi.t.A.List[0].T) {
+		// enable-kclass-to-class-interop: a map keyed by KClass, as
+		// Metro's, that the request keys by Class.
+		if x = gr.javaKeys(b.multi, r, x); x == "" {
+			return ""
+		}
+	}
 	if len(r.wrap) == 0 {
 		return x
 	}
 	return gr.wrapped(r, x)
+}
+
+// isClassType reports whether t is java.lang.Class.
+func isClassType(t types.Type) bool {
+	return t.K == types.Class && t.C.Name == "java/lang/Class" && t.A != nil && len(t.A.List) == 1
+}
+
+// kclassOf returns the KClass type of Class type t, with its argument.
+func (gr *mGraph) kclassOf(t types.Type) types.Type {
+	return types.GenericType(gr.c.u.ext.kclass("kotlin/reflect/KClass"), slices.Clone(t.A.List))
+}
+
+// javaKeys converts map x, of multibinding mu, keyed by KClass, to the
+// map keyed by Class that request r asks for, as Metro's
+// enable-kclass-to-class-interop.
+func (gr *mGraph) javaKeys(mu *mMulti, r *mReq, x string) string {
+	kt, ok1 := kotlinTypeSrc(mu.t.A.List[0].T)
+	vt, ok2 := kotlinTypeSrc(mu.t.A.List[1].T)
+	rt, ok3 := kotlinTypeSrc(r.t.A.List[0].T)
+	if !ok1 || !ok2 || !ok3 {
+		gr.unsupported("kc can't name %s", r.t)
+		return ""
+	}
+	for i := len(r.vwrap) - 1; i >= 0; i-- {
+		vt = wrapTypeSrc(r.vwrap[i], vt)
+	}
+	return fmt.Sprintf("%s.mapKeys<%s, %s, %s> { it.key.java }", x, kt, vt, rt)
 }
 
 // wrapped returns a call of the function that returns value x wrapped as
