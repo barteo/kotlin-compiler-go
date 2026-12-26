@@ -695,25 +695,38 @@ func (m *metroAnalysis) isFactoryContainer(cls *types.ClassSym) bool {
 	return m.isContainer(cls) || find(as, mContributesTo) != nil
 }
 
-// providerFactories writes the factories of the @Provides of a binding
-// container or of its companion object, with the metadata that names
-// them.
+// providerFactories writes the factories of the @Provides of a class,
+// with the metadata that names them. A binding container, or its
+// companion object, always gets the metadata; as Metro's
+// BindingContainerTransformer, any other class that is not a graph gets
+// it when it has providers, private ones included, so that graphs in
+// other modules can call them.
 func (m *metroAnalysis) providerFactories(d *syntax.ClassDecl) {
 	cls := d.Sym
 	owner := cls
+	container := true
 	if cls.CompanionOf != nil && m.isFactoryContainer(cls.CompanionOf) {
 		owner = cls.CompanionOf
 	} else if !m.isFactoryContainer(cls) {
-		return
+		as := m.annsOf(cls)
+		if m.findRole(as, rGraph) != nil || m.findRole(as, rGraphExtension) != nil {
+			return
+		}
+		container = false
 	}
 	if len(owner.TypeParams) > 0 {
 		return
 	}
-	m.facts.of(owner.Name)
-	m.facts.container[owner.Name] = true
-	if owner != cls {
-		m.facts.of(cls.Name)
-		m.facts.container[cls.Name] = true
+	mark := func() {
+		m.facts.of(owner.Name)
+		m.facts.container[owner.Name] = true
+		if owner != cls {
+			m.facts.of(cls.Name)
+			m.facts.container[cls.Name] = true
+		}
+	}
+	if container {
+		mark()
 	}
 	for _, mm := range m.declared(cls) {
 		if m.findRole(mm.anns, rProvides) == nil || mm.abstract || mm.recv != nil || len(mm.typeParams) > 0 || mm.suspend ||
@@ -723,6 +736,10 @@ func (m *metroAnalysis) providerFactories(d *syntax.ClassDecl) {
 		entry, src, ok := m.providerFactory(cls, mm)
 		if !ok {
 			continue
+		}
+		if !container {
+			container = true
+			mark()
 		}
 		m.plan.members[cls.Name] = append(m.plan.members[cls.Name], src)
 		m.facts.of(cls.Name).providers = append(m.facts.of(cls.Name).providers, entry)
@@ -826,6 +843,16 @@ func (m *metroAnalysis) providerFactory(k *types.ClassSym, mm *mMember) ([]byte,
 		params(all, func(p mParam) string { return p.anns + backtick(p.name) + ": " + p.typ + p.defaultSrc(defRecv) }), ret, call)
 	mirror := fmt.Sprintf("%s fun declarationMirror(%s): %s = %s\n", strings.Join(anns, " "),
 		params(ps, func(p mParam) string { return p.anns + backtick(p.name) + ": " + p.typ + p.mirrorDefault() }), ret, mNeverCalled)
+	if pd, ok := mm.decl.(*syntax.PropDecl); ok && pd.Visibility == syntax.Private && m.privateProviderProps && len(ps) == 0 {
+		// As Metro with enable-private-provider-properties: the mirror
+		// of a private property is a property, whose getter carries the
+		// qualifier.
+		var get []string
+		for _, a := range anns {
+			get = append(get, strings.Replace(a, "@", "@get:", 1))
+		}
+		mirror = fmt.Sprintf("%s val declarationMirror: %s get() = %s\n", strings.Join(get, " "), ret, mNeverCalled)
+	}
 	invoke := fmt.Sprintf("final override fun invoke(): %s = %s(%s)\n", ret, backtick(mm.name), params(all, func(p mParam) string { return p.value }))
 	object := len(all) == 0
 	if object {

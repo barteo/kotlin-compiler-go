@@ -272,6 +272,9 @@ type metroAnalysis struct {
 	// functions with type parameters bind the types they return for each
 	// of their type arguments.
 	derivedBindings bool
+	// privateProviderProps is enable-private-provider-properties: @Provides
+	// properties may be private.
+	privateProviderProps bool
 	// roles are the annotations and types of each role.
 	roles *mRoles
 
@@ -843,6 +846,95 @@ func (m *metroAnalysis) privateProviders(cls *types.ClassSym, cf *classfile.Anno
 		}
 		out = append(out, mm)
 	}
+	return append(out, m.privateProvidesProps(cls, cf)...)
+}
+
+// privateProvidesProps returns the private @Provides properties of class
+// cls of the class path (enable-private-provider-properties), as
+// privateProviders its functions: through the static function, named
+// after the property, of the factory that Metro wrote for each. A private
+// property's annotations are on its getter (@get:Provides) or on its
+// synthetic get...$annotations method, in DefaultImpls for an interface's;
+// a property with a default getter and a backing field has no getter.
+func (m *metroAnalysis) privateProvidesProps(cls *types.ClassSym, cf *classfile.Annotated) []*mMember {
+	anns := map[string][]*mAnn{}     // by getter name
+	recvAnns := map[string][]*mAnn{} // an extension's receiver's, by getter name
+	var order []string
+	for _, owner := range []*classfile.Annotated{cf, m.classfile(cls.Name + "$DefaultImpls")} {
+		if owner == nil {
+			continue
+		}
+		for i := range owner.Methods {
+			am := &owner.Methods[i]
+			getter, ok := strings.CutSuffix(am.Name, "$annotations")
+			if !ok {
+				if am.Access&classfile.AccPrivate == 0 || am.Access&(classfile.AccSynthetic|classfile.AccStatic) != 0 || !strings.HasPrefix(am.Name, "get") && !strings.HasPrefix(am.Name, "is") {
+					continue
+				}
+				getter = am.Name
+				if len(am.Params) > 0 {
+					recvAnns[getter] = convertAll(am.Params[0])
+				}
+			}
+			as := convertAll(am.Annots)
+			if len(as) == 0 {
+				continue
+			}
+			if _, seen := anns[getter]; !seen {
+				order = append(order, getter)
+			}
+			anns[getter] = append(anns[getter], as...)
+		}
+	}
+	var out []*mMember
+	for _, getter := range order {
+		as := expandContainers(anns[getter])
+		if m.findRole(as, rProvides) == nil {
+			continue
+		}
+		base := getter
+		if b, ok := strings.CutPrefix(getter, "get"); ok {
+			base = b
+		}
+		fname := cls.Name + "$" + capitalize(base) + "MetroFactory"
+		fcls := m.class(fname)
+		if fcls == nil {
+			continue
+		}
+		name := ""
+		if fa := m.classfile(fname); fa != nil {
+			for _, a := range convertAll(fa.Class) {
+				if a.cls == "dev/zacsweers/metro/internal/CallableMetadata" {
+					name = a.args["callableName"].str
+				}
+			}
+		}
+		if name == "" {
+			continue
+		}
+		if _, public := cls.KProps[name]; public {
+			continue // not private: declared reads it
+		}
+		via, f := m.factoryStatic(fcls, name)
+		instance := !cls.Object
+		if f == nil || len(f.TypeParams) > 0 || instance && (len(f.Params) == 0 || f.Params[0].Type.C != cls) {
+			continue
+		}
+		mm := &mMember{name: name, owner: cls, prop: true, ret: f.Ret, anns: as, via: via, viaInstance: instance}
+		ps := f.Params
+		if instance {
+			ps = ps[1:]
+		}
+		if len(ps) > 0 && ps[0].Name == "<this>" {
+			t := ps[0].Type
+			mm.recv, mm.recvAnns = &t, recvAnns[getter]
+			ps = ps[1:]
+		}
+		if len(ps) > 0 {
+			continue // a property takes nothing else
+		}
+		out = append(out, mm)
+	}
 	return out
 }
 
@@ -1266,9 +1358,9 @@ func (m *metroAnalysis) multibindingSite(c *Checker, d *syntax.ClassDecl) {
 			continue
 		}
 		anns := c.fromSource(as, d.Sym)
-		if pd, ok := md.(*syntax.PropDecl); ok && pd.Visibility == syntax.Private && m.findRole(anns, rProvides) != nil {
-			// Metro's BindingContainerCallableChecker, but for its option
-			// enable-private-provider-properties, which kc refuses.
+		if pd, ok := md.(*syntax.PropDecl); ok && pd.Visibility == syntax.Private && m.findRole(anns, rProvides) != nil && !m.privateProviderProps {
+			// Metro's BindingContainerCallableChecker, without its option
+			// enable-private-provider-properties.
 			m.errorf(c, modPos(pd.Written, "private", pd.P), "", "`@Provides` properties cannot be private yet.")
 			continue
 		}

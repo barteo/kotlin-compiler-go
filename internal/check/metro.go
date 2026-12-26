@@ -194,6 +194,9 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			m.functionProviders = v != "false"
 		case key == "enable-derived-bindings":
 			m.derivedBindings = strings.TrimSpace(v) == "true"
+		case key == "enable-private-provider-properties":
+			// Metro's Gradle plugin turns it on for Kotlin 2.4.20 and later.
+			m.privateProviderProps = strings.TrimSpace(v) == "true"
 		case key == "generate-factories":
 			// kc's own option.
 			switch strings.TrimSpace(v) {

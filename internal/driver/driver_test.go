@@ -3078,7 +3078,7 @@ func TestMetroOptions(t *testing.T) {
 		t.Skip("kotlin-stdlib.jar or Metro 1.6.0's runtime not found")
 	}
 	for name, options := range map[string]map[string]string{
-		"gradle defaults":       {"enable-derived-bindings": "false", "derived-binding-overlap-severity": "NONE"},
+		"gradle defaults":       {"enable-derived-bindings": "false", "derived-binding-overlap-severity": "NONE", "enable-private-provider-properties": "true", "generate-assisted-factories": "false", "optional-binding-behavior": "DEFAULT"},
 		"companion-object":      {"companion-mode": "companion-object"},
 		"COMPANION_OBJECT":      {"companion-mode": "COMPANION_OBJECT"},
 		"provider getters":      {"force-provider-getters": "true"},
