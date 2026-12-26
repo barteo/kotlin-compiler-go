@@ -52,7 +52,13 @@ func statementOnly(x syntax.Expr) bool {
 // function, with $iv for each copy it is in.
 func (g *gen) named(v *types.VarSym) {
 	if g.noLines == 0 && v.Name != "" && v.Name != "_" && !strings.HasPrefix(v.Name, "$") && !strings.HasPrefix(v.Name, "<") {
-		g.code.NameLocal(g.slot(v), g.ivName(v.Name))
+		slot, desc := g.slot(v), ""
+		if v.Kind == types.Local && v.Type.Flex().NonNull().IsIntersection() && strings.HasPrefix(g.code.LocalDesc(slot), "L") {
+			// A local of an intersection type, val v = if (b) 1 else "",
+			// is an Object in kotlinc's table, whatever its erasure.
+			desc = "Ljava/lang/Object;"
+		}
+		g.code.NameLocalAs(slot, g.ivName(v.Name), desc)
 	}
 }
 

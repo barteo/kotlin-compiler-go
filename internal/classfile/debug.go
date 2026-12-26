@@ -14,6 +14,7 @@ type lineEntry struct{ pc, line int }
 type localVar struct {
 	start, end, slot int
 	name             string
+	desc             string // the descriptor named, if not the slot's
 }
 
 // Line records that the code from here on comes from source line n. A
@@ -53,6 +54,13 @@ func (c *Code) LastLine() int {
 // otherwise after its next store, and ends with the scope it is named in
 // (see Scope and EndScope), or with the method.
 func (c *Code) NameLocal(slot int, name string) {
+	c.NameLocalAs(slot, name, "")
+}
+
+// NameLocalAs is NameLocal, with the LocalVariableTable's descriptor desc
+// in place of the one the local was allocated with, if it isn't empty:
+// the type the source declares, where the code keeps a narrower one.
+func (c *Code) NameLocalAs(slot int, name, desc string) {
 	if name == "" || slot >= len(c.descs) || c.descs[slot] == "" {
 		return
 	}
@@ -60,7 +68,7 @@ func (c *Code) NameLocal(slot int, name string) {
 	if c.assigned.has(slot) {
 		start = len(c.buf)
 	}
-	c.vars = append(c.vars, localVar{start: start, end: -1, slot: slot, name: name})
+	c.vars = append(c.vars, localVar{start: start, end: -1, slot: slot, name: name, desc: desc})
 }
 
 // stored starts the range of a named local that had no value yet.
@@ -199,7 +207,9 @@ func (c *Code) appendVars(vars []byte) ([]byte, int) {
 	thisDesc := "" // "L" + c.class + ";", built once if needed
 	for _, v := range vs {
 		var desc string
-		if v.slot < len(c.descs) && c.descs[v.slot] != "" {
+		if v.desc != "" {
+			desc = v.desc
+		} else if v.slot < len(c.descs) && c.descs[v.slot] != "" {
 			desc = c.descs[v.slot]
 		} else {
 			if thisDesc == "" {
