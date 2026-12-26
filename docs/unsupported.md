@@ -1209,7 +1209,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `l.add(l[0])` of a `MutableList<*>`, `b.put(b.take())`, a Java
   method's `r.set(r.get())` of an `AtomicReference<*>`, and
   `encodeToString(sv.serializer, sv.value)` for a callee's own type
-  parameter). Not a value stored in a local first, nor one read through
+  parameter); so does a value read through an `in` projection of the
+  same stable receiver, whose type is the projection's upper bound
+  (`b.set(b.get())` of a `Box<in Int>`). Not a value stored in a local first, nor one read through
   `!!`, an `if` or a scope function's result, most of which K2 rejects
   too, as it approximates the capture. A function value passed
   for such a parameter can't return the capture, and a
