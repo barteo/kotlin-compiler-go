@@ -398,7 +398,7 @@ func (m *metroAnalysis) injectedMembers(c *Checker, d *syntax.ClassDecl) ([]mInj
 		}
 		switch md := md.(type) {
 		case *syntax.PropDecl:
-			if md.Sym == nil || md.Sym.Private {
+			if md.Sym == nil {
 				return nil, false
 			}
 			p, ok := m.factoryParam(md.Name, md.Sym.Type, as)
@@ -410,7 +410,7 @@ func (m *metroAnalysis) injectedMembers(c *Checker, d *syntax.ClassDecl) ([]mInj
 				return x + "." + backtick(name) + " = " + args[0]
 			}})
 		case *syntax.FunDecl:
-			if md.Sym == nil || md.Sym.Private || len(md.TypeParams) > 0 {
+			if md.Sym == nil || len(md.TypeParams) > 0 {
 				return nil, false
 			}
 			var ps []mParam
@@ -528,7 +528,7 @@ func (m *metroAnalysis) hasInjectedMembers(s *types.ClassSym) bool {
 func (m *metroAnalysis) injectedFactory(c *Checker, d *syntax.ClassDecl, injected []mInjected) {
 	cls := d.Sym
 	ctor, pa, _, assistedCtor := m.ctorOf(cls)
-	if ctor == nil || cls.Abstract || cls.Interface || cls.Object || ctor.Private {
+	if ctor == nil || cls.Abstract || cls.Interface || cls.Object {
 		return
 	}
 	var ps []mParam

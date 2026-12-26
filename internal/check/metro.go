@@ -70,6 +70,12 @@ type MetroPlan struct {
 	// names of the classes that declare them, by parameter, or "" (see
 	// metroBlockDefaults).
 	blockDefaults map[string][]string
+	// private are the program's private declarations that the plan's
+	// code uses, by file path and position: 1 calls or reads one, 2
+	// writes a property. A class's position stands for its primary
+	// constructor. Their classes get the accessors the code calls them
+	// through (see syntax.FunDecl.PluginAccess).
+	private map[string]map[syntax.Pos]uint8
 }
 
 // MetroFile is a source file of the plan.
@@ -161,6 +167,7 @@ var metroOptions = map[string]string{
 	"enable-circuit-codegen":                          "false",
 	"enable-derived-bindings":                         "false",
 	"companion-mode":                                  "COMPANION_OBJECT",
+	"enable-private-provider-properties":              "false",
 }
 
 // options reads the plugin's options.
@@ -385,11 +392,15 @@ func (c *Checker) metroInsert() {
 				if sites := plan.factoryDefaults[name]; sites != nil {
 					metroFactoryDefaults(cd, members, sites)
 				}
+				seesPrivate(members)
 				cd.Members = append(cd.Members, members...)
 			}
 		}
 	}
 	visit(c.file.Decls, prefix)
+	if uses := plan.private[c.file.Path]; len(uses) > 0 {
+		pluginAccess(c.file.Decls, uses)
+	}
 	if len(plan.pluginData) > 0 {
 		var data func(decls []syntax.Decl, outer string)
 		data = func(decls []syntax.Decl, outer string) {
@@ -425,6 +436,36 @@ func (c *Checker) metroInsert() {
 				x.Args = args
 			}
 		})
+	}
+}
+
+// pluginAccess marks the private declarations that the plan's code
+// uses, by position (see MetroPlan.private).
+func pluginAccess(decls []syntax.Decl, uses map[syntax.Pos]uint8) {
+	for _, d := range decls {
+		switch d := d.(type) {
+		case *syntax.FunDecl:
+			d.PluginAccess = d.PluginAccess || uses[d.P] != 0
+		case *syntax.PropDecl:
+			d.PluginAccess |= uses[d.P]
+		case *syntax.SecondaryCtor:
+			d.PluginAccess = d.PluginAccess || uses[d.P] != 0
+		case *syntax.ClassDecl:
+			d.CtorPluginAccess = d.CtorPluginAccess || uses[d.P] != 0
+			pluginAccess(d.Members, uses)
+		}
+	}
+}
+
+// seesPrivate marks the classes of the plan's members, and those nested
+// in them, as code that uses the module's private declarations, as
+// Metro's IR does (see syntax.ClassDecl.SeesPrivate).
+func seesPrivate(members []syntax.Decl) {
+	for _, d := range members {
+		if cd, ok := d.(*syntax.ClassDecl); ok {
+			cd.SeesPrivate = true
+			seesPrivate(cd.Members)
+		}
 	}
 }
 

@@ -858,6 +858,12 @@ type FunDecl struct {
 	// Plugin is set on a function that kc declares as a compiler plugin
 	// of kotlinc's would: serialization's serializer().
 	Plugin bool
+	// PluginAccess is set on a private function that a compiler
+	// plugin's code in another class calls, as Metro's graphs call
+	// private providers and injected functions: its class then has the
+	// accessor that other classes call it through, as kotlinc writes
+	// for the factories Metro nests in the class.
+	PluginAccess bool
 	// SelfStatic is set on the serialization plugin's write$Self: a
 	// member whose JVM method is static, and takes this first, as self.
 	SelfStatic bool
@@ -933,6 +939,11 @@ type PropDecl struct {
 	// $cachedSerializer$delegate.
 	Plugin bool
 	Sym    *types.VarSym
+	// PluginAccess says how a compiler plugin's code in another class
+	// uses the private property, as Metro's graphs set private injected
+	// properties: 1 reads it, 2 writes it. Its class then has the
+	// accessors other classes use (see FunDecl.PluginAccess).
+	PluginAccess uint8
 
 	// A delegated property, val x by d, is parsed as a private property
 	// x$delegate = d, its Field, declared before it, and x with a getter
@@ -1029,6 +1040,16 @@ type ClassDecl struct {
 	// PluginData is what compiler plugins keep of the class in its Kotlin
 	// metadata, by plugin id: Metro's MetroMetadata.
 	PluginData map[string][]byte
+	// SeesPrivate is set on a class a compiler plugin of kc's writes
+	// whose code uses the module's private declarations, as the
+	// plugin's IR does: Metro's graphs, which call private providers
+	// and constructors and inject private members.
+	SeesPrivate bool
+	// CtorPluginAccess is set on a class whose private primary
+	// constructor a compiler plugin's code in another class calls, as
+	// Metro's graphs call private @Inject constructors (see
+	// FunDecl.PluginAccess).
+	CtorPluginAccess bool
 	// Generated is set on a declaration a compiler plugin of kc's
 	// declares, which the opt-in and deprecation checks skip.
 	Generated  bool
@@ -1368,6 +1389,9 @@ type SecondaryCtor struct {
 	// the properties and a marker, and sets the properties' fields, the
 	// default values of those not read.
 	Serial *Serial
+	// PluginAccess is set on a private constructor that a compiler
+	// plugin's code in another class calls (see FunDecl.PluginAccess).
+	PluginAccess bool
 }
 
 func (*FunDecl) declNode()        {}

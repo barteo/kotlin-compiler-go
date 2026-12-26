@@ -112,11 +112,27 @@ func (c *Checker) canSee(v syntax.Visibility, owner *types.ClassSym, file string
 		if owner == nil {
 			return file == "" || c.file == nil || file == c.file.Class()
 		}
-		return c.inside(owner)
+		return c.inside(owner) || c.pluginSeesPrivate(owner)
 	case syntax.Protected:
 		return owner == nil || c.seesProtected(owner)
 	}
 	return true
+}
+
+// pluginSeesPrivate reports whether the code is a compiler plugin's
+// that uses the private members of owner, a class of the program, as
+// Metro's graphs do (see syntax.ClassDecl.SeesPrivate). Code generation
+// calls them through the accessors that their classes then have.
+func (c *Checker) pluginSeesPrivate(owner *types.ClassSym) bool {
+	if owner == nil || owner.External {
+		return false
+	}
+	for k := c.visFirst(); k != nil; k = c.nextEnclosing(k) {
+		if cd, ok := k.Decl.(*syntax.ClassDecl); ok && cd.SeesPrivate {
+			return true
+		}
+	}
+	return false
 }
 
 // seesProtected reports whether the code may use the protected members
@@ -410,7 +426,7 @@ func (c *Checker) invisibleMemberProp(x *syntax.Member, rt types.Type) (types.Ty
 	if cls == nil || c.file.SuppressInvisible {
 		return types.Type{}, false
 	}
-	if p := c.userProp1(cls, x.Name, false); p != nil && (!c.propVisible(p) || propNotInherited(p, cls) || p.Owner != nil && p.Owner.External && !c.visibleField(p)) {
+	if p := c.userProp1(cls, x.Name, false); p != nil && (!c.propVisible(p) || propNotInherited(p, cls) && !c.pluginSeesPrivate(p.Owner) || p.Owner != nil && p.Owner.External && !c.visibleField(p)) {
 		ensureVar(p)
 		x.Prop = p
 		c.invisibleProp(x.P, p)

@@ -1090,7 +1090,7 @@ func (c *Checker) userProp1(cls *types.ClassSym, name string, inherited bool) *t
 		}
 		switch {
 		case q == nil:
-		case inherited && propNotInherited(q, cls):
+		case inherited && propNotInherited(q, cls) && !c.pluginSeesPrivate(q.Owner):
 		case p != nil:
 			unrelated := q.Owner != nil && p.Owner != nil && !p.Owner.IsSubclassOf(q.Owner) && !q.Owner.IsSubclassOf(p.Owner)
 			// A val and a var of unrelated supertypes: the intersection
@@ -1132,7 +1132,9 @@ func (c *Checker) accessible(on *types.ClassSym, fs []*types.FunSym, also ...*ty
 		if !c.funVisible(f) {
 			return false
 		}
-		if !notInherited(f, on) {
+		if !notInherited(f, on) || c.pluginSeesPrivate(f.Owner) {
+			// The last: a graph's Impl calls the graph's private
+			// providers on itself, as Metro's IR does.
 			return true
 		}
 		for _, k := range also {

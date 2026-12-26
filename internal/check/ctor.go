@@ -38,6 +38,9 @@ func (c *Checker) visibleCtors(cls *types.ClassSym) []*types.FunSym {
 			return all
 		}
 	}
+	if c.pluginSeesPrivate(cls) {
+		return all // Metro's graphs call private @Inject constructors
+	}
 	var out []*types.FunSym
 	for _, f := range all {
 		vis := ctorVisibility(f)

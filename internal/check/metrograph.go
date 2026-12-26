@@ -1163,7 +1163,30 @@ func (gr *mGraph) providesBinding(mm *mMember, recv string) *mBinding {
 	}
 	name := backtick(mm.name) + mm.typeArgs
 	home := gr.impl
+	if isSource(mm.owner) {
+		m.usePrivate(mm.owner, mm.decl, 1)
+	}
 	call := func(args []string) string {
+		if mm.via != "" {
+			// A private one of the class path: its factory's static,
+			// which takes the container and the receiver first.
+			var pos []string
+			if mm.viaInstance {
+				inst := recv
+				if recv == "this" {
+					inst = "this@" + home
+				}
+				pos = append(pos, inst)
+			}
+			rest := deps
+			if mm.recv != nil {
+				pos, args, rest = append(pos, args[0]), args[1:], deps[1:]
+			}
+			if named := namedArgs(rest[len(rest)-len(args):], args, true); named != "" {
+				pos = append(pos, named)
+			}
+			return hiddenCall(mm.via + "(" + strings.Join(pos, ", ") + ")")
+		}
 		target := name
 		if mm.recv != nil {
 			// Called on its receiver, with the container in scope.
@@ -1713,6 +1736,7 @@ func (gr *mGraph) memberInjections(t types.Type, x, what string) ([]string, bool
 				if v == "" {
 					return nil, false
 				}
+				m.usePrivate(s, md, 2)
 				stmts = append(stmts, fmt.Sprintf("%s.%s = %s", x, backtick(md.Name), v))
 			case *syntax.FunDecl:
 				var own []syntax.Annotation
@@ -1738,6 +1762,7 @@ func (gr *mGraph) memberInjections(t types.Type, x, what string) ([]string, bool
 					}
 					args = append(args, v)
 				}
+				m.usePrivate(s, md, 1)
 				stmts = append(stmts, fmt.Sprintf("%s.%s(%s)", x, backtick(md.Name), strings.Join(args, ", ")))
 			}
 		}
@@ -1761,6 +1786,19 @@ func (gr *mGraph) classPathInjections(t types.Type, s *types.ClassSym, x string)
 	sub := m.memberSubst(t, s)
 	const static, private, synthetic = 0x0008, 0x0002, 0x1000
 	injected := func(as []*mAnn) bool { return m.findRole(as, rInject) != nil }
+	// injector returns the static function of the members injector that
+	// Metro wrote for s that injects a private member, named after it.
+	injector := func(name string) (string, *types.FunSym) {
+		icls := m.class(s.Name + "$MetroMembersInjector")
+		if icls == nil || len(s.TypeParams) > 0 {
+			return "", nil
+		}
+		via, f := m.factoryStatic(icls, "inject"+capitalize(name))
+		if f == nil || len(f.Params) == 0 {
+			return "", nil
+		}
+		return via, f
+	}
 	var stmts []string
 	for _, f := range cf.Fields {
 		as := convertAll(f.Annots)
@@ -1768,7 +1806,20 @@ func (gr *mGraph) classPathInjections(t types.Type, s *types.ClassSym, x string)
 			continue
 		}
 		var ft types.Type
-		if kp := s.KProps[f.Name]; kp != nil && kp.Getter != nil {
+		via := ""
+		if f.Access&private != 0 && s.KProps[f.Name] == nil {
+			var inj *types.FunSym
+			if via, inj = injector(f.Name); inj == nil || len(inj.Params) != 2 {
+				gr.unsupported("kc can't inject %s.%s, a private field, without the members injector that Metro writes", s.DisplayName(), f.Name)
+				return nil, false
+			}
+			ft = inj.Params[1].Type
+			for _, am := range cf.Methods {
+				if am.Name == "get"+capitalize(f.Name)+"$annotations" {
+					as = append(as, convertAll(am.Annots)...)
+				}
+			}
+		} else if kp := s.KProps[f.Name]; kp != nil && kp.Getter != nil {
 			if kp.Setter == nil {
 				gr.unsupported("kc can't inject %s.%s, whose setter it can't call", s.DisplayName(), f.Name)
 				return nil, false
@@ -1794,6 +1845,10 @@ func (gr *mGraph) classPathInjections(t types.Type, s *types.ClassSym, x string)
 		if v == "" {
 			return nil, false
 		}
+		if via != "" {
+			stmts = append(stmts, hiddenCall(fmt.Sprintf("%s(%s, %s)", via, x, v)))
+			continue
+		}
 		stmts = append(stmts, fmt.Sprintf("%s.%s = %s", x, backtick(f.Name), v))
 	}
 	for _, am := range cf.Methods {
@@ -1808,12 +1863,23 @@ func (gr *mGraph) classPathInjections(t types.Type, s *types.ClassSym, x string)
 				}
 			}
 		}
-		if fn == nil || fn.Ext || fn.Private || fn.Protected {
+		via := ""
+		params := []*types.VarSym(nil)
+		if fn == nil && am.Access&private != 0 {
+			// A private one, which its injector calls.
+			var inj *types.FunSym
+			if via, inj = injector(am.Name); inj != nil {
+				params = inj.Params[1:]
+			}
+		} else if fn != nil && !fn.Ext && !fn.Private && !fn.Protected {
+			params = fn.Params
+		}
+		if params == nil && via == "" {
 			gr.unsupported("kc can't call %s.%s to inject it", s.DisplayName(), am.Name)
 			return nil, false
 		}
 		var args []string
-		for i, p := range fn.Params {
+		for i, p := range params {
 			var pa []*mAnn
 			if i < len(am.Params) {
 				pa = convertAll(am.Params[i])
@@ -1823,11 +1889,15 @@ func (gr *mGraph) classPathInjections(t types.Type, s *types.ClassSym, x string)
 				gr.unsupported("kc can't name the type %s of %s", p.Type, p.Name)
 				return nil, false
 			}
-			v := gr.expr(r, s.DisplayName()+"."+fn.Name)
+			v := gr.expr(r, s.DisplayName()+"."+am.Name)
 			if v == "" {
 				return nil, false
 			}
 			args = append(args, v)
+		}
+		if via != "" {
+			stmts = append(stmts, hiddenCall(fmt.Sprintf("%s(%s)", via, strings.Join(append([]string{x}, args...), ", "))))
+			continue
 		}
 		stmts = append(stmts, fmt.Sprintf("%s.%s(%s)", x, backtick(fn.Name), strings.Join(args, ", ")))
 	}
@@ -2027,6 +2097,9 @@ func (gr *mGraph) inheritedMulti(key string) *mMulti {
 // Assisted parameters, by their position, take the values of assisted.
 func (gr *mGraph) ctorBinding(r *mReq, cls *types.ClassSym, ctor *types.FunSym, pa [][]*mAnn, defs []bool, assisted map[int]string) (*mBinding, bool) {
 	m := gr.m
+	if d, ok := ctor.Decl.(syntax.Decl); ok && isSource(cls) {
+		m.usePrivate(cls, d, 1)
+	}
 	var deps []*mReq
 	subst := func(t types.Type) types.Type {
 		if r.t.A != nil && len(cls.TypeParams) > 0 {
@@ -2092,7 +2165,14 @@ func (gr *mGraph) ctorBinding(r *mReq, cls *types.ClassSym, ctor *types.FunSym, 
 			fullDeps[i] = d
 			j++
 		}
-		x := ts + "(" + namedArgs(fullDeps, all, kotlin) + ")"
+		var x string
+		if ctor.Owner != cls {
+			// A private one of the class path: its factory's newInstance.
+			via, _ := m.factoryStatic(m.class(cls.Name+"$MetroFactory"), "newInstance")
+			x = hiddenCall(via + "(" + namedArgs(fullDeps, all, true) + ")")
+		} else {
+			x = ts + "(" + namedArgs(fullDeps, all, kotlin) + ")"
+		}
 		if len(inject) > 0 {
 			x += ".also {\n" + strings.Join(inject, "\n") + "\n}"
 		}

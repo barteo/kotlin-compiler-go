@@ -398,6 +398,52 @@ func isSource(cls *types.ClassSym) bool {
 	return ok && !cls.External
 }
 
+// usePrivate records that the plan's code uses declaration d of class
+// owner, a class of the program, if d is private: bits 1 for a call or
+// a read, 2 for a write (see MetroPlan.private). d is a function, a
+// property, a secondary constructor, or owner's declaration for its
+// primary constructor.
+func (m *metroAnalysis) usePrivate(owner *types.ClassSym, d syntax.Decl, bits uint8) {
+	var p syntax.Pos
+	switch d := d.(type) {
+	case *syntax.FunDecl:
+		if d.Visibility != syntax.Private {
+			return
+		}
+		p = d.P
+	case *syntax.PropDecl:
+		if d.Visibility != syntax.Private {
+			return
+		}
+		p = d.P
+	case *syntax.SecondaryCtor:
+		if d.Visibility != syntax.Private {
+			return
+		}
+		p = d.P
+	case *syntax.ClassDecl:
+		if d.CtorMods.Visibility != syntax.Private {
+			return
+		}
+		p = d.P
+	default:
+		return
+	}
+	c := m.checkerOf[owner]
+	if c == nil || c.file == nil {
+		return
+	}
+	if m.plan.private == nil {
+		m.plan.private = map[string]map[syntax.Pos]uint8{}
+	}
+	uses := m.plan.private[c.file.Path]
+	if uses == nil {
+		uses = map[syntax.Pos]uint8{}
+		m.plan.private[c.file.Path] = uses
+	}
+	uses[p] |= bits
+}
+
 // classfile returns the annotations of a class file of the class path.
 func (m *metroAnalysis) classfile(name string) *classfile.Annotated {
 	if a, ok := m.classfiles[name]; ok {
@@ -552,6 +598,13 @@ type mMember struct {
 	// typeArgs, Kotlin, give in its calls.
 	typeParams []*types.TypeParamSym
 	typeArgs   string
+	// decl is the program's declaration of the member, if it is one.
+	decl syntax.Decl
+	// via is, for a private member of the class path, the static
+	// function of its Metro factory that the graph calls instead, which
+	// takes the member's owner first if viaInstance is set.
+	via         string
+	viaInstance bool
 }
 
 // subst returns mm with its types substituted by s.
@@ -632,7 +685,7 @@ func (m *metroAnalysis) declared(cls *types.ClassSym) []*mMember {
 				if f == nil || f.Static && !f.CompanionBlock {
 					continue
 				}
-				mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, suspend: f.Suspend, anns: c.fromSource(md.Annotations, cls), typeParams: f.TypeParams, static: f.CompanionBlock}
+				mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, suspend: f.Suspend, anns: c.fromSource(md.Annotations, cls), typeParams: f.TypeParams, static: f.CompanionBlock, decl: md}
 				if md.Recv != nil && md.RecvSym != nil {
 					t := md.RecvSym.Type
 					mm.recv = &t
@@ -648,7 +701,7 @@ func (m *metroAnalysis) declared(cls *types.ClassSym) []*mMember {
 				if v == nil {
 					continue
 				}
-				mm := &mMember{name: v.Name, owner: cls, prop: true, mutable: v.Mutable, ret: v.Type, abstract: v.Abstract, anns: c.fromSource(md.Annotations, cls), static: v.CompanionBlock}
+				mm := &mMember{name: v.Name, owner: cls, prop: true, mutable: v.Mutable, ret: v.Type, abstract: v.Abstract, anns: c.fromSource(md.Annotations, cls), static: v.CompanionBlock, decl: md}
 				if md.Getter != nil {
 					mm.anns = append(mm.anns, c.fromSource(md.Getter.Annotations, cls)...)
 				}
@@ -736,7 +789,89 @@ func (m *metroAnalysis) declared(cls *types.ClassSym) []*mMember {
 		}
 		out = append(out, mm)
 	}
+	if cf != nil {
+		out = append(out, m.privateProviders(cls, cf)...)
+	}
 	return out
+}
+
+// privateProviders returns the private @Provides functions of class cls
+// of the class path, which kc doesn't read from its metadata, as the
+// graph calls them: through the static function of the factory that
+// Metro wrote for each, which declares the function's types, and takes
+// the container first. A function without one, of a module that Metro
+// didn't compile, is left out.
+func (m *metroAnalysis) privateProviders(cls *types.ClassSym, cf *classfile.Annotated) []*mMember {
+	var out []*mMember
+	for i := range cf.Methods {
+		am := &cf.Methods[i]
+		if am.Access&classfile.AccPrivate == 0 || am.Access&(classfile.AccSynthetic|classfile.AccStatic) != 0 || am.Name == "<init>" {
+			continue
+		}
+		as := convertAll(am.Annots)
+		if m.findRole(as, rProvides) == nil {
+			continue
+		}
+		fcls := m.class(cls.Name + "$" + capitalize(am.Name) + "MetroFactory")
+		if fcls == nil {
+			continue
+		}
+		via, f := m.factoryStatic(fcls, am.Name)
+		// It takes the container first, but for an object's.
+		instance := !cls.Object
+		if f == nil || len(f.TypeParams) > 0 || instance && (len(f.Params) == 0 || f.Params[0].Type.C != cls) {
+			continue
+		}
+		mm := &mMember{name: am.Name, owner: cls, ret: f.Ret, anns: as, via: via, viaInstance: instance}
+		ps := f.Params
+		if instance {
+			ps = ps[1:]
+		}
+		for j, p := range ps {
+			var pa []*mAnn
+			if j < len(am.Params) {
+				pa = convertAll(am.Params[j])
+			}
+			if j == 0 && p.Name == "<this>" {
+				t := p.Type
+				mm.recv, mm.recvAnns = &t, pa
+				continue
+			}
+			mm.params = append(mm.params, p)
+			mm.paramAnns = append(mm.paramAnns, pa)
+			mm.defaults = append(mm.defaults, p.Default)
+		}
+		out = append(out, mm)
+	}
+	return out
+}
+
+// factoryStatic returns the function name of a Metro factory, or of
+// injector, of the class path, as the graph's code calls it, and the
+// function: a member of the class if it is an object, or of its
+// companion object, which Metro's metadata doesn't name.
+func (m *metroAnalysis) factoryStatic(fcls *types.ClassSym, name string) (string, *types.FunSym) {
+	fcls.Ensure()
+	target := metroClassName(fcls)
+	if !fcls.Object {
+		fcls = m.class(fcls.Name + "$Companion")
+		if fcls == nil {
+			return "", nil
+		}
+		fcls.Ensure()
+		target += ".Companion"
+	}
+	fs := fcls.Methods[name]
+	if len(fs) != 1 {
+		return "", nil
+	}
+	return target + "." + backtick(name), fs[0]
+}
+
+// hiddenCall returns call x of a Metro factory, which Metro hides from
+// Kotlin code, deprecated with level HIDDEN.
+func hiddenCall(x string) string {
+	return "kotlin.run { @Suppress(\"DEPRECATION_ERROR\") " + x + " }"
 }
 
 func convertAll(as []classfile.Annotation) []*mAnn {
@@ -877,13 +1012,62 @@ func (m *metroAnalysis) ctorOf(cls *types.ClassSym) (*types.FunSym, [][]*mAnn, [
 		}
 	}
 	if pick == nil {
-		return nil, nil, nil, false
+		return m.privateCtor(cls, cf, classInject || implicit, assisted)
 	}
 	var defs []bool
 	for _, p := range pick.Params {
 		defs = append(defs, p.Default)
 	}
 	return pick, pickAnns, defs, pickAssisted
+}
+
+// privateCtor returns the private constructor that Metro injects of
+// class cls of the class path, which kc doesn't read from its metadata,
+// as the graph calls it: newInstance of the factory that Metro wrote for
+// the class, which declares the constructor's parameters.
+func (m *metroAnalysis) privateCtor(cls *types.ClassSym, cf *classfile.Annotated, inject, assisted bool) (*types.FunSym, [][]*mAnn, []bool, bool) {
+	var pick *classfile.AnnotatedMethod
+	n := 0
+	for i := range cf.Methods {
+		am := &cf.Methods[i]
+		if am.Name != "<init>" || am.Access&classfile.AccSynthetic != 0 {
+			continue
+		}
+		n++
+		as := convertAll(am.Annots)
+		if am.Access&classfile.AccPrivate == 0 {
+			continue
+		}
+		if m.findRole(as, rInject) != nil || m.findRole(as, rAssistedInject) != nil {
+			pick, assisted = am, assisted || m.findRole(as, rAssistedInject) != nil
+			break
+		}
+		if inject || assisted {
+			pick = am
+		}
+	}
+	if pick == nil || pick.Access&classfile.AccPrivate == 0 || n > 1 && m.findRole(convertAll(pick.Annots), rInject) == nil && m.findRole(convertAll(pick.Annots), rAssistedInject) == nil {
+		return nil, nil, nil, false
+	}
+	fcls := m.class(cls.Name + "$MetroFactory")
+	if fcls == nil {
+		return nil, nil, nil, false
+	}
+	_, f := m.factoryStatic(fcls, "newInstance")
+	if f == nil || len(f.TypeParams) > 0 {
+		return nil, nil, nil, false
+	}
+	var pa [][]*mAnn
+	var defs []bool
+	for j, p := range f.Params {
+		var as []*mAnn
+		if j < len(pick.Params) {
+			as = convertAll(pick.Params[j])
+		}
+		pa = append(pa, as)
+		defs = append(defs, p.Default)
+	}
+	return f, pa, defs, assisted
 }
 
 // contributions writes what a class contributing to a scope adds to the
@@ -1065,7 +1249,7 @@ func (m *metroAnalysis) memberInjectionSite(c *Checker, d *syntax.ClassDecl) {
 // multibindingSite reports, as Metro's MultibindsChecker, the members
 // of class d that are @IntoSet, @IntoMap or @ElementsIntoSet, or that the
 // interop options make so, as Guice's @ProvidesIntoSet, but neither
-// @Provides nor @Binds.
+// @Provides nor @Binds, and its private @Provides properties.
 func (m *metroAnalysis) multibindingSite(c *Checker, d *syntax.ClassDecl) {
 	for _, md := range d.Members {
 		var as []syntax.Annotation
@@ -1082,6 +1266,12 @@ func (m *metroAnalysis) multibindingSite(c *Checker, d *syntax.ClassDecl) {
 			continue
 		}
 		anns := c.fromSource(as, d.Sym)
+		if pd, ok := md.(*syntax.PropDecl); ok && pd.Visibility == syntax.Private && m.findRole(anns, rProvides) != nil {
+			// Metro's BindingContainerCallableChecker, but for its option
+			// enable-private-provider-properties, which kc refuses.
+			m.errorf(c, modPos(pd.Written, "private", pd.P), "", "`@Provides` properties cannot be private yet.")
+			continue
+		}
 		if m.findRole(anns, rIntoSet) == nil && m.findRole(anns, rIntoMap) == nil && m.findRole(anns, rElementsIntoSet) == nil ||
 			m.findRole(anns, rProvides) != nil || m.findRole(anns, rBinds) != nil {
 			continue
