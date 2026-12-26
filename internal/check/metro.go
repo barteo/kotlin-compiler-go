@@ -130,6 +130,18 @@ func PlanMetro(files []*syntax.File, lib *Library, features langfeat.Set) (*Metr
 	if err := m.options(lib.MetroOptions); err != nil {
 		return nil, []*syntax.Error{{Msg: "kc: " + err.Error(), Feature: "metro"}}
 	}
+	if pre := lib.MetroPlan; pre != nil {
+		// MetroAssistedFactories', which the files declare already, and
+		// the checked files need too.
+		for name, srcs := range pre.members {
+			m.plan.members[name] = append(m.plan.members[name], srcs...)
+		}
+		for name, sites := range pre.factoryDefaults {
+			for _, st := range sites {
+				m.plan.factoryDefaults = appendSite(m.plan.factoryDefaults, name, st)
+			}
+		}
+	}
 	m.run()
 	if m.generateFactories {
 		m.plan.pluginData = m.facts.encode()
@@ -197,6 +209,8 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 		case key == "enable-private-provider-properties":
 			// Metro's Gradle plugin turns it on for Kotlin 2.4.20 and later.
 			m.privateProviderProps = strings.TrimSpace(v) == "true"
+		case key == "generate-assisted-factories":
+			// Read by MetroAssistedFactories.
 		case key == "generate-factories":
 			// kc's own option.
 			switch strings.TrimSpace(v) {
@@ -382,7 +396,6 @@ func (c *Checker) metroInsert() {
 				continue
 			}
 			name := outer + cd.Name
-			visit(cd.Members, name+"$")
 			for _, src := range plan.supers[name] {
 				ref, err := parseType(c.file.Path, cd.P, src)
 				if err != nil {
@@ -406,6 +419,9 @@ func (c *Checker) metroInsert() {
 				seesPrivate(members)
 				cd.Members = append(cd.Members, members...)
 			}
+			// After the class's own, whose classes, as a generated
+			// assisted factory, may get members too.
+			visit(cd.Members, name+"$")
 		}
 	}
 	visit(c.file.Decls, prefix)
