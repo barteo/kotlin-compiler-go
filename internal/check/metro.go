@@ -65,6 +65,11 @@ type MetroPlan struct {
 	// factoryDefaults are, by the internal name of a class whose
 	// factories copy default values, where the class declares them.
 	factoryDefaults map[string][]mDefaultSite
+	// topLevel are the Kotlin declarations to add to files, by path: the
+	// holders of contribution providers (see metrocontribprov.go), with
+	// topDefaults, the default values they copy.
+	topLevel    map[string][]string
+	topDefaults map[string][]mDefaultSite
 	// blockDefaults are, by the internal name of a graph whose static
 	// creator copies default values of its factory function, the internal
 	// names of the classes that declare them, by parameter, or "" (see
@@ -131,7 +136,7 @@ func PlanMetro(files []*syntax.File, lib *Library, features langfeat.Set) (*Metr
 		return nil, []*syntax.Error{{Msg: "kc: " + err.Error(), Feature: "metro"}}
 	}
 	if pre := lib.MetroPlan; pre != nil {
-		// MetroAssistedFactories', which the files declare already, and
+		// MetroPrePlan's, which the files declare already, and
 		// the checked files need too.
 		for name, srcs := range pre.members {
 			m.plan.members[name] = append(m.plan.members[name], srcs...)
@@ -139,6 +144,17 @@ func PlanMetro(files []*syntax.File, lib *Library, features langfeat.Set) (*Metr
 		for name, sites := range pre.factoryDefaults {
 			for _, st := range sites {
 				m.plan.factoryDefaults = appendSite(m.plan.factoryDefaults, name, st)
+			}
+		}
+		for path, srcs := range pre.topLevel {
+			if m.plan.topLevel == nil {
+				m.plan.topLevel = map[string][]string{}
+			}
+			m.plan.topLevel[path] = append(m.plan.topLevel[path], srcs...)
+		}
+		for path, sites := range pre.topDefaults {
+			for _, st := range sites {
+				m.plan.topDefaults = appendSite(m.plan.topDefaults, path, st)
 			}
 		}
 	}
@@ -219,8 +235,10 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			}
 		case key == "enable-kclass-to-class-interop":
 			m.kclassInterop = strings.TrimSpace(v) == "true"
+		case key == "generate-contribution-providers":
+			m.contributionProviders = strings.TrimSpace(v) == "true"
 		case key == "generate-assisted-factories":
-			// Read by MetroAssistedFactories.
+			// Read by MetroPrePlan.
 		case key == "generate-factories":
 			// kc's own option.
 			switch strings.TrimSpace(v) {
@@ -229,10 +247,6 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			case "false", "":
 			default:
 				return fmt.Errorf("option generate-factories=%s is not true or false", v)
-			}
-		case key == "optional-binding-behavior":
-			if v != "DEFAULT" && v != "" {
-				return fmt.Errorf("Metro option %s=%s is not supported", key, v)
 			}
 		case key == "companion-mode":
 			// Metro reads companion-object and COMPANION_OBJECT alike.
@@ -398,6 +412,31 @@ func (c *Checker) metroInsert() {
 	if c.file.Package != "" {
 		prefix = strings.ReplaceAll(c.file.Package, ".", "/") + "/"
 	}
+	// The file's classes, by internal name, whose default values the
+	// plan's declarations copy.
+	classes := map[string]*syntax.ClassDecl{}
+	var index func(decls []syntax.Decl, outer string)
+	index = func(decls []syntax.Decl, outer string) {
+		for _, d := range decls {
+			if cd, ok := d.(*syntax.ClassDecl); ok {
+				classes[outer+cd.Name] = cd
+				index(cd.Members, outer+cd.Name+"$")
+			}
+		}
+	}
+	index(c.file.Decls, prefix)
+	if srcs := plan.topLevel[c.file.Path]; len(srcs) > 0 {
+		decls, err := parseMembers(c.file.Path, syntax.Pos{Line: 1, Col: 1}, strings.Join(srcs, "\n"))
+		if err != nil {
+			c.errorf(syntax.Pos{Line: 1, Col: 1}, "", "metro: %v\n%s", err, strings.Join(srcs, "\n"))
+		} else {
+			if sites := plan.topDefaults[c.file.Path]; sites != nil {
+				metroFactoryDefaults(nil, decls, sites, classes)
+			}
+			seesPrivate(decls)
+			c.file.Decls = append(c.file.Decls, decls...)
+		}
+	}
 	var visit func(decls []syntax.Decl, outer string)
 	visit = func(decls []syntax.Decl, outer string) {
 		for _, d := range decls {
@@ -424,7 +463,7 @@ func (c *Checker) metroInsert() {
 					c.metroBlockDefaults(members, owners, prefix)
 				}
 				if sites := plan.factoryDefaults[name]; sites != nil {
-					metroFactoryDefaults(cd, members, sites)
+					metroFactoryDefaults(cd, members, sites, classes)
 				}
 				seesPrivate(members)
 				cd.Members = append(cd.Members, members...)

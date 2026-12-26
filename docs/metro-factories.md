@@ -85,6 +85,14 @@ Metro's compiler jar, under `dev/zacsweers/metro/compiler/proto`.
    interface that Metro writes, `@MetroContribution(scope = ...)
    interface MetroContributionTo... : Contributed`, which Metro's graphs
    extend to get its `@Provides`.
+   With `generate-contribution-providers`, a contributed class's
+   holder, `<Class>Contributions` with an object `To<Scope>` per scope,
+   is a binding container like any other: its `@Provides` get factories,
+   `Provide<Class>As<Type>MetroFactory`, and the object gets the nested
+   interface, which Metro's graphs extend, with `@Origin` of the class
+   for `replaces` and `excludes`. The class itself gets no factory, as
+   in Metro, so a `kotlinc` graph that requests it reports
+   `[Metro/MissingBinding]`.
 4. **The graph's own code stays as it is.** `Impl` keeps calling
    declarations directly. Factories are only for Metro's graphs in other
    modules, so `kc`'s output is unchanged apart from the extra classes.
@@ -104,7 +112,8 @@ Metro's compiler jar, under `dev/zacsweers/metro/compiler/proto`.
    for the declarations in the table. `TestMetroAssistedFactories` does
    the same for assisted injection, and compares the public methods,
    fields and the annotations Metro reads of the classes that kc and
-   Metro write.
+   Metro write. `TestMetroContributionProviders` runs contribution
+   providers in a module and across modules, in both directions.
 
 What `kc` doesn't write a factory for, and so what a `kotlinc` graph
 can't use from a `kc` module, is listed in

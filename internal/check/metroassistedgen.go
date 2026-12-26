@@ -9,38 +9,56 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 )
 
-// MetroAssistedFactories returns, with Metro's option
-// generate-assisted-factories, the plan that adds the assisted factories
-// Metro generates (AssistedFactoryFirGenerator): to each class with an
-// assisted-injected constructor that has no nested class named Factory,
-// the nested
-//
-//	@AssistedFactory fun interface Factory { fun create(<assisted parameters>): Owner }
-//
-// whose parameters keep their @Assisted annotations, with their
-// identifiers, and their default values; with those, it is an interface,
-// as Kotlin's source can't give a fun interface's function any. The program can name it, so it
-// is declared before PlanMetro resolves the program's signatures: the
-// files, parsed again, are planned with it as Library.MetroPlan, and the
-// plan PlanMetro returns keeps it. It returns nil if there is none to add.
-func MetroAssistedFactories(files []*syntax.File, lib *Library, features langfeat.Set) *MetroPlan {
-	if strings.TrimSpace(lib.MetroOptions["generate-assisted-factories"]) != "true" {
+// MetroPrePlan returns the plan of the declarations that Metro generates
+// and the program can name, which are declared before PlanMetro resolves
+// the program's signatures: the files, parsed again, are planned with it
+// as Library.MetroPlan, and the plan PlanMetro returns keeps it. They are
+// the assisted factories of generate-assisted-factories (see
+// planAssistedFactories) and the contribution providers of
+// generate-contribution-providers (see planContributionProviders). It
+// returns nil if neither option is on; otherwise a plan, maybe empty, as
+// resolving the files' signatures changed them: they must be parsed
+// again.
+func MetroPrePlan(files []*syntax.File, lib *Library, features langfeat.Set) *MetroPlan {
+	assisted := strings.TrimSpace(lib.MetroOptions["generate-assisted-factories"]) == "true"
+	providers := strings.TrimSpace(lib.MetroOptions["generate-contribution-providers"]) == "true"
+	if !assisted && !providers {
 		return nil
 	}
+	plan := &MetroPlan{members: map[string][]string{}}
 	u, checkers, err := signatures(context.Background(), files, lib, nil, Options{Features: features})
 	if err != nil {
-		return nil
+		return plan
 	}
 	for _, c := range checkers {
 		c.allAnnotations()
 	}
 	m := newMetroAnalysis(u, checkers)
 	if m.options(lib.MetroOptions) != nil {
-		return nil // PlanMetro reports it
+		return plan // PlanMetro reports it
 	}
-	plan := &MetroPlan{members: map[string][]string{}}
+	if assisted {
+		m.planAssistedFactories(plan)
+	}
+	if providers {
+		m.planContributionProviders(plan)
+	}
+	return plan
+}
+
+// planAssistedFactories adds, with Metro's option generate-assisted-factories,
+// the assisted factories Metro generates (AssistedFactoryFirGenerator):
+// to each class with an assisted-injected constructor that has no nested
+// class named Factory, the nested
+//
+//	@AssistedFactory fun interface Factory { fun create(<assisted parameters>): Owner }
+//
+// whose parameters keep their @Assisted annotations, with their
+// identifiers, and their default values; with those, it is an interface,
+// as Kotlin's source can't give a fun interface's function any.
+func (m *metroAnalysis) planAssistedFactories(plan *MetroPlan) {
 	n := 0
-	for _, c := range checkers {
+	for _, c := range m.checkers {
 		for _, d := range c.classes {
 			cls := d.Sym
 			if cls == nil || cls.Local || cls.Inner || cls.Interface || len(cls.TypeParams) > 0 || hasNested(d, "Factory") {
@@ -111,10 +129,6 @@ func MetroAssistedFactories(files []*syntax.File, lib *Library, features langfea
 				strings.ReplaceAll(mAssistedFactory, "/", "."), kind, strings.Join(params, ", "), metroClassName(cls)))
 		}
 	}
-	if len(plan.members) == 0 {
-		return nil
-	}
-	return plan
 }
 
 func appendSite(m map[string][]mDefaultSite, owner string, st mDefaultSite) map[string][]mDefaultSite {

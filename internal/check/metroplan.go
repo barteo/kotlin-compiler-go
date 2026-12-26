@@ -315,6 +315,10 @@ type metroAnalysis struct {
 	// keyed by java.lang.Class are keyed by KClass, and converted where a
 	// map keyed by Class is requested.
 	kclassInterop bool
+	// contributionProviders is generate-contribution-providers: a
+	// contributed binding is a @Provides function of an object nested
+	// in a class <Impl>Contributions, which constructs the class.
+	contributionProviders bool
 	// roles are the annotations and types of each role.
 	roles *mRoles
 
@@ -1217,11 +1221,23 @@ func (m *metroAnalysis) contributions(c *Checker, d *syntax.ClassDecl) {
 	scopes := map[string]bool{}
 	byScope := map[string][]string{}
 	var order []string
+	providers := m.usesProviderPath(cls)
+	if providers {
+		// MetroPrePlan wrote its contribution providers, or couldn't,
+		// which it reports here.
+		n := 0
+		if _, _, err := m.providerHolder(c, d, &n); err != nil {
+			m.unsupported(c, d.P, "%v", err)
+		}
+	}
 	for _, a := range anns {
 		switch a.cls {
 		case mContributesTo, mContributesBinding, mContributesIntoSet, mContributesIntoMap:
 		default:
 			continue
+		}
+		if providers && a.cls != mContributesTo {
+			continue // its contribution providers' (see metrocontribprov.go)
 		}
 		scope := a.args["scope"].class
 		if scope == "" {

@@ -301,7 +301,43 @@ func (gr *mGraph) add(b *mBinding) {
 // addElem adds an element to a multibinding of the graph.
 func (gr *mGraph) addElem(mu *mMulti, e *mElem) {
 	e.b.owner = gr
+	if c := gr.contributor; c != nil && e.mapKeyID != "" && e.b.from == "" {
+		// A contribution provider's map entry, with its class's
+		// @ContributesIntoMap's priority.
+		e.b.from, e.b.priority = c.Name, math.MinInt32
+		if a := find(gr.m.annsOf(c), mContributesIntoMap); a != nil {
+			e.b.priority = gr.m.contributionPriority(a)
+		}
+	}
 	mu.elems = append(mu.elems, e)
+}
+
+// prioritized returns a map multibinding's entries without the contributed
+// ones of a key that another contributed entry of the key has a higher
+// priority than, as Metro's computeLowerPriorityContributions: only where
+// a contribution has a priority.
+func prioritized(elems []*mElem) []*mElem {
+	explicit := false
+	high := map[string]int64{}
+	for _, e := range elems {
+		if e.b.from == "" {
+			continue
+		}
+		explicit = explicit || e.b.priority != math.MinInt32
+		if p, ok := high[e.mapKeyID]; !ok || e.b.priority > p {
+			high[e.mapKeyID] = e.b.priority
+		}
+	}
+	if !explicit {
+		return elems
+	}
+	var out []*mElem
+	for _, e := range elems {
+		if e.b.from == "" || e.b.priority >= high[e.mapKeyID] {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // multi returns the multibinding of a key, which it creates.
@@ -477,6 +513,24 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 						replaced[r] = true
 					}
 					contribs = append(contribs, contrib{cc, ca})
+					if o := m.findRole(m.annsOf(cc), rOrigin); o != nil && o.args["context"].str == providerOrigin {
+						// A contribution provider, which replaces what the
+						// contributions of its class do, as Metro's.
+						var oas []*mAnn
+						if oc := m.class(o.args["value"].class); oc != nil {
+							oas = m.annsOf(oc)
+						}
+						for _, oa := range oas {
+							switch oa.cls {
+							case mContributesBinding, mContributesIntoSet, mContributesIntoMap:
+								if oa.args["scope"].class == scope {
+									for _, r := range oa.args["replaces"].classes() {
+										replaced[r] = true
+									}
+								}
+							}
+						}
+					}
 				}
 			}
 		}
@@ -500,6 +554,9 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 				supers = append(supers, ct.cls)
 			}
 		default:
+			if isSource(ct.cls) && m.usesProviderPath(ct.cls) {
+				continue // its contribution providers'
+			}
 			if err := gr.contributedBinding(ct.cls, ct.ann); err != nil {
 				gr.unsupported("%v", err)
 				return false
@@ -585,7 +642,13 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 		for _, inc := range m.findRole(m.annsOf(k), rBindingContainer).argClasses("includes") {
 			addContainer(m.class(inc), "")
 		}
+		if o := m.findRole(m.annsOf(k), rOrigin); o != nil && o.args["context"].str == providerOrigin {
+			// A contribution provider's bindings are its class's
+			// contributions, with their priorities.
+			gr.contributor = m.class(o.args["value"].class)
+		}
 		gr.container(k)
+		gr.contributor = nil
 	}
 	gr.addDynamic()
 	gr.factory, gr.create, gr.accessors, gr.optionals = factory, create, accessors, optionals
@@ -2000,6 +2063,10 @@ func (gr *mGraph) resolve(r *mReq) *mBinding {
 			}
 		}
 	}
+	if m.hiddenImpl(cls) {
+		// generate-contribution-providers binds only what it contributes.
+		return nil
+	}
 	ctor, pa, defs, assisted := m.ctorOf(cls)
 	if ctor == nil {
 		if cls.Object && m.findRole(anns, rInject) != nil {
@@ -2474,7 +2541,7 @@ func (gr *mGraph) multiFun(mu *mMulti, vwrap []mWrap) string {
 		}
 		seen := map[string]bool{}
 		var entries []string
-		for _, e := range mu.elems {
+		for _, e := range prioritized(mu.elems) {
 			if seen[e.mapKeyID] {
 				gr.errorf("[Metro/DuplicateMapKeys] multibinding %s has more than one entry for key %s", mu.key, e.mapKey)
 				return ""

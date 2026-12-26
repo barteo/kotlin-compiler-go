@@ -1245,9 +1245,9 @@ func planMetro(files []*syntax.File, srcs []string, frontend string, lib *check.
 		})
 		return again
 	}
-	if pre := check.MetroAssistedFactories(files, lib, features); pre != nil {
-		// The assisted factories that Metro generates, which the
-		// program may name, are declared before it is planned.
+	if pre := check.MetroPrePlan(files, lib, features); pre != nil {
+		// The declarations that Metro generates and the program may
+		// name are declared before it is planned.
 		files = reparse()
 		lib.MetroPlan = pre
 	}

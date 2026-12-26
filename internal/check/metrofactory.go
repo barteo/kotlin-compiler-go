@@ -166,6 +166,9 @@ type mDefaultSite struct {
 	n    int
 	idx  int
 	ph   string // the placeholder that the default value replaces
+	// of is the internal name of the class whose constructor, p or s,
+	// declares the default value, if not the class that gets the members.
+	of string
 }
 
 // factoryParam returns the factory parameter of a declared parameter
@@ -537,7 +540,8 @@ func (m *metroAnalysis) hasInjectedMembers(s *types.ClassSym) bool {
 func (m *metroAnalysis) injectedFactory(c *Checker, d *syntax.ClassDecl, injected []mInjected) {
 	cls := d.Sym
 	ctor, pa, _, assistedCtor := m.ctorOf(cls)
-	if ctor == nil || cls.Abstract || cls.Interface || cls.Object {
+	if ctor == nil || cls.Abstract || cls.Interface || cls.Object || m.usesProviderPath(cls) {
+		// A class behind contribution providers has none, as Metro's.
 		return
 	}
 	var ps []mParam
@@ -975,25 +979,36 @@ func (p mParam) providerDefaultSrc(recv string, before []mParam) string {
 // metroFactoryDefaults puts in the place of the placeholders of default
 // values in a class's members, which its factories are, the default
 // values that the class, cd, declares at sites.
-func metroFactoryDefaults(cd *syntax.ClassDecl, members []syntax.Decl, sites []mDefaultSite) {
+func metroFactoryDefaults(cd *syntax.ClassDecl, members []syntax.Decl, sites []mDefaultSite, classes map[string]*syntax.ClassDecl) {
 	var funs []*syntax.FunDecl
-	var ctors []*syntax.SecondaryCtor
 	collect := func(md syntax.Decl) {
-		switch md := md.(type) {
-		case *syntax.FunDecl:
+		if md, ok := md.(*syntax.FunDecl); ok {
 			funs = append(funs, md)
-		case *syntax.SecondaryCtor:
-			ctors = append(ctors, md)
 		}
 	}
-	for _, md := range cd.Members {
-		collect(md)
-	}
-	for _, b := range companionBlocks(cd) {
-		blockMembers(b, collect)
+	if cd != nil {
+		for _, md := range cd.Members {
+			collect(md)
+		}
+		for _, b := range companionBlocks(cd) {
+			blockMembers(b, collect)
+		}
 	}
 	byPH := map[string]syntax.Expr{}
 	for _, st := range sites {
+		cd := cd
+		if st.of != "" {
+			cd = classes[st.of]
+		}
+		if cd == nil {
+			continue
+		}
+		var ctors []*syntax.SecondaryCtor
+		for _, md := range cd.Members {
+			if sc, ok := md.(*syntax.SecondaryCtor); ok {
+				ctors = append(ctors, sc)
+			}
+		}
 		var ps []*syntax.Param
 		switch st.kind {
 		case 'p':
