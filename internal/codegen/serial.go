@@ -233,8 +233,9 @@ func (g *gen) serialCtor(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 		if st.Delegate != nil && strings.HasPrefix(st.Field, "$$delegate_") {
 			g.prefix = "_init_$lambda"
 			g.code.Local(cf.ALOAD, 0)
-			g.exprAs(st.Delegate, st.T)
-			g.code.FieldInsn(cf.PUTFIELD, cls.Name, st.Field, desc(st.T))
+			t := delegateType(st)
+			g.exprAs(st.Delegate, t)
+			g.code.FieldInsn(cf.PUTFIELD, cls.Name, st.Field, desc(t))
 		}
 	}
 	g.line(cd.P)

@@ -1458,13 +1458,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   higher version, string concatenation with `StringConcatFactory` from
   9 on, and `PermittedSubclasses` attributes from 17 on, as `kotlinc`
   writes them.
-- A call of the `length` or `get` of a class that implements
-  `CharSequence`, or of the `size` of one that implements a collection
-  type, calls its `getLength()`, `get(int)` or `getSize()`, where
-  `kotlinc`'s calls the bridge of the Java name, `length()`, `charAt(int)`
-  or `size()`. A class that delegates to a `$$delegate_0` field calls the
-  delegate's members through the interface, where `kotlinc`'s field has
-  the delegate's type, whose members it calls.
 - With `-Xassertions=jvm`, the assertions of an interface's bodies, of
   a suspend lambda, of an object expression and of a copy of an inline
   function call `desiredAssertionStatus()` each time, where `kotlinc`

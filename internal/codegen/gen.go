@@ -1717,7 +1717,13 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 	}
 	for _, st := range cd.Supers {
 		if st.Delegate != nil && strings.HasPrefix(st.Field, "$$delegate_") {
-			c.AddField(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, st.Field, desc(st.T))
+			t := delegateType(st)
+			c.AddField(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, st.Field, desc(t))
+			var w sigWriter
+			w.member(typedPart(t, nil), desc(t), inResult)
+			if s := w.String(); s != desc(t) {
+				c.LastField().SetSignature(s)
+			}
 		}
 	}
 	inClinit := initsInOuter(cd)
@@ -2127,20 +2133,91 @@ func (g *gen) loadDelegate(st *syntax.SuperType) {
 		return
 	}
 	g.code.Local(cf.ALOAD, 0)
-	fd, field := desc(st.T), st.Field
-	p := g.owner.Prop(st.Field)
-	if p != nil && !strings.HasPrefix(st.Field, "$$") {
-		fd, field = desc(p.Type), p.FieldName()
-	} else {
-		p = nil
+	t, field := delegateType(st), st.Field
+	if p := g.owner.Prop(st.Field); p != nil && !strings.HasPrefix(st.Field, "$$") {
+		t, field = p.Type, p.FieldName()
 	}
-	g.code.FieldInsn(cf.GETFIELD, g.owner.Name, field, fd)
+	g.code.FieldInsn(cf.GETFIELD, g.owner.Name, field, desc(t))
 	switch {
-	case p != nil && types.Unboxed(p.Type):
-		g.boxValue(p.Type) // a val property of a value class
-	case p != nil && types.HeldAs(p.Type).IsPrimitive():
-		g.box(p.Type) // a val property of a primitive type, Comparable
+	case types.Unboxed(t):
+		g.boxValue(t) // a value class's value
+	case types.HeldAs(t).IsPrimitive():
+		g.box(t) // a primitive, Comparable
 	}
+}
+
+// delegateSym returns the class of the delegate of st that
+// delegateClass names, or nil.
+func (g *gen) delegateSym(st *syntax.SuperType, value bool) *types.ClassSym {
+	var t types.Type
+	switch {
+	case value:
+		t = g.owner.Underlying.Type
+	case st == nil:
+		return nil
+	case !strings.HasPrefix(st.Field, "$$"):
+		p := g.owner.Prop(st.Field)
+		if p == nil {
+			return nil
+		}
+		t = p.Type
+	default:
+		t = delegateType(st)
+	}
+	if t = t.NonNull(); t.K == types.Class {
+		return t.C
+	}
+	return nil
+}
+
+// overrideOn returns the JVM name and descriptor of the method of a
+// Kotlin class cls, or of its Kotlin superclasses, that overrides target,
+// whose method has descriptor td: one of the same descriptor, or with td
+// among its bridges.
+func overrideOn(cls *types.ClassSym, target *types.FunSym, td string) (string, string, bool) {
+	if cls == nil || cls.Java != nil {
+		return "", "", false
+	}
+	key := target.JVM() + td
+	var name, d string
+	cls.Supertypes(func(c *types.ClassSym) bool {
+		if c.Java != nil || c.Interface {
+			return true
+		}
+		for _, m := range c.Methods[target.Name] {
+			if m.Static || m.Ext != target.Ext || m.Private {
+				continue
+			}
+			md := funDesc(m)
+			if m.JVM()+md == key || slices.Contains(m.Bridges, key) {
+				name, d = m.JVM(), md
+				return false
+			}
+		}
+		return true
+	})
+	return name, d, name != ""
+}
+
+// delegateType returns the type of the field $$delegate_N of class
+// delegation st: as kotlinc's, the delegate's, a class's, a type
+// parameter's or a primitive's, else the interface's.
+func delegateType(st *syntax.SuperType) types.Type {
+	if st.Delegate == nil {
+		return st.T
+	}
+	t := st.Delegate.Type()
+	switch t.K {
+	case types.Class, types.String, types.Any, types.TypeParam:
+	default:
+		if !t.IsPrimitive() {
+			return st.T
+		}
+	}
+	if t.IsIntersection() || t.IsUnion() || t.K == types.TypeParam && t.N {
+		return st.T
+	}
+	return t.NonNull()
 }
 
 // subclassNamed reports whether class c is or extends the class named
@@ -2172,6 +2249,8 @@ func (g *gen) delegateClass(st *syntax.SuperType, value bool, owner string) (str
 			return "", false
 		}
 		t = p.Type
+	case st != nil:
+		t = delegateType(st)
 	default:
 		return "", false
 	}
@@ -2278,12 +2357,24 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 	case c != "" && iface:
 		g.code.InvokeInterface(c, target.JVM(), td) // as kotlinc calls it, on the delegate's type
 	case c != "":
-		g.code.Invoke(cf.INVOKEVIRTUAL, c, target.JVM(), td) // String's charAt
+		// As kotlinc, on the delegate's class, its override's method:
+		// String's charAt, or a class's get(I)Ljava/lang/Integer;.
+		if n, od, ok := overrideOn(g.delegateSym(st, value), target, td); ok {
+			from := cf.DescParams(td)
+			if want := cf.DescParams(od); len(want) == len(from) && !slices.Equal(want, from) {
+				break // its parameters are other types: the interface's then
+			}
+			g.code.Invoke(cf.INVOKEVIRTUAL, c, n, od)
+			td = od
+			break
+		}
+		g.code.Invoke(cf.INVOKEVIRTUAL, c, target.JVM(), td)
 	default:
 		g.code.InvokeInterface(target.Owner.Name, target.JVM(), td)
 	}
 	ret, tret := cf.RetDesc(d), cf.RetDesc(td)
 	switch {
+	case ret == "V" && tret == "V":
 	case ret == "V" && (tret == "J" || tret == "D"):
 		g.code.Op(cf.POP2)
 	case ret == "V" && tret != "V":
@@ -2604,8 +2695,9 @@ func (g *gen) initializers(cd *syntax.ClassDecl) {
 	for _, st := range cd.Supers {
 		if st.Delegate != nil && strings.HasPrefix(st.Field, "$$delegate_") {
 			g.code.Local(cf.ALOAD, 0)
-			g.exprAs(st.Delegate, st.T)
-			g.code.FieldInsn(cf.PUTFIELD, cls.Name, st.Field, desc(st.T))
+			t := delegateType(st)
+			g.exprAs(st.Delegate, t)
+			g.code.FieldInsn(cf.PUTFIELD, cls.Name, st.Field, desc(t))
 		}
 	}
 	if !cls.FullValue {
@@ -3852,6 +3944,15 @@ func (g *gen) convertDesc(from, to string) {
 	case len(to) == 1: // a primitive, from its box or a supertype
 		t := types.Type{K: types.DescKind(to[0])}
 		if box := boxClass(t.K); from != "L"+box+";" {
+			if t.IsNumeric() && t.K != types.Char {
+				// As kotlinc's coercion, through Number: a bridge's
+				// Object, as contains(Object) of a List<Int>.
+				if from != "Ljava/lang/Number;" {
+					g.code.Checkcast("java/lang/Number")
+				}
+				g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/Number", types.PrimOf(t.K).Unbox, "()"+to)
+				return
+			}
 			g.code.Checkcast(box)
 		}
 		g.unbox(t)
@@ -4428,6 +4529,12 @@ func (g *gen) getProp(cls *types.ClassSym, p *types.VarSym) {
 	}
 	gd := composeGetterDesc(p, "()"+desc(types.GetterType(p)))
 	g.composeGetterRead(p)
+	if n, d, ok := specialProp(cls, p); ok && !p.Composable {
+		// Collection's size and the others: their Java names, as kotlinc's.
+		g.invokeVirtual(cls, n, d)
+		g.coerce(types.GetterType(p), p.Type)
+		return
+	}
 	switch {
 	case protectedProp(p, false) && g.protectedAccess(p.Owner, types.GetterJVM(p), gd):
 	case p.Getter != nil:

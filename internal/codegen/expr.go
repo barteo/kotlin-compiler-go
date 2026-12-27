@@ -1271,6 +1271,16 @@ func (g *gen) invokeJava(f *types.FunSym, rt types.Type) {
 	if f.Protected && !f.Static && g.protectedAccess(f.Owner, f.JVM(), d) {
 		return
 	}
+	if rt.K == types.Class && f.Owner != nil && f.Owner.External && !f.Composable {
+		if n, sd, ok := specialFun(rt.C, f); ok {
+			// A Kotlin library class's member that overrides
+			// Collection's size or the others, on a class of the
+			// program: its Java name, as kotlinc's.
+			g.invokeVirtual(rt.C, n, sd)
+			g.convertDesc(cf.RetDesc(sd), cf.RetDesc(d))
+			return
+		}
+	}
 	if rt.K == types.Class && rt.C.Interface {
 		g.code.InvokeInterface(rt.C.Name, f.JVM(), d)
 		return
@@ -1450,6 +1460,14 @@ func (g *gen) member(x *syntax.Member) {
 			}
 			g.boxReceiver(rt)
 			rt := g.boundReceiver(rt, x.Getter)
+			if f := x.Getter; rt.K == types.Class && f.Owner != nil && f.Owner.Java == nil && !f.Static && !f.Ext && !f.Composable {
+				if n, sd, ok := specialJVM(rt.C, x.Name, ""); ok {
+					// A Kotlin library class's size or the others, on a
+					// class of the program: the Java name, as kotlinc's.
+					g.invokeVirtual(rt.C, n, sd)
+					return
+				}
+			}
 			g.composeArgs(x.Getter, nil, nil)
 			g.invokeJava(x.Getter, rt)
 			if o := x.Getter.Owner; o != nil && o.KotlinAnnotation() {
@@ -2558,6 +2576,13 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			case mask.any():
 				g.invokeDefault(f, mask)
 			default:
+				if n, sd, ok := specialFun(cls, f); ok && !f.Composable && !protectedFun(f) {
+					// CharSequence's get and the others: their Java
+					// names, as kotlinc's.
+					g.invokeVirtual(cls, n, sd)
+					g.convertDesc(cf.RetDesc(sd), cf.RetDesc(d))
+					return
+				}
 				g.callMethod(f, cls, f.JVM(), d)
 			}
 		}

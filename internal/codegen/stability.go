@@ -332,7 +332,7 @@ func (in *stabInfer) ofClass(c *types.ClassSym, subst map[*types.TypeParamSym]*t
 	}
 	for _, st := range cd.Supers {
 		if st.Delegate != nil && strings.HasPrefix(st.Field, "$$") {
-			s = s.plus(in.ofType(st.T, subst)) // the field of the delegate, $$delegate_N
+			s = s.plus(in.ofType(delegateType(st), subst)) // the field of the delegate, $$delegate_N
 		}
 	}
 	if sup := c.Super; sup != nil && sup.Name != "java/lang/Object" {
