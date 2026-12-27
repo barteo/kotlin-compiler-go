@@ -445,11 +445,12 @@ func (t *classTable) load(cls *types.ClassSym) {
 		case info.Kotlin != nil:
 			cls.Targets = types.DefaultTargets // a Kotlin annotation class without @Target
 		default:
-			// A Java annotation class: without @Target, or with
-			// TYPE_USE, which Kotlin may apply to a declaration's type,
-			// kc doesn't check where it is written.
+			// A Java annotation class, without @Target of the targets
+			// kotlinc gives it (see types.JavaTargets). With TYPE_USE,
+			// which Kotlin may apply to a declaration's type, kc doesn't
+			// check where it is written.
 			cls.Targets = types.JavaTargets(info.JavaTargets)
-			known = known && info.JavaTargets != nil && cls.Targets&types.TargetType == 0
+			known = known && cls.Targets&types.TargetType == 0
 		}
 		if cls.Name == "java/lang/Deprecated" {
 			// kotlinc reads it as kotlin.Deprecated, which applies to
@@ -3449,6 +3450,7 @@ func (c *Checker) javaMethods(cls *types.ClassSym, name string) []*types.FunSym 
 	ms = c.intersectionDefaults(cls, ms)
 	ms = c.functionNOverrides(cls, ms)
 	ms = c.enhancedOverrides(cls, ms)
+	ms = c.kotlinEnhancedOverrides(ms)
 	ms = c.firstSuperParams(cls, ms)
 	cache.methods.Store(k, ms)
 	return ms
@@ -3651,8 +3653,8 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 		// The result's nullability, from the Java methods it overrides, as
 		// K2 selects it for a covariant position: not-null if one of them
 		// says so, else nullable if one does. Only an annotation's, not
-		// null-marked code's default nor the JDK's predefined nullability,
-		// which is only its own methods'.
+		// null-marked code's default; the JDK's predefined nullability and
+		// the Kotlin members' are kotlinEnhancedOverrides'.
 		var retNotNull, retNullable, retReadOnly, retWarnReadOnly bool
 		f.Owner.Supertypes(func(s *types.ClassSym) bool {
 			if s == f.Owner || !isJavaClass(s) {

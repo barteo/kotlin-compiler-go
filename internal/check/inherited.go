@@ -73,8 +73,10 @@ func (c *Checker) funGroupsOf(d *syntax.ClassDecl, jdk, lib bool) [][]*types.Fun
 					continue
 				}
 				_, ok := g.Decl.(*syntax.FunDecl)
-				// And a method of the program's Java sources.
-				java := s.External && isJavaClass(s) && c.u.ext.javaSource(s)
+				// And a method of the program's Java sources, or of a
+				// class-path Java class not the JDK's, whose conflicts
+				// K2 reports as a source's.
+				java := s.External && isJavaClass(s) && (c.u.ext.javaSource(s) || !jdkPackage(s.Name))
 				viaDelegate := slices.ContainsFunc(delegated, func(i *types.ClassSym) bool { return i.IsSubclassOf(s) })
 				// A built-in collection type's members are its Java class's.
 				add(g, !ok && !java || s.External && !java || viaDelegate, (isJavaClass(s) || s.Java != nil) && !java && !viaDelegate)
@@ -170,21 +172,45 @@ func sameJVMParams(gr []*types.FunSym, jdk bool) bool {
 	return true
 }
 
-// renamedJDK reports whether JDK method g is a member of another name, or
-// a property, in Kotlin: Collection's size() is the property size, and a
-// function size() of an interface isn't one member with it. As in
+// renamedJDK reports whether Java method g is a member of another name,
+// or a property, in Kotlin: Collection's size() is the property size, and
+// a function size() of an interface isn't one member with it. As in
 // kotlinc's mapped scopes (BuiltinSpecialProperties and
-// BuiltinMethodsWithDifferentJvmName), and the built-in types' members.
+// BuiltinMethodsWithDifferentJvmName), and the built-in types' members:
+// only of a class that is, or extends, the Java class that maps to the
+// built-in one, not another Java class's name() or size().
 func renamedJDK(g *types.FunSym) bool {
+	var bases []string
 	switch g.Name {
-	case "size", "keySet", "values", "entrySet", "length", "charAt", "name", "ordinal",
-		"intValue", "longValue", "shortValue", "byteValue", "floatValue", "doubleValue", "charValue", "booleanValue",
-		"getMessage", "getCause", "getLocalizedMessage", "getStackTrace":
-		return true
+	case "size":
+		bases = []string{"java/util/Collection", "java/util/Map", "kotlin/collections/Collection", "kotlin/collections/Map"}
+	case "keySet", "values", "entrySet":
+		bases = []string{"java/util/Map", "kotlin/collections/Map"}
+	case "length", "charAt":
+		bases = []string{"java/lang/CharSequence", "kotlin/CharSequence"}
+	case "name", "ordinal":
+		bases = []string{"java/lang/Enum", "kotlin/Enum"}
+	case "intValue", "longValue", "shortValue", "byteValue", "floatValue", "doubleValue", "charValue", "booleanValue":
+		bases = []string{"java/lang/Number", "kotlin/Number", "java/lang/Character", "java/lang/Boolean"}
+	case "getMessage", "getCause", "getLocalizedMessage", "getStackTrace":
+		bases = []string{"java/lang/Throwable", "kotlin/Throwable"}
 	case "remove":
-		return primitiveShape(jvmDesc(g)) == "I" // List's removeAt
+		if primitiveShape(jvmDesc(g)) != "I" { // List's removeAt
+			return false
+		}
+		bases = []string{"java/util/List", "kotlin/collections/List"}
+	default:
+		return false
 	}
-	return false
+	if g.Owner == nil {
+		return true
+	}
+	found := false
+	g.Owner.Supertypes(func(s *types.ClassSym) bool {
+		found = slices.Contains(bases, s.Name)
+		return !found
+	})
+	return found
 }
 
 // primitiveShape returns the parameters of method descriptor d as their

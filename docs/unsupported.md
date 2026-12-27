@@ -1261,19 +1261,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   is (`Enum.valueOf(d::class.myJava, s)` for `KClass<T & Any>.myJava:
   Class<T>` is an argument mismatch, KT-79864). Stored in a value, it
   reads as the projection.
-- A lambda's result chooses between overloads of the program's
-  functions only when one of them is marked
-  `@OverloadResolutionByLambdaReturnType`, as in K2, but between
-  library functions' whether or not they are: `kc` reads the mark from
-  class files only to choose the one candidate that isn't marked when
-  the lambda's result fits none, or fits several, none more specific
-  (`foo { c }` for a `C : A, B` is the unmarked `foo(() -> B)`), or is
-  an error (`seq.flatMap { it.length2 }` is the unmarked `flatMap`
-  taking an `Iterable`, whose `R` it can't infer). As in K2 without EagerLambdaAnalysis
-  (off in 2.5), the lambda is checked once, against the first
-  candidate's function type, so a first one returning `Unit` coerces
-  its result, and the variables of its input types stay fixed in the
-  candidate chosen, before an expected type. With
+- Where a lambda's result chooses between overloads, one of them
+  marked `@OverloadResolutionByLambdaReturnType`, as in K2 without
+  EagerLambdaAnalysis (off in 2.5), the lambda is checked once,
+  against the first candidate's function type, so a first one
+  returning `Unit` coerces its result, and the variables of its input
+  types stay fixed in the candidate chosen, before an expected type. With
   `-XXLanguage:+EagerLambdaAnalysis`, as in K2, every overloaded call
   with lambdas checks each one once, without an expected result, before
   the most specific candidate is chosen, and the mark is ignored. A
@@ -1304,10 +1297,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   class's own methods are mapped: one it inherits from a superclass
   that isn't a collection, as `remove(Object)` of
   `class A extends AImpl implements List<String>`, keeps Java's.
-- K2's predefined nullability of JDK members is applied to the members
-  of the classes it names, not to their overrides in other classes:
-  `Map`'s `compute` takes a function that may return null, `HashMap`'s
-  keeps Java's platform types.
 - A Java class's `@kotlin.jvm.PurelyImplements` is honoured only when it
   names one of Kotlin's collection types (`MutableList`, `Set`, `Map`
   and the others), the only ones K2's JDK classes (`ArrayList`,
@@ -1361,9 +1350,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   K2 rejects `n2<String>(null)` for a `<T extends @Nullable Object> void
   n2(T)`, and `val h: HC<String> = HC(null)` for a class `HC<T extends
   @Nullable Object>` whose constructor takes a `T`, which `kc` compiles.
-- Of Java members, only those of the program's Java sources count
-  toward an inherited member that must be overridden because it has
-  several implementations; a class-path Java class's do not.
 - Java sources compiled with the program see the member classes a
   Kotlin class inherits through any of its supertypes. An inner class
   inherited through a supertype with type arguments, as
@@ -1394,10 +1380,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   value is, or holds, an annotation of the program's own Kotlin code
   (`default @K(x = 1)`) or a class literal of a class that `kc` doesn't
   find.
-- Where annotations are written isn't checked for Java annotations
-  without `@Target` or from Java sources, nor whether they repeat on a
-  property or with a use-site target, nor, for any annotation, for
-  use-site targets on expressions other than `@all:`, nor across a typealias's expansion
+- Where annotations are written isn't checked for whether they repeat
+  on a property or with a use-site target, nor for use-site targets on
+  expressions other than `@all:`, nor across a typealias's expansion
   (`@A T` where `typealias T = @A Int`).
 - A few diagnostics `kc` reports as the `kotlinc` command line does,
   where Kotlin's diagnostics tests expect otherwise:

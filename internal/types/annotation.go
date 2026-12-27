@@ -62,7 +62,9 @@ func KotlinTargets(names []string) Targets {
 // entries, as Kotlin applies Java annotations; all declarations for none.
 func JavaTargets(names []string) Targets {
 	if names == nil {
-		return DefaultTargets | TargetAnnotationClass | TargetTypeParameter
+		// Without @Target: as kotlinc has it, a Kotlin annotation class's
+		// default targets, an annotation class's and an expression's.
+		return DefaultTargets | TargetAnnotationClass | TargetExpression
 	}
 	var t Targets
 	for _, n := range names {

@@ -3563,7 +3563,7 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 			li = i
 		}
 	}
-	if li < 0 || !slices.ContainsFunc(match, func(cd *candidate) bool { return !sourceNotByLambdaResult(cd.f) }) {
+	if li < 0 || !slices.ContainsFunc(match, func(cd *candidate) bool { return markedByLambdaResult(cd.f) }) {
 		return nil
 	}
 	l := x.Args[li].(*syntax.Lambda)
@@ -3751,20 +3751,12 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 	return maximal[0]
 }
 
-// sourceNotByLambdaResult reports whether f is a function of the program
-// not marked @OverloadResolutionByLambdaReturnType. A lambda's result
-// chooses only between overloads one of which is marked: e {} for
-// e(block: () -> String) and e(block: () -> Unit) is ambiguous. A library
-// function's mark isn't read: those of the standard library that a
-// lambda's result chooses between are marked.
-func sourceNotByLambdaResult(f *types.FunSym) bool {
-	d, ok := f.Decl.(*syntax.FunDecl)
-	return ok && d.Find("", "OverloadResolutionByLambdaReturnType") == nil && d.Find("", "kotlin.OverloadResolutionByLambdaReturnType") == nil
-}
-
 // markedByLambdaResult reports whether f is marked
 // @OverloadResolutionByLambdaReturnType: in the program, or in its class
-// file, whose annotations a function of the class path keeps.
+// file, whose annotations a function of the class path keeps. A lambda's
+// result chooses only between overloads one of which is marked: e {} for
+// e(block: () -> String) and e(block: () -> Unit) is ambiguous, the
+// program's or a library's.
 func markedByLambdaResult(f *types.FunSym) bool {
 	if d, ok := f.Decl.(*syntax.FunDecl); ok {
 		return d.Find("", "OverloadResolutionByLambdaReturnType") != nil || d.Find("", "kotlin.OverloadResolutionByLambdaReturnType") != nil
