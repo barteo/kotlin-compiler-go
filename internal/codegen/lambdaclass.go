@@ -22,10 +22,20 @@ func (g *gen) classLambda(x *syntax.Lambda) bool {
 // interface, is an object of a class of its own that implements it
 // because of -Xsam-conversions=class, or because it is annotated
 // @JvmSerializableLambda, as kotlinc's (or has a SerialClass for
-// another reason: see samImpls).
+// another reason: see samImpls). With -Xsam-conversions=class, so is a
+// reference to a function converted to a Java interface (see samRefClass).
 func (g *gen) samClassLambda(x *syntax.Lambda) bool {
-	return (g.shared.opts.SAMClass || x.SerialClass != "") && x.SAM != nil && x.KFun == nil && x.KProp == nil && x.Ref == nil &&
-		!x.Suspend && !x.Composable && !x.Inline
+	return (g.shared.opts.SAMClass && (x.Ref == nil || samRefClass(x)) || x.SerialClass != "" && x.Ref == nil) &&
+		x.SAM != nil && x.KFun == nil && x.KProp == nil && !x.Suspend && !x.Composable && !x.Inline
+}
+
+// samRefClass reports whether lambda x is a reference to a function or
+// constructor converted to a Java interface, rather than to a Kotlin fun
+// interface, whose class implements FunctionAdapter (see lambdaClass): a
+// class of its own with -Xsam-conversions=class, as kotlinc's, synthetic,
+// whose method calls the function.
+func samRefClass(x *syntax.Lambda) bool {
+	return x.Ref != nil && x.Ref.Prop == nil && x.SAM != nil && x.KFun == nil && x.KProp == nil
 }
 
 // classLambdaName returns the name of the class of lambda x, if
