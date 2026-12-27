@@ -2031,7 +2031,13 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		}
 		if hasDefaults(fd.Params) && !f.Composable {
 			// A composable function takes the masks itself.
-			g.defaults(fd, owner)
+			if cls.HasDefaultImpls() && f.Abstract {
+				// As kotlinc's: its name$default method is in DefaultImpls,
+				// where callers look for it, as for one with a body.
+				bodies = append(bodies, fd)
+			} else {
+				g.defaults(fd, owner)
+			}
 			g.overloads(fd, owner, access)
 		}
 		g.versionOverloads(fd, owner, access)

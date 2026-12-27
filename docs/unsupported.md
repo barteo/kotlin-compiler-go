@@ -1619,9 +1619,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `<T : Int, U : T>`, is the box in descriptors, as `T?` is. `kotlinc`
   uses the primitive (`int`), which holds no null: its code fails
   verification where one is passed.
-- With `-jvm-default=disable`, the `$default` method of an interface
-  function without a body is in the interface if none of the interface's
-  functions has a body; `kotlinc` puts it in `DefaultImpls`.
 - The annotations of a local function's type parameters aren't type
   annotations of its method, as `kotlinc` writes them. With
   `-Xemit-jvm-type-annotations`, only the types written in source get

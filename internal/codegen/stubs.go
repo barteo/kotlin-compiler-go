@@ -351,7 +351,8 @@ func (g *gen) propStubs(p *types.VarSym, comp *types.ClassSym) {
 // implsClass generates the DefaultImpls class of interface cd, compiled
 // without JVM default methods, as kotlinc writes it: the bodies of its
 // members, fds, as static methods that take the instance first, with
-// their $default methods and lambdas, and methods that call the bodies it
+// their $default methods and lambdas, the $default methods of its
+// abstract members of fds, and methods that call the bodies it
 // inherits from other interfaces' DefaultImpls.
 func (g *gen) implsClass(cd *syntax.ClassDecl, fds []*syntax.FunDecl) {
 	cls, iface := cd.Sym, g.cls
@@ -359,6 +360,10 @@ func (g *gen) implsClass(cd *syntax.ClassDecl, fds []*syntax.FunDecl) {
 	annotations := c.NumMethods() > 0
 	g.cls, g.implsThis = c, true
 	for _, fd := range fds {
+		if fd.Sym.Abstract {
+			g.defaults(fd, cls) // only its name$default method
+			continue
+		}
 		access := uint16(cf.AccPublic | cf.AccStatic)
 		if implsPrivate(fd.Sym) {
 			access = cf.AccPrivate | cf.AccStatic
