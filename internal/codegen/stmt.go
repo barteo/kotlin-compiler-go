@@ -891,12 +891,12 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 			owner, t := x.Static.Name, x.T
 			return lvalue{t: t, prepare: func() {},
 				load: func() {
-					g.code.FieldInsn(cf.GETSTATIC, owner, f.Name, desc(f.Type))
+					g.code.FieldInsn(cf.GETSTATIC, owner, f.FieldName(), desc(f.Type))
 					g.coerce(f.Type, t)
 				},
 				store: func() {
 					g.coerce(t, f.Type)
-					g.code.FieldInsn(cf.PUTSTATIC, owner, f.Name, desc(f.Type))
+					g.code.FieldInsn(cf.PUTSTATIC, owner, f.FieldName(), desc(f.Type))
 				}}
 		}
 		if f, s := x.Getter, x.Setter; f != nil && f.Ext && s != nil {

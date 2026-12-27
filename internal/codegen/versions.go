@@ -349,7 +349,7 @@ func (g *gen) copyVersionOverloads(cd *syntax.ClassDecl, f *types.FunSym, props 
 		g.code.AllocLocal(self)
 		g.copyDefaults(kept, func(j int) {
 			g.code.Local(cf.ALOAD, 0)
-			g.code.FieldInsn(cf.GETFIELD, cls.Name, keptProps[j].Name, desc(types.FieldType(keptProps[j])))
+			g.code.FieldInsn(cf.GETFIELD, cls.Name, keptProps[j].FieldName(), desc(types.FieldType(keptProps[j])))
 		})
 		g.code.Invoke(cf.INVOKEVIRTUAL, cls.Name, f.JVM(), wd)
 		g.code.Op(cf.ARETURN)

@@ -1450,10 +1450,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `kc` inlines an inline function from source, a serializable lambda in
   it gets a class of the caller's, as other classes there do, where
   `kotlinc` uses the function's own.
-- A property reference converted to a fun interface
-  (`FunInterface(String::length)`) is a lambda, so two of the same
-  property aren't equal, where `kotlinc`'s object is a `FunctionAdapter`
-  that compares them.
 - A reference to a declaration with context parameters
   (`-Xcallable-references-to-contextual`) passes its context arguments
   to its superclass's constructor, so `equals` and
@@ -1463,13 +1459,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - A `when` in an inline function of the program, which `kc` copies from
   source, maps enum entries in the caller's `$WhenMappings`, not the
   function's class's, which `kotlinc`'s copied bytecode reads.
-- Where a companion's property has the name of a property of the outer
-  class, `kotlinc` renames the outer class's field (`x$1`) and moves the
-  companion's to the outer class, as it does other companion properties'
-  fields; `kc` keeps the companion's field in the companion, a
-  package-private instance field. The lambdas and local functions of an
-  interface companion's initializers and `init` blocks are static methods
-  of the interface.
+- The lambdas and local functions of an interface companion's
+  initializers and `init` blocks are static methods of the interface.
 - Class files for a `-jvm-target` above 1.8 are those for 1.8 with a
   higher version, string concatenation with `StringConcatFactory` from
   9 on, and `PermittedSubclasses` attributes from 17 on, as `kotlinc`
@@ -1590,11 +1581,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   keeps the library's SMAP and gets no `$i$a$` markers.
 - A copy keeps some locals that `kotlinc`'s doesn't, such as the
   arguments of omitted parameters, so state machines save them as well.
-- Metadata repeats declarations' annotations, as `kotlinc` 2.5 does
-  (`AnnotationsInMetadata`), but a few that `kotlinc` keeps in its class
-  files are missing from `kc`'s: a data class's `copy` and a value
-  class's constructor, `<init>` and `constructor-impl`, don't have the
-  constructor parameters' annotations.
 - Synthetic classes are named otherwise: `kotlinc` numbers every lambda
   of a function, `kc` only those that become classes, and `kc` copies
   an inline function's objects and continuations as its own classes
@@ -1619,9 +1605,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `<T : Int, U : T>`, is the box in descriptors, as `T?` is. `kotlinc`
   uses the primitive (`int`), which holds no null: its code fails
   verification where one is passed.
-- With `-jvm-default=disable`, the `$default` method of an interface
-  function without a body is in the interface if none of the interface's
-  functions has a body; `kotlinc` puts it in `DefaultImpls`.
 - The annotations of a local function's type parameters aren't type
   annotations of its method, as `kotlinc` writes them. With
   `-Xemit-jvm-type-annotations`, only the types written in source get

@@ -38,3 +38,12 @@ interface SubSub : Sub { fun Int.ext(): Int = this }
 class ExtImpl : Sub
 class ExtImpl2 : SubSub
 class ExtOwn : Sub { override fun String.ext(): Int = 0 }
+
+// Abstract members with default values: without JVM default methods their
+// name$default methods are in DefaultImpls, also where the interface has no
+// bodies.
+interface NoBodies { fun f(x: Int = 1, y: String = ""): String }
+interface SomeBodies {
+    fun g(x: Int = 2): Int
+    fun h(): Int = 3
+}

@@ -540,14 +540,14 @@ func (g *gen) loadRefRecv(pd *syntax.PropDecl) {
 	d := desc(types.FieldType(f.Sym))
 	switch {
 	case f.Sym.Kind == types.Global:
-		g.code.FieldInsn(cf.GETSTATIC, f.Sym.FieldClass(), f.Name, d)
+		g.code.FieldInsn(cf.GETSTATIC, f.Sym.FieldClass(), f.Sym.FieldName(), d)
 		return
 	case f.Sym.StaticField():
 		g.staticField(cf.GETSTATIC, f.Sym) // an object's
 		return
 	}
 	g.code.Local(cf.ALOAD, 0)
-	g.code.FieldInsn(cf.GETFIELD, g.owner.Name, f.Name, d)
+	g.code.FieldInsn(cf.GETFIELD, g.owner.Name, f.Sym.FieldName(), d)
 }
 
 // refDelegateName returns the name of the static method that makes the

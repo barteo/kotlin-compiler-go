@@ -1272,7 +1272,9 @@ func (c *Checker) checkRef1(x *syntax.Lambda, w lambdaWant) ([]types.Type, types
 				r.Bound, r.BoundExpr, r.Implied = nil, nil, false
 				want.noThis = true
 				return c.checkRef1(x, want)
-			} else if k != nil && !w.sam {
+			} else if k != nil {
+				// A reference converted to a fun interface is still a
+				// KProperty, which the interface's object wraps.
 				if mutable {
 					body := x.Body.Stmts[0].(*syntax.ExprStmt).X
 					t := body.Type()

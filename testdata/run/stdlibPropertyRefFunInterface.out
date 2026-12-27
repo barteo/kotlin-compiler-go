@@ -1,0 +1,25 @@
+unbound member: true true
+4
+unbound extension: true true
+6
+false
+bound var: true true
+false
+4
+bound equal receivers: true true
+false
+top-level var: true true
+6
+generic: true true
+11
+[x, y]
+nullable receiver: true true
+-1
+value class: true true
+Id(x=7)
+this: true true
+false
+9
+true
+property length (Kotlin reflection is not available)
+property n (Kotlin reflection is not available)
