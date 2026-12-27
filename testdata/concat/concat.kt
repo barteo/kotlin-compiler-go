@@ -17,7 +17,15 @@ class C { override fun toString() = "C" }
 class T2 {
     fun f() = "a" + toString() + this
     override fun toString() = "T2:" + super.toString().length
+    fun g() = "b${toString()}"
+    fun h() = run { "c" + toString() }
+    fun k() = listOf(1).map { "d" + toString() }
+    inner class In { fun f() = "e" + toString() }
 }
+object O2 { fun f() = "o" + toString() }
+open class P2 { fun f() = "p" + toString() }
+fun C.ext() = "x" + toString()
+fun withC(c: C) = with(c) { "w" + toString() }
 
 fun prims(i: Int, l: Long, b: Byte, c: Char, s: String, sn: String?, a: Any?, z: Boolean, d: Double, f: Float, sh: Short) =
     "i=$i l=$l b=$b c=$c s=$s sn=$sn a=$a z=$z d=$d f=$f sh=$sh"

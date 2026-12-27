@@ -1458,9 +1458,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   higher version, string concatenation with `StringConcatFactory` from
   9 on, and `PermittedSubclasses` attributes from 17 on, as `kotlinc`
   writes them.
-- In a string template or `+` chain, `toString()` called on an implicit
-  `this` is concatenated as the `String` it returns; `kotlinc`
-  concatenates `this`.
 - A call of the `length` or `get` of a class that implements
   `CharSequence`, or of the `size` of one that implements a collection
   type, calls its `getLength()`, `get(int)` or `getSize()`, where

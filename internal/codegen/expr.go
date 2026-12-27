@@ -2796,7 +2796,7 @@ func (g *gen) builtinMember(x *syntax.Call, rt types.Type) {
 		g.code.Invoke(cf.INVOKEVIRTUAL, str, "toCharArray", "()[C")
 	case types.StrPlus:
 		// s?.plus(x): the receiver, on the stack, and x's arguments.
-		g.concat(append([]concatItem{{t: rt}}, concatItems(x.Args[0])...), true)
+		g.concat(append([]concatItem{{t: rt}}, g.concatItems(x.Args[0])...), true)
 	case types.CharMethod:
 		m := types.CharMethods[x.Fun.(*syntax.Member).Name]
 		g.code.Invoke(cf.INVOKESTATIC, "java/lang/Character", m, "(C)"+desc(builtinRet(x)))
