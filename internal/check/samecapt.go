@@ -69,9 +69,8 @@ func readOf(a syntax.Expr) (syntax.Expr, types.Type, *types.ClassSym) {
 	return nil, types.Type{}, nil
 }
 
-// capturedType returns rt with its star and out projections replaced by
-// fresh type parameters, which stand for their captures, and whether it
-// had any.
+// capturedType returns rt with its projections replaced by fresh type
+// parameters, which stand for their captures, and whether it had any.
 func capturedType(rt types.Type) (types.Type, bool) {
 	if rt.K != types.Class || rt.A == nil {
 		return rt, false
@@ -79,7 +78,7 @@ func capturedType(rt types.Type) (types.Type, bool) {
 	args := slices.Clone(rt.A.List)
 	changed := false
 	for k, a := range args {
-		if a.V == types.Star || a.V == types.Out {
+		if a.V != types.Inv {
 			args[k] = types.Arg{T: types.ParamType(&types.TypeParamSym{Name: "Captured(" + a.String() + ")", Var: types.Inv})}
 			changed = true
 		}

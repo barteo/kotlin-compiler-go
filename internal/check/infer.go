@@ -1832,10 +1832,12 @@ func (s *system) fix(tv *tvar) {
 		}
 	}
 	// A variable with only upper constraints is their intersection with
-	// its declared bounds, as K2 infers it. kc has no intersection types:
-	// it takes a bound below the constraints, and otherwise keeps them,
-	// empty or not: S of fun <S : Out<B>> for Foo<in S> and a Foo<K> of
-	// K : Out<L> is K & Out<B>.
+	// its declared bounds, as K2 infers it: a bound below the constraints
+	// is the value, and one that isn't is intersected with them, empty or
+	// not. A bound or constraint that isn't intersectable, a generic type
+	// of the code's type parameters (S of fun <S : Out<B>> for Foo<in S>
+	// and a Foo<K> of K : Out<L>, K2's K & Out<B>), leaves the
+	// constraints' type.
 	upperOnly := len(lowers) == 0 && len(tv.lits) == 0 && len(uppers) > 0
 	suspendLowers := false
 	if sus, ok := s.suspendLambdaLowers(tv, lowers, uppers); ok {
@@ -1866,8 +1868,14 @@ func (s *system) fix(tv *tvar) {
 				// Reported as out of the bound, below.
 			default:
 				// K2 infers the intersection, of which kotlinc only warns
-				// if it is empty, as T of fun <T : Foo> foo(): T? for a
-				// Bar? is Foo & Bar; kc keeps the constraints'.
+				// if it is empty (see noteEmptyIntersection): T of fun
+				// <T : Foo> foo(): T? for a Bar? is a Foo & Bar, the
+				// bound first, whose members a lambda taking a T sees.
+				if intersectableOrParam(b) && intersectableOrParam(val) {
+					if r := c.intersect([]types.Type{b, val}); r.K != types.Invalid {
+						val = r
+					}
+				}
 				inBounds[i] = true
 			}
 		}

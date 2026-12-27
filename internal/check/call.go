@@ -6341,11 +6341,12 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 	if c.unstableFits(a, from, want) {
 		return
 	}
-	if (want.K == types.Nothing && !want.N || want.K == types.Null && want.P) && c.sameCaptureArg(x, cl, i) {
+	if (want.K == types.Nothing && !want.N || want.K == types.Null && want.P || !c.subtype(from, want)) && c.sameCaptureArg(x, cl, i) {
 		// A read of the projection the parameter's Nothing stands for,
 		// from the same stable receiver: one capture to K2. A Java
 		// method's T!, Nothing! there, too: c.setSimple(c.getSimple())
-		// of a Container<*>.
+		// of a Container<*>. So is that of an in projection, whose
+		// reads are Any?: b.set(b.get()) of a Box<in Int>.
 		return
 	}
 	if c.sameCaptureTypeArg(x, cl, i, from, want) {

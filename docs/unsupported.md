@@ -1100,7 +1100,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   primitive type and an unrelated interface (`Int & A`, `Box<T> & A`), or of such an intersection to another (`C & A & B`),
   smart casts of a value of a type parameter's type to a class
   type, a primitive type, a value class, `String` or another type parameter
-  (`String & T`, `Int & T`, `T & R`), identity or safe equality of two
+  (`String & T`, `Int & T`, `T & R`), and of such an intersection to
+  another class or interface (`String & A & T` after `x is String &&
+  x is A`), identity or safe equality of two
   generic class types or a cast of one to the other (`Box<T> & Box<A>`),
   an `is` check or cast of one to a subclass of another instance
   (`B & A<T>` for a `B : A<Int>`) or to a third instance of the class
@@ -1109,11 +1111,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   supertype (`C & MyList<E>` for a `C : MyList<String>`), and
   incomparable upper bounds of a variable. Other smart casts are to the
   target type alone. A member called on an intersection whose
-  components are instances of one class has the return type of the one
-  it's taken from, where K2 intersects them: after `b as Box<Int>` of a
-  `Box<String>`, `b.get()` is an `Int`, not `String & Int`. So has a
-  generic member, or one whose results are type parameters, of
-  components of different classes. A call on an
+  components are instances of one class has the intersection of its
+  results through each, as in K2 (`b.get()` after `b as Box<Int>` of a
+  `Box<String>` is a `String & Int`), but a generic member has the
+  result of the component it's taken from, as has a member whose
+  results are type parameters, of components of different classes. A
+  call on an
   intersection takes the first component with a member of the name
   whose parameters take its arguments (of those without parameters, the
   one with the most specific result, a Kotlin one over a Java method's
@@ -1122,13 +1125,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   components are different instances of one class, inference forks
   over them as K2 does, taking the first whose constraint system holds,
   but only over the call's own constraints, not its value's use, and
-  with the cast's type first. A variable whose upper constraints don't meet its declared
-  bounds, as `T` of `fun <T : Foo> foo(): T?` for a `Bar?`, is inferred
-  from the constraints alone, where Kotlin infers `Foo & Bar`. A local
-  variable whose inferred type is an intersection, as
-  `val v = if (b) 1 else ""`, has the intersection's first type (here
-  `Comparable`) in the local variable table, where kotlinc's has
-  `Object`; declarations are approximated as kotlinc's are.
+  with the cast's type first.
 - A generic candidate of an inner level of scope that doesn't apply once
   its type variables are inferred, out of its bounds or into an empty
   intersection (`INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING`),
@@ -1210,7 +1207,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `l.add(l[0])` of a `MutableList<*>`, `b.put(b.take())`, a Java
   method's `r.set(r.get())` of an `AtomicReference<*>`, and
   `encodeToString(sv.serializer, sv.value)` for a callee's own type
-  parameter). Not a value stored in a local first, nor one read through
+  parameter); so does a value read through an `in` projection of the
+  same stable receiver, whose type is the projection's upper bound
+  (`b.set(b.get())` of a `Box<in Int>`). Not a value stored in a local first, nor one read through
   `!!`, an `if` or a scope function's result, most of which K2 rejects
   too, as it approximates the capture. A function value passed
   for such a parameter can't return the capture, and a

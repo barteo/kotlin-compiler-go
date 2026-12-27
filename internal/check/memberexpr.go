@@ -1247,6 +1247,14 @@ func (c *Checker) intersectionProp(xt, rt types.Type, p *types.VarSym, t types.T
 		}
 		ts = append(ts, u)
 	}
+	return c.intersectResults(ts)
+}
+
+// intersectResults returns the intersection of ts, the types a member has
+// through each instance of its class in an intersection, ts[0] the one it
+// was resolved through, or ts[0] if there is no other.
+func (c *Checker) intersectResults(ts []types.Type) types.Type {
+	t := ts[0]
 	if len(ts) == 1 || t.HasVars() {
 		return t
 	}

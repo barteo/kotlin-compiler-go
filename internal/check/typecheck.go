@@ -964,9 +964,14 @@ func (c *Checker) narrowedIntersection(cur, t types.Type) (types.Type, bool) {
 	if a.IsIntersection() && (b.K == types.Class && intersectableCast(b) && !b.C.Func || finalBuiltin(b)) && !c.subtype(b, a) {
 		// A further smart cast of an intersection adds to it: b of a
 		// class B that is an A and a C is a C & A & B. Each component
-		// must be intersectable with the target.
+		// must be intersectable with the target, but a type
+		// parameter's, which stays: x of T is a String & T after x is
+		// String, and a String & A & T after x is A, as K2 has it.
 		ensureClass(b)
 		for _, u := range a.Param().Bounds {
+			if u.K == types.TypeParam && !u.IsIntersection() {
+				continue
+			}
 			if !(u.K == types.Class && intersectableCast(u) || finalBuiltin(u)) {
 				return types.InvalidType, false
 			}
@@ -974,7 +979,7 @@ func (c *Checker) narrowedIntersection(cur, t types.Type) (types.Type, bool) {
 				continue
 			}
 			ensureClass(u)
-			if !isInterface(u) && !isInterface(b) && !c.subtype(b, u) {
+			if !isInterface(u) && !isInterface(b) && !c.subtype(b, u) && !c.disjointClasses(u, b) {
 				return types.InvalidType, false
 			}
 		}

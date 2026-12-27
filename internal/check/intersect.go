@@ -189,6 +189,8 @@ func (c *Checker) intersectionResult(x *syntax.Call, t types.Type) types.Type {
 		return t
 	}
 	null := fn.Safe && types.MayBeNull(fn.X.Type())
+	declared := t
+	t = c.sameClassResult(fn.X.Type(), x.Sym, t, null)
 	r := c.componentsResult(fn.X.Type(), x.Sym.Owner, t, func(b types.Type, cls *types.ClassSym) (types.Type, bool) {
 		var found *types.FunSym
 		for _, f := range c.javaMethods(cls, fn.Name) {
@@ -215,10 +217,59 @@ func (c *Checker) intersectionResult(x *syntax.Call, t types.Type) types.Type {
 		}
 		return u, true
 	})
-	if needsCast(t, r) {
-		x.CastFrom = t
+	if needsCast(declared, r) {
+		x.CastFrom = declared
 	}
 	return r
+}
+
+// sameClassResult returns the type of a call of member f, of type t, on a
+// receiver of intersection type xt whose components are several
+// instances of f's class: the intersection of f's results through each,
+// as K2's intersection scope has it, b.get() of a Box<String> & Box<Int>
+// being a String & Int (the other instance of a cast, b as Box<Int>).
+func (c *Checker) sameClassResult(xt types.Type, f *types.FunSym, t types.Type, null bool) types.Type {
+	xt = xt.Flex().NonNull()
+	if !xt.IsIntersection() || !f.Ret.HasParams() {
+		return t
+	}
+	ts := []types.Type{t}
+	seen := false
+	for _, o := range xt.Param().Bounds {
+		if o = o.NonNull(); o.K != types.Class || o.A == nil {
+			continue
+		}
+		if _, ok := c.asSuper(o, f.Owner); !ok {
+			continue
+		}
+		u := c.memberSubst(o, f.Owner).Apply(f.Ret)
+		if u.K == types.Invalid || u.HasVars() {
+			return t
+		}
+		if null {
+			u = u.Nullable()
+		}
+		if u == t && !seen {
+			seen = true
+			continue
+		}
+		ts = append(ts, u)
+	}
+	if !seen {
+		return t
+	}
+	if !slices.ContainsFunc(ts, func(u types.Type) bool { return !u.P }) {
+		// Of Java members, a flexible intersection: cast(obj) of a
+		// Class<T> & Class<B> is a (T & B)!, still usable as a T.
+		for i, u := range ts {
+			ts[i] = u.NonNull()
+		}
+		if r := c.intersectResults(ts); r.IsIntersection() {
+			return r.Platform()
+		}
+		return t
+	}
+	return c.intersectResults(ts)
 }
 
 // componentsResult intersects t, the type of a member that owner
