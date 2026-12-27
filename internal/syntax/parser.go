@@ -78,6 +78,9 @@ type parser struct {
 	// locals is set once a local function, a local class or an object
 	// expression is parsed (see File.NoLocals).
 	locals bool
+	// localMods is set once a local type alias, or a local variable with
+	// modifiers, is parsed (see File.NoLocalMods).
+	localMods bool
 	// typeAnnotation is set while parseType reads a type's annotations,
 	// whose arguments may follow a space, as kotlinc has it (see
 	// annotation).
@@ -124,6 +127,8 @@ func Parse(path, src string) (f *File, errs []*Error) {
 	f.SuppressInvisible = p.suppressInvisible
 	f.NoIntroducedAt = !p.introducedAt
 	f.NoLocals = !p.locals
+	f.NoContract = !strings.Contains(src, "contract")
+	f.NoLocalMods = !p.localMods
 	f.SuppressShadowed = p.suppressShadowed
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
@@ -151,6 +156,8 @@ func ParseAll(path, src string) (*File, []*Error) {
 	f.SuppressInvisible = p.suppressInvisible
 	f.NoIntroducedAt = !p.introducedAt
 	f.NoLocals = !p.locals
+	f.NoContract = !strings.Contains(src, "contract")
+	f.NoLocalMods = !p.localMods
 	f.SuppressShadowed = p.suppressShadowed
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
@@ -3109,6 +3116,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 				return p.localClass(p.modifiers())
 			case TYPEALIAS:
 				// companion typealias, which the checker reports.
+				p.localMods = true
 				return &LocalTypeAlias{Decl: p.parseTypeAlias(p.modifiers())}
 			case VAL, VAR:
 				// lateinit var x: T, or annotations and modifiers that
@@ -3118,6 +3126,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 				if vs, ok := s.(*VarStmt); ok {
 					vs.Lateinit, vs.LateinitP = m.Lateinit, t.Pos
 					vs.Mods = m.Written
+					p.localMods = p.localMods || len(m.Written) > 0
 				}
 				p.annotate(s, m.Annotations)
 				return s
@@ -3128,6 +3137,7 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 	case TYPEALIAS:
 		// A local typealias, which the checker reports without
 		// LocalTypeAliases.
+		p.localMods = true
 		return &LocalTypeAlias{Decl: p.parseTypeAlias(Modifiers{})}
 	case OBJECT:
 		if p.toks[p.i+1].Kind == IDENT {
@@ -3963,6 +3973,7 @@ func (p *parser) stringLit(t Token) Expr {
 			s.Parts = append(s.Parts, TmplPart{X: x})
 		}()
 		p.locals = p.locals || sub.locals
+		p.localMods = p.localMods || sub.localMods
 		p.introducedAt = p.introducedAt || sub.introducedAt
 	}
 	return s

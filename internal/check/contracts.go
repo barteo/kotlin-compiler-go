@@ -80,6 +80,9 @@ func (c *Checker) misplacedContracts(body *syntax.Block, exprBody syntax.Expr, i
 // contractsIn reports the contract { } calls in code n, in a local
 // declaration if local.
 func (c *Checker) contractsIn(n any, imported, local bool) {
+	if c.file.NoContract {
+		return // no call of the file is named contract
+	}
 	members := func(d *syntax.ClassDecl) {
 		for _, m := range d.Members {
 			switch m := m.(type) {

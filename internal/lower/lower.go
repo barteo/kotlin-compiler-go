@@ -135,9 +135,10 @@ type lowerer struct {
 
 	suppressInvisible, suppressShadowed, suppressDSL bool
 
-	// introducedAt and locals mirror the parser's flags of the same
-	// names (see syntax.File.NoIntroducedAt and NoLocals).
-	introducedAt, locals bool
+	// introducedAt, locals and localMods mirror the parser's flags of
+	// the same names (see syntax.File.NoIntroducedAt, NoLocals and
+	// NoLocalMods).
+	introducedAt, locals, localMods bool
 
 	// noTrailing is set while lowering where a brace after an expression
 	// isn't a trailing lambda for kc: a delegate in a class header.
@@ -264,6 +265,8 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 	f.SuppressDSL = l.suppressDSL
 	f.NoIntroducedAt = !l.introducedAt
 	f.NoLocals = !l.locals
+	f.NoLocalMods = !l.localMods
+	f.NoContract = !strings.Contains(l.src, "contract")
 	f.Annotated = l.annotated
 	f.PropTypeArgs = l.propTypeArgs
 	f.PropTypeArgLists = l.propTypeArgLists

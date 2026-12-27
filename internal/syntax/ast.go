@@ -135,6 +135,17 @@ type File struct {
 	// CompanionStatics is set by the checker on a file that declares
 	// companion blocks or companion extensions.
 	CompanionStatics bool
+	// LocalDelegates is set by the checker on a file with local delegated
+	// properties, val x by d in a body, whose metadata code generation
+	// looks for in such a file only.
+	LocalDelegates bool
+	// NoLocalMods is set on a file that Parse found no local type alias
+	// in, and no local variable with modifiers: with NoLocals, its code
+	// declares nothing whose modifiers are to check.
+	NoLocalMods bool
+	// NoContract is set on a file that Parse found the name contract
+	// nowhere in: it has no contract { } for the checker to look for.
+	NoContract bool
 	// Anon are the classes of the file's object expressions, which the
 	// checker adds.
 	Anon []*ClassDecl
