@@ -960,7 +960,7 @@ func (c *Checker) hasFunProp(t types.Type, name string, x *syntax.Call) bool {
 	if cls == nil {
 		return false
 	}
-	if cls.External {
+	if cls.External && !c.kotlinPropOfJava(cls, name) {
 		// A library's: transformEach(ctx, values) in an object
 		// expression in an extension of clikt's OptionWithValues.
 		if len(c.javaMethods(cls, name)) > 0 || !c.hasProp(cls, name) {
@@ -975,7 +975,9 @@ func (c *Checker) hasFunProp(t types.Type, name string, x *syntax.Call) bool {
 		return false
 	}
 	ensureVar(p)
-	return c.invokableWith(p.Type, x)
+	// Of the receiver's type: value() of a C : G<(Int) -> String>(), for
+	// G's val value: T.
+	return c.invokableWith(c.memberSubst(t, p.Owner).Apply(p.Type), x)
 }
 
 // invokableWith reports whether a value of type t may be invoked with a
@@ -1721,7 +1723,9 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 	if _, t, ok := c.scope.lookup(name); ok {
 		return t, t.Flex().IsExtFunc()
 	}
-	prop := func(p *types.VarSym) (types.Type, bool) {
+	// The property's type is of rt, its receiver's: value of a C :
+	// G<String.(Int) -> Int>, for G's val value: T.
+	prop := func(p *types.VarSym, rt types.Type) (types.Type, bool) {
 		d, _ := p.Decl.(*syntax.PropDecl)
 		if p.InProgress {
 			// Being inferred, as aliases in val aliases =
@@ -1741,7 +1745,8 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 		if p.RanIntoCycle && d != nil && d.Type == nil && d.Field == nil {
 			c.orderDependent = p
 		}
-		return p.Type, p.Type.Flex().IsExtFunc()
+		t := c.memberSubst(rt, p.Owner).Apply(p.Type)
+		return t, t.Flex().IsExtFunc()
 	}
 	// The implicit receivers of lambdas and extensions come first: 5.foo()
 	// in with(a) { ... } calls a's foo: Int.() -> Int.
@@ -1751,7 +1756,7 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 		}
 		if cls := c.classOf(c.recvs[i].sym.Type); cls != nil && !cls.External {
 			if p := c.userProp(cls, name); p != nil {
-				return prop(p)
+				return prop(p, c.recvs[i].sym.Type)
 			}
 		}
 	}
@@ -1764,7 +1769,7 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 	}
 	if cls := c.ownCls(); cls != nil {
 		if p := c.userProp(cls, name); p != nil {
-			return prop(p)
+			return prop(p, cls.This())
 		}
 	}
 	for i := len(c.recvs) - 1; i >= 0; i-- {
@@ -1773,7 +1778,7 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 		}
 		if cls := c.classOf(c.recvs[i].sym.Type); cls != nil && !cls.External {
 			if p := c.userProp(cls, name); p != nil {
-				return prop(p)
+				return prop(p, c.recvs[i].sym.Type)
 			}
 		}
 	}

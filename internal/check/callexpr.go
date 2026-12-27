@@ -1075,7 +1075,7 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 	switch {
 	case nullExts != nil:
 		t = c.resolve(x, nullExts, want, sink)
-	case cls != nil && !cls.External:
+	case cls != nil && (!cls.External || c.kotlinPropOfJava(cls, fn.Name)):
 		if x.Operator && c.objectOperator(fn.X, cls, fn.Name) {
 			c.errorf(x.P, "NOT_FUNCTION_AS_OPERATOR", "object '%s' cannot be used as operator", fn.Name)
 			c.args(x, nil)
@@ -1437,6 +1437,15 @@ func (c *Checker) importShadowed(name string, x *syntax.Call) []*types.FunSym {
 		}
 	}
 	return fs
+}
+
+// kotlinPropOfJava reports whether Java class cls inherits a property
+// named name from one of the program's Kotlin classes, J().f(x) of a Java
+// J extends K for a K with a val f: (Int) -> String, which a call invokes
+// as on K.
+func (c *Checker) kotlinPropOfJava(cls *types.ClassSym, name string) bool {
+	p := c.userProp(cls, name)
+	return p != nil && p.Owner != nil && !p.Owner.External
 }
 
 // invokeFits reports whether a property's value may be invoked with a
