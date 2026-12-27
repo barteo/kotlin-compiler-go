@@ -828,7 +828,21 @@ func (c *Checker) quietly(f func()) {
 	f()
 }
 
-// typeArgsQuietly resolves type arguments tas.
+// tentatively calls f, which checks code, and keeps what it reports
+// if f returns true. If not, it drops it as quietly does: which is the
+// same as checking quietly only without a recorder, as one is told what
+// f checks.
+func (c *Checker) tentatively(f func() bool) (kept bool) {
+	nerrs, nwarns, nobjs := len(c.errs), len(c.warns), len(c.argObjects)
+	warned := maps.Clone(c.warned)
+	defer func() {
+		if !kept {
+			c.errs, c.warns, c.warned, c.argObjects = c.errs[:nerrs], c.warns[:nwarns], warned, c.argObjects[:nobjs]
+		}
+	}()
+	return f()
+}
+
 func (c *Checker) typeArgsQuietly(tas []*syntax.TypeArg) []types.Arg {
 	out := make([]types.Arg, len(tas))
 	c.quietly(func() {
