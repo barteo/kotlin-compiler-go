@@ -348,7 +348,18 @@ parts:
   and returns the lambda's own types, which the call site's instantiated
   type boxes, and takes `this` among the captures where the body first
   uses it (`Lambda.ThisAt`); an object's lambdas read its instance
-  rather than capture it. Without the standard library, function types
+  rather than capture it. A reference's method is named after its
+  function (`main$foo`). A lambda, reference or function value converted
+  to an interface that extends `java.io.Serializable` is an
+  `altMetafactory` call site with `FLAG_SERIALIZABLE`, and the class that
+  holds it gets `kotlinc`'s (and `javac`'s) `$deserializeLambda$`, which
+  looks the site up by its method's name and signature and makes the
+  object again from the captured values (`codegen/serialsam.go`).
+  With `-Xlambdas=class`, `-Xsam-conversions=class` or
+  `@JvmSerializableLambda`, a lambda or reference is a class of its own
+  instead (`codegen/lambdaclass.go`), whose method for a generic
+  interface takes the instantiated types and has an erased bridge.
+  Without the standard library, function types
   are `kc/jvm/functions/FunctionN` interfaces written to the output
   directory.
 - **Value classes** (`internal/types/value.go`, `codegen/value.go`) are

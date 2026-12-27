@@ -65,7 +65,7 @@ func (g *gen) loadFrame(x *syntax.Lambda) { g.loadFrameIn(x, false) }
 // kotlinc's, which doesn't capture an object's (see objectFrame).
 func (g *gen) thisAt(x *syntax.Lambda, indy bool) int {
 	switch {
-	case !x.This || indy && g.objectFrame():
+	case !x.This || indy && g.objectFrame() || g.shared.objLambdas[x]:
 		return -1
 	case indy:
 		return min(x.ThisAt, len(x.Captures))
@@ -398,8 +398,8 @@ func (g *gen) kpropSAM(x *syntax.Lambda) *syntax.Lambda {
 		return nil // which binds its context arguments
 	}
 	iface := x.T.NonNull().C
-	if iface == nil || !iface.Fun || g.indySAM(iface) {
-		return nil
+	if iface == nil || !iface.Fun && !g.shared.opts.SAMClass || g.indySAM(iface) {
+		return nil // a Java interface's is a call site unless -Xsam-conversions=class, as kotlinc's
 	}
 	var params []types.Type
 	for _, p := range x.ParamSyms() {
@@ -429,8 +429,22 @@ func serialLambda(x *syntax.Lambda) bool {
 
 func (g *gen) indyLambda(x *syntax.Lambda) {
 	key := g.cls.Name + "." + g.prefix
-	name := g.prefix + "$" + strconv.Itoa(g.shared.count[key])
-	g.shared.count[key]++
+	var name string
+	if f := refFunName(x); f != "" {
+		// A function reference's method is named after the function, as
+		// kotlinc names it: f$foo, then f$foo$N, of the lambdas' count,
+		// if that is taken.
+		name = strings.TrimSuffix(g.prefix, "$lambda") + "$" + f
+		used := "\x00ref:" + g.cls.Name + "." + name
+		if g.shared.count[used] > 0 {
+			name += "$" + strconv.Itoa(g.shared.count[key])
+			g.shared.count[key]++
+		}
+		g.shared.count[used]++
+	} else {
+		name = g.prefix + "$" + strconv.Itoa(g.shared.count[key])
+		g.shared.count[key]++
+	}
 	wrap := g.composeLambdaWrap(x)
 	method, samDesc, implDesc, instDesc := g.lambdaMethod(x, name)
 
@@ -443,13 +457,65 @@ func (g *gen) indyLambda(x *syntax.Lambda) {
 		// interface.
 		impl = p.InterfaceMethod(g.cls.Name, name, implDesc)
 	}
-	bsm := p.Bootstrap(
-		p.MethodHandle(cf.RefInvokeStatic, p.Method("java/lang/invoke/LambdaMetafactory", "metafactory", metafactory)),
-		p.MethodType(samDesc),
-		p.MethodHandle(cf.RefInvokeStatic, impl),
-		p.MethodType(instDesc))
+	var bsm uint16
+	if x.SAM != nil && serializableSAM(x.T.NonNull().C) {
+		bsm = g.serialBootstrap(samDesc, impl, instDesc)
+		g.addSerialSite(serialSite{iface: x.T.NonNull().C.Name, samName: method, samDesc: samDesc,
+			impl: name, implDesc: implDesc, captures: g.frameCaptures(x), bsm: bsm, line: g.lineOf(x.Pos())})
+	} else {
+		bsm = p.Bootstrap(
+			p.MethodHandle(cf.RefInvokeStatic, p.Method("java/lang/invoke/LambdaMetafactory", "metafactory", metafactory)),
+			p.MethodType(samDesc),
+			p.MethodHandle(cf.RefInvokeStatic, impl),
+			p.MethodType(instDesc))
+	}
 	g.code.InvokeDynamic(bsm, method, site)
 	wrap()
+}
+
+// refFunName returns the name of the function that reference x calls,
+// which names its method, or "" if x isn't a reference to a function by
+// its name: a lambda, or a reference to a constructor or a property.
+func refFunName(x *syntax.Lambda) string {
+	call := refCall(x)
+	if call == nil || call.Ctor != nil || call.Sym == nil || call.Sym.Name != x.Ref.Name {
+		return ""
+	}
+	return x.Ref.Name
+}
+
+// refCall returns the call of the function that reference x names, the
+// first of its body, or nil if it isn't a function's reference.
+func refCall(x *syntax.Lambda) *syntax.Call {
+	if x.Ref == nil || x.Ref.Prop != nil || x.KProp != nil || x.Body == nil {
+		return nil
+	}
+	var call *syntax.Call
+	syntax.Inspect(x.Body, func(n any) bool {
+		if c, ok := n.(*syntax.Call); ok && call == nil {
+			call = c
+		}
+		return call == nil
+	})
+	return call
+}
+
+// frameCaptures describes the values that the invokedynamic call site of
+// lambda x captures, in the order of frameDescIn, for a serializable
+// site's $deserializeLambda$.
+func (g *gen) frameCaptures(x *syntax.Lambda) []serialCapture {
+	var cs []serialCapture
+	g.eachFrame(x, true, func() {
+		cs = append(cs, serialCaptureOf("L"+g.thisClass().Name+";", types.Type{K: types.Invalid}))
+	}, func(v *types.VarSym) {
+		d := storageDesc(v)
+		if d == desc(v.Type) {
+			cs = append(cs, serialCaptureOf(d, v.Type))
+		} else {
+			cs = append(cs, serialCaptureOf(d, types.Type{K: types.Invalid}))
+		}
+	})
+	return cs
 }
 
 // samImpls reports whether lambda x is converted to a fun interface that
@@ -827,12 +893,13 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	// the function, and FunctionAdapter by a FunctionReference to it, as
 	// kotlinc's: two of the same function are equal.
 	adapted := x.KFun != nil && x.SAM != nil
+	synthetic := adapted || samRefClass(x)
 	access := uint16(cf.AccPublic)
-	if adapted {
+	if synthetic {
 		access = cf.AccSynthetic
 	}
 	private := (serial || samImpls(x) || g.samClassLambda(x)) && (!g.publicInline || g.inPrivateClass())
-	if private && !adapted {
+	if private && !synthetic {
 		access = 0 // as kotlinc's
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
@@ -864,6 +931,18 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 			in, out = tin, tout
 		}
 	}
+	// A generic interface's lambda or reference, as kotlinc's: the
+	// class's method takes the instantiated types, and a bridge with the
+	// interface method's erased descriptor calls it.
+	typedSAM := false
+	if x.SAM != nil {
+		if tin, tout, ok := samOwnTypes(x, in, out); ok {
+			if d := descOf(tin, tout); d != samDesc {
+				bridge, samDesc, typedSAM = samDesc, d, true
+				in, out = tin, tout
+			}
+		}
+	}
 	if adapted {
 		c.Interfaces = append(c.Interfaces, adapter)
 	}
@@ -873,27 +952,41 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	if x.KFun != nil && x.Suspend {
 		c.Interfaces = append(c.Interfaces, "kotlin/coroutines/jvm/internal/SuspendFunction")
 	}
+	if x.This && x.KFun == nil && x.KProp == nil && x.Ref == nil && g.objectFrame() {
+		// An object's lambda reads the object's instance rather than
+		// capture it, as kotlinc's (see objectFrame).
+		if g.shared.objLambdas == nil {
+			g.shared.objLambdas = map[*syntax.Lambda]bool{}
+		}
+		g.shared.objLambdas[x] = true
+		defer delete(g.shared.objLambdas, x) // for this class: a copy elsewhere may capture it
+	}
+	capThis := x.This && !g.shared.objLambdas[x]
 	owner := ""
-	if x.This {
+	if capThis {
 		owner = "L" + g.thisClass().Name + ";"
 		c.AddField(cf.AccFinal|cf.AccSynthetic, "this$0", owner)
 	}
 	for _, v := range x.Captures {
-		c.AddField(cf.AccFinal|cf.AccSynthetic, lambdaField(v), storageDesc(v))
+		c.AddField(cf.AccFinal|cf.AccSynthetic, lambdaCaptureField(x, v), storageDesc(v))
 	}
-	single := !x.This && len(x.Captures) == 0
+	single := !capThis && len(x.Captures) == 0
 
 	// The constructor takes the captures, in the order of frameDesc.
 	ctor := "(" + g.frameDesc(x) + ")V"
 	code := c.NewMethod(access&cf.AccPublic, "<init>", ctor)
-	c.LastMethod().NameParams(frameParams(x)...)
+	params := frameParams(x)
+	if x.This && !capThis {
+		params = params[1:]
+	}
+	c.LastMethod().NameParams(params...)
 	if s := methodSig(nil, g.frameParts(x), sigPart{t: types.UnitType}, ctor, 0, inParam); s != "" && x.KFun == nil && kprop == nil {
 		// As kotlinc's: the captures' types.
 		c.LastMethod().SetSignature(s)
 	}
 	code.AllocLocal(self)
 	thisSlot := -1
-	if x.This {
+	if capThis {
 		slot := code.AllocLocal(owner)
 		thisSlot = slot
 		code.Local(cf.ALOAD, 0)
@@ -907,7 +1000,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		slots[v] = slot
 		code.Local(cf.ALOAD, 0)
 		code.Local(loadOpOf(storageDesc(v)), slot)
-		code.FieldInsn(cf.PUTFIELD, name, lambdaField(v), storageDesc(v))
+		code.FieldInsn(cf.PUTFIELD, name, lambdaCaptureField(x, v), storageDesc(v))
 		if (kprop != nil && kprop.Bound || x.KFun != nil) && v == x.Ref.Bound {
 			bound = slot
 		}
@@ -959,12 +1052,16 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		// of SOURCE retention, isn't written.
 		writeAnnotations(methodAdder(c.LastMethod()), g.file.Annotated[x], all)
 	}
-	if plain {
+	if plain || typedSAM {
 		parts := make([]sigPart, len(in))
 		for i, t := range in {
 			parts[i] = sigPart{t: t}
 		}
-		if s := methodSig(nil, parts, sigPart{t: x.Ret}, samDesc, 0, inParam); s != "" {
+		ret := x.Ret
+		if typedSAM {
+			ret = out
+		}
+		if s := methodSig(nil, parts, sigPart{t: ret}, samDesc, 0, inParam); s != "" {
 			c.LastMethod().SetSignature(s)
 		}
 	}
@@ -985,7 +1082,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	}
 	if adapted {
 		ag := &gen{file: g.file, cls: c, owner: g.owner, shared: g.shared, noLines: 1}
-		ag.funAdapter(c, x, lambdaField)
+		ag.funAdapter(c, x, func(v *types.VarSym) string { return lambdaCaptureField(x, v) })
 	}
 	if samImpls(x) {
 		g.samForwarders(c, x.T.NonNull().C)
@@ -1019,7 +1116,13 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		h.XI = kmeta.XIInlineLambda
 	}
 	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), x.P.Line, h)
-	if !adapted && !private {
+	if synthetic {
+		// Synthetic, as the class is, and kotlinc's entries: Class.isSynthetic
+		// reads them.
+		c.InnerClasses[len(c.InnerClasses)-1].Access |= cf.AccSynthetic
+		g.cls.InnerClasses[len(g.cls.InnerClasses)-1].Access |= cf.AccSynthetic
+	}
+	if !synthetic && !private {
 		// Public, as kotlinc's: a copier that needn't copy the class
 		// creates it where it copies the function.
 		c.InnerClasses[len(c.InnerClasses)-1].Access |= cf.AccPublic
@@ -1170,6 +1273,78 @@ func ownTypes(x *syntax.Lambda, n int) (in []types.Type, out types.Type, ok bool
 	return in, out, true
 }
 
+// samOwnTypes returns the parameter and result types of the method of
+// the class of lambda or reference x, converted to a SAM interface whose
+// method's erased types are in and out: the lambda's own, as kotlinc's,
+// but for a primitive or void result, which the interface's method
+// fixes, and a primitive result of a generic one, which is boxed.
+func samOwnTypes(x *syntax.Lambda, in []types.Type, out types.Type) ([]types.Type, types.Type, bool) {
+	tin, tout, ok := ownTypes(x, len(in))
+	if !ok || x.SAM.Ext || len(x.SAM.Contexts) > 0 {
+		return nil, out, false
+	}
+	for i, t := range in {
+		if t.IsPrimitive() != tin[i].IsPrimitive() && t.IsPrimitive() {
+			return nil, out, false
+		}
+	}
+	switch {
+	case out.IsPrimitive(), out.K == types.Unit && !out.N:
+		tout = out
+	case tout.K == types.Unit && !tout.N:
+		return nil, out, false // a generic result of Unit, which is kotlin.Unit
+	}
+	// A reference's takes the function's own parameters' types, where
+	// they name no type parameter: CharSequence for x::f of an
+	// f(s: CharSequence) converted to a GI<String>.
+	for i := range tin {
+		if t, ok := refParam(x, i); ok && !t.IsPrimitive() && !tin[i].IsPrimitive() {
+			tin[i] = t
+		}
+	}
+	return tin, tout, true
+}
+
+// refParam returns the type of the parameter of the function that
+// reference x calls which its own i-th parameter is passed to, if the
+// reference passes each of its parameters to the function's, in order,
+// and that type names no type parameter and isn't a value class's.
+func refParam(x *syntax.Lambda, i int) (types.Type, bool) {
+	call := refCall(x)
+	if call == nil || call.Sym == nil || call.Sym.ViewOf != nil || len(call.Sym.Contexts) > 0 || len(x.Ctx) > 0 ||
+		len(call.Sym.Params) != len(x.ParamSyms()) || i >= len(call.Sym.Params) {
+		return types.Type{}, false
+	}
+	for _, p := range call.Sym.Params {
+		if p.Vararg {
+			return types.Type{}, false
+		}
+	}
+	t := call.Sym.Params[i].Type
+	switch {
+	case hasTypeParam(t), t.K == types.Invalid, t.K == types.Unit, t.K == types.Nothing, t.K == types.Null,
+		types.IsValue(types.HeldAs(t)):
+		return types.Type{}, false
+	}
+	return t, true
+}
+
+// refTakes reports whether the function that reference l calls takes its
+// i-th parameter, of type t, as it is: refParam's, of t's descriptor.
+func refTakes(l *syntax.Lambda, i int, t types.Type) bool {
+	p, ok := refParam(l, i)
+	return ok && !t.IsPrimitive() && desc(p) == desc(t)
+}
+
+// descOf returns the descriptor of a method that takes in and returns out.
+func descOf(in []types.Type, out types.Type) string {
+	d := "("
+	for _, t := range in {
+		d += desc(t)
+	}
+	return d + ")" + desc(out)
+}
+
 // invokeBridge writes the bridge of a lambda's class c: the interface's
 // method name of descriptor d, which calls the class's own of descriptor
 // target.
@@ -1184,10 +1359,16 @@ func (g *gen) invokeBridge(c *cf.Class, name, d, target string) {
 		bg.convertDesc(pd, to[i])
 	}
 	bg.code.Invoke(cf.INVOKEVIRTUAL, c.Name, name, target)
-	if cf.RetDesc(target) == "V" {
+	switch r, tr := cf.RetDesc(d), cf.RetDesc(target); {
+	case r == "V":
+		bg.code.Op(cf.RETURN)
+	case tr == "V":
 		bg.unitValue()
+		bg.code.Op(cf.ARETURN)
+	default:
+		bg.convertDesc(tr, r)
+		bg.code.Op(returnOpOf(r))
 	}
-	bg.code.Op(cf.ARETURN)
 	bg.check()
 }
 
@@ -1238,6 +1419,16 @@ func lambdaField(v *types.VarSym) string {
 	return "$" + strings.ReplaceAll(strings.TrimPrefix(v.Name, "$"), "$", "_")
 }
 
+// lambdaCaptureField returns the name of the field of the class of lambda x
+// that holds captured variable v: lambdaField's, but $tmp0 for the bound
+// receiver of a reference converted to an interface, as kotlinc names it.
+func lambdaCaptureField(x *syntax.Lambda, v *types.VarSym) string {
+	if x.Ref != nil && v == x.Ref.Bound && x.SAM != nil && x.KProp == nil {
+		return "$tmp0"
+	}
+	return lambdaField(v)
+}
+
 // classMethod generates a method of a lambda's class, c: l's body,
 // which is the lambda's or a property reference's setter, whose captures
 // are among the getter's. It takes in and returns out, erased types, and
@@ -1270,7 +1461,9 @@ func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string,
 	if args >= 0 {
 		spreadArgs(code, args, slots)
 	}
-	if l.This {
+	if l.This && g.shared.objLambdas[l] {
+		lc.objThis = true
+	} else if l.This {
 		owner := "L" + g.thisClass().Name + ";"
 		lc.this = code.AllocLocal(owner)
 		code.Local(cf.ALOAD, 0)
@@ -1280,7 +1473,7 @@ func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string,
 	for _, v := range l.Captures {
 		slot := code.AllocLocal(storageDesc(v))
 		code.Local(cf.ALOAD, 0)
-		code.FieldInsn(cf.GETFIELD, name, lambdaField(v), storageDesc(v))
+		code.FieldInsn(cf.GETFIELD, name, lambdaCaptureField(l, v), storageDesc(v))
 		code.Local(storeOpOf(storageDesc(v)), slot)
 		lc.slots[v] = slot
 	}
@@ -1290,7 +1483,7 @@ func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string,
 		// the stack. A Nothing or Nothing? one, as for a star
 		// projection's type argument, is null, which needs no cast.
 		unit := p.Type.K == types.Unit && !p.Type.N || p.Type.K == types.Null || p.Type.K == types.Nothing
-		if desc(in[i]) == desc(p.Type) && !boxed || unit {
+		if desc(in[i]) == desc(p.Type) && !boxed || unit || refTakes(l, i, in[i]) {
 			g.setSlot(p, slots[i])
 			lg.named(p)
 			continue
