@@ -1450,10 +1450,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `kc` inlines an inline function from source, a serializable lambda in
   it gets a class of the caller's, as other classes there do, where
   `kotlinc` uses the function's own.
-- A property reference converted to a fun interface
-  (`FunInterface(String::length)`) is a lambda, so two of the same
-  property aren't equal, where `kotlinc`'s object is a `FunctionAdapter`
-  that compares them.
 - A reference to a declaration with context parameters
   (`-Xcallable-references-to-contextual`) passes its context arguments
   to its superclass's constructor, so `equals` and

@@ -152,6 +152,7 @@ func (g *gen) samWrapperClass(name, outer string, iface *types.ClassSym, m *type
 
 	if !java {
 		g.code = c.NewMethod(cf.AccPublic|cf.AccFinal, "getFunctionDelegate", "()Lkotlin/Function;")
+		c.LastMethod().SetSignature("()Lkotlin/Function<*>;")
 		g.code.AllocLocal(self)
 		field()
 		g.code.Checkcast("kotlin/Function")

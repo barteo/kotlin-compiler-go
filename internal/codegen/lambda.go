@@ -364,6 +364,12 @@ func (g *gen) newLambda(x *syntax.Lambda) {
 		g.suspendLambda(x)
 		return
 	}
+	if fx := g.kpropSAM(x); fx != nil {
+		w := &syntax.Checked{X: fx, SAM: x.SAM}
+		w.SetType(x.T)
+		g.samWrap(w)
+		return
+	}
 	if g.publicInline || x.KProp != nil || x.KFun != nil || varArity(x) || serialLambda(x) || samImpls(x) || g.classLambda(x) || g.samClassLambda(x) {
 		g.compatSingleton(x)
 		g.lambdaClass(x)
@@ -374,6 +380,42 @@ func (g *gen) newLambda(x *syntax.Lambda) {
 		return
 	}
 	g.indyLambda(x)
+}
+
+// kpropSAM returns, for reference x to a property converted to a Kotlin
+// fun interface, the reference as a function value, its KProperty, which
+// the interface's object wraps (see samWrap), as kotlinc writes it: two
+// objects of the interface that refer to the same property are equal, as
+// FunctionAdapters of equal references. It returns nil for other lambdas,
+// whose objects implement the interface themselves.
+func (g *gen) kpropSAM(x *syntax.Lambda) *syntax.Lambda {
+	if x.SAM == nil || x.Ref == nil || x.Ref.Prop == nil || x.KFun != nil || x.KProp != nil || !g.shared.opts.Stdlib ||
+		x.Inline || x.Suspend || x.Composable || g.publicInline {
+		return nil
+	}
+	k := x.Ref.Prop
+	if k.Prop != nil && len(k.Prop.Contexts) > 0 {
+		return nil // which binds its context arguments
+	}
+	iface := x.T.NonNull().C
+	if iface == nil || !iface.Fun || g.indySAM(iface) {
+		return nil
+	}
+	var params []types.Type
+	for _, p := range x.ParamSyms() {
+		params = append(params, p.Type)
+	}
+	ret := types.AnyType.Nullable()
+	switch {
+	case k.Getter != nil:
+		ret = k.Getter.Ret
+	case k.Prop != nil:
+		ret = k.Prop.Type
+	}
+	fx := *x
+	fx.SAM, fx.KProp = nil, k
+	fx.T = types.KotlinFunctions.Type(params, ret)
+	return &fx
 }
 
 // indyLambda creates a new object for a lambda with an invokedynamic call

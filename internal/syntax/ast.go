@@ -2518,7 +2518,8 @@ type CallableRef struct {
 	// standard library's that the compiler builds in.
 	Lib *types.LibFun
 	// Prop is the property a reference checked against a function type
-	// names, if its object can be a KProperty: see Lambda.KProp.
+	// or converted to a fun interface names, if its object can be a
+	// KProperty: see Lambda.KProp. The interface's object wraps it.
 	Prop *KProp
 }
 
