@@ -17,6 +17,7 @@ fun interface Two<A, B> { fun go(a: A, b: B): A }
 
 class C(val k: Int) { fun m(x: Int) = x * k }
 class Box(val s: String)
+val top = "t"
 class Pre(val p: String) { fun add(x: CharSequence) = p + x }
 
 fun gs(x: String) = x + "!"
@@ -83,6 +84,9 @@ fun main() {
         println((objs[19].second as Supplier<Any?>).get())
         (objs[21].second as Consumer<Any?>).accept("w")
     }
+    // A property's reference is a function value that a wrapper of the
+    // interface holds, as kotlinc's.
+    for (o in listOf(Supplier(pre::p), Supplier(::top))) println("${shape(o)} ${o.get()}")
     try {
         (objs[0].second as GI<Any?>).run(1)
     } catch (e: ClassCastException) {

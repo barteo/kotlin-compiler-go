@@ -1430,12 +1430,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   in an `init` block, and a lambda in a property's initializer, take the
   values of the `val` constructor parameters they use, where `kotlinc`'s
   read their fields.
-- With `-Xlambdas=class`, a callable reference converted to a function
-  type is still an `invokedynamic` call site, where `kotlinc`'s is an
-  object of a class of its own that extends `FunctionReferenceImpl`. So,
-  with `-Xsam-conversions=class`, is one converted to a Java or fun
-  interface, and the class of a lambda converted to one implements the
-  interface's method with its erased types, without `kotlinc`'s bridge.
+- With `-Xsam-conversions=class`, the class of a lambda converted to a
+  generic interface (`Supplier<Int>`) declares no type parameter, where
+  `kotlinc`'s declares an unused `<T>` in its generic signature. The
+  method of a reference's class takes the function's own parameter types,
+  as `kotlinc`'s, but for a function the compiler builds in, such as
+  `s::plus` of a `String`, where it takes the interface's instantiated
+  types.
   Where `kc` names an object expression's class differently from
   `kotlinc` (the objects after a lambda in the same function), a lambda's
   class can get another name than `kotlinc`'s too. A class or object
@@ -1444,12 +1445,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   expression's superclass constructor is created in the object's
   constructor, not in the function around it, which reflection's
   enclosing method and class show.
-- A lambda annotated `@JvmSerializableLambda` and converted to a fun
-  interface or Java interface is compiled to `invokedynamic`, where
-  `kotlinc` generates a class for it; neither is `Serializable`. Where
-  `kc` inlines an inline function from source, a serializable lambda in
-  it gets a class of the caller's, as other classes there do, where
-  `kotlinc` uses the function's own.
+- Where `kc` inlines an inline function from source, a
+  `@JvmSerializableLambda` lambda in it gets a class of the caller's, as
+  other classes there do, where `kotlinc` uses the function's own. A
+  serializable lambda converted to an interface that extends
+  `java.io.Serializable` is deserialized by its class's
+  `$deserializeLambda$`, as `kotlinc`'s, but the line number `kc` gives
+  that method is the first call site's, where `kotlinc`'s varies.
 - A reference to a declaration with context parameters
   (`-Xcallable-references-to-contextual`) passes its context arguments
   to its superclass's constructor, so `equals` and
@@ -1582,7 +1584,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - A copy keeps some locals that `kotlinc`'s doesn't, such as the
   arguments of omitted parameters, so state machines save them as well.
 - Synthetic classes are named otherwise: `kotlinc` numbers every lambda
-  of a function, `kc` only those that become classes, and `kc` copies
+  of a function, `kc` only those that become classes (with the default
+  `-Xlambdas=indy`, the classes of callable references and of
+  `@JvmSerializableLambda` lambdas, and object expressions: `$f$4` where
+  `kotlinc`'s is `$f$10`), and `kc` copies
   an inline function's objects and continuations as its own classes
   (`wrapCause$default$1`, `lookAhead$1`) where `kotlinc` has `$$inlined$`
   copies.

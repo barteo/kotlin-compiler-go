@@ -7,9 +7,8 @@ import "github.com/barteo/kotlin-compiler-go/internal/syntax"
 // invokedynamic: Owner$f$1, which extends kotlin.jvm.internal.Lambda and
 // implements the function type's interface, as a @JvmSerializableLambda's
 // (see lambdaClass). One that captures nothing is the class's INSTANCE.
-// Lambdas converted to Java or fun interfaces, and callable references
-// converted to function types, are still invokedynamic call sites, as
-// kotlinc's (-Xsam-conversions is another option).
+// Lambdas and references converted to Java or fun interfaces are classes
+// of their own with -Xsam-conversions=class (see samClassLambda).
 
 // classLambda reports whether lambda x is an object of a class of its own
 // because of -Xlambdas=class.

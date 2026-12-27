@@ -37,4 +37,6 @@ psb
 box
 Q
 used w
+synthetic=false super=Object ifs=[Supplier] [get():Object] [function] p
+synthetic=false super=Object ifs=[Supplier] [get():Object] [function] t
 ClassCastException

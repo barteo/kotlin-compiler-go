@@ -398,8 +398,8 @@ func (g *gen) kpropSAM(x *syntax.Lambda) *syntax.Lambda {
 		return nil // which binds its context arguments
 	}
 	iface := x.T.NonNull().C
-	if iface == nil || !iface.Fun || g.indySAM(iface) {
-		return nil
+	if iface == nil || !iface.Fun && !g.shared.opts.SAMClass || g.indySAM(iface) {
+		return nil // a Java interface's is a call site unless -Xsam-conversions=class, as kotlinc's
 	}
 	var params []types.Type
 	for _, p := range x.ParamSyms() {
