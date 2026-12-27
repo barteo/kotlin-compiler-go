@@ -303,11 +303,18 @@ func (g *gen) samIndy(x *syntax.Checked) {
 	if g.inInterface() {
 		impl = p.InterfaceMethod(g.cls.Name, name, implDesc)
 	}
-	bsm := p.Bootstrap(
-		p.MethodHandle(cf.RefInvokeStatic, p.Method("java/lang/invoke/LambdaMetafactory", "metafactory", metafactory)),
-		p.MethodType(samDesc),
-		p.MethodHandle(cf.RefInvokeStatic, impl),
-		p.MethodType(samDesc))
+	var bsm uint16
+	if serializableSAM(iface) {
+		bsm = g.serialBootstrap(samDesc, impl, samDesc)
+		g.addSerialSite(serialSite{iface: iface.Name, samName: method, samDesc: samDesc,
+			impl: name, implDesc: implDesc, captures: []serialCapture{serialCaptureOf(fn, x.X.Type())}, bsm: bsm, line: g.lineOf(x.Pos())})
+	} else {
+		bsm = p.Bootstrap(
+			p.MethodHandle(cf.RefInvokeStatic, p.Method("java/lang/invoke/LambdaMetafactory", "metafactory", metafactory)),
+			p.MethodType(samDesc),
+			p.MethodHandle(cf.RefInvokeStatic, impl),
+			p.MethodType(samDesc))
+	}
 	site := "(" + fn + ")L" + iface.Name + ";"
 	g.expr(x.X)
 	if !types.MayBeNull(x.X.Type()) {

@@ -1,0 +1,16 @@
+lambda: 2
+captures an Int: 8
+captures a String: x!
+captures two: 7!
+generic: a!
+reference: 2
+bound reference: 6
+this: 15
+nested: 4, 4
+interface: 6
+object: 101
+inline copy: 11
+function value: 18
+not serializable: NotSerializableException
+captured var: 3
+0

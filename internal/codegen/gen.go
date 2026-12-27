@@ -239,6 +239,14 @@ type fileState struct {
 	// convertedArg.
 	inlinedConvs map[*syntax.Call]*types.VarSym
 	count        map[string]int // lambdas named with each class and prefix
+	// serialSites are the serializable call sites of each class, in
+	// serialOrder, which its $deserializeLambda$ makes again: see
+	// deserializeLambdas.
+	serialSites map[string][]serialSite
+	serialOrder []string
+	// objLambdas are the lambdas whose classes read their object's
+	// instance rather than capture it: see lambdaClass.
+	objLambdas map[*syntax.Lambda]bool
 	// marks numbers the inlined lambdas of each method, whose markers
 	// name them: see lambdaMarker.
 	marks map[*cf.Code]map[*syntax.Lambda]int
@@ -525,6 +533,7 @@ func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
 	}
 	out = g.finishSingletons(out)
 	out = g.writeWhenMappings(out)
+	g.deserializeLambdas()
 	g.privateAccessors()
 	g.cpAccessors()
 	g.companionAccessors()

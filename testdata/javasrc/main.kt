@@ -63,4 +63,5 @@ fun main() {
     interop.interopDemo()
     exposed.exposedDemo()
     util.batchDemo()
+    serial.serialDemo()
 }
