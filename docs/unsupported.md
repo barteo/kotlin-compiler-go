@@ -1449,8 +1449,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `boundContextArguments` see them as in `kotlinc`, but it also keeps
   them in capture fields of its own, which its `invoke`, `get` and `set`
   read, where `kotlinc`'s read `boundContextArguments`.
-- The lambdas and local functions of an interface companion's
-  initializers and `init` blocks are static methods of the interface.
 - Class files for a `-jvm-target` above 1.8 are those for 1.8 with a
   higher version, string concatenation with `StringConcatFactory` from
   9 on, and `PermittedSubclasses` attributes from 17 on, as `kotlinc`
