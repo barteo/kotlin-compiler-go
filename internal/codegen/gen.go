@@ -4,7 +4,6 @@ package codegen
 import (
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"runtime/debug"
 	"slices"
@@ -226,7 +225,11 @@ type resumeCall struct {
 
 // fileState is shared by the generators of a file's classes.
 type fileState struct {
-	opts        Options
+	opts Options
+	// pkgPath is the file's package as an internal name's prefix, a/b
+	// for package a.b, and hidden what hidden found, by class name.
+	pkgPath     *string
+	hidden      map[string]bool
 	inlineDepth int                   // see inlineMu
 	renamed     []renamed             // see nameObjects
 	slots       map[*types.VarSym]int // the variables' locals: see slot
@@ -459,16 +462,41 @@ func newGen(f *syntax.File, opts Options) *gen {
 
 // hidden reports whether the file's classes can't name class name: a
 // class of the class path that isn't public, of another package.
+//
+// It is asked of each local variable's class, so it keeps what it finds
+// for the file, before the generators' shared cache.
 func (g *gen) hidden(name string) bool {
-	if strings.ReplaceAll(g.file.Package, ".", "/") == path.Dir(name) || g.shared.opts.ClassFile == nil {
+	s := g.shared
+	if s.opts.ClassFile == nil {
 		return false
 	}
-	if p, ok := g.cache().private.Load(name); ok {
-		return p.(bool)
+	if s.pkgPath == nil {
+		p := strings.ReplaceAll(g.file.Package, ".", "/")
+		s.pkgPath = &p
 	}
-	info, err := g.shared.opts.ClassFile(name)
-	p := err == nil && info.Access&cf.AccPublic == 0
-	g.cache().private.Store(name, p)
+	// The package of name, as path.Dir has it: "." for none.
+	dir := "."
+	if i := strings.LastIndexByte(name, '/'); i >= 0 {
+		dir = name[:i]
+	}
+	if dir == *s.pkgPath {
+		return false
+	}
+	if p, ok := s.hidden[name]; ok {
+		return p
+	}
+	var p bool
+	if v, ok := g.cache().private.Load(name); ok {
+		p = v.(bool)
+	} else {
+		info, err := s.opts.ClassFile(name)
+		p = err == nil && info.Access&cf.AccPublic == 0
+		g.cache().private.Store(name, p)
+	}
+	if s.hidden == nil {
+		s.hidden = map[string]bool{}
+	}
+	s.hidden[name] = p
 	return p
 }
 

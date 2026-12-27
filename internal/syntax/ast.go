@@ -2197,29 +2197,15 @@ type Call struct {
 	// trailing lambda alone, without parentheses, x.f { }, or an infix
 	// call whose right operand is a lambda not in parentheses, x f { }.
 	ModifierForm bool
-	// Dropped is set by the checker on such a call that takes no lambda
-	// there: the lambda, which isn't an argument, and is reported
-	// wherever the call is checked.
-	Dropped Expr
-	Recv    bool // r.(f)(b), which is (f)(r, b): Fun is a value of a function type with a receiver
+	Recv         bool // r.(f)(b), which is (f)(r, b): Fun is a value of a function type with a receiver
 	// Safe is set on r?.(f)(b), a Recv call only if r isn't null, whose
 	// ?. is at SafeDot. The checker rewrites it into Stmts: val t = r;
 	// if (t != null) (f)(t, b) else null, ending with an ExprStmt of the
 	// value, as kotlinc evaluates f and b only if r isn't null.
-	Safe    bool
-	SafeDot Pos
-	Stmts   []Stmt
-	// Outer is set by the checker on a call of an inner class's
-	// constructor: the instance of the outer class it is in, which the
-	// constructor takes first.
-	Outer Expr
+	Safe bool
 	// Tail is set by the checker on a tailrec function's call of itself
 	// in tail position, which jumps back to the start of its body.
-	Tail bool
-	// CastFrom is set by the checker on a call whose result, of that
-	// type, is cast to T: that of a member of a value of several types,
-	// each of which declares it with another result.
-	CastFrom types.Type
+	Tail     bool
 	Operator bool // a call that an operator makes: Sym must be operator
 	// Group is set by the checker on a call in composable code of an
 	// inline function that isn't composable, whose inlined lambda calls
@@ -2228,6 +2214,25 @@ type Call struct {
 	// Ungrouped is set on such a call that the checker writes for code
 	// a compiler plugin generates without one, which never gets a group.
 	Ungrouped bool
+	// FromRef is set by the checker on the call a callable reference's
+	// lambda makes.
+	FromRef  bool
+	trailing bool // has a trailing lambda, or passes the last argument last
+	// Dropped is set by the checker on such a call that takes no lambda
+	// there: the lambda, which isn't an argument, and is reported
+	// wherever the call is checked.
+	Dropped Expr
+	SafeDot Pos
+	Stmts   []Stmt
+	// Outer is set by the checker on a call of an inner class's
+	// constructor: the instance of the outer class it is in, which the
+	// constructor takes first.
+	Outer Expr
+	// CastFrom is set by the checker on a call whose result, of that
+	// type, is cast to T: that of a member of a value of several types,
+	// each of which declares it with another result. It is a pointer, as
+	// it is rarely set, to keep Call, the most common node, small.
+	CastFrom *types.Type
 	// Elements is set by the checker on an instance of an annotation of
 	// the class path or the program's Java sources, A(x): the parameters
 	// of the Java annotations in its default values, which codegen
@@ -2268,9 +2273,6 @@ type Call struct {
 	// parameters, which go to the callee's as Kotlin adapts a reference
 	// (see refNames).
 	RefArgs []types.Type
-	// FromRef is set by the checker on the call a callable reference's
-	// lambda makes.
-	FromRef bool
 	// RefNameP is set with FromRef: where the reference's name is
 	// written, ::f, at which kotlinc reports some errors of its call.
 	RefNameP Pos
@@ -2283,7 +2285,6 @@ type Call struct {
 	// their type arguments, which serializer<T>() in its copy becomes, as
 	// the serialization plugin replaces it.
 	Serializers map[string]Expr
-	trailing    bool // has a trailing lambda, or passes the last argument last
 }
 
 // Trailing reports whether the last argument is passed to the last

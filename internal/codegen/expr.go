@@ -2069,15 +2069,15 @@ func (g *gen) invokeDefault(f *types.FunSym, mask argMask) {
 
 func (g *gen) call(x *syntax.Call) {
 	g.call1(x)
-	if x.CastFrom.K != types.Invalid && g.code.Reachable() {
-		g.smartCast(x.CastFrom, x.T)
+	if x.CastFrom != nil && g.code.Reachable() {
+		g.smartCast(*x.CastFrom, x.T)
 	}
 }
 
 // leftAs returns the type that call1 leaves x's result as.
 func leftAs(x *syntax.Call) types.Type {
-	if x.CastFrom.K != types.Invalid {
-		return x.CastFrom
+	if x.CastFrom != nil {
+		return *x.CastFrom
 	}
 	return x.T
 }
