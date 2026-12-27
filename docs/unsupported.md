@@ -1165,10 +1165,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   lambdas and references of an `if` or `when` that is a call's argument
   are postponed with the call, as K2's synthetic call's arguments are,
   where the parameter is of a function type, a fun interface or a type
-  parameter (`list.map(if (b) { { it.length } } else { { 1 } })`), but
-  not a lambda after other statements of its branch, nor one passed to a
-  SAM constructor with type arguments that is an argument itself
-  (`f("a", F<String, Int>(if (b) { { it.length } } else { { 1 } }))`).
+  parameter (`list.map(if (b) { { it.length } } else { { 1 } })`), the
+  last statement of its branch too. An `if` or `when` passed to a SAM
+  constructor takes the method's function type, as K2's constructor's
+  parameter is (`F<String, Int>(if (b) { { it.length } } else { { 1 }
+  })`).
 - Conversions during inference are partial. A function value passed for
   a suspend function type with variables gives the converted type's
   constraint, and so does a generic call's result (`id(f)`) whose

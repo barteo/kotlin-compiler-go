@@ -5119,11 +5119,28 @@ func (c *Checker) samConstructor(x *syntax.Call, cls *types.ClassSym, want types
 		}
 		c.javaSamLambdas[l] = true
 	}
+	// An if or when takes the method's function type, as the parameter
+	// of K2's SAM constructor is: F<String, Int>(if (b) { { it.length } }
+	// else { { 1 } }) checks each branch lambda as a (String) -> Int.
+	branches := false
+	switch x.Args[0].(type) {
+	case *syntax.If, *syntax.When:
+		if _, ft := c.samTarget(t); ft.K != types.Invalid {
+			f.Params[0].Type, branches = ft, true
+		}
+	}
 	rt := c.resolve(x, []callee{{f: f, tparams: cls.TypeParams}}, want, sink)
 	if o, ok := x.Args[0].(*syntax.ObjectExpr); ok && o.Decl.SAM {
 		return rt // a composable lambda's object: see composableSAM
 	}
-	if _, ok := x.Args[0].(*syntax.Lambda); !ok && rt.K != types.Invalid {
+	if branches && rt.K != types.Invalid {
+		// Its function value is converted, as Runnable(f)'s is.
+		if m, _ := c.samTarget(rt); m != nil {
+			x.Args[0] = c.samConverted(x.Args[0], m, rt)
+		}
+		return rt
+	}
+	if _, ok := x.Args[0].(*syntax.Lambda); !ok && !branches && rt.K != types.Invalid {
 		// It takes the method's function type, not the interface.
 		if ch, ok := x.Args[0].(*syntax.Checked); !ok || ch.SAM == nil {
 			_, ft := c.samTarget(rt)
