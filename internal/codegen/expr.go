@@ -3003,7 +3003,7 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 	// compares it: ord is its local.
 	ord := -1
 	var enum *types.ClassSym
-	if subj != nil && !subj.UnitLocal() && g.mappingsOwner() != "" {
+	if owner, _ := g.mappingsOwner(); subj != nil && !subj.UnitLocal() && owner != "" {
 		if enum = mappedEnum(x); enum != nil {
 			ord = g.enumOrdinal(x, enum)
 		}

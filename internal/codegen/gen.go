@@ -323,6 +323,9 @@ type fileState struct {
 	// the order of whenOrder: see switch.go.
 	whenMaps  map[string]*whenMappings
 	whenOrder []string
+	// otherWhenMaps are the $WhenMappings of other files' classes that
+	// copies of their inline functions read.
+	otherWhenMaps map[string]*whenMappings
 	// assertFields are the classes whose static initializers set their
 	// $assertionsDisabled: see assertionsInit.
 	assertFields map[string]bool
