@@ -962,7 +962,10 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		lr.csrTail = id
 	}
 	c.lrets = append(c.lrets[:len(c.lrets):len(c.lrets)], lr)
-	unit := w.ret.K == types.Unit
+	// A reference to a property isn't adapted to drop its value, as one
+	// to a function is: as kotlinc, val f: (String) -> Unit =
+	// String::length is a mismatch.
+	unit := w.ret.K == types.Unit && !propRefBody(x)
 	x.UnitCoerced = unit && !w.ret.N && x.Ref == nil && !x.Anon && !platUnit
 	// The aliases the body of a lambda that runs at least once makes of
 	// the vars declared outside it hold after the call, as in K2: y of
@@ -1554,6 +1557,23 @@ func (c *Checker) refMismatch(x *syntax.Lambda) string {
 		return name
 	}
 	return "INAPPLICABLE_CANDIDATE"
+}
+
+// propRefBody reports whether x is a callable reference whose body,
+// checked or not, reads a property, rather than calling a function.
+func propRefBody(x *syntax.Lambda) bool {
+	if x.Ref == nil || x.Body == nil || len(x.Body.Stmts) != 1 {
+		return false
+	}
+	s, ok := x.Body.Stmts[0].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	switch s.X.(type) {
+	case *syntax.Member, *syntax.Ident:
+		return true
+	}
+	return false
 }
 
 // tailRef returns the callable reference that lambda x ends with, if it
