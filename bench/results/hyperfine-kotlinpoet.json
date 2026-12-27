@@ -1,235 +1,235 @@
 {
   "results": [
     {
-      "command": "/tmp/claude-0/s/430580927579/scratchpad/bt/kc-kotlinpoet-time/kc -j 1 -nowarn -Xmulti-platform -module-name kotlinpoet -jvm-default=no-compatibility -opt-in=com.squareup.kotlinpoet.DelicateKotlinPoetApi -cp /tmp/claude-0/s/430580927579/scratchpad/tools/kotlinc/lib/kotlin-stdlib.jar:/tmp/claude-0/s/430580927579/scratchpad/tools/kotlinc/lib/kotlin-reflect.jar -d /tmp/claude-0/s/430580927579/scratchpad/bt/kc-kotlinpoet-time/out-kc /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain",
+      "command": "/tmp/kc-kotlinpoet-time/kc -j 1 -nowarn -Xmulti-platform -module-name kotlinpoet -jvm-default=no-compatibility -opt-in=com.squareup.kotlinpoet.DelicateKotlinPoetApi -cp /opt/tools/kotlinc/lib/kotlin-stdlib.jar:/opt/tools/kotlinc/lib/kotlin-reflect.jar -d /tmp/kc-kotlinpoet-time/out-kc /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain",
       "name": "kc -j 1",
       "measurements": [
         {
           "time_wall_clock": {
-            "value": 0.22802039500000001,
+            "value": 0.28136151200000004,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.39038699999999993,
+            "value": 0.489471,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.30730199999999996,
+            "value": 0.36212,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.08308499999999999,
+            "value": 0.127351,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 107413504.0,
+            "value": 122351616.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.238482189,
+            "value": 0.299044955,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.40519499999999997,
+            "value": 0.479004,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.320828,
+            "value": 0.388378,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.084367,
+            "value": 0.090626,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 107675648.0,
+            "value": 118226944.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.24355489200000002,
+            "value": 0.272321221,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.412917,
+            "value": 0.458287,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.298985,
+            "value": 0.365006,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.11393199999999999,
+            "value": 0.09328099999999999,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 107872256.0,
+            "value": 115994624.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.239591092,
+            "value": 0.31462958100000005,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.386138,
+            "value": 0.530329,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.298305,
+            "value": 0.466993,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.087833,
+            "value": 0.063336,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 105840640.0,
+            "value": 123207680.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.258026109,
+            "value": 0.272595225,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.42050699999999996,
+            "value": 0.45587,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.352518,
+            "value": 0.376579,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.067989,
+            "value": 0.079291,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 108789760.0,
+            "value": 118157312.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.229491345,
+            "value": 0.27360860000000004,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.39957999999999994,
+            "value": 0.46563,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.32151199999999996,
+            "value": 0.354194,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.078068,
+            "value": 0.111436,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 107675648.0,
+            "value": 119472128.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.22689002000000003,
+            "value": 0.27938483000000003,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.395932,
+            "value": 0.48846599999999996,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.33286,
+            "value": 0.349487,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.063072,
+            "value": 0.138979,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 111083520.0,
+            "value": 119926784.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.223811573,
+            "value": 0.269632665,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.389582,
+            "value": 0.463819,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.304382,
+            "value": 0.37526899999999996,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.0852,
+            "value": 0.08854999999999999,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 108920832.0,
+            "value": 116391936.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.23008272800000001,
+            "value": 0.272579829,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.40010799999999996,
+            "value": 0.457806,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.351392,
+            "value": 0.397902,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.048715999999999995,
+            "value": 0.059904,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 113704960.0,
+            "value": 120258560.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.22541808200000002,
+            "value": 0.27630329800000003,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.399321,
+            "value": 0.483786,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.341057,
+            "value": 0.409987,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.058263999999999996,
+            "value": 0.073799,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 113573888.0,
+            "value": 120057856.0,
             "unit": "byte"
           },
           "exit_code": 0
@@ -239,280 +239,280 @@
         "memory_peak_resident": {
           "unit": "byte",
           "count": 10,
-          "mean": 109255065.6,
-          "stddev": 2668253.4360783314,
-          "median": 108331008.0,
-          "min": 105840640.0,
-          "max": 113704960.0
+          "mean": 119404544.0,
+          "stddev": 2314884.919381619,
+          "median": 119699456.0,
+          "min": 115994624.0,
+          "max": 123207680.0
         },
         "time_cpu": {
           "unit": "second",
           "count": 10,
-          "mean": 0.3999666999999999,
-          "stddev": 0.010670104342403487,
-          "median": 0.39945049999999993,
-          "min": 0.386138,
-          "max": 0.42050699999999996
+          "mean": 0.47724679999999997,
+          "stddev": 0.02272666694436297,
+          "median": 0.472317,
+          "min": 0.45587,
+          "max": 0.530329
         },
         "time_system": {
           "unit": "second",
           "count": 10,
-          "mean": 0.0770526,
-          "stddev": 0.01846073623306142,
-          "median": 0.0805765,
-          "min": 0.048715999999999995,
-          "max": 0.11393199999999999
+          "mean": 0.0926553,
+          "stddev": 0.026225916122331272,
+          "median": 0.089588,
+          "min": 0.059904,
+          "max": 0.138979
         },
         "time_user": {
           "unit": "second",
           "count": 10,
-          "mean": 0.32291410000000004,
-          "stddev": 0.020782394137827336,
-          "median": 0.32116999999999996,
-          "min": 0.298305,
-          "max": 0.352518
+          "mean": 0.3845915,
+          "stddev": 0.03467699978451935,
+          "median": 0.375924,
+          "min": 0.349487,
+          "max": 0.466993
         },
         "time_wall_clock": {
           "unit": "second",
           "count": 10,
-          "mean": 0.2343368425,
-          "stddev": 0.010636412390035748,
-          "median": 0.2297870365,
-          "min": 0.223811573,
-          "max": 0.258026109
+          "mean": 0.2811461716,
+          "stddev": 0.01446015121680538,
+          "median": 0.27495594900000003,
+          "min": 0.269632665,
+          "max": 0.31462958100000005
         }
       }
     },
     {
-      "command": "/tmp/claude-0/s/430580927579/scratchpad/bt/kc-kotlinpoet-time/kc -j 4 -nowarn -Xmulti-platform -module-name kotlinpoet -jvm-default=no-compatibility -opt-in=com.squareup.kotlinpoet.DelicateKotlinPoetApi -cp /tmp/claude-0/s/430580927579/scratchpad/tools/kotlinc/lib/kotlin-stdlib.jar:/tmp/claude-0/s/430580927579/scratchpad/tools/kotlinc/lib/kotlin-reflect.jar -d /tmp/claude-0/s/430580927579/scratchpad/bt/kc-kotlinpoet-time/out-kc /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain",
+      "command": "/tmp/kc-kotlinpoet-time/kc -j 4 -nowarn -Xmulti-platform -module-name kotlinpoet -jvm-default=no-compatibility -opt-in=com.squareup.kotlinpoet.DelicateKotlinPoetApi -cp /opt/tools/kotlinc/lib/kotlin-stdlib.jar:/opt/tools/kotlinc/lib/kotlin-reflect.jar -d /tmp/kc-kotlinpoet-time/out-kc /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain",
       "name": "kc -j 4",
       "measurements": [
         {
           "time_wall_clock": {
-            "value": 0.176637245,
+            "value": 0.22622339800000002,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.462286,
+            "value": 0.5782079999999999,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.36030399999999996,
+            "value": 0.42888,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.10198199999999999,
+            "value": 0.149328,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 118702080.0,
+            "value": 122486784.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.16698838600000002,
+            "value": 0.206480024,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.447007,
+            "value": 0.562486,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.334266,
+            "value": 0.433262,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.112741,
+            "value": 0.129224,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 113508352.0,
+            "value": 125894656.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.199409317,
+            "value": 0.20375880200000002,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.52362,
+            "value": 0.539351,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.45494199999999996,
+            "value": 0.419029,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.068678,
+            "value": 0.120322,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 112934912.0,
+            "value": 125497344.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.185566267,
+            "value": 0.20758172600000002,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.47119799999999995,
+            "value": 0.553534,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.37363599999999997,
+            "value": 0.40724299999999997,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.097562,
+            "value": 0.146291,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 113573888.0,
+            "value": 125235200.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.18425807400000002,
+            "value": 0.20544990200000002,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.463053,
+            "value": 0.53383,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.392018,
+            "value": 0.434513,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.071035,
+            "value": 0.09931699999999999,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 110559232.0,
+            "value": 124125184.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.178745653,
+            "value": 0.20044382100000002,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.475595,
+            "value": 0.54589,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.369886,
+            "value": 0.46340699999999996,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.105709,
+            "value": 0.082483,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 114163712.0,
+            "value": 125894656.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.172815031,
+            "value": 0.19691465200000002,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.461198,
+            "value": 0.52537,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.377313,
+            "value": 0.420282,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.083885,
+            "value": 0.105088,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 113049600.0,
+            "value": 121569280.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.16840226400000002,
+            "value": 0.199071881,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.44568699999999994,
+            "value": 0.54498,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.37069399999999997,
+            "value": 0.427905,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.07499299999999999,
+            "value": 0.117075,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 112721920.0,
+            "value": 134676480.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.16469376900000002,
+            "value": 0.20988231000000002,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.44197,
+            "value": 0.5661419999999999,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.30433499999999997,
+            "value": 0.39094199999999996,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.137635,
+            "value": 0.1752,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 112918528.0,
+            "value": 137363456.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 0.166250682,
+            "value": 0.22095024800000002,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 0.434076,
+            "value": 0.57075,
             "unit": "second"
           },
           "time_user": {
-            "value": 0.324554,
+            "value": 0.442538,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.109522,
+            "value": 0.128212,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 111738880.0,
+            "value": 122810368.0,
             "unit": "byte"
           },
           "exit_code": 0
@@ -522,119 +522,119 @@
         "memory_peak_resident": {
           "unit": "byte",
           "count": 10,
-          "mean": 113387110.4,
-          "stddev": 2123822.585838573,
-          "median": 112992256.0,
-          "min": 110559232.0,
-          "max": 118702080.0
+          "mean": 126555340.8,
+          "stddev": 5247727.909763886,
+          "median": 125366272.0,
+          "min": 121569280.0,
+          "max": 137363456.0
         },
         "time_cpu": {
           "unit": "second",
           "count": 10,
-          "mean": 0.46256899999999995,
-          "stddev": 0.025247447664180935,
-          "median": 0.461742,
-          "min": 0.434076,
-          "max": 0.52362
+          "mean": 0.5520541000000001,
+          "stddev": 0.017115988343910732,
+          "median": 0.549712,
+          "min": 0.52537,
+          "max": 0.5782079999999999
         },
         "time_system": {
           "unit": "second",
           "count": 10,
-          "mean": 0.0963742,
-          "stddev": 0.021821186355364723,
-          "median": 0.099772,
-          "min": 0.068678,
-          "max": 0.137635
+          "mean": 0.125254,
+          "stddev": 0.026959230651732873,
+          "median": 0.12426699999999999,
+          "min": 0.082483,
+          "max": 0.1752
         },
         "time_user": {
           "unit": "second",
           "count": 10,
-          "mean": 0.3661948,
-          "stddev": 0.041325937009744046,
-          "median": 0.37029,
-          "min": 0.30433499999999997,
-          "max": 0.45494199999999996
+          "mean": 0.4268001,
+          "stddev": 0.019623391679036754,
+          "median": 0.42839249999999995,
+          "min": 0.39094199999999996,
+          "max": 0.46340699999999996
         },
         "time_wall_clock": {
           "unit": "second",
           "count": 10,
-          "mean": 0.17637666880000002,
-          "stddev": 0.010985799613242597,
-          "median": 0.174726138,
-          "min": 0.16469376900000002,
-          "max": 0.199409317
+          "mean": 0.20767567639999998,
+          "stddev": 0.00936281368910842,
+          "median": 0.205964963,
+          "min": 0.19691465200000002,
+          "max": 0.22622339800000002
         }
       }
     },
     {
-      "command": "kotlinc -nowarn -Xmulti-platform -Xexpect-actual-classes -Xfragments=common,jvm -Xfragment-refines=jvm:common -Xfragment-sources=common:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/CodePoint.kt,common:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/DelicateKotlinPoetApi.kt,common:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/ExperimentalKotlinPoetApi.kt,common:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/Import.kt,common:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/KModifier.kt,common:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/KOperator.kt,common:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/LineWrapper.kt,common:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/NameAllocator.kt,common:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/Util.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Annotatable.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/AnnotationSpec.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ClassName.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeBlock.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeBlockHolder.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodePoint.jvm.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeWriter.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ContextParameter.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ContextReceivable.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Documentable.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Dynamic.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/FileSpec.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/FunSpec.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/LambdaTypeName.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/MemberName.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/MemberSpecHolder.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/OriginatingElementsHolder.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ParameterSpec.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ParameterizedTypeName.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/PropertySpec.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Taggable.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeAliasSpec.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeName.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeSpec.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeSpecHolder.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeVariableName.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Util.jvm.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/WildcardTypeName.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/jvm/JvmAnnotations.kt,jvm:/tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/tags/TypeAliasTag.kt -Xjdk-release=8 -module-name kotlinpoet -jvm-default=no-compatibility -opt-in=com.squareup.kotlinpoet.DelicateKotlinPoetApi -cp /tmp/claude-0/s/430580927579/scratchpad/tools/kotlinc/lib/kotlin-reflect.jar -d /tmp/claude-0/s/430580927579/scratchpad/bt/kc-kotlinpoet-time/out-kotlinc /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/CodePoint.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/DelicateKotlinPoetApi.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/ExperimentalKotlinPoetApi.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/Import.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/KModifier.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/KOperator.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/LineWrapper.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/NameAllocator.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/Util.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Annotatable.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/AnnotationSpec.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ClassName.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeBlock.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeBlockHolder.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodePoint.jvm.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeWriter.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ContextParameter.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ContextReceivable.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Documentable.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Dynamic.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/FileSpec.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/FunSpec.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/LambdaTypeName.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/MemberName.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/MemberSpecHolder.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/OriginatingElementsHolder.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ParameterSpec.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ParameterizedTypeName.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/PropertySpec.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Taggable.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeAliasSpec.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeName.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeSpec.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeSpecHolder.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeVariableName.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Util.jvm.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/WildcardTypeName.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/jvm/JvmAnnotations.kt /tmp/claude-0/s/430580927579/scratchpad/bt/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/tags/TypeAliasTag.kt",
+      "command": "kotlinc -nowarn -Xmulti-platform -Xexpect-actual-classes -Xfragments=common,jvm -Xfragment-refines=jvm:common -Xfragment-sources=common:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/CodePoint.kt,common:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/DelicateKotlinPoetApi.kt,common:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/ExperimentalKotlinPoetApi.kt,common:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/Import.kt,common:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/KModifier.kt,common:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/KOperator.kt,common:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/LineWrapper.kt,common:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/NameAllocator.kt,common:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/Util.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Annotatable.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/AnnotationSpec.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ClassName.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeBlock.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeBlockHolder.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodePoint.jvm.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeWriter.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ContextParameter.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ContextReceivable.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Documentable.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Dynamic.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/FileSpec.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/FunSpec.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/LambdaTypeName.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/MemberName.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/MemberSpecHolder.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/OriginatingElementsHolder.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ParameterSpec.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ParameterizedTypeName.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/PropertySpec.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Taggable.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeAliasSpec.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeName.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeSpec.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeSpecHolder.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeVariableName.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Util.jvm.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/WildcardTypeName.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/jvm/JvmAnnotations.kt,jvm:/tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/tags/TypeAliasTag.kt -Xjdk-release=8 -module-name kotlinpoet -jvm-default=no-compatibility -opt-in=com.squareup.kotlinpoet.DelicateKotlinPoetApi -cp /opt/tools/kotlinc/lib/kotlin-reflect.jar -d /tmp/kc-kotlinpoet-time/out-kotlinc /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/CodePoint.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/DelicateKotlinPoetApi.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/ExperimentalKotlinPoetApi.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/Import.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/KModifier.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/KOperator.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/LineWrapper.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/NameAllocator.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/commonMain/kotlin/com/squareup/kotlinpoet/Util.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Annotatable.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/AnnotationSpec.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ClassName.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeBlock.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeBlockHolder.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodePoint.jvm.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeWriter.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ContextParameter.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ContextReceivable.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Documentable.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Dynamic.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/FileSpec.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/FunSpec.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/LambdaTypeName.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/MemberName.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/MemberSpecHolder.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/OriginatingElementsHolder.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ParameterSpec.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/ParameterizedTypeName.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/PropertySpec.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Taggable.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeAliasSpec.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeName.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeSpec.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeSpecHolder.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/TypeVariableName.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/Util.jvm.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/WildcardTypeName.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/jvm/JvmAnnotations.kt /tmp/kc-survey/kotlinpoet-2.4.0/kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/tags/TypeAliasTag.kt",
       "name": "kotlinc (cold JVM)",
       "measurements": [
         {
           "time_wall_clock": {
-            "value": 13.054138367,
+            "value": 12.093036276,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 39.358964,
+            "value": 36.369226999999995,
             "unit": "second"
           },
           "time_user": {
-            "value": 38.369646,
+            "value": 35.442145,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.9893179999999999,
+            "value": 0.927082,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 1009303552.0,
+            "value": 1003167744.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 11.966538556,
+            "value": 11.854491338,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 36.528338,
+            "value": 35.830324000000005,
             "unit": "second"
           },
           "time_user": {
-            "value": 35.550511,
+            "value": 35.005079,
             "unit": "second"
           },
           "time_system": {
-            "value": 0.977827,
+            "value": 0.825245,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 987488256.0,
+            "value": 1011765248.0,
             "unit": "byte"
           },
           "exit_code": 0
         },
         {
           "time_wall_clock": {
-            "value": 13.836134113,
+            "value": 11.916472937,
             "unit": "second"
           },
           "time_cpu": {
-            "value": 41.541662,
+            "value": 35.975966,
             "unit": "second"
           },
           "time_user": {
-            "value": 40.426887,
+            "value": 35.100086,
             "unit": "second"
           },
           "time_system": {
-            "value": 1.114775,
+            "value": 0.87588,
             "unit": "second"
           },
           "memory_peak_resident": {
-            "value": 979156992.0,
+            "value": 1033846784.0,
             "unit": "byte"
           },
           "exit_code": 0
@@ -644,47 +644,47 @@
         "memory_peak_resident": {
           "unit": "byte",
           "count": 3,
-          "mean": 991982933.3333334,
-          "stddev": 15567766.802161615,
-          "median": 987488256.0,
-          "min": 979156992.0,
-          "max": 1009303552.0
+          "mean": 1016259925.3333334,
+          "stddev": 15825690.09801738,
+          "median": 1011765248.0,
+          "min": 1003167744.0,
+          "max": 1033846784.0
         },
         "time_cpu": {
           "unit": "second",
           "count": 3,
-          "mean": 39.142988,
-          "stddev": 2.513630562886283,
-          "median": 39.358964,
-          "min": 36.528338,
-          "max": 41.541662
+          "mean": 36.05850566666667,
+          "stddev": 0.2787717853053476,
+          "median": 35.975966,
+          "min": 35.830324000000005,
+          "max": 36.369226999999995
         },
         "time_system": {
           "unit": "second",
           "count": 3,
-          "mean": 1.0273066666666668,
-          "stddev": 0.07596737965951796,
-          "median": 0.9893179999999999,
-          "min": 0.977827,
-          "max": 1.114775
+          "mean": 0.8760689999999999,
+          "stddev": 0.050918763074136016,
+          "median": 0.87588,
+          "min": 0.825245,
+          "max": 0.927082
         },
         "time_user": {
           "unit": "second",
           "count": 3,
-          "mean": 38.115681333333335,
-          "stddev": 2.4480878787903704,
-          "median": 38.369646,
-          "min": 35.550511,
-          "max": 40.426887
+          "mean": 35.18243666666667,
+          "stddev": 0.22987582803403286,
+          "median": 35.100086,
+          "min": 35.005079,
+          "max": 35.442145
         },
         "time_wall_clock": {
           "unit": "second",
           "count": 3,
-          "mean": 12.952270345333332,
-          "stddev": 0.938951386956346,
-          "median": 13.054138367,
-          "min": 11.966538556,
-          "max": 13.836134113
+          "mean": 11.954666850333334,
+          "stddev": 0.12377400019043353,
+          "median": 11.916472937,
+          "min": 11.854491338,
+          "max": 12.093036276
         }
       }
     }

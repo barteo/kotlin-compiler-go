@@ -1,10 +1,10 @@
 # Where kotlinc's time goes: 500 files
 
 - openjdk version "21.0.13.1" 2026-11-17, info: kotlinc-jvm 2.5.0 (JRE 21.0.13.1+2-1-24.04.1-Ubuntu)
-- kotlinc warm, profiled: 58762 ms; with `-Xbackend-threads=0`: 41475 ms (profiling slows kotlinc down;
+- kotlinc warm, profiled: 55540 ms; with `-Xbackend-threads=0`: 39765 ms (profiling slows kotlinc down;
   bench/run.sh measures it without, and the phase times below include it)
-- kc -j 1: parse 346.6 ms | index 13.3 ms | check 2,966.8 ms | prefetch 23.9 ms | load 62.8 ms | kmeta 15.1 ms | inline 0.5 ms | codegen 1,375.3 ms | create 12.7 ms | write 2,575.9 ms | meta 231.6 ms
-- kc -j 4: parse 222.1 ms | index 27.3 ms | check 2,183.2 ms | prefetch 35.9 ms | load 46.7 ms | kmeta 15.9 ms | inline 0.6 ms | codegen 1,238.5 ms | create 13.5 ms | write 4,108.6 ms | meta 538.9 ms
+- kc -j 1: parse 366.7 ms | index 13.9 ms | check 3,178.1 ms | prefetch 21.9 ms | load 51.6 ms | kmeta 12.9 ms | inline 0.6 ms | codegen 1,411.3 ms | create 13.6 ms | write 1,802.5 ms | meta 218.0 ms
+- kc -j 4: parse 277.5 ms | index 26.9 ms | check 2,075.8 ms | prefetch 31.2 ms | load 45.6 ms | kmeta 15.1 ms | inline 0.9 ms | codegen 1,011.5 ms | create 9.6 ms | write 2,616.3 ms | meta 471.7 ms
 
 ## kotlinc phases (`-Xdump-perf`)
 
@@ -12,46 +12,46 @@ Median of runs 6-10, 501 files, 202505 lines.
 
 | kotlinc phase | Wall time | Share |
 |:---|---:|---:|
-| Init | 36 ms | 0% |
-| Analyze (parse, resolve, check) | 32,291 ms | 57% |
-| FIR to IR | 3,202 ms | 6% |
-| IR lowering | 9,823 ms | 17% |
-| Bytecode generation | 11,741 ms | 21% |
-| **Total** | **57,092 ms** | |
+| Init | 35 ms | 0% |
+| Analyze (parse, resolve, check) | 30,712 ms | 56% |
+| FIR to IR | 3,094 ms | 6% |
+| IR lowering | 10,220 ms | 19% |
+| Bytecode generation | 11,077 ms | 20% |
+| **Total** | **55,139 ms** | |
 
-- GC pauses: 2,492 ms per run
-- Classpath lookups of Kotlin classes: 414, 37 ms per run
+- GC pauses: 2,617 ms per run
+- Classpath lookups of Kotlin classes: 414, 30 ms per run
 
 ## kotlinc profile (JFR)
 
-99,297 samples
+93,091 samples
 
 | Phase | Share of samples |
 |:---|---:|
-| Frontend: body resolution (calls, types, inference) | 21.8% |
-| IR lowering | 21.0% |
-| Bytecode generation | 20.5% |
-| Frontend: checkers (diagnostics) | 20.0% |
-| FIR to IR | 7.9% |
-| Frontend: lexing and parsing | 4.2% |
+| IR lowering | 23.8% |
+| Frontend: checkers (diagnostics) | 21.2% |
+| Frontend: body resolution (calls, types, inference) | 19.5% |
+| Bytecode generation | 18.7% |
+| FIR to IR | 7.1% |
+| Frontend: lexing and parsing | 5.0% |
+| Frontend: declaration resolution | 1.5% |
 | Frontend: building raw FIR | 1.4% |
-| Frontend: loading classpath symbols | 1.4% |
-| Frontend: declaration resolution | 1.2% |
+| Frontend: loading classpath symbols | 1.3% |
 | Frontend: other | 0.3% |
-| Other | 0.3% |
+| Other | 0.2% |
 
-96 distinct lowering classes sampled; the largest:
+93 distinct lowering classes sampled; the largest:
 
-- (pass infrastructure): 5.8%
-- ConstEvaluationLowering: 1.1%
-- JvmInlineClassLowering: 0.8%
-- JvmArgumentNullabilityAssertionsLowering: 0.6%
-- SyntheticAccessorLowering: 0.6%
+- (pass infrastructure): 6.4%
+- ConstEvaluationLowering: 1.3%
+- JvmInlineClassLowering: 0.9%
+- JvmStaticInObjectLowering: 0.7%
+- JvmArgumentNullabilityAssertionsLowering: 0.7%
 
-321 distinct checker classes sampled; the largest:
+331 distinct checker classes sampled; the largest:
 
-- (tree traversal): 2.9%
-- FirOptInUsageBaseChecker: 0.9%
+- (tree traversal): 3.1%
+- FirOptInUsageBaseChecker: 1.0%
 - FirConflictsDeclarationChecker: 0.9%
-- FirReifiedChecker: 0.7%
-- FirMissingDependencyClassChecker: 0.6%
+- FirReifiedChecker: 0.8%
+- FirMissingDependencyClassChecker: 0.7%
