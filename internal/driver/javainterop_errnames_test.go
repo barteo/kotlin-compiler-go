@@ -332,6 +332,101 @@ fun t() { val i = I { it.length > 0 } }
 				"main.kt:3:UNRESOLVED_REFERENCE",
 			},
 		},
+		{
+			// A Java method that overrides Kotlin members takes the
+			// nullability of their types, as K2 enhances its signature:
+			// a nullable result, a parameter that can't be null and a
+			// type argument, but nothing of a type parameter T, which
+			// may stand for a nullable type. The JDK's maps' put and
+			// remove return MutableMap's V?, as does a Java map's.
+			name: "nullability of the Kotlin members a Java method overrides",
+			files: map[string]string{"JImpl.java": `public class JImpl implements KI {
+    public String foo() { return null; }
+    public void bar(String s) {}
+    public void baz(String s) {}
+    public java.util.List<String> lst() { return null; }
+}
+`, "JBox.java": `public class JBox<T> implements KBox<T> {
+    public T get() { return null; }
+    public void put(T t) {}
+    public T maybe() { return null; }
+}
+`, "JMap.java": `public class JMap extends java.util.AbstractMap<String, String> {
+    public java.util.Set<java.util.Map.Entry<String, String>> entrySet() { return null; }
+    public String put(String k, String v) { return null; }
+}
+`, "k.kt": `interface KI { fun foo(): String?; fun bar(s: String?); fun baz(s: String); fun lst(): List<String?> }
+interface KBox<T> { fun get(): T; fun put(t: T); fun maybe(): T? }
+fun a(j: JImpl): String = j.foo()
+fun b(j: JImpl) { j.bar(null); j.baz(null) }
+fun c(j: JImpl): String = j.lst()[0]
+fun d(b: JBox<String>): String { b.put(null); b.get()?.length; return b.get() }
+fun e(b: JBox<String>): String = b.maybe()
+fun f(m: java.util.HashMap<String, String>): String = m.put("a", "b")
+fun g(m: java.util.TreeMap<String, String>): String = m.remove("a")
+fun h(m: java.util.concurrent.ConcurrentHashMap<String, String>): String = m.putIfAbsent("a", "b")
+fun i(m: JMap): String = m.put("a", "b")
+fun j(m: java.util.HashMap<String, String>) = m.put("a", "b")?.length
+fun k(l: java.util.ArrayList<String>): String = l.removeAt(0)
+`},
+			want: []string{
+				"k.kt:10:RETURN_TYPE_MISMATCH",
+				"k.kt:11:RETURN_TYPE_MISMATCH",
+				"k.kt:3:RETURN_TYPE_MISMATCH",
+				"k.kt:4:NULL_FOR_NONNULL_TYPE",
+				"k.kt:5:RETURN_TYPE_MISMATCH",
+				"k.kt:7:RETURN_TYPE_MISMATCH",
+				"k.kt:8:RETURN_TYPE_MISMATCH",
+				"k.kt:9:RETURN_TYPE_MISMATCH",
+			},
+		},
+		{
+			// The JDK's predefined nullability, Map's compute returning
+			// V? and taking a function of a V?, is its overrides' too: a
+			// TreeMap's, a ConcurrentHashMap's, and a Java subclass's of
+			// HashMap.
+			name: "predefined nullability of the JDK members a Java method overrides",
+			files: map[string]string{"JM.java": `public class JM extends java.util.HashMap<String, String> {
+    @Override public String compute(String k, java.util.function.BiFunction<? super String, ? super String, ? extends String> f) { return null; }
+}
+`, "k.kt": `import java.util.*
+import java.util.concurrent.*
+fun a(m: TreeMap<String, String>): String = m.compute("k") { _, _ -> "x" }
+fun b(m: ConcurrentHashMap<String, String>) = m.compute("k") { _, v -> v.length.toString() }
+fun c(m: JM): String = m.compute("k") { _, _ -> "x" }
+fun d(m: JM) = m.compute("k") { _, v -> v.length.toString() }
+fun e(m: JM) = m.computeIfPresent("k") { _, v -> v.length.toString() }
+`},
+			want: []string{
+				"k.kt:3:RETURN_TYPE_MISMATCH",
+				"k.kt:4:UNSAFE_CALL",
+				"k.kt:5:RETURN_TYPE_MISMATCH",
+				"k.kt:6:UNSAFE_CALL",
+			},
+		},
+		{
+			// A Java annotation class without @Target applies where
+			// kotlinc 2.5.0 has it: a Kotlin annotation class's default
+			// targets, an annotation class's and an expression's, not a
+			// typealias, a type parameter, a file or a type.
+			name: "Java annotation without @Target",
+			files: map[string]string{"NoTarget.java": "public @interface NoTarget {}\n", "k.kt": `@file:NoTarget
+@NoTarget typealias TA = Int
+class T2<@NoTarget T>
+@NoTarget class C @NoTarget constructor(@NoTarget val p: Int) {
+    @NoTarget var r: Int @NoTarget get() = 1 @NoTarget set(v) {}
+    @NoTarget fun f(@NoTarget x: Int): @NoTarget Int { @NoTarget val y = 1; return (@NoTarget y) }
+    @field:NoTarget val u = 1
+}
+@NoTarget annotation class An
+`},
+			want: []string{
+				"k.kt:1:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET",
+				"k.kt:2:WRONG_ANNOTATION_TARGET",
+				"k.kt:3:WRONG_ANNOTATION_TARGET",
+				"k.kt:6:WRONG_ANNOTATION_TARGET",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := javaErrorNames(t, tc.files)
