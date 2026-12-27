@@ -1485,7 +1485,7 @@ func (g *gen) external(fd *syntax.FunDecl, access uint16, d string) cf.MemberRef
 // g.code, after its this.
 func (g *gen) functionBody(fd *syntax.FunDecl) {
 	sym := fd.Sym
-	g.prefix = sym.Name + "$lambda"
+	g.prefix = funPrefix(fd) + "$lambda"
 	g.retType = types.JVMRet(sym)
 	g.plugin = fd.Plugin
 	g.loops, g.tries = nil, nil
@@ -4641,6 +4641,27 @@ func recvClass(t types.Type) *types.ClassSym {
 // propLambdas returns the prefix of the names of the methods of the
 // lambdas in the initializer of the field of property field name: as
 // kotlinc's, the name, with a delegate's x$delegate as x_delegate.
+// funPrefix returns the start of the names of the methods of the lambdas
+// and local functions of function fd: its name, or for a property's
+// accessor its IR name, <get-p>, as kotlinc writes it, _get_p_.
+func funPrefix(fd *syntax.FunDecl) string {
+	if fd.Property == "" || fd.Name != "get" && fd.Name != "set" {
+		return fd.Sym.Name
+	}
+	return "_" + fd.Name + "_" + fd.Property + "_"
+}
+
+// accessorProperty returns the name of the property whose accessor's
+// prefix, as funPrefix gives it, is prefix, and whether it is one.
+func accessorProperty(prefix string) (string, bool) {
+	for _, k := range []string{"_get_", "_set_"} {
+		if p, ok := strings.CutPrefix(prefix, k); ok && len(p) > 1 && strings.HasSuffix(p, "_") {
+			return p[:len(p)-1], true
+		}
+	}
+	return "", false
+}
+
 func propLambdas(name string) string {
 	return strings.ReplaceAll(name, "$", "_") + "$lambda"
 }

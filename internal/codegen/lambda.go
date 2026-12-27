@@ -822,6 +822,9 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		// A function's default values' lambdas are named after the
 		// function, as its body's are.
 		base := strings.TrimSuffix(strings.TrimSuffix(g.prefix, "$lambda"), "$default")
+		if p, ok := accessorProperty(base); ok {
+			base = p // as kotlinc, after the property
+		}
 		key := g.cls.Name + ".class." + base
 		for name == "" || g.file.Named[name] || g.lambdaNameUsed(name) {
 			g.shared.count[key]++

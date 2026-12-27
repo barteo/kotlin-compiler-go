@@ -125,7 +125,7 @@ func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool)
 	if g.shared.copies == nil {
 		g.shared.copies = map[*types.ClassSym]*objectCopy{}
 	}
-	base := g.cls.Name + "$" + g.code.Name() + "$$inlined$" + d.Name
+	base := g.cls.Name + "$" + g.copyMethod() + "$$inlined$" + d.Name
 	var rename func(cd *syntax.ClassDecl, from, to string)
 	rename = func(cd *syntax.ClassDecl, from, to string) {
 		g.shared.renamed = append(g.shared.renamed, renamed{cls: cd.Sym, name: cd.Sym.Name, copy: g.shared.copies[cd.Sym]})
@@ -321,4 +321,20 @@ func storageLoadOp(v *types.VarSym) byte {
 		return cf.ALOAD
 	}
 	return loadOp(v.Type)
+}
+
+// copyMethod returns the name of the method being generated as the names
+// of the classes of the copies of inline functions in it have it, as
+// kotlinc's: special for a constructor, a static initializer and a
+// property's accessor, whose names in kotlinc's IR are <init>, <clinit>
+// and <get-p>.
+func (g *gen) copyMethod() string {
+	n := g.code.Name()
+	if strings.HasPrefix(n, "<") {
+		return "special"
+	}
+	if _, ok := accessorProperty(strings.TrimSuffix(g.prefix, "$lambda")); ok {
+		return "special"
+	}
+	return n
 }
