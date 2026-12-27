@@ -549,6 +549,11 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	}
 	sm := &stateMachine{name: "invokeSuspend", cls: name, lambda: true, cont: 0, completion: -1, line: x.P.Line, skip: map[int]bool{}}
 	var reified bool
+	// Its assertions read its own $assertionsDisabled, as kotlinc's:
+	// see assertionsClinit.
+	if g.needsAssertField(c, func(f func(any) bool) { syntax.Inspect(x.Body, f) }) {
+		g.markAssertField(name)
+	}
 	g.suspendLambdaBody(c, x, ps, sm, "invokeSuspend", &reified)
 	if g.publicInline && capturesCrossinline(x) {
 		// As kotlinc's, for its inliner, which copies the class with the
@@ -754,6 +759,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	code.Op(cf.ARETURN)
 	finishCode(code)
 
+	g.assertionsClinit(c)
 	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), x.P.Line, g.inlineXI(kmeta.WriteLambda(g.lambdaMeta(x)), kmeta.XIInlineLambda))
 	c.InnerClasses[len(c.InnerClasses)-1].Access |= access
 	g.cls.InnerClasses[len(g.cls.InnerClasses)-1].Access |= access

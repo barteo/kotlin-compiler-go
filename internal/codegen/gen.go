@@ -898,7 +898,12 @@ func (g *gen) classes(cd *syntax.ClassDecl, out []Output) []Output {
 		c.InnerClasses = append(c.InnerClasses, e)
 		ci.InnerClasses = append(ci.InnerClasses, e)
 	}
-	if di := g.defaultImpls(cd, c); di != nil {
+	di := g.defaultImpls(cd, c)
+	if di == nil && g.shared.assertFields[c.Name+"$DefaultImpls"] {
+		di = g.implsOf(cd.Sym, c) // only for its $assertionsDisabled
+	}
+	if di != nil {
+		g.assertionsClinit(di)
 		di.Line = cd.P.Line
 		g.shared.classes[di.Name] = di
 		out = append(out, Output{Name: di.Name, Bytes: nil})
@@ -1676,6 +1681,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		super = cls.Super.Name
 	}
 	c := g.newClass(classAccess(cd), cls.Name, super)
+	g.assertionsInterface(cd)
 	// As with kotlinc, the Java interfaces of Kotlin's collection types
 	// come first, then their marker, then the other interfaces.
 	for _, i := range cls.Interfaces {

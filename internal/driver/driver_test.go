@@ -323,6 +323,7 @@ func moduleDeps(path string, outs map[string]string, def []string) []string {
 // without it, kotlinc's default),
 // -Xdebug, -Xmulti-platform, -java-parameters, -Xjvm-expose-boxed, -Xlambdas=class,
 // -Xsam-conversions=class, -jvm-target <version>, -Xstring-concat=<mode>,
+// -Xassertions=<mode>,
 // -api-version <version>, -Xjsr305=<level>, -Xjspecify-annotations=<level>,
 // -Xnullability-annotations=<@fq:level>, -opt-in=<marker>,
 // -Xname-based-destructuring=<mode>, -Xexplicit-context-arguments,
@@ -345,6 +346,9 @@ func flagOptions(opts *Options, flags []string) {
 	for _, f := range flags {
 		if v, ok := strings.CutPrefix(f, "-Xstring-concat="); ok {
 			opts.StringConcat = v
+		}
+		if v, ok := strings.CutPrefix(f, "-Xassertions="); ok {
+			opts.Assertions.Mode = v
 		}
 	}
 	if i := slices.Index(flags, "-api-version"); i >= 0 && i+1 < len(flags) {
