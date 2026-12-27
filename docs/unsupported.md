@@ -1363,13 +1363,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   toward an inherited member that must be overridden because it has
   several implementations; a class-path Java class's do not.
 - Java sources compiled with the program see the member classes a
-  Kotlin class inherits through a supertype with type arguments, as
+  Kotlin class inherits through any of its supertypes. An inner class
+  inherited through a supertype with type arguments, as
   `Base<String>.Inner` in a Java subclass of `class K :
-  Base<String>()`, only where those arguments are classes, built-in
-  types named by their simple names, or the class's type parameters,
-  each with such arguments: not function types, nor a nested class's
-  type with its outer class's arguments. Through other supertypes the
-  name stays unresolved in the signatures `kc` reads.
+  Base<String>()`, takes its outer class's arguments from it where they
+  are classes, built-in types, the class's type parameters, arrays,
+  function types (suspend ones and ones with a receiver too) or the
+  program's typealiases, each with such arguments: not a nested class's
+  type with its outer class's arguments, nor a context or composable
+  function type, where the inner class is raw. Through a function type,
+  `Unit` or `Pair`, `kotlinc` 2.5.0 fails to resolve such an inner class
+  ("cannot access class ' kotlin.Unit'"), which `kc` resolves.
 - A value of an error type has members without errors where K2
   reports some of them unresolved: an element of an array of such a
   type, or a property whose delegate has no `getValue`. (The members
