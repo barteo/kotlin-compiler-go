@@ -20,17 +20,17 @@ warm daemon. `kotlinc` runs warm in the Kotlin daemon, and `kc` on the
 
 | Project | Files | Lines | `kotlinc` | `kc -j 1` | Speedup |
 |:---|---:|---:|---:|---:|---:|
-| kotlinpoet 2.4.0 | 39 | 8.7k | 2.78 s | 238 ms | **11.6x** |
-| Ktor 3.6.0 (`ktor-io`, `ktor-utils`, `ktor-http`) | 236 | 24k | 5.39 s | 528 ms | **10.2x** |
-| kotlinx-coroutines-core 1.11.0 | 169 | 34k | 5.21 s | 529 ms | **9.9x** |
+| kotlinpoet 2.4.0 | 39 | 8.7k | 3.02 s | 244 ms | **12.4x** |
+| kotlinx-coroutines-core 1.11.0 | 169 | 34k | 5.48 s | 512 ms | **10.7x** |
+| Ktor 3.6.0 (`ktor-io`, `ktor-utils`, `ktor-http`) | 236 | 24k | 5.00 s | 478 ms | **10.5x** |
 
-- **On all cores** (`kc -j 4`, the default) `kc` is 13–17x faster than
-  warm `kotlinc`: 164 ms, 348 ms and 394 ms.
+- **On all cores** (`kc -j 4`, the default) `kc` is 15–18x faster than
+  warm `kotlinc`: 164 ms, 374 ms and 326 ms.
 - **Cold**, with a new JVM per build as on the command line or in CI,
-  `kotlinc` takes 13.5 s, 36.0 s and 19.5 s, 35–56x slower than
-  `kc -j 1` run as a process (287 ms, 648 ms and 556 ms).
-- **Memory:** `kc -j 1` peaks at 109–151 MB, and cold `kotlinc`, with an
-  8 GB heap limit, at 0.97–1.08 GB.
+  `kotlinc` takes 13.8 s, 20.2 s and 39.4 s, 39–62x slower than
+  `kc -j 1` run as a process (286 ms, 521 ms and 635 ms).
+- **Memory:** `kc -j 1` peaks at 107–154 MB, and cold `kotlinc`, with an
+  8 GB heap limit, at 0.97–1.17 GB.
 
 How each number is measured, and the full tables with CPU time, are in
 [Benchmark](docs/benchmark.md).
@@ -65,14 +65,14 @@ on one thread, `kc` is faster at each phase that both of them run:
 
 | Work | `kotlinc` | `kc -j 1` | Ratio |
 |:---|---:|---:|---:|
-| Parsing | 4.6 s | 0.40 s | ~12x |
-| Resolution and type checking | 15.5 s | 3.40 s | ~5x |
-| Checkers (warnings and errors) | 15.4 s | none | |
-| Reading the class path | 0.9 s | 0.02 s | |
-| Backend, with inlining and writing | 23.7 s | 1.73 s | ~14x |
-| **Total** | **60.2 s** | **5.92 s** | **10x** |
+| Parsing | 4.6 s | 0.39 s | ~12x |
+| Resolution and type checking | 14.8 s | 3.15 s | ~5x |
+| Checkers (warnings and errors) | 13.1 s | none | |
+| Reading the class path | 1.0 s | 0.02 s | |
+| Backend, with inlining and writing | 28.2 s | 1.46 s | ~19x |
+| **Total** | **61.8 s** | **5.33 s** | **12x** |
 
-Even without its checkers, `kotlinc` would take 45 s, 8x as long as
+Even without its checkers, `kotlinc` would take 49 s, 9x as long as
 `kc`. This profile is of 500 generated files (202k lines) in a warm JVM
 ([Where kotlinc's time goes](docs/benchmark.md#where-kotlincs-time-goes)).
 
@@ -83,7 +83,7 @@ Even without its checkers, `kotlinc` would take 45 s, 8x as long as
 - **Parallelism.** `kc` parses, checks bodies and generates class files
   on all cores; `kotlinc`'s frontend uses one.
 - **Fewer passes.** `kotlinc`'s time is spread over 95 IR lowerings and
-  349 checkers, none above about 1%. `kc` generates code in one pass
+  337 checkers, none above about 1%. `kc` generates code in one pass
   over the checked AST.
 - **Lazy inputs.** `kc` indexes the class path in about 30 ms while
   parsing, and decodes a class only when it's first used.
