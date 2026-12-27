@@ -134,7 +134,8 @@ func (c *Checker) arrayConstruct(x *syntax.Call, cls *types.ClassSym, want types
 		if len(x.Names) == 2 && x.Names[0] == "init" {
 			init = x.Args[0] // Array(init = { ... }, size = n)
 		}
-		if l, ok := init.(*syntax.Lambda); ok && l.Ref == nil {
+		if l, ok := init.(*syntax.Lambda); ok {
+			// A callable reference too, ::f, whose call is inlined.
 			l.Inline = true
 			j := c.jumps[l]
 			j.callee = name

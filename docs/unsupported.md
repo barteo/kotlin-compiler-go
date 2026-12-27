@@ -1478,9 +1478,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   reads the capture. A local delegated property's accessors are inlined
   where used. The program's own inline `getValue` always gets a
   `KProperty`.
-- The spread operator copies with `clone()` and `System.arraycopy`, not
-  `Arrays.copyOf` and `SpreadBuilder`. `Array(n, ::f)` calls its init
-  function as an object; `kotlinc` inlines it.
 
 **Inlining**
 

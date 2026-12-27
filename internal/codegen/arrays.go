@@ -80,7 +80,7 @@ func (g *gen) arrayFactory(x *syntax.Call) {
 	d := desc(t)
 	switch x.Builtin {
 	case types.ArrayLiteral:
-		g.varargs(x.Args, d, types.StoredElem(t))
+		g.varargs(x.Args, d, d, types.StoredElem(t))
 	case types.ArrayNew:
 		g.exprAs(x.Args[0], types.IntType)
 		g.newArrayOf(d, types.ArrayElem(t))
@@ -176,15 +176,22 @@ func (g *gen) arrayInitInlined(size syntax.Expr, l *syntax.Lambda, t types.Type)
 	arr := g.code.AllocLocal(d)
 	g.code.Local(cf.ASTORE, arr)
 	g.indexLoop(n, func(i int) {
+		// The index, unboxed, and the lambda's result as its own type, as
+		// kotlinc's inlined constructor has them.
 		g.code.Local(cf.ILOAD, i)
-		g.box(types.IntType)
 		// Its return@label is then an inlined lambda's. The copies of
 		// inline functions hold inlineMu, which guards l (see lockInline).
 		saved := l.Inline
 		l.Inline = true
-		g.inlineLambda(l)
+		if r := l.Ret; r.K != types.Unit && r.K != types.Nothing && r.K != types.Invalid {
+			g.inlineLambdaAs(l, []string{"I"}, retDesc(r))
+			g.coerce(r, elem)
+		} else {
+			g.box(types.IntType)
+			g.inlineLambda(l)
+			g.castErased(types.AnyType.Nullable(), elem)
+		}
 		l.Inline = saved
-		g.castErased(types.AnyType.Nullable(), elem)
 		v := g.code.AllocLocal(desc(elem))
 		g.code.Local(storeOp(elem), v)
 		g.code.Local(cf.ALOAD, arr)
@@ -372,10 +379,13 @@ func (g *gen) indexLvalue(x *syntax.Index) lvalue {
 
 // varargs creates the array with descriptor d for a vararg parameter
 // from the arguments passed to it, whose elements have type elem. A
-// spread argument passes the elements of an array: a lone one is copied,
-// since the callee may change its array, and several parts are copied
-// into a new array of their total length.
-func (g *gen) varargs(args []syntax.Expr, d string, elem types.Type) {
+// spread argument passes the elements of an array: as kotlinc's, a lone
+// one is copied with Arrays.copyOf, since the callee may change its
+// array, unless the array is new (arrayOf, IntArray(n) and the like), and
+// several parts are gathered by a SpreadBuilder, or IntSpreadBuilder and
+// the others for primitive arrays (without the standard library, see
+// spreadCopied).
+func (g *gen) varargs(args []syntax.Expr, d, param string, elem types.Type) {
 	spreads := 0
 	for _, a := range args {
 		if _, ok := a.(*syntax.Spread); ok {
@@ -395,12 +405,66 @@ func (g *gen) varargs(args []syntax.Expr, d string, elem types.Type) {
 		return
 	case len(args) == 1:
 		x := args[0].(*syntax.Spread).X
-		sd := desc(x.Type().NonNull())
 		g.expr(x)
-		g.code.Invoke(cf.INVOKEVIRTUAL, sd, "clone", "()Ljava/lang/Object;")
-		g.code.Checkcast(sd)
+		if freshArray(x) {
+			return
+		}
+		g.code.Op(cf.DUP)
+		g.code.Op(cf.ARRAYLENGTH)
+		if len(d) == 2 {
+			g.code.Invoke(cf.INVOKESTATIC, "java/util/Arrays", "copyOf", "("+d+"I)"+d)
+			return
+		}
+		g.code.Invoke(cf.INVOKESTATIC, "java/util/Arrays", "copyOf", "([Ljava/lang/Object;I)[Ljava/lang/Object;")
+		if param != "[Ljava/lang/Object;" {
+			g.code.Checkcast(param)
+		}
 		return
 	}
+	if !g.shared.opts.Stdlib {
+		g.spreadCopied(args, spreads, d, elem)
+		return
+	}
+	builder, addDesc := "kotlin/jvm/internal/SpreadBuilder", "(Ljava/lang/Object;)V"
+	if len(d) == 2 {
+		builder = "kotlin/jvm/internal/" + spreadBuilders[d[1]] + "SpreadBuilder"
+		addDesc = "(" + d[1:] + ")V"
+	}
+	g.code.New(builder)
+	g.code.Op(cf.DUP)
+	g.code.Iconst(int32(len(args)))
+	g.code.Invoke(cf.INVOKESPECIAL, builder, "<init>", "(I)V")
+	sb := g.code.AllocLocal("L" + builder + ";")
+	g.code.Local(cf.ASTORE, sb)
+	for _, a := range args {
+		g.code.Local(cf.ALOAD, sb)
+		if s, ok := a.(*syntax.Spread); ok {
+			g.expr(s.X)
+			g.code.Invoke(cf.INVOKEVIRTUAL, builder, "addSpread", "(Ljava/lang/Object;)V")
+			continue
+		}
+		g.exprAs(a, elem)
+		g.code.Invoke(cf.INVOKEVIRTUAL, builder, "add", addDesc)
+	}
+	g.code.Local(cf.ALOAD, sb)
+	if len(d) == 2 {
+		g.code.Invoke(cf.INVOKEVIRTUAL, builder, "toArray", "()"+d)
+		return
+	}
+	g.code.Local(cf.ALOAD, sb)
+	g.code.Invoke(cf.INVOKEVIRTUAL, builder, "size", "()I")
+	g.newArrayOf(d, elem)
+	g.code.Invoke(cf.INVOKEVIRTUAL, builder, "toArray", "([Ljava/lang/Object;)[Ljava/lang/Object;")
+	if param != "[Ljava/lang/Object;" {
+		g.code.Checkcast(param)
+	}
+}
+
+// spreadCopied creates the array of descriptor d from args, of which
+// spreads are spread arrays, without the standard library's
+// SpreadBuilder: the parts are copied into a new array of their total
+// length with System.arraycopy.
+func (g *gen) spreadCopied(args []syntax.Expr, spreads int, d string, elem types.Type) {
 	// The parts are evaluated in order, into locals, before the array of
 	// their total length is created.
 	slots := make([]int, len(args))
@@ -454,6 +518,30 @@ func (g *gen) varargs(args []syntax.Expr, d string, elem types.Type) {
 		g.code.Local(cf.ISTORE, pos)
 	}
 	g.code.Local(cf.ALOAD, arr)
+}
+
+// spreadBuilders are the prefixes of kotlin.jvm.internal's builders of
+// primitive arrays, by the element's descriptor.
+var spreadBuilders = map[byte]string{
+	'Z': "Boolean", 'B': "Byte", 'C': "Char", 'S': "Short",
+	'I': "Int", 'J': "Long", 'F': "Float", 'D': "Double",
+}
+
+// freshArray reports whether x creates a new array, which a spread
+// passes on without a copy, as kotlinc's: arrayOf(...), intArrayOf(...),
+// arrayOfNulls(n), IntArray(n) and Array(n) { ... }, but not emptyArray().
+func freshArray(x syntax.Expr) bool {
+	c, ok := x.(*syntax.Call)
+	if !ok {
+		return false
+	}
+	switch c.Builtin {
+	case types.ArrayNew, types.ArrayInit:
+		return true
+	case types.ArrayLiteral:
+		return c.Sym == nil || c.Sym.Name != "emptyArray"
+	}
+	return false
 }
 
 // toTypedArray converts the collection on the stack to an array of type

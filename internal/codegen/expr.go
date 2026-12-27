@@ -1834,7 +1834,7 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 						}
 					}
 					d, elem := varargDesc(x, p, jvm[x.ArgMap[i]])
-					g.varargs(args, d, elem)
+					g.varargs(args, d, jvm[x.ArgMap[i]], elem)
 					varargs = g.code.AllocLocal(d)
 					g.code.Local(cf.ASTORE, varargs)
 				}
@@ -1866,7 +1866,7 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 		case p.Vararg && (len(args) > 0 || !p.Default):
 			d, elem := varargDesc(x, p, jvm[j])
 			h.before(g, args...)
-			g.varargs(args, d, elem)
+			g.varargs(args, d, jvm[j], elem)
 		case len(args) == 0:
 			// Omitted, or a vararg parameter with a default value that
 			// gets no arguments.
