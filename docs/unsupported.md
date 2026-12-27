@@ -1585,11 +1585,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   keeps the library's SMAP and gets no `$i$a$` markers.
 - A copy keeps some locals that `kotlinc`'s doesn't, such as the
   arguments of omitted parameters, so state machines save them as well.
-- Metadata repeats declarations' annotations, as `kotlinc` 2.5 does
-  (`AnnotationsInMetadata`), but a few that `kotlinc` keeps in its class
-  files are missing from `kc`'s: a data class's `copy` and a value
-  class's constructor, `<init>` and `constructor-impl`, don't have the
-  constructor parameters' annotations.
 - Synthetic classes are named otherwise: `kotlinc` numbers every lambda
   of a function, `kc` only those that become classes, and `kc` copies
   an inline function's objects and continuations as its own classes

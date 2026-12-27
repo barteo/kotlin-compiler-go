@@ -43,6 +43,7 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 		}
 		if name == "equals" {
 			g.cls.LastMethod().NameParams(paramNamed("other")...)
+			nullability(paramAdder(g.cls.LastMethod(), 0), types.AnyType.Nullable())
 		}
 	}
 	if cd.Object {
@@ -118,6 +119,9 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 		for i, p := range f.Params {
 			g.setSlot(p, g.code.AllocLocal(paramDesc(p.Type)))
 			g.named(p)
+			if i < len(cd.CtorParams) {
+				ctorParamAnnotations(paramAdder(m, i), cd.CtorParams[i]) // as kotlinc copies them
+			}
 			nullability(paramAdder(m, i), p.Type)
 		}
 		g.checkParams(nil, nil, f.Params)

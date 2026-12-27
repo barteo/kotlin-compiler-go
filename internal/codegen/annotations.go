@@ -715,12 +715,7 @@ func (g *gen) annotateCtor(m cf.MemberRef, mods *syntax.Modifiers, params []*typ
 		add := paramAdder(m, skip+i)
 		switch {
 		case i < len(ctorParams):
-			cp := ctorParams[i]
-			pl := placement{"param", onCtorParam}
-			if !cp.IsProp {
-				pl = placement{"param", all.dflt}
-			}
-			writeAnnotations(add, cp.Modifiers.Annotations, pl)
+			ctorParamAnnotations(add, ctorParams[i])
 		case i < len(decls):
 			writeAnnotations(add, decls[i].Annotations, all)
 		}
@@ -728,6 +723,19 @@ func (g *gen) annotateCtor(m cf.MemberRef, mods *syntax.Modifiers, params []*typ
 			nullability(add, p.Type)
 		}
 	}
+}
+
+// ctorParamAnnotations writes the annotations of primary constructor
+// parameter cp that apply to the parameter: of a property's, those
+// without a use-site target that apply to a parameter, and those for
+// param:. kotlinc writes them on the constructor, and copies them on a data
+// class's copy and a value class's constructor-impl and box constructor.
+func ctorParamAnnotations(add adder, cp *syntax.CtorParam) {
+	pl := placement{"param", onCtorParam}
+	if !cp.IsProp {
+		pl = placement{"param", all.dflt}
+	}
+	writeAnnotations(add, cp.Modifiers.Annotations, pl)
 }
 
 // bridgeAnnotations writes the annotations of a function on a bridge

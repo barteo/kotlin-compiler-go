@@ -322,6 +322,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 
 	// The box's constructor, box-impl and equals-impl0.
 	g.code = c.NewMethod(cf.AccPrivate|cf.AccSynthetic, "<init>", boxCtorDesc(cls, ud))
+	ctorParamAnnotations(paramAdder(c.LastMethod(), 0), cd.CtorParams[0]) // as kotlinc copies them
 	g.code.AllocLocal(self)
 	g.code.AllocLocal(ud)
 	if cls.Ctor.Exposed != nil {
@@ -377,6 +378,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 		acc = cf.AccPrivate
 	}
 	g.code = c.NewMethod(acc|cf.AccStatic, "constructor-impl", "("+ud+")"+ud)
+	ctorParamAnnotations(paramAdder(c.LastMethod(), 0), cp)
 	if !cls.Ctor.Private {
 		nullability(methodAdder(c.LastMethod()), u.Type)
 		nullability(paramAdder(c.LastMethod(), 0), u.Type)
