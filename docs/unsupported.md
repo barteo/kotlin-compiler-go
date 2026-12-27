@@ -1180,10 +1180,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   variable, as a SAM constructor's `E` passed for `run`'s
   (`run(Comp { 1 })`), is inferred as its bound; but only when that
   bound is one class other than `Object`. Among overloads, the declared
-  bound of an argument's call's variable rules out a candidate whose
-  parameter's class can't meet it (`println(J.v())` is `println(Any?)`)
-  only for a Java variable with such a bound, where K2 counts every
-  variable's bounds.
+  bounds of an argument's call's variables rule out a candidate whose
+  parameter's class can't meet them (`println(J.v())` is
+  `println(Any?)`, `foo(mk())` of a `<T : CharSequence>` is
+  `foo(CharSequence)`), as in K2.
 - `kc` has no captured types: a projection a variable stands for is
   approximated by its bounds where it is substituted. A variable that
   captures a projection of an argument is inferred as that projection,
