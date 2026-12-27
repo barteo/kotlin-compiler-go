@@ -57,6 +57,35 @@ fun <T : A> create(c: Class<T>): T {
     return r
 }
 `, nil},
+		// T of fun <T : Foo> f(...): T? for a Bar? is a Foo & Bar: a
+		// lambda taking a T sees both's members.
+		{"a variable fixed from above and its bound", `
+interface Foo { fun foo() = "foo" }
+interface Bar { fun bar() = "bar" }
+fun <T : Foo> build(init: T.() -> Unit): T? = null
+fun <T : Foo> withIt(f: (T) -> Unit): T? = null
+fun <T : Foo> foo(): T? = null
+fun <T> id(x: T): T = x
+fun f() {
+    val b: Bar? = build { foo() + bar() }
+    val c: Bar? = withIt { it.foo() + it.bar() }
+    val d: Bar? = id(foo())
+    val e: Bar? = withIt { val s: Int = it }
+}
+`, []string{"12:41:INITIALIZER_TYPE_MISMATCH"}},
+		// A delegate's operators are called on its own type: getValue of
+		// a ReadOnlyProperty<Problem, CharSequence & Int> returns an Int
+		// (typeParameters/kt42472.kt).
+		{"a delegate of an intersection's type argument", `
+import kotlin.reflect.KProperty
+fun interface ReadOnlyProperty<in T, out V> {
+    operator fun getValue(thisRef: T, property: KProperty<*>): V
+}
+class Problem {
+    val variable: Int by delegate()
+    fun <T : CharSequence> delegate() = null as ReadOnlyProperty<Problem, T>
+}
+`, nil},
 		// Two unrelated classes after an interface: A & B & C.
 		{"an intersection with two unrelated classes", `
 interface A

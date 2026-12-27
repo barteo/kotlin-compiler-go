@@ -436,9 +436,19 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 		// has the object's own type, whose operators the accessors call,
 		// as kotlinc's.
 		sym.Type = t
-	} else if sym.Type = c.approxIntersections(t); d.DelegateOf != nil && !keepsAnon(&d.Modifiers, cls) {
-		sym.Type = approxTop(sym.Type)
-	} else if !keepsAnon(&d.Modifiers, cls) {
+	} else if d.DelegateOf != nil {
+		// The accessors call the operators on the delegate's own type,
+		// as K2 resolves them: getValue of a by delegate() inferred as a
+		// ReadOnlyProperty<P, CharSequence & Int> returns the intersection
+		// (typeParameters/kt42472.kt). A delegate that is itself an
+		// intersection is approximated.
+		if sym.Type = t; t.IsIntersection() {
+			sym.Type = c.approxIntersections(t)
+		}
+		if !keepsAnon(&d.Modifiers, cls) {
+			sym.Type = approxTop(sym.Type)
+		}
+	} else if sym.Type = c.approxIntersections(t); !keepsAnon(&d.Modifiers, cls) {
 		sym.Type = approx(sym.Type)
 	}
 	if d.Const && sym.Type.P {

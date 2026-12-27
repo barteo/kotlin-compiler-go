@@ -1125,9 +1125,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   components are different instances of one class, inference forks
   over them as K2 does, taking the first whose constraint system holds,
   but only over the call's own constraints, not its value's use, and
-  with the cast's type first. A variable whose upper constraints don't meet its declared
-  bounds, as `T` of `fun <T : Foo> foo(): T?` for a `Bar?`, is inferred
-  from the constraints alone, where Kotlin infers `Foo & Bar`.
+  with the cast's type first.
 - A generic candidate of an inner level of scope that doesn't apply once
   its type variables are inferred, out of its bounds or into an empty
   intersection (`INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING`),
