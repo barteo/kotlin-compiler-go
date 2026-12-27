@@ -465,6 +465,11 @@ func (g *gen) ident(x *syntax.Ident) {
 		return
 	}
 	sym := x.Sym
+	if r := reread(sym); r != nil {
+		// A delegate that has no field: evaluated again.
+		g.exprAs(r, x.Type())
+		return
+	}
 	if sym.Delegate != nil {
 		// A local delegated property: its delegate's getValue.
 		get := sym.Decl.(*syntax.VarStmt).Get
@@ -1310,6 +1315,12 @@ func accessorCall(x *syntax.Member, f *types.FunSym) *syntax.Call {
 func (g *gen) member(x *syntax.Member) {
 	if x.Call != nil {
 		g.call(x.Call) // a property with context parameters: x.getP()
+		return
+	}
+	if r := reread(x.Prop); r != nil {
+		// A member extension property's delegate, this@C.x$delegate,
+		// which has no field: evaluated again.
+		g.exprAs(r, x.Type())
 		return
 	}
 	if cl, ok := x.X.(*syntax.ClassLit); ok && cl.Java {

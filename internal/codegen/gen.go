@@ -1074,7 +1074,7 @@ func (g *gen) facade() *cf.Class {
 			}
 			g.line(p.P)
 			if refNoField(p) {
-				g.exprStmt(p.Init)
+				g.fieldlessInit(p)
 				continue
 			}
 			ft := types.FieldType(p.Sym)
@@ -1198,7 +1198,7 @@ func (g *gen) topProps(c *cf.Class, props []*syntax.PropDecl, methods uint16, fi
 			g.code.Op(cf.RETURN)
 			g.check()
 		}
-		if p.RefDelegate != nil && !sym.Private {
+		if delegateMethod(p) {
 			g.refDelegateMethod(p)
 		}
 	}
@@ -1925,7 +1925,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.check()
 			}
 		}
-		if pd != nil && pd.RefDelegate != nil && !p.Private {
+		if pd != nil && delegateMethod(pd) {
 			g.refDelegateMethod(pd)
 		}
 		if !p.Abstract && !p.Private {
@@ -1978,6 +1978,9 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				}
 				g.accessorAnnotations(ref, pd, kind)
 				g.extBridges(f)
+			}
+			if delegateMethod(pd) {
+				g.refDelegateMethod(pd)
 			}
 			continue
 		}
@@ -2727,7 +2730,7 @@ func (g *gen) bodyInitializers(cd *syntax.ClassDecl) {
 			}
 			g.line(m.P)
 			if refNoField(m) {
-				g.exprStmt(m.Init) // the receiver of a reference, evaluated once
+				g.fieldlessInit(m) // the receiver of a reference, or the delegate, evaluated once
 				continue
 			}
 			g.code.Local(cf.ALOAD, 0)
@@ -2790,7 +2793,7 @@ func (g *gen) staticInits(od *syntax.ClassDecl) {
 			}
 			if refNoField(m) {
 				g.line(m.P)
-				g.exprStmt(m.Init) // the receiver of a reference, evaluated once
+				g.fieldlessInit(m) // the receiver of a reference, or the delegate, evaluated once
 				continue
 			}
 			if !m.Sym.StaticField() {
