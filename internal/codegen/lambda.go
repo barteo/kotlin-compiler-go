@@ -231,7 +231,7 @@ func (g *gen) loadStorage(v *types.VarSym) {
 		// A primary constructor's parameter in the serialization
 		// plugin's synthetic constructor: its property's field.
 		g.code.Local(cf.ALOAD, 0)
-		g.code.FieldInsn(cf.GETFIELD, p.Owner.Name, p.Name, desc(p.Type))
+		g.code.FieldInsn(cf.GETFIELD, p.Owner.Name, p.FieldName(), desc(p.Type))
 		return
 	}
 	if p, ok := g.webPrim(v); ok {

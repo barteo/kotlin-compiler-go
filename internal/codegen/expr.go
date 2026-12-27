@@ -494,7 +494,7 @@ func (g *gen) ident(x *syntax.Ident) {
 		if g.enumEntryThis(sym.Owner, sym.Name) {
 			break
 		}
-		g.code.FieldInsn(cf.GETSTATIC, sym.Owner.Name, sym.Name, desc(sym.Type))
+		g.code.FieldInsn(cf.GETSTATIC, sym.Owner.Name, sym.FieldName(), desc(sym.Type))
 	case types.BackingField:
 		if sym.OuterOf != nil {
 			// In a local class or an object in the accessor: the
@@ -524,7 +524,7 @@ func (g *gen) ident(x *syntax.Ident) {
 		if t := g.thisClass(); sym.Owner.Value && t == sym.Owner && types.Unboxed(t.This()) {
 			g.valueGet(sym)
 		} else if g.directGet(sym) {
-			g.code.FieldInsn(cf.GETFIELD, sym.Owner.Name, sym.Name, desc(types.FieldType(sym)))
+			g.code.FieldInsn(cf.GETFIELD, sym.Owner.Name, sym.FieldName(), desc(types.FieldType(sym)))
 			g.lateinit(sym)
 			g.coerce(types.FieldType(sym), sym.Type)
 		} else if t := g.thisClass(); sym.Getter != nil && g.thisUnboxed() && g.inheritedImplGet(sym.Getter, t.This()) {
@@ -1362,7 +1362,7 @@ func (g *gen) member(x *syntax.Member) {
 		if f.Constant != nil {
 			g.pushConst(f.Constant, f.Type) // a Java constant, inlined
 		} else if !g.enumEntryThis(x.Static, f.Name) {
-			g.code.FieldInsn(cf.GETSTATIC, x.Static.Name, f.Name, desc(f.Type))
+			g.code.FieldInsn(cf.GETSTATIC, x.Static.Name, f.FieldName(), desc(f.Type))
 		}
 		g.coerce(f.Type, x.T)
 		return

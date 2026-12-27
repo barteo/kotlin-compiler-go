@@ -1864,7 +1864,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 					g.staticField(cf.GETSTATIC, p)
 				} else {
 					g.code.Local(cf.ALOAD, 0)
-					g.code.FieldInsn(cf.GETFIELD, cls.Name, p.Name, d)
+					g.code.FieldInsn(cf.GETFIELD, cls.Name, p.FieldName(), d)
 				}
 				g.lateinit(p)
 				g.coerce(ft, types.GetterType(p))
@@ -1901,7 +1901,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				} else {
 					g.code.Local(cf.ALOAD, 0)
 					g.code.Local(loadOp(ft), slot)
-					g.code.FieldInsn(cf.PUTFIELD, cls.Name, p.Name, d)
+					g.code.FieldInsn(cf.PUTFIELD, cls.Name, p.FieldName(), d)
 				}
 				g.code.Op(cf.RETURN)
 				g.check()
@@ -2118,14 +2118,14 @@ func (g *gen) loadDelegate(st *syntax.SuperType) {
 		return
 	}
 	g.code.Local(cf.ALOAD, 0)
-	fd := desc(st.T)
+	fd, field := desc(st.T), st.Field
 	p := g.owner.Prop(st.Field)
 	if p != nil && !strings.HasPrefix(st.Field, "$$") {
-		fd = desc(p.Type)
+		fd, field = desc(p.Type), p.FieldName()
 	} else {
 		p = nil
 	}
-	g.code.FieldInsn(cf.GETFIELD, g.owner.Name, st.Field, fd)
+	g.code.FieldInsn(cf.GETFIELD, g.owner.Name, field, fd)
 	switch {
 	case p != nil && types.Unboxed(p.Type):
 		g.boxValue(p.Type) // a val property of a value class
@@ -2629,7 +2629,7 @@ func (g *gen) bodyInitializers(cd *syntax.ClassDecl) {
 			g.code.Local(cf.ALOAD, 0)
 			g.prefix = propLambdas(m.Name)
 			g.exprAs(m.Init, types.FieldType(m.Sym))
-			g.code.FieldInsn(cf.PUTFIELD, cls.Name, m.Name, desc(types.FieldType(m.Sym)))
+			g.code.FieldInsn(cf.PUTFIELD, cls.Name, m.Sym.FieldName(), desc(types.FieldType(m.Sym)))
 		case *syntax.InitBlock:
 			g.prefix = "_init_$lambda"
 			g.block(m.Body, types.UnitType, false)
@@ -2644,7 +2644,11 @@ func (g *gen) storeCtorProps(cd *syntax.ClassDecl) {
 		if cp.IsProp {
 			g.code.Local(cf.ALOAD, 0)
 			g.code.Local(loadOp(cp.Sym.Type), g.slot(cp.Sym)) // a Unit one's, kotlin.Unit
-			g.code.FieldInsn(cf.PUTFIELD, cd.Sym.Name, cp.Name, desc(types.FieldType(cp.Sym)))
+			name := cp.Name
+			if cp.PropSym != nil {
+				name = cp.PropSym.FieldName()
+			}
+			g.code.FieldInsn(cf.PUTFIELD, cd.Sym.Name, name, desc(types.FieldType(cp.Sym)))
 		}
 	}
 }
@@ -2695,7 +2699,7 @@ func (g *gen) staticInits(od *syntax.ClassDecl) {
 				g.loadThis()
 				g.prefix = propLambdas(m.Name)
 				g.exprAs(m.Init, types.FieldType(m.Sym))
-				g.code.FieldInsn(cf.PUTFIELD, od.Sym.Name, m.Name, desc(types.FieldType(m.Sym)))
+				g.code.FieldInsn(cf.PUTFIELD, od.Sym.Name, m.Sym.FieldName(), desc(types.FieldType(m.Sym)))
 				continue
 			}
 			g.line(m.P)
@@ -2752,14 +2756,14 @@ func (g *gen) propField(c *cf.Class, p *types.VarSym, inClinit bool) {
 		case strings.HasPrefix(p.Name, "typeSerial"):
 			// A generic class's $serializer keeps its type arguments'
 			// serializers, as kotlinc's plugin writes them.
-			c.AddField(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, p.Name, desc(p.Type))
+			c.AddField(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, p.FieldName(), desc(p.Type))
 			c.LastField().SetSignature("Lkotlinx/serialization/KSerializer<*>;")
 			// And a getter that the plugin's code doesn't call.
 			saved := g.code
 			g.code = c.NewMethod(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, types.GetterName(p.Name), "()"+desc(p.Type))
 			g.code.AllocLocal("L" + c.Name + ";")
 			g.code.Local(cf.ALOAD, 0)
-			g.code.FieldInsn(cf.GETFIELD, c.Name, p.Name, desc(p.Type))
+			g.code.FieldInsn(cf.GETFIELD, c.Name, p.FieldName(), desc(p.Type))
 			g.code.Op(cf.ARETURN)
 			g.check()
 			g.code = saved
@@ -2767,13 +2771,13 @@ func (g *gen) propField(c *cf.Class, p *types.VarSym, inClinit bool) {
 		case p.Name == "$cachedDescriptor":
 			// Only the class's own code, its static initializer and
 			// synthetic constructor, uses it.
-			c.AddField(cf.AccPrivate|cf.AccStatic|cf.AccFinal, p.Name, desc(p.Type))
+			c.AddField(cf.AccPrivate|cf.AccStatic|cf.AccFinal, p.FieldName(), desc(p.Type))
 			return
 		}
 	}
 	as, field, _ := classPropAnnotations(p)
 	ft := types.FieldType(p)
-	c.AddField(acc|fieldModifiers(as), p.Name, desc(ft))
+	c.AddField(acc|fieldModifiers(as), p.FieldName(), desc(ft))
 	if pd, _ := p.Decl.(*syntax.PropDecl); pd == nil || pd.DelegateOf == nil || p.Owner != nil && p.Owner.CompanionOf != nil {
 		// As kotlinc, a delegate's field has a signature only if it is a
 		// companion object's.
@@ -4210,7 +4214,7 @@ func (g *gen) backingField(p *types.VarSym, load bool) {
 		g.staticField(cf.GETSTATIC, p)
 	case load:
 		g.loadThis()
-		g.code.FieldInsn(cf.GETFIELD, p.Owner.Name, p.Name, d)
+		g.code.FieldInsn(cf.GETFIELD, p.Owner.Name, p.FieldName(), d)
 	default:
 		g.putField(p)
 		return
@@ -4228,7 +4232,7 @@ func (g *gen) getField(p *types.VarSym) {
 		g.code.Op(cf.POP)
 		g.staticField(cf.GETSTATIC, p)
 	} else {
-		g.code.FieldInsn(cf.GETFIELD, p.Owner.Name, p.Name, d)
+		g.code.FieldInsn(cf.GETFIELD, p.Owner.Name, p.FieldName(), d)
 	}
 	g.coerce(ft, p.Type)
 }
@@ -4242,7 +4246,7 @@ func (g *gen) putField(p *types.VarSym) {
 		g.staticField(cf.PUTSTATIC, p)
 		return
 	}
-	g.code.FieldInsn(cf.PUTFIELD, p.Owner.Name, p.Name, d)
+	g.code.FieldInsn(cf.PUTFIELD, p.Owner.Name, p.FieldName(), d)
 }
 
 // dropUnder drops the one-word value under a value of type t on the stack:
@@ -4310,7 +4314,7 @@ func (g *gen) fieldInsn(code *cf.Code, cls string, op byte, p *types.VarSym) {
 	owner, d := fieldOwner(p), desc(types.FieldType(p))
 	switch {
 	case !cpField(p) || cls == owner:
-		code.FieldInsn(op, owner, p.Name, d)
+		code.FieldInsn(op, owner, p.FieldName(), d)
 	case op == cf.GETSTATIC:
 		g.shared.cp[p] |= 1
 		code.Invoke(cf.INVOKESTATIC, owner, cpGetter(p), "()"+d)
@@ -4344,7 +4348,7 @@ func (g *gen) cpAccessors() {
 		d := desc(ft)
 		if g.shared.cp[p]&1 != 0 {
 			code := c.NewMethod(acc, cpGetter(p), "()"+d)
-			code.FieldInsn(cf.GETSTATIC, owner, p.Name, d)
+			code.FieldInsn(cf.GETSTATIC, owner, p.FieldName(), d)
 			code.Op(returnOpOf(d)) // a Nothing field's, a Void, too
 			if err := code.Err(); err != nil {
 				panic(err)
@@ -4353,7 +4357,7 @@ func (g *gen) cpAccessors() {
 		if g.shared.cp[p]&2 != 0 {
 			code := c.NewMethod(acc, cpSetter(p), "("+d+")V")
 			code.Local(loadOp(ft), code.AllocLocal(d))
-			code.FieldInsn(cf.PUTSTATIC, owner, p.Name, d)
+			code.FieldInsn(cf.PUTSTATIC, owner, p.FieldName(), d)
 			code.Op(cf.RETURN)
 			if err := code.Err(); err != nil {
 				panic(err)

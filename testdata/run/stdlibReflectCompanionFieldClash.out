@@ -1,0 +1,13 @@
+1 y l o 10 ca 6 2 11
+a: a$1 in Clash
+b: b$1 in Clash
+late: late in Clash
+lazyOne: lazyOne$delegate$1 in Clash
+pub: pub in Clash
+companion a: a in Clash
+companion b: b in Clash
+companion late: late$1 in Clash
+companion lazyOne: lazyOne$delegate in Clash
+companion pub: pub$1 in Clash
+[Companion, a, a$1, b, b$1, late, late$1, lazyOne$delegate, lazyOne$delegate$1, pub, pub$1]
+[]

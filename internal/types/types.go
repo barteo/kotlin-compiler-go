@@ -504,6 +504,10 @@ type VarSym struct {
 	// class, and one of a companion object of the class it is in: see
 	// ConstOwner.
 	Const, JvmField bool
+	// JVMFieldName is the name of a class property's field where it isn't
+	// the property's: kotlinc renames a field that another field of its
+	// class has the name of (see FieldName).
+	JVMFieldName string
 	// Constant is the value of a static field of a class from the class
 	// path that has one (its ConstantValue), or of a const val of a
 	// compiled Kotlin package: an int64 for an integral, Char or Boolean
@@ -592,8 +596,8 @@ func (c *ClassSym) KotlinAnnotation() bool {
 // or of a class's companion object, whose outer class does (ConstOwner),
 // where kotlin-reflect looks for it. An interface's or an annotation
 // class's companion holds its properties' static fields itself, but for an
-// interface's @JvmField ones. A property whose outer class has a property
-// of the same name has an instance field in the companion.
+// interface's @JvmField ones. Where the outer class has a field of the
+// same name, one of the two is renamed: see FieldName.
 func (v *VarSym) StaticField() bool {
 	if v.CompanionBlock {
 		return !v.Const
@@ -609,18 +613,30 @@ func (v *VarSym) StaticField() bool {
 	if outer.Interface || outer.Annotation {
 		return true
 	}
-	// Where the outer class has a field of the name, kotlinc renames that;
-	// kc leaves the companion's field in the companion instead. A
-	// companion block's property has one there too.
-	if len(outer.StaticProps[v.Name]) > 0 {
-		return false
+	// A companion block's property of the name keeps the outer class's
+	// static field of the name: the companion holds the field.
+	return len(outer.StaticProps[v.Name]) == 0
+}
+
+// FieldName returns the name of class property v's field: its own, but
+// where kotlinc renames it, as its RenameFieldsLowering does, to tell it
+// from another field of its class: an outer class's, of a property of the
+// name of one of its companion's, whose field the outer class holds, or
+// the companion's, of the name of a public field of the class, such as an
+// enum entry.
+func (v *VarSym) FieldName() string {
+	if v.JVMFieldName != "" {
+		return v.JVMFieldName
 	}
-	for _, p := range outer.Props {
-		if p.Name == v.Name {
-			return false
-		}
-	}
-	return outer.Fields[v.Name] == nil
+	return v.Name
+}
+
+// PublicField reports whether class property v's field is public or
+// protected, as kotlinc writes it: a const's, a @JvmField's, and a
+// lateinit property's whose setter isn't private. kotlinc never renames
+// such a field (see FieldName): two of a name in a class clash.
+func (v *VarSym) PublicField() bool {
+	return v.Const || v.JvmField || v.Lateinit && !v.Private && !v.SetterPrivate
 }
 
 // ConstOwner returns the class whose static field holds property p of an

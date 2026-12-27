@@ -1463,13 +1463,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - A `when` in an inline function of the program, which `kc` copies from
   source, maps enum entries in the caller's `$WhenMappings`, not the
   function's class's, which `kotlinc`'s copied bytecode reads.
-- Where a companion's property has the name of a property of the outer
-  class, `kotlinc` renames the outer class's field (`x$1`) and moves the
-  companion's to the outer class, as it does other companion properties'
-  fields; `kc` keeps the companion's field in the companion, a
-  package-private instance field. The lambdas and local functions of an
-  interface companion's initializers and `init` blocks are static methods
-  of the interface.
+- The lambdas and local functions of an interface companion's
+  initializers and `init` blocks are static methods of the interface.
 - Class files for a `-jvm-target` above 1.8 are those for 1.8 with a
   higher version, string concatenation with `StringConcatFactory` from
   9 on, and `PermittedSubclasses` attributes from 17 on, as `kotlinc`

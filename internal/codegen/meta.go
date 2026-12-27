@@ -820,11 +820,11 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 			// No delegate's field: the method that makes the reference.
 			kp.DelegateMethod = &kmeta.JVMSig{Name: refDelegateName(p), Desc: refDelegateDesc(p)}
 			if pd.Field.KeepsRecv {
-				kp.Field = &kmeta.JVMSig{Name: pd.Field.Name, Desc: desc(types.FieldType(pd.Field.Sym))}
+				kp.Field = &kmeta.JVMSig{Name: pd.Field.Sym.FieldName(), Desc: desc(types.FieldType(pd.Field.Sym))}
 			}
 			break
 		}
-		kp.Field = &kmeta.JVMSig{Name: pd.Field.Name, Desc: desc(pd.Field.Sym.Type)}
+		kp.Field = &kmeta.JVMSig{Name: pd.Field.Sym.FieldName(), Desc: desc(pd.Field.Sym.Type)}
 	case p.Abstract:
 		// Default accessors, though an abstract extension property's are
 		// declared, without bodies.
@@ -836,7 +836,7 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 			kp.SetterFlags |= kmeta.AccessorNotDefault
 		}
 		if p.HasField() && (pd == nil || pd.Recv == nil) {
-			kp.Field = &kmeta.JVMSig{Name: p.Name, Desc: d}
+			kp.Field = &kmeta.JVMSig{Name: p.FieldName(), Desc: d}
 		}
 	}
 	// inline val p get() = ... has an inline getter, as inline get() does.

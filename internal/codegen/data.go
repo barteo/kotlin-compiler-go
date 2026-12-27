@@ -74,7 +74,7 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 	}
 	field := func(obj int, p *types.VarSym) {
 		g.code.Local(cf.ALOAD, obj)
-		g.code.FieldInsn(cf.GETFIELD, cls.Name, p.Name, desc(types.FieldType(p)))
+		g.code.FieldInsn(cf.GETFIELD, cls.Name, p.FieldName(), desc(types.FieldType(p)))
 	}
 	for i, p := range props {
 		if !cd.Data {
