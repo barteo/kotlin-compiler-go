@@ -2362,10 +2362,21 @@ func (c *Checker) extCalleesFor(name string, rt types.Type, x *syntax.Call) []ca
 	}
 	var unfit []callee
 	fits := func(fs []*types.FunSym) []callee {
-		var out []callee
-		for _, f := range fs {
+		// The callees are made once those that fit are counted: a callee
+		// is large, and an append that grows copies them all.
+		var buf [16]int32
+		fit := buf[:0]
+		for i, f := range fs {
 			if f.Ext && c.recvFits(rt, f.Recv) {
-				out = append(out, callee{f: f, tparams: f.TypeParams, ext: rt})
+				fit = append(fit, int32(i))
+			}
+		}
+		var out []callee
+		if len(fit) > 0 {
+			out = make([]callee, len(fit))
+			for i, j := range fit {
+				f := fs[j]
+				out[i] = callee{f: f, tparams: f.TypeParams, ext: rt}
 			}
 		}
 		if slices.ContainsFunc(out, func(cl callee) bool { return c.hiddenFun(cl.f) }) {

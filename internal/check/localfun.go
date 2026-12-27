@@ -366,7 +366,7 @@ func (c *Checker) localClassConflicts(d *syntax.ClassDecl, s *scope) {
 	if d.Sym == nil || d.Name == noName {
 		return
 	}
-	for _, a := range s.aliases {
+	for _, a := range s.localAliases() {
 		if a.Name == d.Name {
 			c.localRedeclaration(d.P, d.Name)
 			c.localRedeclaration(a.Decl.(*syntax.TypeAliasDecl).P, d.Name)

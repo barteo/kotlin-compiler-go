@@ -238,12 +238,12 @@ type TypeRef struct {
 	Names []string
 	// Suspend is set on a suspend function type: suspend (A) -> R.
 	Suspend bool
-	// Contexts are the context parameters' types of a context function
-	// type, context(A, B) R.(C) -> T, which on the JVM takes them first.
-	Contexts []*TypeRef
 	// Composable is set on a type annotated @Composable, as Compose's
 	// composable function types are.
 	Composable bool
+	// Contexts are the context parameters' types of a context function
+	// type, context(A, B) R.(C) -> T, which on the JVM takes them first.
+	Contexts []*TypeRef
 	// Outer is set on a type of an inner class written with the outer
 	// class's type arguments, Outer<A>.Inner: Outer<A>. Name is then the
 	// qualified name, Outer.Inner, and Args the inner class's own.
@@ -388,8 +388,8 @@ type Modifiers struct {
 	Companion, Data, Enum, Sealed bool
 	Operator, Infix               bool // only on functions
 	Vararg                        bool // only on parameters
-	VarargP                       Pos
 	Expect, Actual                bool
+	VarargP                       Pos
 	ExpectP, ActualP              Pos
 	Annotation                    bool // only on classes
 	Value                         bool // only on classes
@@ -402,8 +402,7 @@ type Modifiers struct {
 	Error                         bool // only on classes and objects: an error class (rich errors)
 	// External is set on an external function or accessor, a native
 	// method without a body, and on the declarations it is an error on.
-	External  bool
-	ExternalP Pos
+	External bool
 	// JvmInline is set if the declaration is annotated @JvmInline, which a
 	// value class needs on the JVM.
 	JvmInline  bool
@@ -411,7 +410,8 @@ type Modifiers struct {
 	Visibility Visibility
 	// Explicit is set if the declaration has a visibility modifier: an
 	// override without one has the overridden member's visibility.
-	Explicit bool
+	Explicit  bool
+	ExternalP Pos // of external; after the flags, which then take no padding
 	// Annotations are the declaration's annotations, with their
 	// use-site targets (@get:JvmName applies to a property's getter).
 	Annotations []Annotation
@@ -2463,13 +2463,7 @@ type Lambda struct {
 	// with its receiver and return types, if written; AnonUnit on one
 	// with a block body and no return type, which returns Unit.
 	Anon     bool
-	AnonRecv *TypeRef
-	AnonRet  *TypeRef
 	AnonUnit bool
-	// AnonTParams are the names of an anonymous function's type
-	// parameters, an error: kotlinc keeps them in scope of its types and
-	// body, as kc does, as error types.
-	AnonTParams []string
 	// AnonNamed is set on an anonymous function written with a name,
 	// fun f() {}, an error: kotlinc's tree has a local function there,
 	// in an error expression, whose type is an error.
@@ -2477,6 +2471,12 @@ type Lambda struct {
 	// AnonExpr is set on an anonymous function with an expression body,
 	// fun (): Unit = x, whose value isn't coerced to Unit.
 	AnonExpr bool
+	AnonRecv *TypeRef
+	AnonRet  *TypeRef
+	// AnonTParams are the names of an anonymous function's type
+	// parameters, an error: kotlinc keeps them in scope of its types and
+	// body, as kc does, as error types.
+	AnonTParams []string
 	// AnonCtx are the context parameters of an anonymous function,
 	// context(a: A) fun () = a, whose symbols are Ctx's. The checker
 	// names a lambda's it makes too, without types: see suspendConverted.

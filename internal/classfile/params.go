@@ -15,7 +15,7 @@ const AccMandated = 0x8000
 // MethodParameters attribute, where those its code's locals give aren't
 // kotlinc's or it has no code. An empty name leaves a parameter to its
 // local.
-func (m MemberRef) NameParams(names ...ParamName) { m.m.paramNames = names }
+func (m MemberRef) NameParams(names ...ParamName) { m.m.rarely().paramNames = names }
 
 // appendMethodParameters appends the MethodParameters attribute of method
 // m and returns how many attributes it appended: as kotlinc, none for a
@@ -40,8 +40,8 @@ func (c *Class) appendMethodParameters(b []byte, m *member) ([]byte, int) {
 	}
 	for i, d := range ps {
 		var p ParamName
-		if i < len(m.paramNames) {
-			p = m.paramNames[i]
+		if m.rare != nil && i < len(m.rare.paramNames) {
+			p = m.rare.paramNames[i]
 		}
 		if p.Name == "" && m.code != nil {
 			p.Name = m.code.paramName(slot)

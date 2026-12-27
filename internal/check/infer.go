@@ -150,6 +150,29 @@ type tvar struct {
 	// capture of an out projection (see recvNullableCapture): the call
 	// is the receiver's error alone, not the variable's too.
 	recvNullCapt bool
+	// The four flags that follow are here, with the flags above and away
+	// from the bounds they are about (declUp, wantUp, typeArgUp and
+	// flexLower, below), to keep a tvar within 640 bytes: see TestSizes.
+	//
+	// throwUp is set on a variable of a Java method's Throwable-bounded
+	// type parameter that only a converted fun interface mentions (see
+	// inferThrowableBounds): its declared bound is then a constraint it
+	// is fixed to, as K2's ThrowableUpperBoundAllowingToFixIntoIt.
+	throwUp bool
+	// wantArg is set when one of wantUp is a type argument's, T of a
+	// Supplier<T> for a Supplier<String>: K2's equality constraint,
+	// which a lambda's result can't make T otherwise.
+	wantArg bool
+	// flexNull is set when null is passed for the variable's flexible
+	// type, V!: as K2's nullability constraint, it makes the variable
+	// Nothing? only if no other bound decides it, as T of a Java
+	// JavaBox<T>(T) for JavaBox(null) is.
+	flexNull bool
+	// strictFlex is set for the variables of a typealias's constructor,
+	// whose Foo? <: V! K2 keeps as Foo? <: V: kotlin.collections.HashSet(
+	// setOf(null)) is a HashSet<Nothing?> where a Set<String> is expected,
+	// though java.util.HashSet(setOf(null)) isn't.
+	strictFlex bool
 	// boundUp are the upper bounds that come from another variable's
 	// declared bound, which, as K2's DeclaredUpperBoundConstraintPosition,
 	// don't make the variable ready to fix.
@@ -158,11 +181,6 @@ type tvar struct {
 	// call's own type parameters, R <: T of <T : A, R : T>: a variable
 	// with no other constraints can't be inferred, as K2 has it.
 	declUp []types.Type
-	// throwUp is set on a variable of a Java method's Throwable-bounded
-	// type parameter that only a converted fun interface mentions (see
-	// inferThrowableBounds): its declared bound is then a constraint it
-	// is fixed to, as K2's ThrowableUpperBoundAllowingToFixIntoIt.
-	throwUp bool
 	// inflexUp are the upper bounds Foo! that a V! <: Foo gave in a
 	// non-trivial direct incorporation, which the variable's lower
 	// bounds are then constrained by as Foo, as K2's
@@ -195,20 +213,11 @@ type tvar struct {
 	// type, it infers nothing, but a lambda's result that contradicts it
 	// is reported against it (see postponedLambda).
 	noInferUp []types.Type
-	// wantArg is set when one of wantUp is a type argument's, T of a
-	// Supplier<T> for a Supplier<String>: K2's equality constraint,
-	// which a lambda's result can't make T otherwise.
-	wantArg bool
 	// argCall is set when the type expected of the call is the type of a
 	// parameter it is passed for: the call, whose mismatch a lambda's
 	// result that contradicts wantUp is, as K2 reports it:
 	// takeString(run { 1 }).
 	argCall syntax.Expr
-	// flexNull is set when null is passed for the variable's flexible
-	// type, V!: as K2's nullability constraint, it makes the variable
-	// Nothing? only if no other bound decides it, as T of a Java
-	// JavaBox<T>(T) for JavaBox(null) is.
-	flexNull bool
 	// typeArgUp are the upper bounds added from a parameter's type that
 	// the call's explicit type arguments give: as K2's constraints
 	// derived through those arguments' variables, they don't keep a
@@ -222,11 +231,6 @@ type tvar struct {
 	// equalityWins), so JavaBox(s) for a String? s is a JavaBox<String>
 	// where one is expected.
 	flexLower []types.Type
-	// strictFlex is set for the variables of a typealias's constructor,
-	// whose Foo? <: V! K2 keeps as Foo? <: V: kotlin.collections.HashSet(
-	// setOf(null)) is a HashSet<Nothing?> where a Set<String> is expected,
-	// though java.util.HashSet(setOf(null)) isn't.
-	strictFlex bool
 	// argUp are the upper bounds added in a type argument while an
 	// argument is constrained by its parameter's type, not one that
 	// explicit type arguments give: with them, a variable whose nullable
@@ -252,10 +256,6 @@ type inferError struct {
 
 type system struct {
 	c *Checker
-	// nontrivial is set while a lower bound that isn't a variable is
-	// constrained by an upper bound of the same variable, K2's
-	// non-trivial direct incorporation (see tvar.inflexUp).
-	nontrivial bool
 	// equality counts the invariant type arguments being constrained,
 	// K2's equality constraints, of which a V! = Foo gives no
 	// tvar.inflexUp.
@@ -287,6 +287,11 @@ type system struct {
 	// the other: see afterOpenLambda.
 	openLambdas []*syntax.Lambda
 	ok          bool // false once a constraint cannot hold
+	// nontrivial is set while a lower bound that isn't a variable is
+	// constrained by an upper bound of the same variable, K2's
+	// non-trivial direct incorporation (see tvar.inflexUp). It is here, with
+	// the other flags, to keep a system within 448 bytes: see TestSizes.
+	nontrivial bool
 	// apart is set for a call in a builder's lambda whose constraints
 	// contradict the builder's run (see joinChecked): the run is solved
 	// without it, and it is completed on its own with the result.
