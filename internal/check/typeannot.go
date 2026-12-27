@@ -68,21 +68,35 @@ func (c *Checker) signatureTypeAnnotations(owner *types.ClassSym, refs ...*synta
 // typeSite, or typeBoundSite for a type parameter's bounds.
 func (c *Checker) typeAnnotationsAt(owner *types.ClassSym, site annotSite, refs ...*syntax.TypeRef) {
 	for _, ref := range refs {
-		if ref == nil || ref.Known != nil {
-			continue
-		}
-		if len(ref.Annotations) > 0 {
-			if _, done := c.u.typeAnnotsDone.LoadOrStore(ref, true); !done {
-				c.checkTypeUseAnnotations(ref.Annotations, owner, site)
-			}
-		}
-		for _, a := range ref.Args {
-			c.typeAnnotationsAt(owner, site, a.Type)
-		}
-		c.typeAnnotationsAt(owner, site, ref.Params...)
-		c.typeAnnotationsAt(owner, site, ref.Contexts...)
-		c.typeAnnotationsAt(owner, site, ref.Ret, ref.Recv, ref.Outer, ref.And)
+		c.typeAnnotationsOf(owner, site, ref)
 	}
+}
+
+// typeAnnotationsOf is typeAnnotationsAt for one type, which calls
+// itself for the types in it: with a list of them, each call would make
+// one.
+func (c *Checker) typeAnnotationsOf(owner *types.ClassSym, site annotSite, ref *syntax.TypeRef) {
+	if ref == nil || ref.Known != nil {
+		return
+	}
+	if len(ref.Annotations) > 0 {
+		if _, done := c.u.typeAnnotsDone.LoadOrStore(ref, true); !done {
+			c.checkTypeUseAnnotations(ref.Annotations, owner, site)
+		}
+	}
+	for _, a := range ref.Args {
+		c.typeAnnotationsOf(owner, site, a.Type)
+	}
+	for _, p := range ref.Params {
+		c.typeAnnotationsOf(owner, site, p)
+	}
+	for _, t := range ref.Contexts {
+		c.typeAnnotationsOf(owner, site, t)
+	}
+	c.typeAnnotationsOf(owner, site, ref.Ret)
+	c.typeAnnotationsOf(owner, site, ref.Recv)
+	c.typeAnnotationsOf(owner, site, ref.Outer)
+	c.typeAnnotationsOf(owner, site, ref.And)
 }
 
 // paramTypeAnnotations checks those of parameters ps' types.

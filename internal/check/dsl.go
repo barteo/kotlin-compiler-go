@@ -276,13 +276,16 @@ func (c *Checker) dslCall(x *syntax.Call, cl *callee) {
 	if f.Static || f.Name == "<init>" {
 		return
 	}
-	still := func() bool { return x.Sym == f }
+	// The function that tells a use still stands is made for a call that
+	// has an implicit receiver only: most have none.
 	switch fn := x.Fun.(type) {
 	case *syntax.Member:
-		c.dslMember(x, fn, f.Ext, f.Owner, f.Name, still)
+		if c.dslImplicit(fn, f.Ext, f.Owner) {
+			c.dslMember(x, fn, f.Ext, f.Owner, f.Name, func() bool { return x.Sym == f })
+		}
 	case *syntax.Ident:
 		if !f.Ext && f.Owner != nil && c.cls != nil && c.cls.IsSubclassOf(f.Owner) {
-			c.dslUse(dslKey{x, -1}, nil, f.Name, fn.P, still)
+			c.dslUse(dslKey{x, -1}, nil, f.Name, fn.P, func() bool { return x.Sym == f })
 		}
 	}
 }
@@ -321,18 +324,15 @@ func (c *Checker) dslInvoke(x *syntax.Call, v *types.VarSym) {
 
 // dslProp checks the implicit receiver of x, a property read.
 func (c *Checker) dslProp(x *syntax.Ident) {
-	still := func() bool { return x.Member == nil }
 	switch m := x.Member; {
 	case m == nil:
 		if p := x.Sym; p != nil && p.Kind == types.Prop && p.Owner != nil && c.cls != nil && c.cls.IsSubclassOf(p.Owner) {
 			c.dslUse(dslKey{x, -1}, nil, x.Name, x.P, func() bool { return x.Member == nil && x.Sym == p })
 		}
 	case m.Prop != nil && m.Prop.Owner != nil:
-		still = func() bool { return x.Member == m }
-		c.dslMember(x, m, false, m.Prop.Owner, x.Name, still)
+		c.dslMember(x, m, false, m.Prop.Owner, x.Name, func() bool { return x.Member == m })
 	case m.Getter != nil && (!m.Getter.Static || m.Getter.Ext):
-		still = func() bool { return x.Member == m }
-		c.dslMember(x, m, m.Getter.Ext, m.Getter.Owner, x.Name, still)
+		c.dslMember(x, m, m.Getter.Ext, m.Getter.Owner, x.Name, func() bool { return x.Member == m })
 	}
 }
 
@@ -352,6 +352,9 @@ func (c *Checker) dslTarget(x *syntax.Member) {
 // class owner or, if ext, an extension: its receiver, and a member
 // extension's dispatch receiver.
 func (c *Checker) dslMember(x syntax.Expr, m *syntax.Member, ext bool, owner *types.ClassSym, name string, still func() bool) {
+	if !c.dslImplicit(m, ext, owner) {
+		return
+	}
 	recv := m.X
 	if ch, ok := recv.(*syntax.Checked); ok {
 		recv = ch.X // an extension property invoked: f() for this.f
@@ -370,6 +373,25 @@ func (c *Checker) dslMember(x syntax.Expr, m *syntax.Member, ext bool, owner *ty
 	case c.cls != nil && c.cls.IsSubclassOf(owner):
 		c.dslUse(dslKey{x, -2}, nil, name, m.P, still)
 	}
+}
+
+// dslImplicit reports whether a use of m, a member of class owner or, if
+// ext, an extension, has an implicit receiver for dslMember to check.
+func (c *Checker) dslImplicit(m *syntax.Member, ext bool, owner *types.ClassSym) bool {
+	recv := m.X
+	if ch, ok := recv.(*syntax.Checked); ok {
+		recv = ch.X
+	}
+	if th, _ := recv.(*syntax.This); th != nil && th.Implicit {
+		return true
+	}
+	if !ext || owner == nil || m.Dispatch != nil {
+		return false
+	}
+	if m.DispatchThis != nil {
+		return m.DispatchThis.Implicit
+	}
+	return c.cls != nil && c.cls.IsSubclassOf(owner)
 }
 
 // dslContext checks context argument k, v, of call x of f: named by its

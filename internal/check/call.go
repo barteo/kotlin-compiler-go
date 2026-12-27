@@ -1922,13 +1922,15 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		cl.amap, cl.names = amap, x.Names
 		byArity = append(byArity, cl)
 	}
-	if amb := slices.DeleteFunc(slices.Clone(byArity), ambiguousGenericContext); len(amb) > 0 && len(amb) < len(byArity) {
+	if slices.ContainsFunc(byArity, ambiguousGenericContext) {
 		// As in K2, a context argument that two implicit values fit
 		// for a parameter of the candidate's type parameters, context(t:
 		// T) under context(s: String, i: Int), makes it inapplicable,
 		// before its arguments are looked at: foo2(42) is then the other
 		// foo2(String)'s, a type mismatch.
-		byArity = append(byArity[:0], amb...)
+		if amb := slices.DeleteFunc(slices.Clone(byArity), ambiguousGenericContext); len(amb) > 0 {
+			byArity = append(byArity[:0], amb...)
+		}
 	}
 	if len(byArity) == 1 && x.Names != nil && c.passedTwiceCands(x, cands, byArity[0].f) {
 		n := len(c.errs)

@@ -143,7 +143,18 @@ var names = [numFeatures]string{
 func (f Feature) String() string { return names[f] }
 
 // Default reports whether f is on by default in Kotlin 2.5.
-func (f Feature) Default() bool { return kotlin25[names[f]] }
+func (f Feature) Default() bool { return defaults&(1<<f) != 0 }
+
+// defaults has a bit set for each feature that kotlin25 has on: the
+// checker asks whether a feature is on wherever one changes what it does.
+var defaults = func() (s Set) {
+	for f, n := range names {
+		if kotlin25[n] {
+			s |= 1 << f
+		}
+	}
+	return s
+}()
 
 // Supported returns the feature whose kotlinc name is name, if kc can turn
 // it on and off.

@@ -2273,7 +2273,8 @@ func (c *Checker) funLevels(name string, ext bool, fits func(types.Type) bool) [
 		}
 		return out
 	}
-	levels := [][]*types.FunSym{keep(c.funImports[name])}
+	levels := make([][]*types.FunSym, 1, 3) // with the two below
+	levels[0] = keep(c.funImports[name])
 	ext1 := c.u.ext
 	if !ext1.kotlin {
 		return levels

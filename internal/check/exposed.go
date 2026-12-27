@@ -435,6 +435,9 @@ func localClass(cls *types.ClassSym) bool {
 type exposedScope [][]syntax.Annotation
 
 func (s exposedScope) with(anns []syntax.Annotation) exposedScope {
+	if len(anns) == 0 {
+		return s // most declarations: there is nothing to look in
+	}
 	return append(s[:len(s):len(s)], anns)
 }
 

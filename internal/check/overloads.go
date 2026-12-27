@@ -274,6 +274,9 @@ func funOverload(c *Checker, f *types.FunSym, pos syntax.Pos, decl any) overload
 	for _, p := range f.Contexts {
 		o.ctx = append(o.ctx, p.Type)
 	}
+	if len(f.Params) > 0 {
+		o.params = make([]types.Type, 0, len(f.Params))
+	}
 	for i, p := range f.Params {
 		o.params = append(o.params, p.Type)
 		if p.Vararg {

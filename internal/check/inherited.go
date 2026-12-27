@@ -1,7 +1,7 @@
 package check
 
 import (
-	"maps"
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,7 +64,7 @@ func (c *Checker) funGroupsOf(d *syntax.ClassDecl, jdk, lib bool) [][]*types.Fun
 			return true
 		}
 		// By name: the diagnostics' order doesn't depend on the map's.
-		for _, name := range slices.Sorted(maps.Keys(s.Methods)) {
+		for _, name := range sortedKeys(s.Methods) {
 			if anyMember[name] {
 				continue
 			}
@@ -476,7 +476,7 @@ func (c *Checker) checkInheritedProps(d *syntax.ClassDecl, reported map[string]b
 	cls := d.Sym
 	this := cls.This()
 	groups := c.inheritedPropGroups(d)
-	for _, name := range slices.Sorted(maps.Keys(groups)) {
+	for _, name := range sortedKeys(groups) {
 		gr := groups[name]
 		var impls, classImpls, classMembers, impl int
 		for i, o := range gr {
@@ -596,7 +596,7 @@ func (c *Checker) checkInheritedProps(d *syntax.ClassDecl, reported map[string]b
 func (c *Checker) checkDataOverrides(d *syntax.ClassDecl) {
 	cls := d.Sym
 	conflict, copies := false, false
-	for _, name := range slices.Sorted(maps.Keys(cls.Methods)) {
+	for _, name := range sortedKeys(cls.Methods) {
 		component := strings.HasPrefix(name, "component")
 		if !component && name != "copy" {
 			continue
@@ -692,7 +692,7 @@ func (c *Checker) checkDelegatedMembers(d *syntax.ClassDecl) {
 			c.errorf(d.P, "OVERRIDING_FINAL_MEMBER_BY_DELEGATION", "%s '%s', which delegation implements, overrides a final member of a superclass", kind, name)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(cls.Methods)) {
+	for _, name := range sortedKeys(cls.Methods) {
 		for _, f := range cls.Methods[name] {
 			if _, ok := f.Decl.(*syntax.Delegated); !ok || f.Ext || reported[name] {
 				continue
@@ -798,4 +798,18 @@ func (c *Checker) inheritedRetNullability(g *types.FunSym) types.Type {
 		return true
 	})
 	return r
+}
+
+// sortedKeys returns m's keys in order, as slices.Sorted(maps.Keys(m))
+// does, in a slice made once.
+func sortedKeys[K cmp.Ordered, V any](m map[K]V) []K {
+	if len(m) == 0 {
+		return nil
+	}
+	ks := make([]K, 0, len(m))
+	for k := range m {
+		ks = append(ks, k)
+	}
+	slices.Sort(ks)
+	return ks
 }

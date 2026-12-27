@@ -216,7 +216,8 @@ func (c *Checker) intersectionResult(x *syntax.Call, t types.Type) types.Type {
 		return u, true
 	})
 	if needsCast(t, r) && t.K != types.Invalid {
-		x.CastFrom = &t
+		from := t // a copy, or each call would make t on the heap
+		x.CastFrom = &from
 	}
 	return r
 }
