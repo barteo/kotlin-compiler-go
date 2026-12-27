@@ -419,6 +419,24 @@ func (c *Checker) ifBranch(b *syntax.Block, want types.Type, valueUsed, together
 		// if (x) p1 else materialize() it can't be inferred.
 		want = types.InvalidType
 	}
+	if c.lambdaSink && valueUsed && want.K == types.Invalid && len(b.Stmts) > 1 {
+		// So is one after other statements, which are checked first, in
+		// the branch's block, whose locals the lambda sees: list.map(if
+		// (b) { log(); { it.length } } else { { 1 } }).
+		if l, ok := lastExpr(b).(*syntax.Lambda); ok && c.funSink && (l.Ref != nil || untypedParams(l)) && !l.Anon && !l.SuspendMod && l.Ref == nil {
+			pre := *b
+			pre.Stmts = b.Stmts[:len(b.Stmts)-1]
+			if t := c.block(&pre, types.InvalidType, false); t.K != types.Nothing {
+				*pending = append(*pending, pendingBranch{body: b, lambda: true, sunk: true, scope: c.blockScope})
+				return types.NothingType
+			}
+			// Statements that always jump: the lambda is dead code,
+			// checked as the rest of the block.
+			c.block(&syntax.Block{Stmts: b.Stmts[len(b.Stmts)-1:]}, want, valueUsed)
+			b.T = types.NothingType
+			return types.NothingType
+		}
+	}
 	if c.lambdaSink && valueUsed && want.K == types.Invalid && len(b.Stmts) == 1 {
 		// A lambda of an if or a when that is a call's argument is, as
 		// K2's synthetic call's, postponed with the call's: { -> } of

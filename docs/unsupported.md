@@ -1165,10 +1165,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   lambdas and references of an `if` or `when` that is a call's argument
   are postponed with the call, as K2's synthetic call's arguments are,
   where the parameter is of a function type, a fun interface or a type
-  parameter (`list.map(if (b) { { it.length } } else { { 1 } })`), but
-  not a lambda after other statements of its branch, nor one passed to a
-  SAM constructor with type arguments that is an argument itself
-  (`f("a", F<String, Int>(if (b) { { it.length } } else { { 1 } }))`).
+  parameter (`list.map(if (b) { { it.length } } else { { 1 } })`), the
+  last statement of its branch too. An `if` or `when` passed to a SAM
+  constructor takes the method's function type, as K2's constructor's
+  parameter is (`F<String, Int>(if (b) { { it.length } } else { { 1 }
+  })`).
 - Conversions during inference are partial. A function value passed for
   a suspend function type with variables gives the converted type's
   constraint, and so does a generic call's result (`id(f)`) whose
@@ -1180,10 +1181,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   variable, as a SAM constructor's `E` passed for `run`'s
   (`run(Comp { 1 })`), is inferred as its bound; but only when that
   bound is one class other than `Object`. Among overloads, the declared
-  bound of an argument's call's variable rules out a candidate whose
-  parameter's class can't meet it (`println(J.v())` is `println(Any?)`)
-  only for a Java variable with such a bound, where K2 counts every
-  variable's bounds.
+  bounds of an argument's call's variables rule out a candidate whose
+  parameter's class can't meet them (`println(J.v())` is
+  `println(Any?)`, `foo(mk())` of a `<T : CharSequence>` is
+  `foo(CharSequence)`), as in K2.
 - `kc` has no captured types: a projection a variable stands for is
   approximated by its bounds where it is substituted. A variable that
   captures a projection of an argument is inferred as that projection,
@@ -1313,9 +1314,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `HashSet`, `HashMap` and others) purely implement too.
 - A nullable argument for a Java method's `T!` makes `T` nullable,
   except in an in-projected type argument, where kc's substituted
-  explicit type arguments stand for K2's equality constraints. Even
-  where the call's expected type would have `T` not null:
-  `val s: Set<String> = java.util.HashSet(setOf(null))` is an error.
+  explicit type arguments stand for K2's equality constraints. But the
+  call's expected type wins where it has `T` not null:
+  `val s: Set<String> = java.util.HashSet(setOf(null))` compiles, where
+  K2 reports INITIALIZER_TYPE_MISMATCH.
 - A type written as a Java class that Kotlin maps to a built-in type,
   by its qualified name or a name an explicit import gives it, as
   `java.lang.Comparable<*>` or `java.util.List<Int>`, is the Java class,
@@ -1363,13 +1365,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   toward an inherited member that must be overridden because it has
   several implementations; a class-path Java class's do not.
 - Java sources compiled with the program see the member classes a
-  Kotlin class inherits through a supertype with type arguments, as
+  Kotlin class inherits through any of its supertypes. An inner class
+  inherited through a supertype with type arguments, as
   `Base<String>.Inner` in a Java subclass of `class K :
-  Base<String>()`, only where those arguments are classes, built-in
-  types named by their simple names, or the class's type parameters,
-  each with such arguments: not function types, nor a nested class's
-  type with its outer class's arguments. Through other supertypes the
-  name stays unresolved in the signatures `kc` reads.
+  Base<String>()`, takes its outer class's arguments from it where they
+  are classes, built-in types, the class's type parameters, arrays,
+  function types (suspend ones and ones with a receiver too) or the
+  program's typealiases, each with such arguments: not a nested class's
+  type with its outer class's arguments, nor a context or composable
+  function type, where the inner class is raw. Through a function type,
+  `Unit` or `Pair`, `kotlinc` 2.5.0 fails to resolve such an inner class
+  ("cannot access class ' kotlin.Unit'"), which `kc` resolves.
 - A value of an error type has members without errors where K2
   reports some of them unresolved: an element of an array of such a
   type, or a property whose delegate has no `getValue`. (The members

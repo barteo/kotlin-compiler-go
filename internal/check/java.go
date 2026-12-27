@@ -5119,11 +5119,28 @@ func (c *Checker) samConstructor(x *syntax.Call, cls *types.ClassSym, want types
 		}
 		c.javaSamLambdas[l] = true
 	}
+	// An if or when takes the method's function type, as the parameter
+	// of K2's SAM constructor is: F<String, Int>(if (b) { { it.length } }
+	// else { { 1 } }) checks each branch lambda as a (String) -> Int.
+	branches := false
+	switch x.Args[0].(type) {
+	case *syntax.If, *syntax.When:
+		if _, ft := c.samTarget(t); ft.K != types.Invalid {
+			f.Params[0].Type, branches = ft, true
+		}
+	}
 	rt := c.resolve(x, []callee{{f: f, tparams: cls.TypeParams}}, want, sink)
 	if o, ok := x.Args[0].(*syntax.ObjectExpr); ok && o.Decl.SAM {
 		return rt // a composable lambda's object: see composableSAM
 	}
-	if _, ok := x.Args[0].(*syntax.Lambda); !ok && rt.K != types.Invalid {
+	if branches && rt.K != types.Invalid {
+		// Its function value is converted, as Runnable(f)'s is.
+		if m, _ := c.samTarget(rt); m != nil {
+			x.Args[0] = c.samConverted(x.Args[0], m, rt)
+		}
+		return rt
+	}
+	if _, ok := x.Args[0].(*syntax.Lambda); !ok && !branches && rt.K != types.Invalid {
 		// It takes the method's function type, not the interface.
 		if ch, ok := x.Args[0].(*syntax.Checked); !ok || ch.SAM == nil {
 			_, ft := c.samTarget(rt)
@@ -5465,7 +5482,8 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				}
 			}
 			n := len(c.errs)
-			if t := c.resolve(x, cands, want, sink); len(c.errs) == n || x.Operator && inLambdaBodies(x, c.errs[n:]) {
+			mt := c.resolve(x, cands, want, sink)
+			if t := mt; len(c.errs) == n || x.Operator && inLambdaBodies(x, c.errs[n:]) {
 				// An operator's lambda's body doesn't make the member
 				// inapplicable, as in K2: {1} in setOf({1f}) is
 				// Set.contains', the lambda's RETURN_TYPE_MISMATCH, not
@@ -5474,6 +5492,15 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				// parameters' types do: { x: String -> "" } in a
 				// List<(Int) -> String>.
 				return c.mapGet(x, fn, cls, t)
+			}
+			if !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return !ambiguityErr[e.Name] }) && c.boundedArgCall(x) {
+				// Applicable members that only a generic argument's call
+				// leaves ambiguous are K2's resolved group, which the
+				// extensions don't come after: sb.append(text()) for
+				// fun <T : CharSequence> text(): T, which append(String),
+				// append(CharSequence) and append(Any?) all take, can't
+				// infer T, not StringsKt.append(vararg String)'s.
+				return c.mapGet(x, fn, cls, mt)
 			}
 			c.errs = c.errs[:n]
 			restore()
@@ -6312,6 +6339,32 @@ func (c *Checker) hiddenMethodError(p syntax.Pos, f *types.FunSym) {
 // inapplicableErr are the names of the errors of a call none of whose
 // candidates applies.
 var inapplicableErr = map[string]bool{"NONE_APPLICABLE": true, "INAPPLICABLE_CANDIDATE": true, "ARGUMENT_TYPE_MISMATCH": true}
+
+// ambiguityErr are the errors of a call whose candidates apply, but none
+// is the most specific, or whose type variables can't be inferred.
+var ambiguityErr = map[string]bool{"CANNOT_INFER_PARAMETER_TYPE": true, "OVERLOAD_RESOLUTION_AMBIGUITY": true}
+
+// boundedArgCall reports whether one of call x's arguments is a call of a
+// generic function whose result is one of its type parameters with a
+// declared bound, text() of fun <T : CharSequence> text(): T, which only
+// the bound and the candidate's parameter infer.
+func (c *Checker) boundedArgCall(x *syntax.Call) bool {
+	for _, a := range x.Args {
+		a = unchecked(a)
+		call, ok := a.(*syntax.Call)
+		if !ok || call.Sym == nil || len(call.TypeArgs) > 0 {
+			continue
+		}
+		r := call.Sym.Ret
+		if r.K != types.TypeParam {
+			continue
+		}
+		if p := r.Param(); p != nil && len(p.Bounds) > 0 && slices.Contains(call.Sym.TypeParams, p) {
+			return true
+		}
+	}
+	return false
+}
 
 // unsignedLiteral reports whether x is an unsigned literal without the L
 // suffix, 1u, whose type K2 infers from where it is used.

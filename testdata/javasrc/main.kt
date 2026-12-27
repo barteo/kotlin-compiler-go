@@ -61,6 +61,7 @@ fun main() {
     val none = util.Finder.find(listOf(1, 2), java.util.function.Predicate { it + 1 > 5 }, 9)
     println("$found $none")
     interop.interopDemo()
+    interop.genericSupersDemo()
     exposed.exposedDemo()
     util.batchDemo()
     serial.serialDemo()

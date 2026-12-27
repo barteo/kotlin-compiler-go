@@ -314,7 +314,7 @@ func untypedResult(l *syntax.Lambda) bool {
 // for v, the variable of the lambda branches before it, or a new one if it
 // is the first, and returns the variable.
 func (c *Checker) sinkLambda(sink *system, p pendingBranch, v types.Type) types.Type {
-	l := p.body.Stmts[0].(*syntax.ExprStmt).X.(*syntax.Lambda)
+	l := lastExpr(p.body).(*syntax.Lambda)
 	if v.K == types.Invalid {
 		k := &types.TypeParamSym{Name: "K"}
 		v = sink.fresh([]*types.TypeParamSym{k}, nil, l.P)[k].T

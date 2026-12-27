@@ -5415,8 +5415,8 @@ func (c *Checker) applicable(cs []*candidate, x *syntax.Call, ts []types.Type, p
 // constraints has upper constraints, its declared bounds among them,
 // whose intersection is or may be empty (see emptyIntersection), as
 // K2's CheckIncompatibleTypeVariableUpperBounds finds them. kc counts
-// the declared bounds of the candidate's own variables and of the Java
-// variables of its arguments' calls (see javaBound).
+// the declared bounds of the candidate's own variables and of the
+// variables of its arguments' calls.
 func (c *Checker) emptyUppers(cd *candidate) bool {
 	s := cd.sys.clone()
 	own := map[*types.TypeParamSym]bool{}
@@ -5428,14 +5428,20 @@ func (c *Checker) emptyUppers(cd *candidate) bool {
 			}
 		}
 	}
-	// So does the declared bound of a Java variable of an argument's call
-	// inferred with the candidate: println(J.v()) for <V extends
-	// CharSequence> V v() takes no println(Int), only println(Any?).
+	// So do the declared bounds of the variables of an argument's call
+	// inferred with the candidate, Java's and Kotlin's, as K2 counts every
+	// variable's: println(J.v()) for <V extends CharSequence> V v(), or
+	// println(mk()) for fun <T : CharSequence> mk(): T, takes no
+	// println(Int), only println(Any?).
 	for _, tv := range s.vars {
 		if own[tv.v] || tv.fixed {
 			continue
 		}
-		if b, ok := s.javaBound(tv); ok {
+		for _, b := range tv.v.Bounds {
+			b = s.apply(b)
+			if b.HasVars() || b.K != types.Class || b.Flex().NonNull().K == types.Any {
+				continue
+			}
 			s.sub(types.VarType(tv.v), b)
 		}
 	}

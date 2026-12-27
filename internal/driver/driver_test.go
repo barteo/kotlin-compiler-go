@@ -2094,7 +2094,7 @@ func TestJavaSources(t *testing.T) {
 	}
 	javas := javaSources(t, dir)
 	out := t.TempDir()
-	if err := Compile(append(sources(t, dir), javas...), Options{OutDir: out, Jobs: runtime.NumCPU(), ClassPath: []string{lib}}); err != nil {
+	if err := Compile(append(sources(t, dir), javas...), Options{OutDir: out, Jobs: runtime.NumCPU(), ClassPath: []string{lib}, JavaTypes: true}); err != nil { // as kc
 		t.Fatalf("compile: %v", err)
 	}
 	cp := strings.Join([]string{out, lib}, string(os.PathListSeparator))
