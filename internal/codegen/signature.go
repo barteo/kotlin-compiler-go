@@ -709,7 +709,7 @@ func (g *gen) signLocal(mr cf.MemberRef, lf *syntax.LocalFun, desc string) {
 	}
 	syntax.Inspect(fd.Body, body)
 	syntax.Inspect(fd.ExprBody, body)
-	g.nameFun(mr, f, fd, f.Params, frameParams(lf.Frame))
+	g.nameLocalFun(mr, lf)
 	frame := g.frameParts(lf.Frame)
 	for _, p := range frame {
 		see(p.t)

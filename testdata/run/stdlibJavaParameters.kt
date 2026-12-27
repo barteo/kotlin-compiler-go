@@ -3,7 +3,8 @@ import java.lang.reflect.Executable
 
 // The names and flags that -java-parameters gives methods' parameters,
 // read through Java reflection: receivers, setters, enum and inner class
-// constructors, delegation, value classes and generated members.
+// constructors, delegation, value classes, generated members, lambdas and
+// local functions.
 
 interface Api<T> {
     fun over(x: T): T
@@ -60,15 +61,36 @@ fun local(captured: Int): Any {
     return Local(1)
 }
 
+// The methods of lambdas and local functions: captures, this, a
+// receiver, destructured and unused parameters.
+class Lambdas(val k: Int) {
+    fun all(x: Int, s: String): List<Any> {
+        val plain = { y: Int -> y + x + k }
+        val destructured: (Point) -> Int = { (a, b) -> a + b }
+        val unused: (Int, Int) -> Int = { _, z -> z }
+        val withReceiver: String.(Int) -> String = { n -> this + n + s }
+        fun Int.local(q: Int) = this + q + x
+        fun inner(q: Int) = q + x
+        return listOf(plain, destructured, unused, withReceiver, 1.local(2), inner(3))
+    }
+
+    val inGetter: (Int) -> Int get() = { it + k }
+    var inSetter: Int = 0
+        set(v) {
+            fun Int.twice() = this * 2
+            field = v.twice()
+        }
+}
+
 class Names : AbstractList<String>() {
     override val size get() = 0
     override fun get(index: Int) = ""
 }
 
-fun show(cls: Class<*>) {
+fun show(cls: Class<*>, lambdas: Boolean = false) {
     println(cls.name)
     val members: List<Executable> = cls.declaredConstructors.toList() + cls.declaredMethods
-    members.filter { !it.isSynthetic && it.parameterCount > 0 && it.name != "main" && "lambda" !in it.name }
+    members.filter { !it.isSynthetic && it.parameterCount > 0 && it.name != "main" && (lambdas || "lambda" !in it.name) }
         .map { m ->
             val name = if (m.name == cls.name) "<init>" else m.name
             name + m.parameters.map { p ->
@@ -91,5 +113,6 @@ fun main() {
     show(Name::class.java)
     show(local(1).javaClass)
     show(Names::class.java)
+    show(Lambdas::class.java, lambdas = true)
     show(Class.forName("StdlibJavaParametersKt"))
 }

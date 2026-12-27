@@ -644,6 +644,9 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 		access &^= cf.AccFinal // interface methods can't be final
 	}
 	lg.code = g.cls.NewMethod(access, name, implDesc)
+	if g.shared.opts.JavaParameters {
+		g.cls.LastMethod().NameParams(g.lambdaParams(x)...)
+	}
 	lg.retType = x.Ret
 	lg.allocFrameIn(x, lc, true)
 
