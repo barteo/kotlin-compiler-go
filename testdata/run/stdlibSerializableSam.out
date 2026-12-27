@@ -14,3 +14,6 @@ function value: 18
 not serializable: NotSerializableException
 captured var: 3
 0
+@JvmSerializableLambda: 8
+super=java.lang.Object synthetic=false serializable=true
+super=java.lang.Object synthetic=false serializable=false

@@ -20,9 +20,11 @@ func (g *gen) classLambda(x *syntax.Lambda) bool {
 
 // samClassLambda reports whether lambda x, converted to a Java or fun
 // interface, is an object of a class of its own that implements it
-// because of -Xsam-conversions=class.
+// because of -Xsam-conversions=class, or because it is annotated
+// @JvmSerializableLambda, as kotlinc's (or has a SerialClass for
+// another reason: see samImpls).
 func (g *gen) samClassLambda(x *syntax.Lambda) bool {
-	return g.shared.opts.SAMClass && x.SAM != nil && x.KFun == nil && x.KProp == nil && x.Ref == nil &&
+	return (g.shared.opts.SAMClass || x.SerialClass != "") && x.SAM != nil && x.KFun == nil && x.KProp == nil && x.Ref == nil &&
 		!x.Suspend && !x.Composable && !x.Inline
 }
 

@@ -42,6 +42,11 @@ inline fun copied(k: Int): SerOp = SerOp { it + k * 2 }
 
 fun fromValue(f: (Int) -> Int): SerOp = SerOp(f)
 
+fun serOp(op: SerOp) = op
+fun plainOp(op: PlainOp) = op
+
+fun shape(o: Any) = "super=${o.javaClass.superclass.name} synthetic=${o.javaClass.isSynthetic} serializable=${o is Serializable}"
+
 fun check(name: String, o: Any, call: (Any) -> Any) {
     val result = try {
         call(roundTrip(o)).toString()
@@ -72,4 +77,7 @@ fun main() {
     var counter = 0
     check("captured var", SerOp { counter += it; counter }) { (it as SerOp).run(3) }
     println(counter)
+    check("@JvmSerializableLambda", serOp(@JvmSerializableLambda { it + k })) { (it as SerOp).run(1) }
+    println(shape(serOp(@JvmSerializableLambda { it + k })))
+    println(shape(plainOp(@JvmSerializableLambda { it + k })))
 }
