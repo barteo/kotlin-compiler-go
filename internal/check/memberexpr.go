@@ -238,6 +238,9 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 		c.fixedRecvs[fn.X] = true
 	}
 	if t.K == types.Invalid {
+		if call != nil && isDynamic(t) && !anyMember[fn.Name] {
+			return t, nil, false // a dynamic call, see callMember
+		}
 		if (reportedError(t) || fn.Written && c.recursiveRecv(nerrs, fn.X)) && !anyMember[fn.Name] { // K2 finds Any's members
 			if call != nil && reportedError(t) && len(c.errorRecvExts(fn.Name, call, t)) > 0 {
 				return t, nil, false // see errorRecvExt
@@ -909,6 +912,9 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 	xv := c.smartStub(x.X, c.value(c.standalone(x.X), noWant))
 	c.dotRecv = nil
 	xt := c.recvStub(x.X, c.declaredIfNull(x.X, xv))
+	if isDynamic(xt) {
+		return dynamicType // a member of the dynamic scope, as a call's
+	}
 	if xt.K == types.Invalid {
 		if reportedError(xt) || x.Written && c.recursiveRecv(nerrs, x.X) {
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)

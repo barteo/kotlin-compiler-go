@@ -43,3 +43,42 @@ val dynamic.p: Int get() = 1
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestDynamicValue checks calls and reads on a value of Kotlin/JS's
+// dynamic type, whose members K2 finds in its dynamic scope, one of every
+// name, as kotlinc 2.5.0 reports them on the JVM: the type, the arguments
+// alone, and the increment of a dynamic member, or a dynamic variable's
+// postfix one.
+func TestDynamicValue(t *testing.T) {
+	got := checkErrorNames(t, `fun use(d: dynamic) = d.f(undefinedName)
+fun use2(d: dynamic) = d.g(1).h("").p
+fun use3(d: dynamic) = d?.f { it.x }
+fun use4(d: dynamic) = d.zzq(1, a = 2, a = 3)
+fun use5(d: dynamic) { d.p = 1; d.q += 1; d[0] = 1; d[0]++ }
+fun use6(d: dynamic) { d.r++ }
+fun use7(d: dynamic) { var x = d; --x }
+fun use8(d: dynamic) { var x = d; x-- }
+fun use9(d: dynamic) = --d.r
+`)
+	want := []string{
+		"1:UNRESOLVED_REFERENCE",
+		"1:UNSUPPORTED",
+		"2:UNSUPPORTED",
+		"3:UNRESOLVED_REFERENCE",
+		"3:UNSUPPORTED",
+		"4:ARGUMENT_PASSED_TWICE",
+		"4:NONE_APPLICABLE",
+		"4:UNSUPPORTED",
+		"5:UNSUPPORTED",
+		"6:UNSUPPORTED",
+		"6:UNSUPPORTED",
+		"7:UNSUPPORTED",
+		"8:UNSUPPORTED",
+		"8:UNSUPPORTED",
+		"9:UNSUPPORTED",
+		"9:UNSUPPORTED",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

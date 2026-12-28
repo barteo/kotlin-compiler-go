@@ -854,6 +854,11 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 			}
 		}
 		unsafeOperatorName(x, fn.Name, c.errs[named:])
+		if isDynamic(rt) && !anyMember[fn.Name] {
+			// As K2's dynamic scope, which has a member of every name
+			// that takes any arguments: d.f(x) checks x alone.
+			return c.dynamicMemberCall(x, fn)
+		}
 		if rt.K == types.Invalid {
 			// Whatever the receiver's own errors, as an ambiguity's
 			// (callReceiver leaves the call to errorRecvExt).

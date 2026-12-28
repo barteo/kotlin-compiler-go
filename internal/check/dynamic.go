@@ -24,32 +24,60 @@ func (c *Checker) dynamicRecvCall(x *syntax.Call, id *syntax.Ident) bool {
 	if fs, _ := c.scope.findFunsFor(id.Name, func([]*types.FunSym) bool { return true }); len(fs) > 0 {
 		return false
 	}
-	twice := -1
+	others := false
+	if argPassedTwice(x) >= 0 {
+		others = len(c.topFuns(id.Name)) > 0
+		if c.cls != nil {
+			// and the class's Java methods, and one the class can't see
+			others = others || len(c.javaMethods(c.cls, id.Name)) > 0 || hiddenMethod(c.cls, id.Name, false) != nil
+		}
+	}
+	c.dynamicArgs(x, id.Name, id.P, others)
+	return true
+}
+
+// dynamicMemberCall checks call x of fn.Name on a receiver of the
+// dynamic type, d.f(x), whose member it is, as dynamicRecvCall's. Among
+// the call's candidates are the receiver's own, so a named argument
+// passed twice makes none applicable.
+func (c *Checker) dynamicMemberCall(x *syntax.Call, fn *syntax.Member) types.Type {
+	c.dynamicArgs(x, fn.Name, fn.P, true)
+	return dynamicType
+}
+
+// argPassedTwice returns the index of the first argument of call x
+// named as one before it, or -1.
+func argPassedTwice(x *syntax.Call) int {
 	seen := map[string]bool{}
 	for i := range x.Args {
 		if name := x.Name(i); name != "" {
-			if seen[name] && twice < 0 {
-				twice = i
+			if seen[name] {
+				return i
 			}
 			seen[name] = true
 		}
 	}
-	if twice >= 0 {
-		others := c.topFuns(id.Name)
-		if c.cls != nil {
-			others = append(others, c.javaMethods(c.cls, id.Name)...)
-			if h := hiddenMethod(c.cls, id.Name, false); h != nil {
-				others = append(others, h) // one the class can't see
-			}
-		}
-		if len(others) > 0 {
-			c.errorf(id.P, "NONE_APPLICABLE", "none of the following candidates is applicable: the dynamic call %s and its other candidates", id.Name)
+	return -1
+}
+
+// dynamicArgs checks the arguments of dynamic call x of name, which only a
+// named argument passed twice makes inapplicable (ARGUMENT_PASSED_TWICE):
+// with others, among the name's other candidates (NONE_APPLICABLE).
+func (c *Checker) dynamicArgs(x *syntax.Call, name string, p syntax.Pos, others bool) {
+	if twice := argPassedTwice(x); twice >= 0 {
+		if others {
+			c.errorf(p, "NONE_APPLICABLE", "none of the following candidates is applicable: the dynamic call %s and its other candidates", name)
 		} else {
-			c.errorf(id.P, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: the dynamic call %s", id.Name)
+			c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: the dynamic call %s", name)
 		}
 		c.errorf(x.Args[twice].Pos(), "ARGUMENT_PASSED_TWICE", "an argument is already passed for this parameter: %s", x.Name(twice))
 	}
 	c.args(x, nil)
 	x.SetType(dynamicType)
-	return true
+}
+
+// isIndex reports whether x is an indexed access, a[i].
+func isIndex(x syntax.Expr) bool {
+	_, ok := x.(*syntax.Index)
+	return ok
 }
