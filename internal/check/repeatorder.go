@@ -8,10 +8,20 @@ import "github.com/barteo/kotlin-compiler-go/internal/syntax"
 // the later of two: those written on a default accessor, @A get, first,
 // then those moved from the property by an explicit use-site target,
 // then those of @all:, then those written on an accessor with a body,
-// @A get() = x. On the other elements, the order is the source's.
+// @A get() = x. On a field, those of @field: come first, then those
+// without a use-site target, then those of @all:. On the other elements,
+// the order is the source's.
 func (c *Checker) repeatRank(a *syntax.Annotation, target string) int {
 	body := false
 	switch target {
+	case "field":
+		switch a.Target {
+		case "":
+			return 1
+		case "all":
+			return 2
+		}
+		return 0
 	case "get":
 		body = c.accessorBodies[0]
 	case "set", "setparam":

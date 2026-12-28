@@ -73,6 +73,32 @@ fun lambdas() {
 			"23:JVM_SERIALIZABLE_LAMBDA_ON_INLINED_FUNCTION_LITERALS_ERROR", "24:JVM_SERIALIZABLE_LAMBDA_ON_INLINED_FUNCTION_LITERALS_ERROR",
 			"2:DATA_CLASS_CONSISTENT_COPY_WRONG_ANNOTATION_TARGET", "3:DATA_CLASS_CONSISTENT_COPY_AND_EXPOSED_COPY_ARE_INCOMPATIBLE_ANNOTATIONS",
 			"6:INAPPLICABLE_TARGET_ON_PROPERTY", "9:INAPPLICABLE_JVM_NAME", "10:INAPPLICABLE_JVM_NAME"}},
+		{"program's @SinceKotlin of a later API version", `@SinceKotlin("99.9")
+class C { fun m() {} }
+@SinceKotlin("99.9")
+val p: Int = 1
+@SinceKotlin("99.9")
+typealias TA = String
+@SinceKotlin("99.9")
+object O { val v = 1 }
+class D { @SinceKotlin("99.9") val q = 1; @SinceKotlin("99.9") class N }
+class E { @SinceKotlin("99.9") companion object { fun f() {} } }
+@SinceKotlin("1.0")
+class Old
+
+fun use(c: C?, t: TA?) {
+    C()
+    p
+    val y: TA = ""
+    D().q
+    D.N()
+    O.v
+    E.f()
+    Old()
+    C::class
+}
+`, []string{"14:API_NOT_AVAILABLE", "15:API_NOT_AVAILABLE", "16:UNRESOLVED_REFERENCE", "17:API_NOT_AVAILABLE",
+			"18:UNRESOLVED_REFERENCE", "19:API_NOT_AVAILABLE", "20:API_NOT_AVAILABLE", "21:API_NOT_AVAILABLE", "23:API_NOT_AVAILABLE"}},
 		{"valid", `import kotlin.Deprecated as Dep
 import kotlin.jvm.JvmName as JN
 

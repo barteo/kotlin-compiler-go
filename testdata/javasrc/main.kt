@@ -65,4 +65,5 @@ fun main() {
     exposed.exposedDemo()
     util.batchDemo()
     serial.serialDemo()
+    util.marksDemo()
 }

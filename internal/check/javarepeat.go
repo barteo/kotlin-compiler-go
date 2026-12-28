@@ -10,5 +10,5 @@ import (
 // same: its @Repeatable is known, and where it goes isn't in question
 // without a use-site target on anything but a property.
 func javaRepeatChecked(a *syntax.Annotation, cls *types.ClassSym, site annotSite) bool {
-	return isJavaClass(cls) && a.Target == "" && site.kind != siteProp && site.kind != siteCtorProp
+	return isJavaClass(cls) && (cls.TargetsRead || a.Target == "" && site.kind != siteProp && site.kind != siteCtorProp)
 }

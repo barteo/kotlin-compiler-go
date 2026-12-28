@@ -640,6 +640,7 @@ func (l *lowerer) supertypes(cd *syntax.ClassDecl, n psi.NodeRef) []*syntax.Supe
 			out = append(out, st)
 		case psi.KindDELEGATED_SUPER_TYPE_ENTRY:
 			st := record(l, &syntax.SuperType{Type: l.typeRef(child(c, psi.KindTYPE_REFERENCE))}, c)
+			st.ByP = l.pos(child(c, psi.KindBY_KEYWORD))
 			st.Delegate = l.expr(exprAfter(c, psi.KindBY_KEYWORD))
 			out = append(out, st)
 		case psi.KindCOMMA:

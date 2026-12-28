@@ -446,11 +446,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 			cls.Targets = types.DefaultTargets // a Kotlin annotation class without @Target
 		default:
 			// A Java annotation class, without @Target of the targets
-			// kotlinc gives it (see types.JavaTargets). With TYPE_USE,
-			// which Kotlin may apply to a declaration's type, kc doesn't
-			// check where it is written.
+			// kotlinc gives it (see types.JavaTargets), TYPE_USE's among
+			// them.
 			cls.Targets = types.JavaTargets(info.JavaTargets)
-			known = known && cls.Targets&types.TargetType == 0
 		}
 		if cls.Name == "java/lang/Deprecated" {
 			// kotlinc reads it as kotlin.Deprecated, which applies to

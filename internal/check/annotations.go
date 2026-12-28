@@ -166,8 +166,15 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		}
 		if cls.Retention != types.NoRetention {
 			applied = append(applied, appliedAnnotation{a, cls})
+			n := len(c.errs)
 			c.annotationTarget(a, cls, site)
-			c.repeated(a, cls, site, seen)
+			// One that doesn't apply where it is written isn't checked
+			// for repeating, as kotlinc has it.
+			if !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+				return e.Name == "WRONG_ANNOTATION_TARGET" || e.Name == "WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET"
+			}) {
+				c.repeated(a, cls, site, seen)
+			}
 			c.jvmAnnotation(a, cls, site)
 			c.compilerRequiredLiteralArgs(a, cls)
 			c.javaPositionalArgs(a, cls, func() bool { return c.annotationAliased(a, cls, owner, site, local) })
@@ -1486,8 +1493,8 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		c.typeParamAnnotations(d.TypeParams, owner)
 		c.signatureTypeAnnotations(owner, d.Recv, d.Type)
 		params(d.Contexts)
-		fun(d.Getter, annotSite{siteUnchecked, types.TargetGetter, "getter", false, false, false, false})
-		fun(d.Setter, annotSite{siteUnchecked, types.TargetSetter, "setter", false, false, false, false})
+		fun(d.Getter, annotSite{kind: siteUnchecked, targets: types.TargetGetter, name: "getter"})
+		fun(d.Setter, annotSite{kind: siteUnchecked, targets: types.TargetSetter, name: "setter"})
 		c.repeatedSetparam(d)
 	case *syntax.TypeAliasDecl:
 		c.noAllTarget(d.Annotations, "elements other than properties")
@@ -1542,7 +1549,7 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		if !c.done[localHeader{d}] {
 			c.annotTParams = nil // as before: the header's
 			c.typeParamAnnotations(d.TypeParams, cls)
-			superSite := typeSite
+			superSite := typeBoundSite // not checked for repeats, as by kotlinc
 			superSite.outerThis = cls.Inner
 			c.annotNested = cls
 			for _, s := range d.Supers {

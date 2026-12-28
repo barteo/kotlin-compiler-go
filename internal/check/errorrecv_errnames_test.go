@@ -32,6 +32,26 @@ fun test() {
 			"8:CANNOT_INFER_PARAMETER_TYPE", "8:OVERLOAD_RESOLUTION_AMBIGUITY", "8:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
 			"9:OVERLOAD_RESOLUTION_AMBIGUITY", "9:UNRESOLVED_REFERENCE",
 		}},
+		{"array element and delegate", `
+class Del
+class A { val p by Del() }
+val top by Del()
+fun f(a: Array<Unresolved>, b: Array<Array<Unresolved>>, c: List<Unresolved>) {
+    for (x in a) x.foo()
+    b[0][0].bar()
+    a[0].baz
+    A().p.baz()
+    top.baz()
+    c[0].qux()
+    a.get(0).zz()
+    a[0].toString()
+}
+`, []string{
+			"11:UNRESOLVED_REFERENCE", "12:UNRESOLVED_REFERENCE",
+			"3:DELEGATE_SPECIAL_FUNCTION_MISSING", "4:DELEGATE_SPECIAL_FUNCTION_MISSING",
+			"5:UNRESOLVED_REFERENCE", "5:UNRESOLVED_REFERENCE", "5:UNRESOLVED_REFERENCE",
+			"6:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE", "8:UNRESOLVED_REFERENCE",
+		}},
 		{"unresolved type", `
 fun Any.ext() {}
 fun <T> T.gen() {}

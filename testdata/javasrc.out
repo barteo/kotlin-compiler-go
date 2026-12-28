@@ -79,3 +79,6 @@ id
 [x, y]
 6 3 [a, b][c] 2 3 2 x
 [2, 6, 8, a?, 105]
+1 mark HIGH [t] 3
+2:mark:LOW:[t], 3:z:LOW:[a]
+true

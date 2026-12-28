@@ -1044,6 +1044,13 @@ func (c *Checker) contractDescription(b *syntax.Block, call *syntax.Call, l *syn
 			}
 			continue
 		}
+		if x != nil && (o.condition(x) || isNullLit(x)) {
+			// A condition, or a value, that describes no effect, which
+			// kotlinc's extractor reads all the same and the checker
+			// leaves: only resolved as code.
+			bad = append(bad, s)
+			continue
+		}
 		p := l.P
 		switch s := s.(type) {
 		case *syntax.VarStmt:
@@ -1058,7 +1065,18 @@ func (c *Checker) contractDescription(b *syntax.Block, call *syntax.Call, l *syn
 			p = s.P
 		}
 		if x != nil {
-			p = x.Pos()
+			// As K2 reports it: at a qualified call's or property's
+			// selector, else at the expression's start, an operator's
+			// left operand's.
+			p = syntax.StartPos(x)
+			switch x := x.(type) {
+			case *syntax.Member:
+				p = x.P
+			case *syntax.Call:
+				if m, ok := x.Fun.(*syntax.Member); ok && !x.Infix {
+					p = m.P
+				}
+			}
 		}
 		c.errorf(p, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: not an effect that a contract can declare")
 		bad = append(bad, s)

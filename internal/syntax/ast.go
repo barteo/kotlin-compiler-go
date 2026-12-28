@@ -621,6 +621,11 @@ type Annotation struct {
 	// OnField is set on an annotation written on an explicit backing
 	// field, field = x, which the property keeps with Target field.
 	OnField bool
+	// SinceHidden is set by the checker's opt-in pass on a @SinceKotlin
+	// of the program's whose literal version, which it is, is later than
+	// the API version: the declaration is hidden, as K2's
+	// FutureApiDeprecationInfo.
+	SinceHidden string
 
 	// Set by the checker on an annotation that class files keep (its
 	// class's retention isn't SOURCE): its class, and its arguments by
@@ -1308,6 +1313,7 @@ type SuperType struct {
 	Type     *TypeRef
 	Call     *Call      // the superclass's constructor call: B(x); nil for an interface
 	Delegate Expr       // the object an interface is delegated to: I by x; or nil
+	ByP      Pos        // the position of the delegation's by
 	T        types.Type // set by the checker
 	// Field is set by the checker on a delegated interface: the field
 	// that holds the delegate, $$delegate_N, or the constructor property

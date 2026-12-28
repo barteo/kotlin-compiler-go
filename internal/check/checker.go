@@ -164,8 +164,13 @@ type Checker struct {
 	// ctxViews are the views of functions that calls passing context
 	// arguments by name resolve against (see ctxView).
 	ctxViews map[ctxViewKey]*types.FunSym
-	// typeAnnots are the annotated types to check (typeannot.go).
+	// typeAnnots are the annotated types to check (typeannot.go), and
+	// typeRoot the outermost type resolveTypeRef is in.
 	typeAnnots []typeAnnot
+	typeRoot   *syntax.TypeRef
+	// noRepeatRefs are the file's types whose annotations' repeats
+	// aren't checked (see noRepeatTypes).
+	noRepeatRefs map[*syntax.TypeRef]bool
 
 	// The rest of the checker's state, by concern.
 	state        // per-declaration state, saved around nested inference
@@ -854,6 +859,10 @@ type serialState struct {
 	// localSerialAnnos are the annotations of the file's local classes
 	// annotated @Serializable, those written before them too.
 	localSerialAnnos map[*syntax.ClassDecl][]syntax.Annotation
+	// parcelLocal are the file's local classes and object expressions
+	// annotated @Parcelize, and parcelBad the classes that the parcelize
+	// plugin's checks report an error of, which get no code from it.
+	parcelLocal, parcelBad map[*syntax.ClassDecl]bool
 	// serialFileRead is set once serialFileAnnotations has read the
 	// file's annotations, and serialFileOK to what it reported.
 	serialFileRead, serialFileOK bool

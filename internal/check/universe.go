@@ -94,8 +94,11 @@ type Universe struct {
 	// whose ReflectionFactoryImpl the standard library's reflection uses
 	// if it is.
 	noReflection bool
-	// parcelSealed is parcelizeSealed's, with parcelize.
+	// parcelSealed is parcelizeSealed's, with parcelize, and
+	// parcelDecls the program's classes annotated @Parcelize that aren't
+	// local.
 	parcelSealed map[string]bool
+	parcelDecls  map[*syntax.ClassDecl]bool
 	// openMatch and noArgMatch match the classes of the all-open and
 	// no-arg plugins, or are nil without them.
 	openMatch, noArgMatch *pluginMatcher

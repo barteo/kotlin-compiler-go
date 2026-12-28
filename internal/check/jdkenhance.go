@@ -358,9 +358,10 @@ var pureImplementations = map[string]string{
 	"java/util/concurrent/ConcurrentHashMap": "kotlin/collections/MutableMap", "java/util/concurrent/ConcurrentSkipListMap": "kotlin/collections/MutableMap",
 }
 
-// pureInterface returns the Kotlin collection type Java class cls, being
-// loaded, purely implements: the one its @PurelyImplements names, or one
-// K2 knows a JDK class does, or nil. K2 ignores an annotation naming a
+// pureInterface returns the Kotlin type Java class cls, being loaded,
+// purely implements: the one its @PurelyImplements names, a collection
+// type or another, as kotlin.Comparable, or the collection type K2 knows
+// a JDK class does, or nil. K2 ignores an annotation naming a
 // class that doesn't exist or has another number of type parameters.
 // Without Kotlin's standard library, it is a JDK class's Java interface.
 func (t *classTable) pureInterface(cls *types.ClassSym, info *classfile.Info) *types.ClassSym {
@@ -370,7 +371,7 @@ func (t *classTable) pureInterface(cls *types.ClassSym, info *classfile.Info) *t
 	} else if !t.kotlin {
 		return nil
 	}
-	if _, ok := kotlinCollectionKinds[name]; !ok || !strings.HasPrefix(name, "kotlin/") {
+	if !strings.HasPrefix(name, "kotlin/") {
 		return nil
 	}
 	var c *types.ClassSym
@@ -405,7 +406,7 @@ func addPureSuper(cls, pure *types.ClassSym) {
 
 // pureIfaces returns the classes among cls's supertypes, cls purely
 // implementing pure, whose members pure's override: pure's Java
-// interface, and Collection but for a map.
+// interface, and Collection for a collection type but a map.
 func pureIfaces(cls, pure *types.ClassSym) []*types.ClassSym {
 	iface := pure.Name
 	var ifaces []*types.ClassSym
@@ -419,7 +420,7 @@ func pureIfaces(cls, pure *types.ClassSym) []*types.ClassSym {
 		if c != cls {
 			c.Ensure() // not cls, whose members are being loaded
 		}
-		if c.Name == iface || c.Name == "java/util/Collection" && iface != "java/util/Map" {
+		if c.Name == iface || c.Name == "java/util/Collection" && kotlinCollectionKinds[iface] != 0 && iface != "java/util/Map" {
 			ifaces = append(ifaces, c)
 		}
 		for _, t := range c.Supers {

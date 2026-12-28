@@ -359,10 +359,24 @@ func (g *gen) elementValue(v cf.ElementValue, t types.Type, outer string, line i
 		impl := g.annotationImplIn(cls, params, g.elements, outer, line)
 		g.code.New(impl)
 		g.code.Op(cf.DUP)
-		for _, p := range params {
-			g.elementValue(*g.elements.Value(v.Ann, cls, p.Name), p.Type, outer, line)
+		// An element the value omits, of an annotation class of the
+		// program's Kotlin code, is its parameter's default, which the
+		// constructor for omitted arguments computes.
+		var mask argMask
+		for i, p := range params {
+			if ev := g.elements.Value(v.Ann, cls, p.Name); ev != nil {
+				g.elementValue(*ev, p.Type, outer, line)
+			} else {
+				g.zero(desc(p.Type))
+				mask.set(i)
+			}
 		}
-		g.code.Invoke(cf.INVOKESPECIAL, impl, "<init>", methodDesc(params, types.UnitType))
+		d := methodDesc(params, types.UnitType)
+		if mask.any() {
+			g.pushMask(mask, len(params))
+			d = defaultsDesc(d, params, len(params), ctorMarker)
+		}
+		g.code.Invoke(cf.INVOKESPECIAL, impl, "<init>", d)
 	case '[':
 		elem := types.VarargElem(t)
 		d := desc(t)

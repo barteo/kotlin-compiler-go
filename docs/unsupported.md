@@ -630,15 +630,11 @@ own tests.
   `@Deprecated` and a Java source's javadoc `@deprecated` among them)
   give the warnings `OPT_IN_USAGE` and `DEPRECATION`. `@DeprecatedSinceKotlin`'s
   versions are judged against the API version, `-api-version` (2.2 to
-  2.5, as `kotlinc` 2.5 takes), and a class path's declarations of a
-  later `@SinceKotlin` version are hidden, as K2's
+  2.5, as `kotlinc` 2.5 takes), and declarations of a later
+  `@SinceKotlin` version, the class path's and the program's, are hidden, as K2's
   `FutureApiDeprecationInfo`: calls and properties are unresolved, types,
   typealiases and the constructors of such classes are `API_NOT_AVAILABLE`,
-  and those of `@WasExperimental` are kept. The program's own
-  `@SinceKotlin` hides only its functions, and its objects and companion
-  objects used as values, which give way to another value of their name
-  as those deprecated with level `HIDDEN` do (KT-82555), not its classes
-  otherwise, properties or typealiases. A class path's typealias opts in to nothing, as the
+  and those of `@WasExperimental` are kept. A class path's typealias opts in to nothing, as the
   `@OptIn` it may have had in its source isn't in its class files: the
   markers of what it expands to are required of its uses.
 - A class of the program with the name of a class of the class path
@@ -673,25 +669,6 @@ own tests.
   files with another number of type arguments is a type of neither, so
   `A<Int>` isn't the first module's `A`; a Java class's method that names
   the other class keeps the first class, as in K2.
-- Java modules (JPMS) are as `kotlinc`'s command line sets them up: a
-  `module-info.java` among the Java sources (given as a file, or at the
-  root of an `-Xjava-source-roots` directory) makes the compile a named
-  module, whose class path is its module path too; `-Xmodule-path` and
-  `-Xadd-modules` (`ALL-MODULE-PATH` too) add modules to the unnamed
-  module's graph. A named module sees the JDK's modules it reads only,
-  and a use of a class, or of a function or property of one or of a
-  file facade, that the code's module may not use is
-  `JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE`,
-  `JAVA_MODULE_DOES_NOT_DEPEND_ON_MODULE` or
-  `JAVA_MODULE_DOES_NOT_READ_UNNAMED_MODULE`, as in K2. A module the
-  graph needs that isn't found, and a named module that doesn't read
-  `kotlin.stdlib`, are errors, as `kotlinc`'s. In part: the unnamed
-  module sees all of the JDK's modules, where `kotlinc` sees those of
-  the default root modules' graph (the JDK's modules that export a
-  package, and those they read), the program's own output directory on
-  the class path isn't part of its named module, and `kotlinc`'s warning
-  of a module path entry whose module's name an earlier one has isn't
-  reported (the earlier one is the module).
 - Builder inference follows the rules of K2's PCLA: a builder's lambda
   is checked once, with the builder's variables unfixed, on the
   constraint system that the builder's call shares with the calls in
@@ -958,17 +935,11 @@ its plugin gives no class one, so `kc` leaves the others without it too.
 
 ## Parcelize (`-parcelize`)
 
-A class that kotlinc reports an error for, or fails to compile, is left
-to kotlinc: one with a property of a type that the plugin can only write
-with `writeValue` and that isn't annotated `@RawValue`, such as a value
-class that isn't `Parcelable` or `Serializable`, or of a type parameter
-whose bound is a collection; a `@TypeParceler` or `@WriteWith` whose
-`Parceler` isn't an object or doesn't fit the type, or two
-`@TypeParceler`s for one type; a `Parceler` companion object of another
-type than the class's; a `@DataClass` type whose data class's
-constructor or properties the class can't see, or whose data class, or
-one in it, is another module's, such as `Pair`, for which kotlinc's
-plugin finds no properties and crashes.
+A class that kotlinc fails to compile is left to kotlinc: one with a
+property of a type parameter whose bound is a collection, or of a
+`@DataClass` type whose data class, or one in it, is another module's,
+such as `Pair`. So is one with a `Parceler` companion object of another
+type than the class's.
 
 ## Compose (`-compose`)
 
@@ -1288,20 +1259,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `contains`, `remove`, `containsAll`, `removeAll`, `retainAll`,
   `indexOf`, `lastIndexOf`, and a map's `containsKey`, `containsValue`,
   `get`, `getOrDefault` and both `remove`s; others keep Java's, though
-  named arguments take Kotlin's parameter names. Only the collection
-  class's own methods are mapped: one it inherits from a superclass
-  that isn't a collection, as `remove(Object)` of
-  `class A extends AImpl implements List<String>`, keeps Java's.
-- A Java class's `@kotlin.jvm.PurelyImplements` is honoured only when it
-  names one of Kotlin's collection types (`MutableList`, `Set`, `Map`
-  and the others), the only ones K2's JDK classes (`ArrayList`,
-  `HashSet`, `HashMap` and others) purely implement too.
-- A nullable argument for a Java method's `T!` makes `T` nullable,
-  except in an in-projected type argument, where kc's substituted
-  explicit type arguments stand for K2's equality constraints. But the
-  call's expected type wins where it has `T` not null:
-  `val s: Set<String> = java.util.HashSet(setOf(null))` compiles, where
-  K2 reports INITIALIZER_TYPE_MISMATCH.
+  named arguments take Kotlin's parameter names.
 - A type written as a Java class that Kotlin maps to a built-in type,
   by its qualified name or a name an explicit import gives it, as
   `java.lang.Comparable<*>` or `java.util.List<Int>`, is the Java class,
@@ -1357,14 +1315,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   function type, where the inner class is raw. Through a function type,
   `Unit` or `Pair`, `kotlinc` 2.5.0 fails to resolve such an inner class
   ("cannot access class ' kotlin.Unit'"), which `kc` resolves.
-- A value of an error type has members without errors where K2
-  reports some of them unresolved: an element of an array of such a
-  type, or a property whose delegate has no `getValue`. (The members
-  of such a value smart-cast to non-null, of a variable whose written
-  type doesn't resolve or names only classes deprecated with level
-  `HIDDEN`, several of them, of a cast to such a type, or of an inner
-  class constructed without an outer instance, are reported, but not
-  `Any`'s.)
 - The calls in a contract's lambda (`contract { callsInPlace(f) }`)
   are read as its description: only a statement that doesn't describe
   an effect, `ERROR_IN_CONTRACT_DESCRIPTION`, is resolved as code too,
@@ -1372,13 +1322,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   extension doesn't take). Their warnings aren't reported.
 - An instance of a Java annotation of the program's Java sources,
   `J(x)`, must be given the arguments of the elements whose default
-  value is, or holds, an annotation of the program's own Kotlin code
-  (`default @K(x = 1)`) or a class literal of a class that `kc` doesn't
+  value is, or holds, a class literal of a class that `kc` doesn't
   find.
-- Where annotations are written isn't checked for whether they repeat
-  on a property or with a use-site target, nor for use-site targets on
-  expressions other than `@all:`, nor across a typealias's expansion
-  (`@A T` where `typealias T = @A Int`).
 - A few diagnostics `kc` reports as the `kotlinc` command line does,
   where Kotlin's diagnostics tests expect otherwise:
   - `EXTENDING_AN_ANNOTATION_CLASS_ERROR` on each class that inherits
@@ -1587,9 +1532,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - A custom `Parceler`'s `write`, a member extension, is called through an
   inlined `with`, which leaves a `Unit` loaded and popped after the call
   that `kotlinc` doesn't have, and a `Parceler` companion's `newArray` is
-  cast to the array type, which `kotlinc` doesn't. kotlinc reports
-  `@TypeParceler` and `@WriteWith` in a class that isn't `@Parcelize`
-  as errors; `kc` ignores them.
+  cast to the array type, which `kotlinc` doesn't.
 - `kotlinc`'s plugin code casts values to the types they are passed as
   where those are supertypes, as a list read to `List` or the receiver of
   `toPersistentList` to `Iterable`; `kc`'s doesn't, and casts the

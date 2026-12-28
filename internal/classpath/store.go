@@ -86,6 +86,9 @@ type sharedFile struct {
 	// ownRelease is set on a ct.sym's release that is the JDK's own,
 	// whose API is its module image's: image is nil.
 	ownRelease bool
+	// defaultGraph is the image's modules of the unnamed module's
+	// graph, which unnamedGraph works out once.
+	defaultGraph func() map[string]bool
 
 	// The fields below are guarded by the store's mu.
 	refs   int

@@ -49,7 +49,13 @@ func (e Elements) known(v *classfile.ElementValue, t Type, depth int) bool {
 			return false
 		}
 		for _, p := range ps {
-			if !e.known(e.Value(v.Ann, t.C, p.Name), p.Type, depth+1) {
+			val := e.Value(v.Ann, t.C, p.Name)
+			if val == nil && p.Default && !t.C.External {
+				// An annotation class of the program's Kotlin code, whose
+				// default codegen computes.
+				continue
+			}
+			if !e.known(val, p.Type, depth+1) {
 				return false
 			}
 		}

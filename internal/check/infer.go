@@ -27,11 +27,14 @@ import (
 
 // tvar is an inference variable and its bounds.
 type tvar struct {
-	v     *types.TypeParamSym
-	pos   syntax.Pos
-	lower []types.Type
-	upper []types.Type
-	lits  []*syntax.IntLit // integer literals passed for the variable: Int, or Long if needed
+	v   *types.TypeParamSym
+	pos syntax.Pos
+	// namePos is where the name of the call the variable is of is, when
+	// it isn't at pos, the call's parenthesis.
+	namePos syntax.Pos
+	lower   []types.Type
+	upper   []types.Type
+	lits    []*syntax.IntLit // integer literals passed for the variable: Int, or Long if needed
 	// built is set on a builder's variable once its lambda's run has
 	// inferred it (see stubInference): K2 keeps it a variable of the
 	// call's system until that completes, so the bounds it is in aren't
@@ -171,6 +174,20 @@ type tvar struct {
 	// T>> assertThat(T) gives T <: MyComparable!, which then rejects the
 	// candidate.
 	inflexUp []types.Type
+	// strictWant are the upper bounds added from the type expected of the
+	// call where it isn't an argument, as a declaration's: K2 adds that
+	// constraint only if it is compatible, with a nullable lower bound
+	// from the variable's flexible type, Foo? <: V!, kept as it is unless
+	// the constraint is an equality, so val s: Set<String> =
+	// java.util.HashSet(setOf(null)) is a mismatch, where
+	// takeSet(java.util.HashSet(setOf(null))) and val b: JavaBox<String> =
+	// JavaBox(s) aren't. The variable is fixed without them then (see
+	// fix).
+	strictWant []types.Type
+	// strictWantLow are the lower bounds added from it, which with
+	// strictWant make equality constraints, V = Foo of a JavaBox<Foo>
+	// expected, which Foo? <: V? holds with.
+	strictWantLow []types.Type
 	// selectUp is set when the variable is the type of a branch of an if
 	// or a when whose result's variable is its upper bound too, which it
 	// can be inferred with (see selectBound).
@@ -243,6 +260,28 @@ type tvar struct {
 	strictArg []types.Type
 }
 
+// namedAt sets where the name of the call whose type parameters' variables
+// sub has is, for the errors kotlinc reports there (see tvar.namePos).
+func (s *system) namedAt(sub types.Subst, p syntax.Pos) {
+	for _, a := range sub {
+		if a.T.IsParam() {
+			if tv := s.byVar[a.T.Param()]; tv != nil && tv.namePos.Line == 0 {
+				tv.namePos = p
+			}
+		}
+	}
+}
+
+// namedPos returns where K2 reports that tv's value isn't one of the
+// input types (TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR): at the callee's
+// name, if known, else at pos.
+func (tv *tvar) namedPos() syntax.Pos {
+	if tv.namePos.Line > 0 {
+		return tv.namePos
+	}
+	return tv.pos
+}
+
 // inferError is an error of inference, which kotlinc names name.
 type inferError struct {
 	pos  syntax.Pos
@@ -307,6 +346,9 @@ type system struct {
 	// expecting is set while the type expected of the call is added (see
 	// tvar.wantUp).
 	expecting int
+	// wantStrict is set while the type expected of a call that isn't an
+	// argument is added (see tvar.strictWant).
+	wantStrict int
 	// typeArgs is set while an argument is constrained by a parameter's
 	// type that explicit type arguments give (see tvar.typeArgUp).
 	typeArgs int
@@ -474,6 +516,8 @@ func (s *system) clone() *system {
 		c.typeArgUp = slices.Clip(tv.typeArgUp)
 		c.flexLower = slices.Clip(tv.flexLower)
 		c.inflexUp = slices.Clip(tv.inflexUp)
+		c.strictWant = slices.Clip(tv.strictWant)
+		c.strictWantLow = slices.Clip(tv.strictWantLow)
 		c.argUp, c.argTopUp = slices.Clip(tv.argUp), slices.Clip(tv.argTopUp)
 		c.strictArg = slices.Clip(tv.strictArg)
 		c.inCapt = slices.Clone(tv.inCapt)
@@ -1025,6 +1069,9 @@ func (s *system) unfixedVar(t types.Type) *tvar {
 }
 
 func (s *system) addLower(tv *tvar, t types.Type) {
+	if s.wantStrict > 0 {
+		tv.strictWantLow = append(tv.strictWantLow, t)
+	}
 	if s.fixing != nil && s.fixing != tv {
 		tv.viaFix = true
 	} else {
@@ -1172,6 +1219,9 @@ func (s *system) addUpper(tv *tvar, t types.Type) {
 		}
 	}
 	tv.upper = append(tv.upper, t)
+	if s.wantStrict > 0 {
+		tv.strictWant = append(tv.strictWant, t)
+	}
 	if s.declaring > 0 {
 		tv.declUp = append(tv.declUp, t)
 	}
@@ -1567,6 +1617,26 @@ func (s *system) fix(tv *tvar) {
 		// Continuation<T> gives failure's Result<R> R <: T.
 		uppers = upperStubs
 	}
+	notTaken := func(f types.Type) bool {
+		return f.N && !f.HasVars() && slices.ContainsFunc(tv.strictWant, func(u types.Type) bool {
+			u = s.apply(u)
+			// Not of an equality constraint (see tvar.strictWantLow).
+			return !u.HasVars() && !c.subtype(f, u) && !slices.ContainsFunc(tv.strictWantLow, func(l types.Type) bool { return c.sameType(s.apply(l), u) })
+		})
+	}
+	wantDropped := false
+	if len(tv.strictWant) > 0 && (tv.flexNull && notTaken(types.NullType) || slices.ContainsFunc(tv.flexLower, func(f types.Type) bool {
+		return notTaken(types.ApproxFlexNothing(s.apply(f)))
+	})) {
+		// A nullable lower bound from the variable's flexible type, or a
+		// null, that the type expected of the call doesn't take: K2 doesn't add that
+		// constraint, which isn't compatible (see tvar.strictWant), and
+		// the call's type is the mismatch.
+		wantDropped = true
+		uppers = slices.DeleteFunc(uppers, func(u types.Type) bool {
+			return slices.ContainsFunc(tv.strictWant, func(w types.Type) bool { return c.sameType(s.apply(w), u) })
+		})
+	}
 	if len(uppers) > 0 && len(tv.lits) == 0 && len(lowers) == 1 && lowers[0].K == types.Null {
 		// As K2, Nothing? from a null alone yields to an upper bound:
 		// bar(null, r) ?: x with T String? for an expected String?.
@@ -1705,7 +1775,8 @@ func (s *system) fix(tv *tvar) {
 				// Nor does the variable's declared bound, which null
 				// breaks instead: T : Any of kj(JavaBox(null)), whose T
 				// can't be inferred.
-				if slices.Contains(tv.typeArgUp, u) || slices.Contains(tv.strictArg, u) || slices.Contains(tv.boundUp, u) {
+				if slices.Contains(tv.typeArgUp, u) || slices.Contains(tv.strictArg, u) || slices.Contains(tv.boundUp, u) ||
+					wantDropped && slices.Contains(tv.strictWant, u) {
 					return false
 				}
 				u = s.apply(u)
@@ -1923,7 +1994,7 @@ func (s *system) fix(tv *tvar) {
 		val = types.InvalidType
 	}
 	if !s.onlyInputOK(tv, val) {
-		s.errs = append(s.errs, inferError{tv.pos, "TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "type inference failed. The value of the type parameter '" + tv.v.Name +
+		s.errs = append(s.errs, inferError{tv.namedPos(), "TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "type inference failed. The value of the type parameter '" + tv.v.Name +
 			"' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly."})
 	}
 	tv.fixed = true
@@ -2527,9 +2598,10 @@ func (s *system) equalityWins(tv *tvar, val types.Type, lowers, uppers []types.T
 // flexArgWins returns, for val, a nullable value of tv from its lower
 // bounds, its non-null form as a platform type where every nullable lower
 // bound comes from an argument passed for tv's flexible type, Foo? <: V!,
-// and an argument's parameter type gives a platform upper bound, V! <: Foo
-// giving V <: Foo!: as K2, kl(J.listOf(s)) for a String? s and
-// kl(l: List<String>) holds with a List<String!>, but not where a
+// and an argument's parameter type gives an upper bound, V! <: Foo giving
+// V <: Foo!, or a constructor's type V <: Foo: as K2, kl(J.listOf(s)) for
+// a String? s and kl(l: List<String>) holds with a List<String!>, and
+// takeSet(java.util.HashSet(l)) for a List<String?> l, but not where a
 // declaration's type is expected, val l: List<String> = J.listOf(s).
 func (s *system) flexArgWins(tv *tvar, val types.Type, lowers, uppers []types.Type) types.Type {
 	if !val.N || val.P || val.K == types.Null || len(tv.flexLower) == 0 || len(tv.lits) > 0 {
@@ -2542,9 +2614,17 @@ func (s *system) flexArgWins(tv *tvar, val types.Type, lowers, uppers []types.Ty
 			return val
 		}
 	}
+	// A constructor's class type parameter's, of a constructor called as
+	// an argument, takes a bound that isn't platform: not a generic
+	// method's own (mappingWithWrongNullability.kt).
+	origin := tv.v
+	if origin.Origin != nil {
+		origin = origin.Origin
+	}
+	_, ctorParam := origin.Owner.(*types.ClassSym)
 	if !slices.ContainsFunc(tv.argUp, func(u types.Type) bool {
 		u = s.apply(u)
-		return u.P && !u.HasVars() && s.c.subtype(val.NonNull(), u.Flex())
+		return (u.P || ctorParam) && !u.HasVars() && s.c.subtype(val.NonNull(), u.Flex())
 	}) {
 		return val
 	}

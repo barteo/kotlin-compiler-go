@@ -61,3 +61,12 @@ fun notPure() {
 class K : A<String>() {
     override fun add(element: String): Boolean = true
 }
+
+// Of a Kotlin type other than a collection, too.
+fun other(cmp: Cmp<String>, it: Iter<String>, bare: Bare<String>) {
+    cmp.compareTo(null) // ERROR type mismatch
+    it.add(null) // ERROR type mismatch
+    it.set(null) // ERROR type mismatch
+    bare.put(null)
+    val c: Comparable<String> = bare
+}

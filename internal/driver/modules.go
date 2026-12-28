@@ -11,6 +11,7 @@ import (
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
 	"github.com/barteo/kotlin-compiler-go/internal/javasrc"
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 )
 
 // moduleOptions returns how the compile of opts, whose Java sources are
@@ -83,27 +84,33 @@ func sourceModule(path string) (*classpath.ModuleDesc, error) {
 
 // openModularClassPath opens the class path of opts as mo says: see
 // classpath.OpenModules. The module graph's problems are errors, as
-// kotlinc's command line reports them.
-func openModularClassPath(opts Options, mo *classpath.ModuleOptions) (*classpath.Path, error) {
+// kotlinc's command line reports them, but for its warnings, which it
+// returns, as of the module path entries they name.
+func openModularClassPath(opts Options, mo *classpath.ModuleOptions) (*classpath.Path, []*syntax.Error, error) {
 	jdk := opts.JDKHome
 	if jdk == "" && !opts.NoJDK {
 		jdk, _ = classpath.FindJDK()
 	}
+	mo.OutputDir = opts.OutDir
 	cp, problems, err := classpath.OpenModules(jdk, opts.JDKRelease, mo, opts.ClassPath, opts.FriendPaths...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if len(problems) > 0 {
-		cp.Close()
-		var errs []error
-		for _, p := range problems {
-			if p.File != "" {
-				errs = append(errs, fmt.Errorf("%s: error: %s", p.File, p.Msg))
-			} else {
-				errs = append(errs, fmt.Errorf("error: %s", p.Msg))
-			}
+	var errs []error
+	var warns []*syntax.Error
+	for _, p := range problems {
+		switch {
+		case p.Warning:
+			warns = append(warns, &syntax.Error{File: p.File, Msg: p.Msg, Severity: syntax.SevWarning})
+		case p.File != "":
+			errs = append(errs, fmt.Errorf("%s: error: %s", p.File, p.Msg))
+		default:
+			errs = append(errs, fmt.Errorf("error: %s", p.Msg))
 		}
-		return nil, errors.Join(errs...)
 	}
-	return cp, nil
+	if len(errs) > 0 {
+		cp.Close()
+		return nil, warns, errors.Join(errs...)
+	}
+	return cp, warns, nil
 }
