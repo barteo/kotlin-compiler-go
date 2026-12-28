@@ -198,6 +198,14 @@ func (o *optPass) collect(decls []syntax.Decl) {
 	for _, d := range decls {
 		switch d := d.(type) {
 		case *syntax.ClassDecl:
+			o.markSince(d.Annotations)
+		case *syntax.PropDecl:
+			o.markSince(d.Annotations)
+		case *syntax.TypeAliasDecl:
+			o.markSince(d.Annotations)
+		}
+		switch d := d.(type) {
+		case *syntax.ClassDecl:
 			if d.Sym != nil && d.Annotation {
 				o.annClasses[d.Name] = append(o.annClasses[d.Name], d.Sym)
 			}
@@ -214,6 +222,22 @@ func (o *optPass) collect(decls []syntax.Decl) {
 			if d.Sym != nil {
 				o.aliases[d.Name] = append(o.aliases[d.Name], d.Sym)
 			}
+		}
+	}
+}
+
+// markSince marks the @SinceKotlin among annotations as of a program's
+// class, property or typealias whose literal version is later than the
+// API version, which hides it (see syntax.Annotation.SinceHidden). As for
+// functions (see sinceKotlinHidden), @SinceKotlin(CONST) hides nothing.
+func (o *optPass) markSince(as []syntax.Annotation) {
+	for i := range as {
+		a := &as[i]
+		if a.Target != "" || !a.Is("SinceKotlin") {
+			continue
+		}
+		if v, ok := a.Str("version"); ok && classfile.LaterThan(v, o.u.ext.apiVersion()) {
+			a.SinceHidden = v
 		}
 	}
 }
@@ -655,6 +679,13 @@ func deprecation(as []syntax.Annotation, targets ...string) depr {
 	if out.level != "" {
 		out = sinceKotlinLevel(out, as)
 	}
+	for i := range as {
+		if v := as[i].SinceHidden; v != "" && out.level != "HIDDEN" {
+			// A program's declaration of a later API version than the
+			// compile's (see optPass.markSince).
+			out = depr{level: "HIDDEN", since: v}
+		}
+	}
 	return out
 }
 
@@ -934,7 +965,7 @@ func (w *optWalker) classLitDeprecation(n *syntax.ClassLit) {
 		return
 	}
 	cls := n.Class.C
-	if d := classDepr(cls); d.since != "" && cls.External {
+	if d := classDepr(cls); d.since != "" {
 		// A class of a later API version (API_NOT_AVAILABLE).
 		w.deprecatedUse(id.P, cls.DisplayName(), d)
 		return

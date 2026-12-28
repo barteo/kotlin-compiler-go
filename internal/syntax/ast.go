@@ -621,6 +621,11 @@ type Annotation struct {
 	// OnField is set on an annotation written on an explicit backing
 	// field, field = x, which the property keeps with Target field.
 	OnField bool
+	// SinceHidden is set by the checker's opt-in pass on a @SinceKotlin
+	// of the program's whose literal version, which it is, is later than
+	// the API version: the declaration is hidden, as K2's
+	// FutureApiDeprecationInfo.
+	SinceHidden string
 
 	// Set by the checker on an annotation that class files keep (its
 	// class's retention isn't SOURCE): its class, and its arguments by
