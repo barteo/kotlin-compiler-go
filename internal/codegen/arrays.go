@@ -171,6 +171,7 @@ func (g *gen) arrayInitInlined(size syntax.Expr, l *syntax.Lambda, t types.Type)
 	g.exprAs(size, types.IntType)
 	n := g.code.AllocLocal("I")
 	g.code.Local(cf.ISTORE, n)
+	g.refReceiver(l) // a bound reference's, once, after the size
 	g.code.Local(cf.ILOAD, n)
 	g.newArrayOf(d, types.ArrayElem(t))
 	arr := g.code.AllocLocal(d)

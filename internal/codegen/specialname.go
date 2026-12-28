@@ -72,6 +72,9 @@ func specialFun(cls *types.ClassSym, f *types.FunSym) (string, string, bool) {
 	for _, p := range f.Params {
 		params += desc(p.Type)
 	}
+	if _, _, ok := specialJVM(f.Owner, f.Name, params); !ok {
+		return "", "", false // a member of a class without the bridge, as kc writes it
+	}
 	return specialJVM(cls, f.Name, params)
 }
 
@@ -81,6 +84,9 @@ func specialProp(cls *types.ClassSym, p *types.VarSym) (string, string, bool) {
 	if p.Kind != types.Prop || p.Private || len(p.Contexts) > 0 || p.Owner == nil || p.Owner.Value || p.Owner.Java != nil ||
 		p.Getter != nil && (p.Getter.Ext || p.Getter.Static) {
 		return "", "", false
+	}
+	if _, _, ok := specialJVM(p.Owner, p.Name, ""); !ok {
+		return "", "", false // a member of a class without the bridge, as kc writes it
 	}
 	return specialJVM(cls, p.Name, "")
 }

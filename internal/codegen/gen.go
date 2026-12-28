@@ -2371,11 +2371,9 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 	case c != "":
 		// As kotlinc, on the delegate's class, its override's method:
 		// String's charAt, or a class's get(I)Ljava/lang/Integer;.
-		if n, od, ok := overrideOn(g.delegateSym(st, value), target, td); ok {
-			from := cf.DescParams(td)
-			if want := cf.DescParams(od); len(want) == len(from) && !slices.Equal(want, from) {
-				break // its parameters are other types: the interface's then
-			}
+		// If its parameters are other types, the arguments are the
+		// interface's: its method's then, which the class has too.
+		if n, od, ok := overrideOn(g.delegateSym(st, value), target, td); ok && slices.Equal(cf.DescParams(od), cf.DescParams(td)) {
 			g.code.Invoke(cf.INVOKEVIRTUAL, c, n, od)
 			td = od
 			break
