@@ -305,9 +305,17 @@ type intoUse struct {
 // locals there. Handlers are the body's exception handlers that lie
 // wholly in the block, ranges and targets, which its copy has too:
 // stdlib 2.0's use closes in a try of its own.
+//
+// A block that never completes normally, which throws, returns or jumps
+// out of a loop, has no finallyEnd: it is the copy that the try's range
+// ends at, as kotlinc's inliner finds it, up to where the next range of
+// the handler starts. Exits are the instructions of such a block that
+// leave it, a return or a branch to the body's code after the try, which
+// its copy takes too.
 type Finally struct {
 	Start, End, Frame int
 	Handlers          []cf.Handler
+	Exits             bool
 }
 
 // Finallies returns the finally blocks that a jump from the instruction
@@ -323,6 +331,9 @@ func (b *Body) Finallies(off int) ([]Finally, bool) {
 		}
 		seen[h.Handler] = true
 		f, ok := b.finallyAt(h.Handler)
+		if !ok {
+			f, ok = b.abruptFinally(h)
+		}
 		if !ok {
 			return nil, false
 		}
@@ -366,6 +377,83 @@ func (b *Body) finallyAt(off int) (Finally, bool) {
 		}
 	}
 	return Finally{}, false
+}
+
+// abruptFinally finds the finally block of handler h that may not
+// complete normally, as kotlinc's inliner does: the copy that starts where
+// h's range ends, after the InlineMarker.finallyStart call there, and ends
+// at its finallyEnd, or, if it never completes normally, at the start of
+// the handler's next range, which its last instruction, a throw, a return
+// or a goto, doesn't fall through to. Its branches out of it go to frames
+// whose stack is empty, as a loop's after the try.
+func (b *Body) abruptFinally(h cf.Handler) (Finally, bool) {
+	s, ok := b.Index[h.End]
+	if !ok || s+1 >= len(b.Insns) {
+		return Finally{}, false
+	}
+	m, ok := b.Finals[s+1]
+	if !ok || !m.Start || !b.Drop[s] {
+		return Finally{}, false
+	}
+	end := -1
+	for _, n := range b.Handlers {
+		if n.Handler == h.Handler && n.Start >= h.End {
+			if k, ok := b.Index[n.Start]; ok && (end < 0 || k < end) {
+				end = k
+			}
+		}
+	}
+	start, marked, next := s+2, false, end >= 0
+	if !next {
+		end = len(b.Insns)
+	}
+	for k := start; k < end; k++ {
+		if fm, ok := b.Finals[k]; ok && !fm.Start && fm.Depth == m.Depth {
+			end, marked = k, true
+			break
+		}
+	}
+	if !marked && !next || end <= start {
+		return Finally{}, false
+	}
+	switch last := b.Insns[end-1].Op; {
+	case marked, last == cf.ATHROW, last == cf.GOTO, last >= cf.IRETURN && last <= cf.RETURN:
+	default:
+		return Finally{}, false
+	}
+	f := Finally{Start: start, End: end, Frame: h.Handler}
+	inside := func(off int) bool {
+		k, ok := b.Index[off]
+		return ok && start <= k && k < end
+	}
+	for k := start; k < end; k++ {
+		in := &b.Insns[k]
+		switch {
+		case in.Op == cf.JSR, in.Op == cf.RET, in.Op == cf.GOTO_W, in.Op == cf.JSR_W:
+			return Finally{}, false
+		case in.Op >= cf.IRETURN && in.Op <= cf.RETURN:
+			f.Exits = true
+		}
+		for _, t := range targets(in) {
+			if inside(t) {
+				continue
+			}
+			if fr := b.Frames[t]; fr == nil || len(fr.Stack) > 0 {
+				return Finally{}, false
+			}
+			f.Exits = true
+		}
+	}
+	if !b.innerHandlers(&f) {
+		return Finally{}, false
+	}
+	// Nothing else jumps into the block.
+	for k := range b.Insns {
+		if in := &b.Insns[k]; (k < start || k >= end) && slices.ContainsFunc(targets(in), inside) {
+			return Finally{}, false
+		}
+	}
+	return f, true
 }
 
 // innerHandlers sets the handlers of finally block f, those whose
@@ -415,6 +503,9 @@ func (b *Body) closed(from int, f Finally) bool {
 	}
 	return true
 }
+
+// Targets returns the offsets that instruction in may jump to.
+func Targets(in *cf.Insn) []int { return targets(in) }
 
 // targets returns the offsets that instruction in may jump to.
 func targets(in *cf.Insn) []int {

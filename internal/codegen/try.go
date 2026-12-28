@@ -53,6 +53,13 @@ func (t *tryCtx) ranges(start, end int) [][2]int {
 // rethrows it). Used as a value, the values on the operand stack, which
 // a handler would lose, are kept in locals meanwhile.
 func (g *gen) try(x *syntax.Try, t types.Type, value bool) {
+	if t.K == types.Nothing && !t.N && x.Finally != nil {
+		// A try whose finally block never completes normally: its
+		// blocks' values, of the types they have, are dropped before the
+		// copy of the block that their normal ends run, as kotlinc does,
+		// whose inliner finds the block there.
+		t, value = types.UnitType, false
+	}
 	spilled, ok := g.code.Spill()
 	if !ok {
 		panic("a try expression can't be an argument of a constructor call")

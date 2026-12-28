@@ -643,8 +643,7 @@ own tests.
   markers of what it expands to are required of its uses.
 - A class of the program with the name of a class of the class path
   takes its place in the class path's signatures and supertypes, as in
-  K2. A class of the program's Java sources doesn't: the class path's
-  signatures still name the class path's class of its name.
+  K2.
 - A captured `var` is smart cast as in K2: not where a lambda or local
   function that may run later assigns it, nor where the outermost lambda
   entered since its declaration holds an assignment that isn't checked
@@ -672,9 +671,8 @@ own tests.
 - Two classes of one name on the class path, from different modules,
   are one class, the first, as in K2. A type in the other module's class
   files with another number of type arguments is a type of neither, so
-  `A<Int>` isn't the first module's `A`. kc reads those type arguments only
-  from Kotlin metadata, not from Java generic signatures: a Java class's
-  method that names the other class keeps the first class.
+  `A<Int>` isn't the first module's `A`; a Java class's method that names
+  the other class keeps the first class, as in K2.
 - Java modules (JPMS) are as `kotlinc`'s command line sets them up: a
   `module-info.java` among the Java sources (given as a file, or at the
   root of an `-Xjava-source-roots` directory) makes the compile a named
@@ -889,12 +887,9 @@ Java classes directly for the rest. Also:
   no code is known to need that.
 - A `return`, `break` or `continue` out of a lambda that a library's
   inline function calls in a `try` with a `finally` isn't compiled if
-  the `finally` block never completes normally (it ends in a `throw`, or
-  leaves the function or a loop), as its class file has no end for the
-  copy that `kotlinc` makes before the jump, or if the class file lacks
-  the markers around the block, as those of libraries that older versions
-  of `kc` built do: neither the jump nor passing such a parameter on as
-  an inline one. Build the library again for the latter.
+  the class file lacks the markers around the block, as those of
+  libraries that older versions of `kc` built do: neither the jump nor
+  passing such a parameter on as an inline one. Build the library again.
 - Open and interface inline members, which `kotlinc` accepts with
   `@Suppress("DECLARATION_CANT_BE_INLINED")`, are inlined from the
   declaration a call resolves to, as with `kotlinc`, and stay virtual
@@ -1057,7 +1052,7 @@ Not supported, and reported as such:
 
 - the options that Metro 1.6.0 marks experimental, `enable-top-level-function-injection`, `enable-suspend-providers`, `interop-include-hilt-annotations` and `enable-circuit-codegen`, with other values than their defaults; `kc` implements Metro's other options that change its output, and ignores those that only tune Metro's own code generation, reports or diagnostics;
 - graphs and contributed interfaces with type parameters, on which Metro 1.6.0 itself fails;
-- calls of `createDynamicGraph` and `createDynamicGraphFactory` whose type argument is inferred other than from a declared type, a return type or a delegation, as from a parameter's type, and whose arguments are other than objects and calls of binding containers' constructors.
+- calls of `createDynamicGraph` and `createDynamicGraphFactory` whose type argument is inferred other than from a declared type, a return type or a delegation, as from a parameter's type, and those with an argument that isn't an object, a call of a binding container's constructor, or a parameter or local variable whose declared type, or an initializer of either kind, names the container, such as a property or a function's result.
 
 As in Metro, `@Inject` constructors, `@Provides` functions and injected members may be private, and `@Provides` properties may not: `` `@Provides` properties cannot be private yet. ``, unless Metro's option `enable-private-provider-properties` allows them, as Metro's Gradle plugin does for Kotlin 2.4.20 and later. `kc`'s graphs call those of the module through synthetic accessors of their classes, as `kotlinc` does for the factories that Metro nests in them, and those of the class path through the static functions of the factories and members injectors that Metro, or `kc` with `generate-factories=true`, wrote for them. A module that `kc` compiled without that option has none, so a graph that needs one of its private constructors or `@Provides` reports a `[Metro/MissingBinding]`, and one that injects its private members reports that it can't.
 
