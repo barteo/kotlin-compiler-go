@@ -759,7 +759,7 @@ func (w *optWalker) pop()                        { w.scope = w.scope[:len(w.scop
 
 func (w *optWalker) errorf(p syntax.Pos, name, format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
-	k := optErrKey{w.c.file.Path, p.Line, msg}
+	k := optErrKey{w.c.file.Path, p.Line, fmt.Sprintf("%d:%s", p.Col, msg)}
 	if w.seen[k] {
 		return
 	}

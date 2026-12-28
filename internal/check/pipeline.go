@@ -59,7 +59,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	u.expectAnnotParams = expectAnnotationParams(files)
 	dropContracts(checkers)
 	if u.parcelize {
-		u.parcelSealed = parcelizeSealed(checkers)
+		u.parcelSealed, u.parcelDecls = parcelizeSealed(checkers)
 	}
 	if u.serialization {
 		u.metaSerial = metaSerializable(checkers)

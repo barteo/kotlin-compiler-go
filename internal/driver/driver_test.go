@@ -2019,29 +2019,16 @@ func TestParcelize(t *testing.T) {
 	}
 
 	// A class that kc doesn't write as the plugin does is left to kotlinc:
-	// one with a property of a type that the plugin writes with writeValue
-	// but isn't annotated @RawValue, as a value class that isn't
-	// Parcelable, for which kotlinc reports an error; or with a type
-	// parameter whose bound is a collection, which kotlinc fails to
-	// compile; or with a custom Parceler that kotlinc rejects, or a
-	// companion one of another class; or with a @DataClass type whose
-	// constructor the class can't see, or that is another module's data
-	// class, which kotlinc fails to compile.
+	// one with a type parameter whose bound is a collection, or with a
+	// companion Parceler of another class, which kotlinc fails to
+	// compile or compiles; or with a @DataClass type of another module.
+	// The plugin's errors are checked by TestParcelizeErrorNames.
 	for _, decl := range []string{
-		"class A(val x: V) : Parcelable\n\n@JvmInline\nvalue class V(val n: Int)",
-		"class A(val x: @kotlinx.parcelize.DataClass D) : Parcelable\n\ndata class D private constructor(val n: Int)",
-		"class A(val x: Any) : Parcelable",
-		"class A(val x: List<Any>) : Parcelable",
-		"class A(val x: Map<String, Iterable<Int>>) : Parcelable",
 		"class A(val x: List<@kotlinx.parcelize.DataClass Pair<Int, Int>>) : Parcelable",
-		"class A<T>(val x: T) : Parcelable",
 		"class A<L : List<String>>(val x: L) : Parcelable",
 		"class A<T, L : Map<String, T>>(val x: @kotlinx.parcelize.RawValue L) : Parcelable",
 		"class A(val x: Int) : Parcelable {\n    companion object : kotlinx.parcelize.Parceler<String> {\n" +
 			"        override fun create(parcel: Parcel) = \"\"\n        override fun String.write(parcel: Parcel, flags: Int) {}\n    }\n}",
-		"class A(val x: @kotlinx.parcelize.WriteWith<P> String) : Parcelable",
-		"class A(val x: @kotlinx.parcelize.WriteWith<Q> Int) : Parcelable",
-		"@kotlinx.parcelize.TypeParceler<Int, P>()\n@kotlinx.parcelize.TypeParceler<Int, P>()\nclass A(val x: Int) : Parcelable",
 	} {
 		t.Run("unsupported "+decl, func(t *testing.T) {
 			src := filepath.Join(t.TempDir(), "a.kt")
@@ -2052,8 +2039,7 @@ func TestParcelize(t *testing.T) {
 				"abstract class Q : kotlinx.parcelize.Parceler<Int>\n\n"+
 				"@Parcelize\n"+decl+"\n"), 0o644)
 			err := Compile([]string{src}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp, Parcelize: true})
-			var se *syntax.Error
-			if !errors.As(err, &se) || se.Feature != "parcelize" {
+			if !hasFeature(err, "parcelize") {
 				t.Errorf("got %v, want a parcelize error", err)
 			}
 		})
@@ -2067,10 +2053,20 @@ func TestParcelize(t *testing.T) {
 			"@Parcelize\nclass A(val x: Int, y: Int) : Parcelable\n"), 0o644)
 		err := Compile([]string{src}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp, Parcelize: true})
 		var se *syntax.Error
-		if !errors.As(err, &se) || se.Feature != "" || !strings.Contains(err.Error(), "'Parcelable' constructor parameter should be 'val' or 'var'") {
+		if !errors.As(err, &se) || se.Feature != "" || !strings.Contains(err.Error(), "'Parcelable' constructor parameter must be 'val' or 'var'") {
 			t.Errorf("got %v, want the val or var error", err)
 		}
 	})
+}
+
+// hasFeature reports whether err, or one of the errors it joins, is an
+// error about feature, which kc doesn't support.
+func hasFeature(err error, feature string) bool {
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		return slices.ContainsFunc(j.Unwrap(), func(e error) bool { return hasFeature(e, feature) })
+	}
+	var se *syntax.Error
+	return errors.As(err, &se) && se.Feature == feature
 }
 
 // TestJavaSources compiles testdata/javasrc/, a module of Kotlin and Java

@@ -1871,6 +1871,9 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 			ensureFun(o)
 		}
 		switch {
+		case len(over) == 0 && fd.Override && fd.Plugin && c.u.parcelize && (f.Name == "describeContents" || f.Name == "writeToParcel"):
+			// The parcelize plugin's, in a class without a Parcelable
+			// supertype, which its checks report.
 		case len(over) == 0 && fd.Override:
 			if o := c.interfaceSuperFun(d, f.Name, len(f.Params)); o != nil {
 				if o.Final {

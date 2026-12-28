@@ -114,6 +114,9 @@ func (c *Checker) ownProp(x *syntax.Ident) bool {
 // objectExpr checks an object expression. Its type is its class's.
 func (c *Checker) objectExpr(x *syntax.ObjectExpr) types.Type {
 	d := x.Decl
+	if c.u.parcelize && c.parcelizeIn(c.file.Annotated[x]) {
+		c.markParcelLocal(d)
+	}
 	for _, m := range d.Members {
 		if sc, ok := m.(*syntax.SecondaryCtor); ok {
 			c.errorf(sc.P, "CONSTRUCTOR_IN_OBJECT", "constructors are not allowed for objects")
@@ -151,6 +154,12 @@ func (c *Checker) localClass(s *syntax.LocalClass) {
 	c.localAnnotationClass(d)
 	c.localAnnotations(s.Annotations, classSite(d))
 	d.StmtAnnotations = s.Annotations
+	if c.u.parcelize && c.parcelizeIn(s.Annotations) {
+		// The plugin declares its members, which its checks report it
+		// can't write.
+		c.markParcelLocal(d)
+		c.addParcelMembers(d, d.Name, false)
+	}
 	c.localHeaderAnnotations(d)
 	depth := len(c.lambdas)
 	scope := c.scope

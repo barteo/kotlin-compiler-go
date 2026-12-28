@@ -854,6 +854,10 @@ type serialState struct {
 	// localSerialAnnos are the annotations of the file's local classes
 	// annotated @Serializable, those written before them too.
 	localSerialAnnos map[*syntax.ClassDecl][]syntax.Annotation
+	// parcelLocal are the file's local classes and object expressions
+	// annotated @Parcelize, and parcelBad the classes that the parcelize
+	// plugin's checks report an error of, which get no code from it.
+	parcelLocal, parcelBad map[*syntax.ClassDecl]bool
 	// serialFileRead is set once serialFileAnnotations has read the
 	// file's annotations, and serialFileOK to what it reported.
 	serialFileRead, serialFileOK bool

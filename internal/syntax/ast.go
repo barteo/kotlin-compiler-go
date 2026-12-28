@@ -1308,6 +1308,7 @@ type SuperType struct {
 	Type     *TypeRef
 	Call     *Call      // the superclass's constructor call: B(x); nil for an interface
 	Delegate Expr       // the object an interface is delegated to: I by x; or nil
+	ByP      Pos        // the position of the delegation's by
 	T        types.Type // set by the checker
 	// Field is set by the checker on a delegated interface: the field
 	// that holds the delegate, $$delegate_N, or the constructor property

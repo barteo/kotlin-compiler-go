@@ -2399,6 +2399,7 @@ func (p *parser) supertypes(cd *ClassDecl) {
 		}
 		if t := p.toks[j]; t.Kind == IDENT && t.Text == "by" {
 			p.i = j // by can go on the next line
+			st.ByP = t.Pos
 			if st.Call != nil {
 				p.unexpected("',' or '{'")
 			}

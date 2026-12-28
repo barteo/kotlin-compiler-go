@@ -188,6 +188,7 @@ func (c *Checker) localStmtAnnotations(body *syntax.Block, f *types.FunSym, owne
 func (c *Checker) checkClass(d *syntax.ClassDecl) {
 	{
 		c.checkInheritance(d)
+		c.parcelizeChecks(d)
 		if c.pclaRun() != nil && pclaOpenClass(d) {
 			// The bridges its members need are decided from their
 			// types: again once they are inferred. The errors are those
