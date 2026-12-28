@@ -1331,10 +1331,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `J(x)`, must be given the arguments of the elements whose default
   value is, or holds, a class literal of a class that `kc` doesn't
   find.
-- Where annotations are written isn't checked for whether they repeat
-  on a property or with a use-site target, nor for use-site targets on
-  expressions other than `@all:`, nor across a typealias's expansion
-  (`@A T` where `typealias T = @A Int`).
 - A few diagnostics `kc` reports as the `kotlinc` command line does,
   where Kotlin's diagnostics tests expect otherwise:
   - `EXTENDING_AN_ANNOTATION_CLASS_ERROR` on each class that inherits

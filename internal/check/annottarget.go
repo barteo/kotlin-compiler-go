@@ -37,7 +37,7 @@ const (
 
 // recvSite is the site of an extension's receiver, whose annotations
 // with the use-site target @receiver: go to the receiver parameter.
-var recvSite = annotSite{siteRecv, types.TargetValueParameter, "type usage", false, false, false, false}
+var recvSite = annotSite{kind: siteRecv, targets: types.TargetValueParameter, name: "type usage"}
 
 // annotSite is an element annotations are written on: its kind, the
 // targets an annotation on it may have, and kotlinc's name for it.
@@ -45,10 +45,11 @@ type annotSite struct {
 	kind    siteKind
 	targets types.Targets
 	name    string
-	// bound is set on the types of a type parameter's bounds, where, as
-	// kotlinc, annotations' targets are checked but not their repeats:
-	// where X : @A @A Comparable<X> is accepted.
-	bound bool
+	// noRepeat is set on types whose annotations' targets kotlinc
+	// checks, but not their repeats: a type parameter's bounds, where X :
+	// @A @A Comparable<X> is accepted, supertypes, and the types of casts,
+	// is checks and calls' type arguments.
+	noRepeat bool
 	// outerThis is set on the supertypes of an inner class, whose
 	// annotations' arguments see the instance members of its outer
 	// class, their owner, and on an inner typealias, which sees those of
@@ -62,6 +63,9 @@ type annotSite struct {
 	// annotations' targets kotlinc doesn't check (KT-52175), but their
 	// use-site targets.
 	block bool
+	// repeatAt is set on the types in a type, List<@A @A Int>, where
+	// kotlinc reports a repeated annotation: at the outermost type.
+	repeatAt syntax.Pos
 }
 
 // inHeader returns site s of a constructor's header: the constructor or
@@ -72,25 +76,25 @@ func inHeader(s annotSite) annotSite {
 }
 
 var (
-	ctorSite      = annotSite{siteCtor, types.TargetConstructor, "constructor", false, false, true, false}
-	paramSite     = annotSite{siteParam, types.TargetValueParameter, "value parameter", false, false, false, false}
-	typealiasSite = annotSite{siteTypealias, types.TargetTypealias, "typealias", false, false, false, false}
-	fileSite      = annotSite{siteFile, types.TargetFile, "file", false, false, false, false}
-	enumEntrySite = annotSite{siteEnumEntry, types.TargetProperty | types.TargetField, "enum entry", false, false, false, false}
-	localVarSite  = annotSite{siteLocal, types.TargetLocalVariable, "local variable", false, false, false, false}
-	catchSite     = annotSite{siteLocal, types.TargetValueParameter | types.TargetLocalVariable, "value parameter", false, false, false, false}
-	localFunSite  = annotSite{siteFun, types.TargetFunction, "local function", false, false, false, false}
-	exprSite      = annotSite{siteExpr, types.TargetExpression, "expression", false, false, false, false}
+	ctorSite      = annotSite{kind: siteCtor, targets: types.TargetConstructor, name: "constructor", header: true}
+	paramSite     = annotSite{kind: siteParam, targets: types.TargetValueParameter, name: "value parameter"}
+	typealiasSite = annotSite{kind: siteTypealias, targets: types.TargetTypealias, name: "typealias"}
+	fileSite      = annotSite{kind: siteFile, targets: types.TargetFile, name: "file"}
+	enumEntrySite = annotSite{kind: siteEnumEntry, targets: types.TargetProperty | types.TargetField, name: "enum entry"}
+	localVarSite  = annotSite{kind: siteLocal, targets: types.TargetLocalVariable, name: "local variable"}
+	catchSite     = annotSite{kind: siteLocal, targets: types.TargetValueParameter | types.TargetLocalVariable, name: "value parameter"}
+	localFunSite  = annotSite{kind: siteFun, targets: types.TargetFunction, name: "local function"}
+	exprSite      = annotSite{kind: siteExpr, targets: types.TargetExpression, name: "expression"}
 	// A lambda and an anonymous function are functions too, and an object
 	// expression a class.
-	lambdaSite     = annotSite{siteExpr, types.TargetFunction | types.TargetExpression, "expression", false, false, false, false}
-	objectExprSite = annotSite{siteExpr, types.TargetClass | types.TargetExpression, "expression", false, false, false, false}
-	initSite       = annotSite{siteInit, 0, "initializer", false, false, false, false}
+	lambdaSite     = annotSite{kind: siteExpr, targets: types.TargetFunction | types.TargetExpression, name: "expression"}
+	objectExprSite = annotSite{kind: siteExpr, targets: types.TargetClass | types.TargetExpression, name: "expression"}
+	initSite       = annotSite{kind: siteInit, targets: 0, name: "initializer"}
 	blockSite      = annotSite{kind: siteExpr, targets: types.TargetExpression, name: "expression", block: true}
 )
 
 func classSite(d *syntax.ClassDecl) annotSite {
-	s := annotSite{siteClass, types.TargetClass, "class", false, false, false, false}
+	s := annotSite{kind: siteClass, targets: types.TargetClass, name: "class"}
 	switch {
 	case d.Annotation:
 		s.targets |= types.TargetAnnotationClass
@@ -109,9 +113,9 @@ func classSite(d *syntax.ClassDecl) annotSite {
 
 func funSite(owner *types.ClassSym) annotSite {
 	if owner == nil {
-		return annotSite{siteFun, types.TargetFunction, "top level function", false, false, false, false}
+		return annotSite{kind: siteFun, targets: types.TargetFunction, name: "top level function"}
 	}
-	return annotSite{siteFun, types.TargetFunction, "member function", false, false, false, false}
+	return annotSite{kind: siteFun, targets: types.TargetFunction, name: "member function"}
 }
 
 // propSite is the site of a property, whose annotations without a use-site
@@ -119,9 +123,9 @@ func funSite(owner *types.ClassSym) annotSite {
 // properties have fields.
 func propSite(owner *types.ClassSym) annotSite {
 	if owner == nil {
-		return annotSite{siteProp, types.TargetProperty | types.TargetField, "top level property", false, false, false, false}
+		return annotSite{kind: siteProp, targets: types.TargetProperty | types.TargetField, name: "top level property"}
 	}
-	return annotSite{siteProp, types.TargetProperty | types.TargetField, "member property", false, false, false, false}
+	return annotSite{kind: siteProp, targets: types.TargetProperty | types.TargetField, name: "member property"}
 }
 
 // ctorParamSite is the site of a parameter of class cls's primary
@@ -131,12 +135,16 @@ func ctorParamSite(cls *types.ClassSym, cp *syntax.CtorParam) annotSite {
 	if !cp.IsProp {
 		return inHeader(paramSite)
 	}
-	s := annotSite{siteCtorProp, types.TargetValueParameter | types.TargetProperty | types.TargetField, "value parameter", false, false, true, false}
+	s := annotSite{kind: siteCtorProp, targets: types.TargetValueParameter | types.TargetProperty | types.TargetField, name: "value parameter", header: true}
 	if cls != nil && cls.Annotation {
 		s.targets &^= types.TargetField
 	}
 	return s
 }
+
+// repeatAtKey keys Checker.done for the outermost type whose types'
+// repeated annotations are reported (annotSite.repeatAt).
+type repeatAtKey struct{ syntax.Pos }
 
 // useSiteTargets are the targets that use-site targets require.
 var useSiteTargets = map[string]types.Targets{
@@ -287,7 +295,17 @@ type repeatKey struct {
 // another annotation among seen has the same class and target, and
 // records it.
 func (c *Checker) repeated(a *syntax.Annotation, cls *types.ClassSym, site annotSite, seen map[repeatKey]*syntax.Annotation) {
-	if site.kind == siteUnchecked || site.bound || !cls.TargetsKnown && !javaRepeatChecked(a, cls, site) || repeatable(cls) {
+	if site.kind == siteUnchecked || site.noRepeat || !cls.TargetsKnown && !javaRepeatChecked(a, cls, site) || repeatable(cls) {
+		return
+	}
+	if site.kind == siteExpr {
+		// An expression's, whose use-site targets, an error, kotlinc
+		// leaves out.
+		k := repeatKey{cls, ""}
+		if prev := seen[k]; prev != nil {
+			c.repeatedAt(a, prev, "")
+		}
+		seen[k] = c.laterRepeat(a, seen[k], "")
 		return
 	}
 	if a.Target == "all" {
@@ -320,18 +338,34 @@ func (c *Checker) repeated(a *syntax.Annotation, cls *types.ClassSym, site annot
 				target = "field"
 			}
 		case siteCtorProp:
-			// A constructor property's go to the parameter, or else to
-			// the property, or else to its field.
-			switch {
-			case cls.Targets&types.TargetValueParameter != 0:
-				target = "param"
-			case cls.Targets&types.TargetProperty != 0:
-				target = "property"
-			case cls.Targets&types.TargetField != 0:
-				target = "field"
-			default:
-				target = "param"
+			// A constructor property's go to the parameter, and to the
+			// property, or else to its field, as kotlinc 2.5's default
+			// target mode puts them (param-property).
+			var targets []string
+			if cls.Targets&types.TargetValueParameter != 0 {
+				targets = append(targets, "param")
 			}
+			switch {
+			case cls.Targets&types.TargetProperty != 0:
+				targets = append(targets, "property")
+			case cls.Targets&types.TargetField != 0:
+				targets = append(targets, "field")
+			}
+			if len(targets) == 0 {
+				targets = append(targets, "param")
+			}
+			if a.OnAccessor {
+				return
+			}
+			reported := false
+			for _, t := range targets {
+				k := repeatKey{cls, t}
+				if prev := seen[k]; prev != nil && !reported {
+					reported = c.repeatedAt(a, prev, t) == a
+				}
+				seen[k] = c.laterRepeat(a, seen[k], t)
+			}
+			return
 		}
 	}
 	if a.OnAccessor {
@@ -339,7 +373,15 @@ func (c *Checker) repeated(a *syntax.Annotation, cls *types.ClassSym, site annot
 	}
 	k := repeatKey{cls, target}
 	if prev := seen[k]; prev != nil {
-		c.repeatedAt(a, prev, target)
+		if site.repeatAt.Line > 0 {
+			// Once for the type, however many of the types in it repeat.
+			if !c.done[repeatAtKey{site.repeatAt}] {
+				c.done[repeatAtKey{site.repeatAt}] = true
+				c.errorf(site.repeatAt, "REPEATED_ANNOTATION", "this annotation is not repeatable")
+			}
+		} else {
+			c.repeatedAt(a, prev, target)
+		}
 	}
 	seen[k] = c.laterRepeat(a, seen[k], target)
 }

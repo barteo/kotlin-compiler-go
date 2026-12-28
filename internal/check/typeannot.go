@@ -17,15 +17,17 @@ import (
 )
 
 var (
-	typeSite      = annotSite{siteType, types.TargetType, "type usage", false, false, false, false}
-	typeBoundSite = annotSite{siteType, types.TargetType, "type usage", true, false, false, false}
-	typeParamSite = annotSite{siteTypeParam, types.TargetTypeParameter, "type parameter", false, false, false, false}
+	typeSite      = annotSite{kind: siteType, targets: types.TargetType, name: "type usage"}
+	typeBoundSite = annotSite{kind: siteType, targets: types.TargetType, name: "type usage", noRepeat: true}
+	typeParamSite = annotSite{kind: siteTypeParam, targets: types.TargetTypeParameter, name: "type parameter"}
 )
 
 // typeAnnot is an annotated type, with the class it's written in.
 type typeAnnot struct {
 	ref   *syntax.TypeRef
 	owner *types.ClassSym
+	// root is the outermost type ref is in, nil if it's ref.
+	root *syntax.TypeRef
 }
 
 // noteTypeAnnotations records the annotations of type ref, the first
@@ -37,7 +39,114 @@ func (c *Checker) noteTypeAnnotations(ref *syntax.TypeRef) {
 	if _, seen := c.u.typeAnnots.LoadOrStore(ref, true); seen {
 		return
 	}
-	c.typeAnnots = append(c.typeAnnots, typeAnnot{ref, c.scopeClass()})
+	root := c.typeRoot
+	if root == ref || root != nil && !typeContains(root, ref) {
+		root = nil // a typealias's expansion, resolved in another type
+	}
+	c.typeAnnots = append(c.typeAnnots, typeAnnot{ref, c.scopeClass(), root})
+}
+
+// typeContains reports whether type ref is outer or in it.
+func typeContains(outer, ref *syntax.TypeRef) bool {
+	if outer == nil {
+		return false
+	}
+	if outer == ref {
+		return true
+	}
+	for _, a := range outer.Args {
+		if typeContains(a.Type, ref) {
+			return true
+		}
+	}
+	for _, rs := range [][]*syntax.TypeRef{outer.Params, outer.Contexts, {outer.Ret, outer.Recv, outer.Outer, outer.And}} {
+		for _, r := range rs {
+			if typeContains(r, ref) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// typeStart returns where type ref starts as written: at its first
+// annotation, its receiver's or its context's, or its name.
+func typeStart(ref *syntax.TypeRef) syntax.Pos {
+	p := ref.P
+	earlier := func(q syntax.Pos) {
+		if q.Line > 0 && before(q, p) {
+			p = q
+		}
+	}
+	for _, a := range ref.Annotations {
+		earlier(a.P)
+	}
+	if ref.Recv != nil {
+		earlier(typeStart(ref.Recv))
+	}
+	for _, r := range ref.Contexts {
+		earlier(typeStart(r))
+	}
+	return p
+}
+
+// nestedSite returns site for the types in type ref.
+func nestedSite(site annotSite, ref *syntax.TypeRef) annotSite {
+	if site.repeatAt.Line == 0 {
+		site.repeatAt = typeStart(ref)
+	}
+	return site
+}
+
+// noRepeatTypes returns the types of file f whose annotations' repeats
+// kotlinc doesn't check, though it checks where they're written: those of
+// casts, is checks, when's too, and calls' type arguments.
+func noRepeatTypes(f *syntax.File) map[*syntax.TypeRef]bool {
+	m := map[*syntax.TypeRef]bool{}
+	var visit func(n any) bool
+	visit = func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.As:
+			m[n.Ref] = true
+		case *syntax.Is:
+			m[n.Ref] = true
+		case *syntax.Call:
+			for _, a := range n.TypeArgs {
+				m[a.Type] = true
+			}
+		case *syntax.When:
+			for _, b := range n.Branches {
+				for _, w := range b.Conds {
+					if w.Type != nil {
+						m[w.Type] = true
+					}
+				}
+			}
+		case *syntax.ObjectExpr:
+			syntax.InspectClass(n.Decl, visit)
+		case *syntax.ClassDecl:
+			syntax.InspectClass(n, visit)
+		}
+		return true
+	}
+	for _, d := range f.Decls {
+		switch d := d.(type) {
+		case *syntax.ClassDecl:
+			syntax.InspectClass(d, visit)
+		case *syntax.FunDecl:
+			syntax.Inspect(d.Body, visit)
+			syntax.Inspect(d.ExprBody, visit)
+		case *syntax.PropDecl:
+			syntax.Inspect(d.Init, visit)
+			for _, a := range []*syntax.FunDecl{d.Getter, d.Setter} {
+				if a != nil {
+					syntax.Inspect(a.Body, visit)
+					syntax.Inspect(a.ExprBody, visit)
+				}
+			}
+		}
+	}
+	return m
 }
 
 // typeAnnotations checks the annotations of the types noted by
@@ -50,7 +159,19 @@ func (c *Checker) typeAnnotations() {
 			continue
 		}
 		c.state = state{}
-		c.checkTypeUseAnnotations(t.ref.Annotations, t.owner, typeSite)
+		site := typeSite
+		top := t.ref
+		if t.root != nil {
+			top = t.root
+			site.repeatAt = typeStart(t.root)
+		}
+		if top != nil {
+			if c.noRepeatRefs == nil {
+				c.noRepeatRefs = noRepeatTypes(c.file)
+			}
+			site.noRepeat = c.noRepeatRefs[top]
+		}
+		c.checkTypeUseAnnotations(t.ref.Annotations, t.owner, site)
 	}
 	c.typeAnnots = nil
 	c.state, c.lookupCls = saved, savedCls
@@ -76,12 +197,13 @@ func (c *Checker) typeAnnotationsAt(owner *types.ClassSym, site annotSite, refs 
 				c.checkTypeUseAnnotations(ref.Annotations, owner, site)
 			}
 		}
+		in := nestedSite(site, ref)
 		for _, a := range ref.Args {
-			c.typeAnnotationsAt(owner, site, a.Type)
+			c.typeAnnotationsAt(owner, in, a.Type)
 		}
-		c.typeAnnotationsAt(owner, site, ref.Params...)
-		c.typeAnnotationsAt(owner, site, ref.Contexts...)
-		c.typeAnnotationsAt(owner, site, ref.Ret, ref.Recv, ref.Outer, ref.And)
+		c.typeAnnotationsAt(owner, in, ref.Params...)
+		c.typeAnnotationsAt(owner, in, ref.Contexts...)
+		c.typeAnnotationsAt(owner, in, ref.Ret, ref.Recv, ref.Outer, ref.And)
 	}
 }
 
@@ -151,7 +273,7 @@ func (c *Checker) localHeaderAnnotations(d *syntax.ClassDecl) {
 		c.localTypeAnnotations(typeBoundSite, tp.Bounds...)
 	}
 	for _, s := range d.Supers {
-		c.localTypeAnnotations(typeSite, s.Type)
+		c.localTypeAnnotations(typeBoundSite, s.Type) // as a class's
 	}
 }
 
@@ -167,12 +289,13 @@ func (c *Checker) localTypeAnnotations(site annotSite, refs ...*syntax.TypeRef) 
 				c.localAnnotations(typeUseAnnotations(ref.Annotations), site)
 			}
 		}
+		in := nestedSite(site, ref)
 		for _, a := range ref.Args {
-			c.localTypeAnnotations(site, a.Type)
+			c.localTypeAnnotations(in, a.Type)
 		}
-		c.localTypeAnnotations(site, ref.Params...)
-		c.localTypeAnnotations(site, ref.Contexts...)
-		c.localTypeAnnotations(site, ref.Ret, ref.Recv, ref.Outer, ref.And)
+		c.localTypeAnnotations(in, ref.Params...)
+		c.localTypeAnnotations(in, ref.Contexts...)
+		c.localTypeAnnotations(in, ref.Ret, ref.Recv, ref.Outer, ref.And)
 	}
 }
 

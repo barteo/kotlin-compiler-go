@@ -164,8 +164,13 @@ type Checker struct {
 	// ctxViews are the views of functions that calls passing context
 	// arguments by name resolve against (see ctxView).
 	ctxViews map[ctxViewKey]*types.FunSym
-	// typeAnnots are the annotated types to check (typeannot.go).
+	// typeAnnots are the annotated types to check (typeannot.go), and
+	// typeRoot the outermost type resolveTypeRef is in.
 	typeAnnots []typeAnnot
+	typeRoot   *syntax.TypeRef
+	// noRepeatRefs are the file's types whose annotations' repeats
+	// aren't checked (see noRepeatTypes).
+	noRepeatRefs map[*syntax.TypeRef]bool
 
 	// The rest of the checker's state, by concern.
 	state        // per-declaration state, saved around nested inference
