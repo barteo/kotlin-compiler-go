@@ -324,11 +324,6 @@ own tests.
   - `CONTEXTUAL_OVERLOAD_SHADOWED` not where a platform type or a type
     `kc` couldn't resolve is involved, nor between overloads with more
     than sixteen pairs of context parameters to compare.
-  - `INCOMPATIBLE_ANNOTATION_TARGETS` only where Java's `@Target` names
-    the entries of `ElementType`, not constants of its own.
-  - `CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING`,
-    `CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING` and
-    `CANNOT_INFER_VISIBILITY_WARNING` only of an inherited var's setter.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that
     always jumps, in the right operand of `true ||` and `false &&` and
     in the body of `while (false)`, not after a loop whose only `break`
