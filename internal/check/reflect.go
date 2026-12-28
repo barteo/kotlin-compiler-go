@@ -2828,7 +2828,7 @@ func (c *Checker) setKFun(x *syntax.Lambda, call *syntax.Call) {
 		x.KFunClass, x.Class = cls, ""
 	}
 	if x.KFunClass == "" {
-		x.KFunClass = c.anonName()
+		x.KFunClass = c.anonName(x)
 	}
 }
 

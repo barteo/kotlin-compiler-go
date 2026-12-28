@@ -1368,14 +1368,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   as `kotlinc`'s, but for a function the compiler builds in, such as
   `s::plus` of a `String`, where it takes the interface's instantiated
   types.
-  Where `kc` names an object expression's class differently from
-  `kotlinc` (the objects after a lambda in the same function), a lambda's
-  class can get another name than `kotlinc`'s too. A class or object
-  expression in such a lambda is nested in the lambda's enclosing class,
-  not in the lambda's class, and a lambda in the arguments of an object
-  expression's superclass constructor is created in the object's
-  constructor, not in the function around it, which reflection's
-  enclosing method and class show.
+  A class or object expression in a lambda that is a class of its own is
+  nested in the lambda's enclosing class, not in the lambda's class, and
+  a lambda in the arguments of an object expression's superclass
+  constructor is created in the object's constructor, not in the
+  function around it, which reflection's enclosing method and class
+  show.
 - Where `kc` inlines an inline function from source, a
   `@JvmSerializableLambda` lambda in it gets a class of the caller's, as
   other classes there do, where `kotlinc` uses the function's own. A
@@ -1486,17 +1484,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   keeps the library's SMAP and gets no `$i$a$` markers.
 - A copy keeps some locals that `kotlinc`'s doesn't, such as the
   arguments of omitted parameters, so state machines save them as well.
-- Synthetic classes are named otherwise: `kotlinc` numbers every lambda
-  of a function, `kc` only those that become classes (with the default
-  `-Xlambdas=indy`, the classes of callable references and of
-  `@JvmSerializableLambda` lambdas, and object expressions: `$f$4` where
-  `kotlinc`'s is `$f$10`), and `kc` copies
-  an inline function's objects and continuations as its own classes
-  (`wrapCause$default$1`, `lookAhead$1`) where `kotlinc` has `$$inlined$`
-  copies.
-- A local class declared in a lambda that is inlined (`run { ... }`) is
-  named after the function or class around the lambda
-  (`K$Local`); `kotlinc` names it after the lambda too (`K$q$1$Local`).
+- `kc` copies an inline function's objects and continuations as its own
+  classes (`wrapCause$default$1`, `lookAhead$1`) where `kotlinc` has
+  `$$inlined$` copies.
 - The types of a local class or an object expression's class that use
   type parameters of the declarations around it, which the class doesn't
   declare, give them other ids than `kotlinc`'s, which numbers them as

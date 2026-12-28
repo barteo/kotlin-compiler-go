@@ -673,7 +673,7 @@ inline fun <reified T> isA(): suspend (Any) -> Boolean = { it is T }
 		return outputFiles(t, out)
 	}
 	want := compile(1)
-	for _, name := range []string{"repro/LibKt$trans$1.class", "repro/LibKt$isA$1.class"} {
+	for _, name := range []string{"repro/LibKt$trans$1$1.class", "repro/LibKt$isA$1.class"} {
 		if c := want[name]; !strings.Contains(c, "Lib.kt") || strings.Contains(c, "Use") {
 			t.Errorf("%s isn't the class of the function's file", name)
 		}
@@ -1587,6 +1587,58 @@ func TestLambdaInvoke(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: methods\n%s\nwant kotlinc's\n%s", name, strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
+	}
+}
+
+// TestLocalClassNames compiles testdata/classnames/ with kotlinc and kc,
+// with the default invokedynamic lambdas and with -Xlambdas=class
+// -Xsam-conversions=class, and checks that both write the same classes:
+// those of object expressions, local classes, lambdas and references are
+// named as kotlinc numbers them.
+func TestLocalClassNames(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	kotlinc, err := exec.LookPath("kotlinc")
+	if err != nil {
+		t.Skip("kotlinc not found on PATH")
+	}
+	srcs := sources(t, "../../testdata/classnames")
+	classes := func(dir string) []string {
+		var out []string
+		for f := range outputFiles(t, dir) {
+			if strings.HasSuffix(f, ".class") {
+				out = append(out, f)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	for _, flags := range [][]string{nil, {"-Xlambdas=class", "-Xsam-conversions=class"}} {
+		t.Run(strings.Join(append([]string{"default"}, flags...), " "), func(t *testing.T) {
+			kc, ref := t.TempDir(), t.TempDir()
+			opts := Options{OutDir: kc, Jobs: 1, ClassPath: []string{lib}}
+			flagOptions(&opts, flags)
+			if err := Compile(srcs, opts); err != nil {
+				t.Fatal(err)
+			}
+			args := append(slices.Clone(flags), "-nowarn", "-cp", lib, "-d", ref)
+			if out, err := compileKotlinc(t, kotlinc, nil, append(args, srcs...)...); err != nil {
+				t.Fatalf("kotlinc: %v\n%s", err, out)
+			}
+			want, got := classes(ref), classes(kc)
+			for _, c := range want {
+				if !slices.Contains(got, c) {
+					t.Errorf("only kotlinc writes %s", c)
+				}
+			}
+			for _, c := range got {
+				if !slices.Contains(want, c) {
+					t.Errorf("kotlinc writes no %s", c)
+				}
+			}
+		})
 	}
 }
 
@@ -3683,7 +3735,7 @@ func TestLocalClassAnnotations(t *testing.T) {
 		{"StdlibLocalClassAnnotationsKt$mixed$P", []string{"La/Mark;", "La/Named;"}, nil},
 		{"StdlibLocalClassAnnotationsKt$none$N", nil, nil},
 		{"Holder$member$InMember", []string{"La/Named;"}, nil},
-		{"Holder$InLambda", []string{"La/Mark;"}, nil},
+		{"Holder$inLambda$1$InLambda", []string{"La/Mark;"}, nil},
 	} {
 		data, err := os.ReadFile(filepath.Join(out, "a", tc.class+".class"))
 		if err != nil {

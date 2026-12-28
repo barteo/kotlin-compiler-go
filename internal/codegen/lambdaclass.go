@@ -37,13 +37,12 @@ func samRefClass(x *syntax.Lambda) bool {
 	return x.Ref != nil && x.Ref.Prop == nil && x.SAM != nil && x.KFun == nil && x.KProp == nil
 }
 
-// classLambdaName returns the name of the class of lambda x, if
-// classLambda, as kotlinc names it (see LambdaNames), or "" for
-// lambdaClass to choose one: for a lambda of a copy of an inline function,
-// and where kc's name for an object expression's class, or for another
-// lambda's, is that name.
+// classLambdaName returns the name of the class of lambda x as kotlinc
+// names it (see LambdaNames), or "" for lambdaClass to choose one: for a
+// lambda of a copy of an inline function, and where kc's name for an
+// object expression's class, or for another lambda's, is that name.
 func (g *gen) classLambdaName(x *syntax.Lambda) string {
-	if !g.classLambda(x) && !g.samClassLambda(x) || g.declaredInCopy(x) {
+	if g.declaredInCopy(x) {
 		return ""
 	}
 	name, ok := g.shared.opts.Lambdas[x]
