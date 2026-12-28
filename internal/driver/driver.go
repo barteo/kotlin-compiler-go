@@ -450,9 +450,10 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	type cpResult struct {
 		cp     *classpath.Path
 		lib    *check.Library
-		warmed func() // waits for cp's indexes: see classpath.Path.Warm
-		done   func() // called once the compile is done with cp
-		shared bool   // cp and lib's classes are opts.Libraries': see Libraries
+		warmed func()          // waits for cp's indexes: see classpath.Path.Warm
+		done   func()          // called once the compile is done with cp
+		shared bool            // cp and lib's classes are opts.Libraries': see Libraries
+		warns  []*syntax.Error // the module graph's warnings
 		err    error
 	}
 	cpDone := make(chan cpResult, 1)
@@ -473,7 +474,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 			r.cp, r.lib, r.done, r.shared, r.err = opts.Libraries.get(opts)
 		} else {
 			if mods != nil {
-				r.cp, r.err = openModularClassPath(opts, mods)
+				r.cp, r.warns, r.err = openModularClassPath(opts, mods)
 			} else {
 				r.cp, r.err = openClassPath(opts)
 			}
@@ -579,6 +580,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	}
 	phase("parse")
 	r := openCP()
+	*warnings = append(*warnings, r.warns...)
 	if r.err != nil && broken {
 		return errors.Join(early...) // as without the class path
 	}

@@ -52,6 +52,13 @@ func (s Severity) String() string {
 func (e *Error) IsWarning() bool { return e.Severity == SevWarning }
 
 func (e *Error) Error() string {
+	if e.Pos.Line == 0 && e.File != "" {
+		// Of a file as a whole, as a class path entry.
+		if e.IsWarning() {
+			return fmt.Sprintf("%s: warning: %s", e.File, e.Msg)
+		}
+		return fmt.Sprintf("%s: %s", e.File, e.Msg)
+	}
 	if e.IsWarning() {
 		return fmt.Sprintf("%s:%d:%d: warning: %s", e.File, e.Pos.Line, e.Pos.Col, e.Msg)
 	}
