@@ -1492,11 +1492,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   its serializer meets them, member by member. Neither names a type
   parameter a reader can find.
 - An inferred type keeps its typealias as `kotlinc`'s does through
-  calls (generic ones too), constructor calls of aliases, lambdas, `!!`,
-  smart casts, `?:`, `if`, `when` and `try`: `val r = f()` where `f`
-  returns an `Id` is an `Id` in metadata. Through other expressions, as
-  operators' results, `kc` writes the type expanded where `kotlinc` may
-  keep the alias as its abbreviation.
+  calls (generic ones, safe calls and operators' too), constructor calls
+  of aliases, lambdas, callable references, `!!`, smart casts, `?:`,
+  `if`, `when` and `try`: `val r = f()` where `f` returns an `Id` is an
+  `Id` in metadata. Through other expressions `kc` writes the type
+  expanded where `kotlinc` may keep the alias as its abbreviation.
 - The nullable type of a type parameter bounded by another that is
   bounded by a primitive type or by a value class over one, `U?` of
   `<T : Int, U : T>`, is the box in descriptors, as `T?` is. `kotlinc`
