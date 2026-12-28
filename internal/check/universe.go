@@ -123,6 +123,11 @@ type Universe struct {
 	// aliasFile is the checker of the file that declares each typealias,
 	// which resolves its right side in the file's scope.
 	aliasFile map[*types.AliasSym]*Checker
+	// aliasPlatform holds, for each typealias of the program whose right
+	// side names a Java class Kotlin maps to its own, directly or
+	// through another such alias, the Kotlin class: kotlinc warns at
+	// each use of the alias too (PLATFORM_CLASS_MAPPED_TO_KOTLIN).
+	aliasPlatform cmap.Map[*types.AliasSym, string]
 	// classFile is the path of the file that declares each class, for
 	// findCycles.
 	classFile map[*types.ClassSym]string

@@ -1783,3 +1783,10 @@ fun f(flag: Boolean) {
 func TestWarningsValueBased(t *testing.T) {
 	checkReference(t, "testdata/valuebased.kt", Options{Warnings: true})
 }
+
+// TestWarningsPlatformClass checks PLATFORM_CLASS_MAPPED_TO_KOTLIN, of
+// typealiases and class literals among the rest, against kotlinc's
+// warnings of testdata/platformclass/main.kt.
+func TestWarningsPlatformClass(t *testing.T) {
+	checkReferenceFiles(t, Options{Warnings: true}, "testdata/platformclass/aliases.kt", "testdata/platformclass/main.kt")
+}

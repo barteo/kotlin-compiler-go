@@ -268,10 +268,6 @@ own tests.
     functions and the built-in classes' members (`Any`, `CharSequence`,
     `Comparable` and the collections), not Java methods, and the last
     two only of the program's Kotlin members.
-  - `PLATFORM_CLASS_MAPPED_TO_KOTLIN` where the Java class is named,
-    not through a typealias, and at a call that infers it as a type
-    argument only for a boxed primitive's class, as
-    `java.lang.Integer::class.java`.
   - `NO_TAIL_CALLS_FOUND` not where a recursive call in tail position
     may be a tail call to `kotlinc`, as one on another receiver.
   - `REDUNDANT_ELSE_IN_WHEN` only of a `when` over a Boolean, an enum
