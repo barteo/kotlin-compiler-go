@@ -72,4 +72,11 @@ fun dynamicGraphs() {
     println(fake.label)
     showClock(createDynamicGraphFactory<ClockGraph.Factory>(FakeClocks("x")).create(2))
     showClock(createGraphFactory<ClockGraph.Factory>().create(3))
+    val fakes = FakeClocks("held")
+    showClock(createDynamicGraphFactory<ClockGraph.Factory>(fakes).create(4))
+    val labels: Labels = Labels
+    showLabel(createDynamicGraph<LabelGraph>(labels))
+    showClock(clockWith(FakeClocks("passed")))
 }
+
+fun clockWith(clocks: FakeClocks): ClockGraph = createDynamicGraphFactory<ClockGraph.Factory>(clocks).create(5)
