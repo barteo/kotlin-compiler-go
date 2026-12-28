@@ -1259,14 +1259,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `contains`, `remove`, `containsAll`, `removeAll`, `retainAll`,
   `indexOf`, `lastIndexOf`, and a map's `containsKey`, `containsValue`,
   `get`, `getOrDefault` and both `remove`s; others keep Java's, though
-  named arguments take Kotlin's parameter names. Only the collection
-  class's own methods are mapped: one it inherits from a superclass
-  that isn't a collection, as `remove(Object)` of
-  `class A extends AImpl implements List<String>`, keeps Java's.
-- A Java class's `@kotlin.jvm.PurelyImplements` is honoured only when it
-  names one of Kotlin's collection types (`MutableList`, `Set`, `Map`
-  and the others), the only ones K2's JDK classes (`ArrayList`,
-  `HashSet`, `HashMap` and others) purely implement too.
+  named arguments take Kotlin's parameter names.
 - A type written as a Java class that Kotlin maps to a built-in type,
   by its qualified name or a name an explicit import gives it, as
   `java.lang.Comparable<*>` or `java.util.List<Int>`, is the Java class,

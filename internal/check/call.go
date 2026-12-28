@@ -2134,6 +2134,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				}
 			}
 			cd.sub = cd.sys.fresh(tps, base, x.P)
+			cd.sys.namedAt(cd.sub, calleePos(x))
 		}
 		if c.aliasCtors[x] != nil || c.libAliasCtors[x] {
 			// A typealias's constructor, HashSet(setOf(null)) for a

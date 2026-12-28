@@ -27,11 +27,14 @@ import (
 
 // tvar is an inference variable and its bounds.
 type tvar struct {
-	v     *types.TypeParamSym
-	pos   syntax.Pos
-	lower []types.Type
-	upper []types.Type
-	lits  []*syntax.IntLit // integer literals passed for the variable: Int, or Long if needed
+	v   *types.TypeParamSym
+	pos syntax.Pos
+	// namePos is where the name of the call the variable is of is, when
+	// it isn't at pos, the call's parenthesis.
+	namePos syntax.Pos
+	lower   []types.Type
+	upper   []types.Type
+	lits    []*syntax.IntLit // integer literals passed for the variable: Int, or Long if needed
 	// built is set on a builder's variable once its lambda's run has
 	// inferred it (see stubInference): K2 keeps it a variable of the
 	// call's system until that completes, so the bounds it is in aren't
@@ -255,6 +258,28 @@ type tvar struct {
 	// neither Foo? <: V! nor null passed for V! with them, so that call
 	// is a mismatch for a String? s, and so is kg<String>(JavaBox(null)).
 	strictArg []types.Type
+}
+
+// namedAt sets where the name of the call whose type parameters' variables
+// sub has is, for the errors kotlinc reports there (see tvar.namePos).
+func (s *system) namedAt(sub types.Subst, p syntax.Pos) {
+	for _, a := range sub {
+		if a.T.IsParam() {
+			if tv := s.byVar[a.T.Param()]; tv != nil && tv.namePos.Line == 0 {
+				tv.namePos = p
+			}
+		}
+	}
+}
+
+// namedPos returns where K2 reports that tv's value isn't one of the
+// input types (TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR): at the callee's
+// name, if known, else at pos.
+func (tv *tvar) namedPos() syntax.Pos {
+	if tv.namePos.Line > 0 {
+		return tv.namePos
+	}
+	return tv.pos
 }
 
 // inferError is an error of inference, which kotlinc names name.
@@ -1969,7 +1994,7 @@ func (s *system) fix(tv *tvar) {
 		val = types.InvalidType
 	}
 	if !s.onlyInputOK(tv, val) {
-		s.errs = append(s.errs, inferError{tv.pos, "TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "type inference failed. The value of the type parameter '" + tv.v.Name +
+		s.errs = append(s.errs, inferError{tv.namedPos(), "TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "type inference failed. The value of the type parameter '" + tv.v.Name +
 			"' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly."})
 	}
 	tv.fixed = true
