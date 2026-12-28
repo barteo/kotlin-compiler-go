@@ -162,3 +162,21 @@ inline fun <reified K> unSel() {
     K::class // RETURN_VALUE_NOT_USED
     String::class // UNUSED_EXPRESSION
 }
+
+// Reads, calls and operators are RETURN_VALUE_NOT_USED, of a value or a
+// function's result, not UNUSED_EXPRESSION; an object, a parenthesized
+// value, an if, a reference and a class literal are.
+object UeObj { val p = 1 }
+fun Any.ueMore(x: Int, s: String) {
+    UeObj // UNUSED_EXPRESSION
+    UeObj.p
+    kotlin.Unit // UNUSED_EXPRESSION
+    s.length // RETURN_VALUE_NOT_USED
+    x.inc() // RETURN_VALUE_NOT_USED
+    -x // RETURN_VALUE_NOT_USED
+    x == 1
+    if (x > 0) x else 1 // UNUSED_EXPRESSION
+    (x) // UNUSED_EXPRESSION
+    Any::ueMore // UNUSED_EXPRESSION
+    this::class // UNUSED_EXPRESSION
+}

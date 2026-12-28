@@ -274,8 +274,6 @@ own tests.
     `java.lang.Integer::class.java`.
   - `NO_TAIL_CALLS_FOUND` not where a recursive call in tail position
     may be a tail call to `kotlinc`, as one on another receiver.
-  - `UNUSED_EXPRESSION` never of property reads, calls or operators;
-    of an object only by its name, qualified or not.
   - `EXTENSION_SHADOWED_BY_MEMBER` and
     `EXTENSION_FUNCTION_SHADOWED_BY_MEMBER_PROPERTY_WITH_INVOKE` by the
     members of the program's classes and of the class path's Kotlin
@@ -286,7 +284,7 @@ own tests.
   - `REDUNDANT_ELSE_IN_WHEN` only of a `when` over a Boolean, an enum
     or a sealed class, or one exhaustive through an unguarded `is`
     check of a supertype of the subject's type, also over a Java enum
-    or a Java sealed class; not over a type parameter's value.
+    or a Java sealed class.
   - `INCOMPATIBLE_ENUM_COMPARISON` and
     `FORBIDDEN_IDENTITY_EQUALS_WARNING` not where a platform type is
     involved, but for `FORBIDDEN_IDENTITY_EQUALS_WARNING` between two
@@ -298,8 +296,6 @@ own tests.
     parameters whose class bounds are incompatible,
     `fun <T : Number, K : String> eq(a: T, b: K) = a == b`; not where
     one of the bounds is an enum class.
-  - `INCOMPATIBLE_TYPES_WARNING` only of a `when` whose subject is a
-    smart-cast variable.
   - `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` of a typealias's
     constructor call that infers the typealias's type arguments, of a
     class in its type's type arguments, and of a call's inferred type
@@ -328,7 +324,6 @@ own tests.
     upper constraints and its declared bounds give, of a delegated
     property's `getValue`, and of a lambda's last call after a bare
     `return`, with Unit.
-  - `DSL_MARKER_APPLIED_TO_WRONG_TARGET` not on a lambda.
   - `REDUNDANT_EXPLICIT_BACKING_FIELD` not of a field the property
     can't have.
   - `LEAKED_IN_PLACE_LAMBDA` and `WRONG_INVOCATION_KIND` not of a
@@ -337,22 +332,15 @@ own tests.
     that jumps, a lambda that jumps, or a `when` without `else` that
     isn't exhaustive, or in a function that never returns normally but
     by a last `throw` or `TODO()` without using the parameter.
-  - `MULTIPLE_DEFAULTS_INHERITED_FROM_SUPERTYPES_DEPRECATION_WARNING`
-    not of a class that doesn't override the function.
   - `UNNECESSARY_LATEINIT` not where an object expression or a local
     class reads the property, nor of a type parameter's type.
   - `WRONG_NUMBER_OF_TYPE_ARGUMENTS` not of the inner classes of a local
     class that captures a class's type parameters.
-  - `ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING` not of a
-    constructor call.
   - `CONTEXTUAL_OVERLOAD_SHADOWED` not where a platform type or a type
     `kc` couldn't resolve is involved, nor between overloads with more
     than sixteen pairs of context parameters to compare.
-  - `REDUNDANT_ANNOTATION_TARGET` not of an annotation in a bracketed
-    list, as `@param:[A B]`.
   - `INCOMPATIBLE_ANNOTATION_TARGETS` only where Java's `@Target` names
     the entries of `ElementType`, not constants of its own.
-  - `REDUNDANT_MODIFIER_FOR_TARGET` only of an `open interface`.
   - `OPERATOR_RENAMED_ON_IMPORT` of top-level functions and objects'
     members, the program's and the class path's Kotlin ones.
   - `CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING`,
@@ -366,7 +354,6 @@ own tests.
     another package, or a class nested in one, not of a private or
     protected nested class, nor of an `if` or `when` that an expected
     type gives a type.
-  - `JAVA_CLASS_ON_COMPANION` not through an alias of a built-in type.
   - `IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT` not of a
     delegated property.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that

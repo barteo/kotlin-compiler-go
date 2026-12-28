@@ -46,3 +46,4 @@ class PrimaryConstructorClass(
 @param:Ann vararg f: String) // REDUNDANT_ANNOTATION_TARGET
 enum class En(@param:Ann a: Int) { X(1) } // REDUNDANT_ANNOTATION_TARGET
 annotation class AC(@param:Ann val a: Int)
+class Bracketed(@param:[Ann Second] a: String, @param:[Ann] b: String, @param:[Ann Second] val c: String) // REDUNDANT_ANNOTATION_TARGET

@@ -1,8 +1,6 @@
 // The warnings kotlinc 2.5.0 reports of the whens below, as
 // TestWarningsRedundantElse reads them: each line ends with a comment
-// naming the warnings it reports, if any. kc doesn't report kotlinc's
-// REDUNDANT_ELSE_IN_WHEN of a when over Any with is Any, nor over a
-// value of a type parameter's type.
+// naming the warnings it reports, if any.
 sealed class X { class A : X(); class B : X() }
 sealed interface I
 object O1 : I
@@ -36,3 +34,16 @@ fun f21(e: E) = when (e) {
         3
     }
 }
+
+// Over a value of a type parameter's type, which its bound makes
+// exhaustive, and over Any with is Any.
+fun <T : X> tp1(t: T) = when (t) { is X.A -> 1; is X.B -> 2; else -> 3 } // REDUNDANT_ELSE_IN_WHEN
+fun <T : E> tp2(t: T) = when (t) { E.A -> 1; E.B -> 2; else -> 3 } // REDUNDANT_ELSE_IN_WHEN
+fun <T : X?> tp3(t: T) = when (t) { is X.A -> 1; is X.B -> 2; null -> 0; else -> 3 } // REDUNDANT_ELSE_IN_WHEN
+fun anyIs(t: Any) = when (t) { is Any -> 1; else -> 2 } // REDUNDANT_ELSE_IN_WHEN USELESS_IS_CHECK
+
+// INCOMPATIBLE_TYPES_WARNING of a branch's value only where the subject
+// is smart cast: otherwise the incompatible types are an error.
+fun smartSubject(x: Any) = if (x is String) when (x) { 1 -> 1; else -> 2 } else 0 // INCOMPATIBLE_TYPES_WARNING
+fun nullableSubject(x: Int?) = when (x) { 1 -> 1; else -> 2 }
+fun <T : CharSequence> boundSubject(x: T) = when (x) { "a" -> 1; else -> 2 }
