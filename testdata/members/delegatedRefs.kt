@@ -61,3 +61,19 @@ class DrOverride(val s: DrSrc) : DrHasY {
 val drA by DrObj::p
 var drB by ::drTop
 val drC by DrSrc(7)::y
+
+// A reference to an extension property is one too: its accessors call
+// the extension's.
+val String.drExtLen: Int get() = length
+var DrSrc.drExtY: Int
+    get() = y
+    set(v) { y = v }
+
+class DrExt(val s: DrSrc) {
+    val a by "abc"::drExtLen
+    var b by s::drExtY
+    val c by DrSrc(8)::drExtY
+}
+
+val drExtTop by "xyz"::drExtLen
+var drExtVar by DrObj.s::drExtY

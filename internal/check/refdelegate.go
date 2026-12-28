@@ -29,8 +29,8 @@ func refDelegate(d *syntax.PropDecl) {
 	}
 	k := l.KProp
 	switch {
-	case k.Getter != nil && (k.Getter.Ext || len(k.Getter.Contexts) > 0):
-		return // an extension property's
+	case k.Getter != nil && len(k.Getter.Contexts) > 0:
+		return
 	case k.Getter == nil && (k.Prop == nil || len(k.Prop.Contexts) > 0):
 		return
 	case d.Mutable && k.Set == nil:
