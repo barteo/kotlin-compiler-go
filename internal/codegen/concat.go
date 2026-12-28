@@ -66,12 +66,12 @@ func (g *gen) concatMode() string {
 // stringConcat generates a concatenation, x: a string template, String +
 // or String.plus.
 func (g *gen) stringConcat(x syntax.Expr) {
-	g.concat(concatItems(x), false)
+	g.concat(g.concatItems(x), false)
 }
 
 // concatItems returns the arguments of concatenation x, flattened and
 // with adjacent constants folded, as kotlinc's.
-func concatItems(x syntax.Expr) []concatItem {
+func (g *gen) concatItems(x syntax.Expr) []concatItem {
 	var items []concatItem
 	var add func(e syntax.Expr)
 	add = func(e syntax.Expr) {
@@ -101,6 +101,11 @@ func concatItems(x syntax.Expr) []concatItem {
 				if e.Builtin == types.StrPlus {
 					add(e.Args[0])
 				}
+				return
+			}
+			if g.implicitToString(e) {
+				// toString() on the implicit this: this, as kotlinc's.
+				items = append(items, valueItem(g.thisClass().This(), g.loadThis))
 				return
 			}
 		}
@@ -158,17 +163,39 @@ func concatRecv(x *syntax.Call) syntax.Expr {
 		// as kotlinc's.
 		return nil
 	}
-	switch {
-	case x.Builtin == types.StrPlus && len(x.Args) == 1:
-		return m.X
-	case x.Builtin == types.ToString && len(x.Args) == 0:
-		return m.X
-	case x.Builtin == types.NotBuiltin && x.Sym != nil && x.Sym.Name == "toString" && len(x.Args) == 0 &&
-		len(x.Sym.Params) == 0 && !x.Sym.Ext && len(x.Sym.Contexts) == 0 && x.Sym.Owner != nil &&
-		x.Sym.Ret.NonNull() == types.StringType:
+	if x.Builtin == types.StrPlus && len(x.Args) == 1 || toStringCall(x) {
 		return m.X
 	}
 	return nil
+}
+
+// toStringCall reports whether x calls a toString() without arguments
+// that returns a String: Any.toString, an override, or Any?.toString.
+func toStringCall(x *syntax.Call) bool {
+	switch {
+	case x.Builtin == types.ToString && len(x.Args) == 0:
+		return true
+	case x.Builtin == types.NotBuiltin && x.Sym != nil && x.Sym.Name == "toString" && len(x.Args) == 0 &&
+		len(x.Sym.Params) == 0 && !x.Sym.Ext && len(x.Sym.Contexts) == 0 && x.Sym.Owner != nil &&
+		x.Sym.Ret.NonNull() == types.StringType:
+		return true
+	}
+	return false
+}
+
+// implicitToString reports whether x is a member toString() called on
+// the implicit this of a class that isn't a value class, which a
+// concatenation takes this in place of.
+func (g *gen) implicitToString(x *syntax.Call) bool {
+	if _, ok := x.Fun.(*syntax.Ident); !ok || x.Invoke || x.Sym == nil || !toStringCall(x) {
+		return false
+	}
+	f := x.Sym
+	if f.Static || f.Ext || f.Owner == nil || f.Owner.Value || localOf(f) != nil {
+		return false
+	}
+	c := g.thisClass()
+	return c != nil && !c.Value
 }
 
 // concatNormal returns the type an argument of type t is concatenated

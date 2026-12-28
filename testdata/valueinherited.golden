@@ -1,7 +1,3 @@
 # Methods whose calls differ from kotlinc's in
 # testdata/run/valueInheritedCalls.kt (see TestValueClassInherited), each
-# with why.
-
-# The length and get of a class that implements CharSequence: kc calls
-# its getLength() and get(I), kotlinc their bridges length() and charAt(I).
-ValueInheritedCallsKt.main()V
+# with why: none.

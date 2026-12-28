@@ -1449,48 +1449,23 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `boundContextArguments` see them as in `kotlinc`, but it also keeps
   them in capture fields of its own, which its `invoke`, `get` and `set`
   read, where `kotlinc`'s read `boundContextArguments`.
-- A `when` in an inline function of the program, which `kc` copies from
-  source, maps enum entries in the caller's `$WhenMappings`, not the
-  function's class's, which `kotlinc`'s copied bytecode reads.
-- The lambdas and local functions of an interface companion's
-  initializers and `init` blocks are static methods of the interface.
 - Class files for a `-jvm-target` above 1.8 are those for 1.8 with a
   higher version, string concatenation with `StringConcatFactory` from
   9 on, and `PermittedSubclasses` attributes from 17 on, as `kotlinc`
   writes them.
-- In a string template or `+` chain, `toString()` called on an implicit
-  `this` is concatenated as the `String` it returns; `kotlinc`
-  concatenates `this`.
-- A call of the `length` or `get` of a class that implements
-  `CharSequence`, or of the `size` of one that implements a collection
-  type, calls its `getLength()`, `get(int)` or `getSize()`, where
-  `kotlinc`'s calls the bridge of the Java name, `length()`, `charAt(int)`
-  or `size()`. A class that delegates to a `$$delegate_0` field calls the
-  delegate's members through the interface, where `kotlinc`'s field has
-  the delegate's type, whose members it calls.
-- With `-Xassertions=jvm`, the assertions of an interface's bodies, of
-  a suspend lambda, of an object expression and of a copy of an inline
-  function call `desiredAssertionStatus()` each time, where `kotlinc`
-  reads a `$assertionsDisabled` field of the `DefaultImpls` class, of
-  the lambda's or object's class or of the class the copy is in, which
-  it adds.
 - The boxed form of a companion's `@JvmStatic` member that
   `@JvmExposeBoxed` exposes, in the outer class, calls the companion's
   mangled method and boxes its result, where `kotlinc`'s calls the
   companion's boxed form. The metadata of a `@JvmSerializableLambda`'s
   class lists its strings in another order than `kotlinc`'s.
-- A property delegated to a final property, `val s by impl`, keeps the
-  delegate in a field; `kotlinc` reads it again each time and returns it
-  from `getX$delegate`. So does one delegated to a reference to an
-  extension property, and a local one delegated to a property reference,
-  whose accessors `kotlinc` makes local functions. A delegate's receiver
-  that a local class captures is kept in `x$receiver`, where `kotlinc`
-  reads the capture. A local delegated property's accessors are inlined
-  where used. The program's own inline `getValue` always gets a
+- A property delegated to a reference to an extension property, and a
+  local one delegated to a property reference, whose accessors `kotlinc`
+  makes local functions, keep the delegate in a field; `kotlinc` reads
+  it again each time and returns it from `getX$delegate`. A delegate's
+  receiver that a local class captures is kept in `x$receiver`, where
+  `kotlinc` reads the capture. A local delegated property's accessors are
+  inlined where used. The program's own inline `getValue` always gets a
   `KProperty`.
-- The spread operator copies with `clone()` and `System.arraycopy`, not
-  `Arrays.copyOf` and `SpreadBuilder`. `Array(n, ::f)` calls its init
-  function as an object; `kotlinc` inlines it.
 
 **Inlining**
 
@@ -1551,9 +1526,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `kotlinc` copies its `name$$forInline` twin: a cast to `T` that
   `kotlinc` left out of the member (`f() as? T`, of the lambda's result)
   isn't checked.
-- `-java-parameters` gives the parameters of the synthetic methods that
-  `kc` writes differently, those of lambdas and local functions, `kc`'s
-  own names.
 - The `DefaultImpls` method of the program's interface inline member
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.

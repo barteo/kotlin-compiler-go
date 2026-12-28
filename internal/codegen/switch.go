@@ -329,32 +329,51 @@ func (m *whenMappings) index(enum *types.ClassSym, entry string) int32 {
 }
 
 // mappingsOwner returns the class whose $WhenMappings the code being
-// generated uses: the class it is in, as kotlinc's lowering finds it, or
-// "" if there is none.
-func (g *gen) mappingsOwner() string {
+// generated uses, and the file it is in: the class the code is in, as
+// kotlinc's lowering finds it, or "" if there is none. In the copy of an
+// inline function of the program, it is the function's class, whose
+// mappings kotlinc's copied bytecode reads.
+func (g *gen) mappingsOwner() (string, *syntax.File) {
+	if n := len(g.srcInl); n > 0 {
+		d := g.srcInl[n-1].d
+		if f := g.shared.opts.Inlines[d]; f != nil && d.Sym != nil {
+			if o := d.Sym.Owner; o != nil {
+				return o.Name, f
+			}
+			return f.Class(), f
+		}
+	}
 	if g.cls == nil {
-		return ""
+		return "", g.file
 	}
 	// kotlinc moves interfaces' bodies to DefaultImpls after it.
-	return strings.TrimSuffix(g.cls.Name, "$DefaultImpls")
+	return strings.TrimSuffix(g.cls.Name, "$DefaultImpls"), g.file
 }
 
 // mappings returns the $WhenMappings of the class the code being
 // generated is in. Made the first time, they map, in the order kotlinc's
 // lowering does, the entries of the class's whens: its declarations', in
-// the order they are declared, each's whens after those in them.
+// the order they are declared, each's whens after those in them. Those
+// of a class of another file, whose inline function the code is a copy
+// of, are that file's to write; the copy only reads them.
 func (g *gen) mappings() *whenMappings {
-	owner := g.mappingsOwner()
-	if m := g.shared.whenMaps[owner]; m != nil {
+	owner, file := g.mappingsOwner()
+	maps, order := &g.shared.whenMaps, &g.shared.whenOrder
+	if file != g.file {
+		maps, order = &g.shared.otherWhenMaps, nil
+	}
+	if m := (*maps)[owner]; m != nil {
 		return m
 	}
-	if g.shared.whenMaps == nil {
-		g.shared.whenMaps = map[string]*whenMappings{}
+	if *maps == nil {
+		*maps = map[string]*whenMappings{}
 	}
 	m := &whenMappings{owner: owner, entries: map[*types.ClassSym][]string{}}
-	g.shared.whenMaps[owner] = m
-	g.shared.whenOrder = append(g.shared.whenOrder, owner)
-	for _, root := range g.whenRoots(owner) {
+	(*maps)[owner] = m
+	if order != nil {
+		*order = append(*order, owner)
+	}
+	for _, root := range whenRoots(file, owner) {
 		postWhens(root, func(x *syntax.When) {
 			if enum := mappedEnum(x); enum != nil {
 				m.register(x, enum)
@@ -509,12 +528,12 @@ func (g *gen) enumOrdinal(x *syntax.When, enum *types.ClassSym) int {
 	return ord
 }
 
-// whenRoots returns the declarations of class owner of the file, in the
+// whenRoots returns the declarations of class owner of file, in the
 // order they are declared, whose whens its $WhenMappings maps.
-func (g *gen) whenRoots(owner string) []any {
+func whenRoots(file *syntax.File, owner string) []any {
 	var roots []any
-	if owner == g.file.Class() {
-		for _, d := range g.file.Decls {
+	if owner == file.Class() {
+		for _, d := range file.Decls {
 			if _, ok := d.(*syntax.ClassDecl); !ok {
 				roots = append(roots, d)
 			}
@@ -543,7 +562,7 @@ func (g *gen) whenRoots(owner string) []any {
 		return nil
 	}
 	var cd *syntax.ClassDecl
-	for _, d := range g.file.Decls {
+	for _, d := range file.Decls {
 		if c, ok := d.(*syntax.ClassDecl); ok {
 			if cd = find(c); cd != nil {
 				break
@@ -551,7 +570,7 @@ func (g *gen) whenRoots(owner string) []any {
 		}
 	}
 	if cd == nil {
-		for _, c := range g.file.Anon {
+		for _, c := range file.Anon {
 			if cd = find(c); cd != nil {
 				break
 			}

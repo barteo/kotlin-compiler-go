@@ -465,6 +465,11 @@ func (g *gen) ident(x *syntax.Ident) {
 		return
 	}
 	sym := x.Sym
+	if r := reread(sym); r != nil {
+		// A delegate that has no field: evaluated again.
+		g.exprAs(r, x.Type())
+		return
+	}
 	if sym.Delegate != nil {
 		// A local delegated property: its delegate's getValue.
 		get := sym.Decl.(*syntax.VarStmt).Get
@@ -1271,6 +1276,16 @@ func (g *gen) invokeJava(f *types.FunSym, rt types.Type) {
 	if f.Protected && !f.Static && g.protectedAccess(f.Owner, f.JVM(), d) {
 		return
 	}
+	if rt.K == types.Class && f.Owner != nil && f.Owner.External && !f.Composable {
+		if n, sd, ok := specialFun(rt.C, f); ok {
+			// A Kotlin library class's member that overrides
+			// Collection's size or the others, on a class of the
+			// program: its Java name, as kotlinc's.
+			g.invokeVirtual(rt.C, n, sd)
+			g.convertDesc(cf.RetDesc(sd), cf.RetDesc(d))
+			return
+		}
+	}
 	if rt.K == types.Class && rt.C.Interface {
 		g.code.InvokeInterface(rt.C.Name, f.JVM(), d)
 		return
@@ -1300,6 +1315,12 @@ func accessorCall(x *syntax.Member, f *types.FunSym) *syntax.Call {
 func (g *gen) member(x *syntax.Member) {
 	if x.Call != nil {
 		g.call(x.Call) // a property with context parameters: x.getP()
+		return
+	}
+	if r := reread(x.Prop); r != nil {
+		// A member extension property's delegate, this@C.x$delegate,
+		// which has no field: evaluated again.
+		g.exprAs(r, x.Type())
 		return
 	}
 	if cl, ok := x.X.(*syntax.ClassLit); ok && cl.Java {
@@ -1450,6 +1471,14 @@ func (g *gen) member(x *syntax.Member) {
 			}
 			g.boxReceiver(rt)
 			rt := g.boundReceiver(rt, x.Getter)
+			if f := x.Getter; rt.K == types.Class && f.Owner != nil && f.Owner.Java == nil && !f.Static && !f.Ext && !f.Composable {
+				if n, sd, ok := specialJVM(rt.C, x.Name, ""); ok {
+					// A Kotlin library class's size or the others, on a
+					// class of the program: the Java name, as kotlinc's.
+					g.invokeVirtual(rt.C, n, sd)
+					return
+				}
+			}
 			g.composeArgs(x.Getter, nil, nil)
 			g.invokeJava(x.Getter, rt)
 			if o := x.Getter.Owner; o != nil && o.KotlinAnnotation() {
@@ -1816,7 +1845,7 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 						}
 					}
 					d, elem := varargDesc(x, p, jvm[x.ArgMap[i]])
-					g.varargs(args, d, elem)
+					g.varargs(args, d, jvm[x.ArgMap[i]], elem)
 					varargs = g.code.AllocLocal(d)
 					g.code.Local(cf.ASTORE, varargs)
 				}
@@ -1848,7 +1877,7 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 		case p.Vararg && (len(args) > 0 || !p.Default):
 			d, elem := varargDesc(x, p, jvm[j])
 			h.before(g, args...)
-			g.varargs(args, d, elem)
+			g.varargs(args, d, jvm[j], elem)
 		case len(args) == 0:
 			// Omitted, or a vararg parameter with a default value that
 			// gets no arguments.
@@ -2558,6 +2587,13 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			case mask.any():
 				g.invokeDefault(f, mask)
 			default:
+				if n, sd, ok := specialFun(cls, f); ok && !f.Composable && !protectedFun(f) {
+					// CharSequence's get and the others: their Java
+					// names, as kotlinc's.
+					g.invokeVirtual(cls, n, sd)
+					g.convertDesc(cf.RetDesc(sd), cf.RetDesc(d))
+					return
+				}
 				g.callMethod(f, cls, f.JVM(), d)
 			}
 		}
@@ -2796,7 +2832,7 @@ func (g *gen) builtinMember(x *syntax.Call, rt types.Type) {
 		g.code.Invoke(cf.INVOKEVIRTUAL, str, "toCharArray", "()[C")
 	case types.StrPlus:
 		// s?.plus(x): the receiver, on the stack, and x's arguments.
-		g.concat(append([]concatItem{{t: rt}}, concatItems(x.Args[0])...), true)
+		g.concat(append([]concatItem{{t: rt}}, g.concatItems(x.Args[0])...), true)
 	case types.CharMethod:
 		m := types.CharMethods[x.Fun.(*syntax.Member).Name]
 		g.code.Invoke(cf.INVOKESTATIC, "java/lang/Character", m, "(C)"+desc(builtinRet(x)))
@@ -2978,7 +3014,7 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 	// compares it: ord is its local.
 	ord := -1
 	var enum *types.ClassSym
-	if subj != nil && !subj.UnitLocal() && g.mappingsOwner() != "" {
+	if owner, _ := g.mappingsOwner(); subj != nil && !subj.UnitLocal() && owner != "" {
 		if enum = mappedEnum(x); enum != nil {
 			ord = g.enumOrdinal(x, enum)
 		}

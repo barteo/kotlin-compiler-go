@@ -58,6 +58,30 @@ func frameParams(x *syntax.Lambda) []cf.ParamName {
 	return ps
 }
 
+// lambdaParams are the entries of the parameters of the method of
+// lambda x created with invokedynamic, as kotlinc's: its captures, this,
+// then its own parameters, its receiver <this>, a destructured one
+// <destruct> and an unused one <unused var>.
+func (g *gen) lambdaParams(x *syntax.Lambda) []cf.ParamName {
+	var ps []cf.ParamName
+	g.eachFrame(x, true, func() {
+		ps = append(ps, cf.ParamName{Name: "this$0", Flags: cf.AccSynthetic})
+	}, func(v *types.VarSym) {
+		ps = append(ps, captureParam(v))
+	})
+	for _, p := range x.ParamSyms() {
+		name := p.Name
+		switch {
+		case name == "_":
+			name = "<unused var>"
+		case strings.HasPrefix(name, "<destructured"):
+			name = "<destruct>"
+		}
+		ps = append(ps, cf.ParamName{Name: name})
+	}
+	return ps
+}
+
 // suspendFrameParams is frameParams for the class of a suspend lambda,
 // which takes the enclosing object after the captures.
 func suspendFrameParams(x *syntax.Lambda) []cf.ParamName {
@@ -84,6 +108,18 @@ func nameInvoke(mr cf.MemberRef, d string) {
 // captures. The parameters after them, as a composable function's, have
 // their locals' names.
 func (g *gen) nameFun(mr cf.MemberRef, f *types.FunSym, fd *syntax.FunDecl, params []*types.VarSym, frame []cf.ParamName, first ...cf.ParamName) {
+	g.nameFunRecv(mr, f, fd, "", params, frame, first...)
+}
+
+// nameLocalFun names the parameters of mr, the method of local function
+// lf. As kotlinc, its receiver's name is the method's, $ written _u24.
+func (g *gen) nameLocalFun(mr cf.MemberRef, lf *syntax.LocalFun) {
+	f := lf.Decl.Sym
+	g.nameFunRecv(mr, f, lf.Decl, "$this$"+strings.ReplaceAll(lf.Method, "$", "_u24"), f.Params, frameParams(lf.Frame))
+}
+
+// nameFunRecv is nameFun, with the receiver named recv if it isn't empty.
+func (g *gen) nameFunRecv(mr cf.MemberRef, f *types.FunSym, fd *syntax.FunDecl, recvName string, params []*types.VarSym, frame []cf.ParamName, first ...cf.ParamName) {
 	if !g.shared.opts.JavaParameters {
 		return
 	}
@@ -106,6 +142,9 @@ func (g *gen) nameFun(mr cf.MemberRef, f *types.FunSym, fd *syntax.FunDecl, para
 			recv = "$this$" + fd.Property
 		}
 		setter = setter || unnamedSetter(fd)
+	}
+	if recvName != "" {
+		recv = recvName
 	}
 	ps := first
 	for _, p := range f.Contexts {

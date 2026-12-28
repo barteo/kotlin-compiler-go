@@ -494,11 +494,55 @@ func (g *gen) kfunOf(f *types.FunSym) (owner, sig string, flags int32) {
 // for reflection.
 
 // refNoField reports whether decl is the field of a property delegated
-// to a property reference that keeps no receiver: no field, only the
-// receiver's evaluation where the property is initialized.
+// to a property reference that keeps no receiver, or to a delegate that
+// its accessors evaluate again (see syntax.PropDecl.Reread): no field,
+// only the evaluation of the receiver or the delegate where the property
+// is initialized.
 func refNoField(decl any) bool {
 	pd, ok := decl.(*syntax.PropDecl)
-	return ok && pd.DelegateOf != nil && pd.DelegateOf.RefDelegate != nil && !pd.KeepsRecv
+	return ok && pd.DelegateOf != nil && (pd.DelegateOf.RefDelegate != nil && !pd.KeepsRecv || pd.Reread != nil)
+}
+
+// fieldlessInit evaluates, where property field pd that refNoField
+// accepts is initialized, the receiver or the delegate that it stands
+// for. As kotlinc's, a delegate read from an object's own property, by
+// its implicit this, reads the object's instance first.
+func (g *gen) fieldlessInit(pd *syntax.PropDecl) {
+	if pd.Reread != nil {
+		x := pd.Init
+		for {
+			m, ok := x.(*syntax.Member)
+			if !ok {
+				break
+			}
+			x = m.X
+		}
+		if id, ok := x.(*syntax.Ident); ok && id.Sym != nil && id.Member == nil && id.Object == nil {
+			if o := id.Sym.Owner; o != nil && o.Object && o.CompanionOf == nil && id.Sym.StaticField() {
+				g.objectRef(o)
+				g.code.Op(cf.POP)
+			}
+		}
+	}
+	g.exprStmt(pd.Init)
+}
+
+// reread returns the delegate that the accessors of a property
+// delegated to it evaluate where they would read p, its field, or nil.
+func reread(p *types.VarSym) syntax.Expr {
+	if p == nil {
+		return nil
+	}
+	if pd, ok := p.Decl.(*syntax.PropDecl); ok {
+		return pd.Reread
+	}
+	return nil
+}
+
+// delegateMethod reports whether property pd has a static getX$delegate
+// that makes or returns its delegate for reflection.
+func delegateMethod(pd *syntax.PropDecl) bool {
+	return pd.RefDelegate != nil && !pd.Sym.Private || pd.Field != nil && pd.Field.Reread != nil
 }
 
 // refAccessor generates the code of accessor fd of a property delegated
@@ -554,25 +598,31 @@ func (g *gen) loadRefRecv(pd *syntax.PropDecl) {
 // property reference of property p delegated to one, getX$delegate.
 func refDelegateName(p *types.VarSym) string { return types.GetterJVM(p) + "$delegate" }
 
-// refDelegateDesc returns the descriptor of property p's getX$delegate:
+// refDelegateDesc returns the descriptor of property pd's getX$delegate:
 // it takes the instance of a class's property, but for a top-level one
-// and an object's @JvmStatic one, whose getter is static too.
-func refDelegateDesc(p *types.VarSym) string {
-	if p.Kind == types.Global || p.StaticGetter {
-		return "()" + objectDesc
+// and an object's @JvmStatic one, whose getter is static too, and then
+// an extension property's receiver.
+func refDelegateDesc(pd *syntax.PropDecl) string {
+	p, params := pd.Sym, ""
+	if p.Kind != types.Global && !p.StaticGetter {
+		params = "L" + p.Owner.Name + ";"
 	}
-	return "(L" + p.Owner.Name + ";)" + objectDesc
+	if g := pd.Getter; g != nil && g.Sym != nil && g.Sym.Ext {
+		params += desc(g.Sym.Recv)
+	}
+	return "(" + params + ")" + objectDesc
 }
 
 // refDelegateMethod generates, for property pd delegated to a property
 // reference, the private static method getX$delegate that makes the
-// reference, as kotlinc does: it takes the instance of a class's
-// property.
+// reference, as kotlinc does, or for one whose delegate its accessors
+// evaluate again, the one that returns the delegate: it takes the
+// instance of a class's property, and an extension property's receiver.
 func (g *gen) refDelegateMethod(pd *syntax.PropDecl) {
 	l := pd.RefDelegate
 	p := pd.Sym
-	d := refDelegateDesc(p)
-	member := d != "()"+objectDesc
+	d := refDelegateDesc(pd)
+	member := p.Kind != types.Global && !p.StaticGetter
 	if p.Kind != types.Global && !member {
 		// An object's @JvmStatic property's: its this is the instance.
 		saved := g.objThis
@@ -594,7 +644,16 @@ func (g *gen) refDelegateMethod(pd *syntax.PropDecl) {
 			g.loadCaptures(cd, 0) // this@Outer and the captured locals, from the instance
 		}
 	}
+	if get := pd.Getter; get != nil && get.Sym != nil && get.Sym.Ext {
+		g.code.NameLocal(g.code.AllocLocal(desc(get.Sym.Recv)), "<this>")
+	}
 	g.line(pd.P)
+	if r := pd.Field.Reread; r != nil {
+		g.exprAs(r, types.AnyType.Nullable())
+		g.code.Op(cf.ARETURN)
+		g.check()
+		return
+	}
 	bound := -1
 	if l.KProp.Bound {
 		b := l.Ref.Bound

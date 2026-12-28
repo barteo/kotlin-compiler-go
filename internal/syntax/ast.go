@@ -966,6 +966,15 @@ type PropDecl struct {
 	RefDelegate *Lambda
 	// KeepsRecv is set on a RefDelegate property's Field, x$receiver.
 	KeepsRecv bool
+	// Reread is set by the checker on the Field of a property delegated
+	// to what its accessors can evaluate again with the same value, a
+	// final property, val x by impl, an object, this or a constant, as
+	// kotlinc's: the delegate has no field, the accessors evaluate
+	// Reread, the delegate, before they call getValue and setValue, and
+	// a static getX$delegate returns it for reflection. The Field's Init
+	// is then its evaluation, once, where the property is initialized,
+	// or nil.
+	Reread Expr
 
 	// RecvAnnotations are the annotations on the receiver type with the
 	// use-site target receiver: val @receiver:A T.x.
