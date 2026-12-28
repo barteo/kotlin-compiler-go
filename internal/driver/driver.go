@@ -1372,7 +1372,18 @@ func (o *javaOutside) Constant(class, field string) (any, string) {
 // annotation class of the class path, or "" if it has none of the name or
 // is one of the program's Kotlin classes.
 func (o *javaOutside) Element(class, name string) string {
-	if o.kotlin[class] != nil {
+	if k := o.kotlin[class]; k != nil {
+		// An annotation class of the program's Kotlin code: its primary
+		// constructor's parameter of the name, whose type is erased as
+		// its class file's method has it.
+		if !k.decl.Annotation {
+			return ""
+		}
+		for _, p := range k.decl.CtorParams {
+			if p.Name == name {
+				return o.elementDesc(k, p.Type)
+			}
+		}
 		return ""
 	}
 	info, err := o.cp.Load(class)
@@ -1385,6 +1396,47 @@ func (o *javaOutside) Element(class, name string) string {
 		}
 	}
 	return ""
+}
+
+// annotationPrimitives are the descriptors of the built-in types an
+// annotation's element has as Java primitives.
+var annotationPrimitives = map[string]string{
+	"Int": "I", "Long": "J", "Short": "S", "Byte": "B", "Char": "C", "Boolean": "Z", "Float": "F", "Double": "D",
+}
+
+// elementDesc returns the descriptor of the method of an annotation
+// class's element of type t, written in Kotlin class k: a primitive, a
+// String, a Class of a KClass, an enum, an annotation, or an array of
+// them; "" if it doesn't resolve t.
+func (o *javaOutside) elementDesc(k *kotlinClass, t *syntax.TypeRef) string {
+	if t == nil || t.Name == "" || t.Outer != nil {
+		return ""
+	}
+	if d := annotationPrimitives[t.Name]; d != "" && len(t.Args) == 0 {
+		return d
+	}
+	if d := primitiveArrays[t.Name]; d != "" && len(t.Args) == 0 {
+		return d
+	}
+	switch t.Name {
+	case "Array", "kotlin.Array":
+		if len(t.Args) == 1 && t.Args[0].Variance != types.Star {
+			if e := o.elementDesc(k, t.Args[0].Type); e != "" {
+				return "[" + e
+			}
+		}
+		return ""
+	case "KClass", "kotlin.reflect.KClass":
+		return "Ljava/lang/Class;"
+	}
+	sig, ok := o.typeSig(k, t)
+	if !ok {
+		return ""
+	}
+	if i := strings.IndexByte(sig, '<'); i >= 0 {
+		sig = sig[:i] + ";"
+	}
+	return sig
 }
 
 // kotlinClasses returns the program's classes by internal name, nested

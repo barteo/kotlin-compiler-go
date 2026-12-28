@@ -1329,8 +1329,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   extension doesn't take). Their warnings aren't reported.
 - An instance of a Java annotation of the program's Java sources,
   `J(x)`, must be given the arguments of the elements whose default
-  value is, or holds, an annotation of the program's own Kotlin code
-  (`default @K(x = 1)`) or a class literal of a class that `kc` doesn't
+  value is, or holds, a class literal of a class that `kc` doesn't
   find.
 - Where annotations are written isn't checked for whether they repeat
   on a property or with a use-site target, nor for use-site targets on

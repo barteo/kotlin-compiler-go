@@ -362,13 +362,18 @@ fun main() {
 true
 `, compile([]string{use}, classes, kaOut), kaOut)
 
-	// kc doesn't know the elements of the program's Kotlin annotations
-	// where it reads the Java sources, nor a class it doesn't resolve.
-	kann := write("kann.kt", "annotation class K(val x: Int)\nval j = Q()\n")
+	// kc knows the elements of the program's Kotlin annotations where it
+	// reads the Java sources, but not a class it doesn't resolve.
+	kann := write("kann.kt", "annotation class K(val x: Int, val y: Int = 2)\nval j = Q()\n")
 	q := write("Q.java", "public @interface Q {\n    K k() default @K(x = 1);\n}\n")
-	err = Compile([]string{kann, q}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}})
-	if err == nil || !strings.Contains(err.Error(), "kann.kt:2:9: omitting arguments of an annotation of the program's Java sources is not supported: pass k") {
-		t.Errorf("a Kotlin annotation in a default value: got %v", err)
+	if err := Compile([]string{kann, q}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}}); err != nil {
+		t.Errorf("a Kotlin annotation in a default value: %v", err)
+	}
+	missing := write("Missing.java", "public @interface Missing {\n    Class<?> c() default NoSuch.class;\n}\n")
+	use2 := write("use2.kt", "val m = Missing()\n")
+	err = Compile([]string{use2, missing}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}})
+	if err == nil || !strings.Contains(err.Error(), "use2.kt:1:9: omitting arguments of an annotation of the program's Java sources is not supported: pass c") {
+		t.Errorf("a class literal of a missing class in a default value: got %v", err)
 	}
 }
 
