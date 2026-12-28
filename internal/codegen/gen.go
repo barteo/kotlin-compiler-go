@@ -4541,7 +4541,10 @@ func (g *gen) getProp(cls *types.ClassSym, p *types.VarSym) {
 	g.composeGetterRead(p)
 	if n, d, ok := specialProp(cls, p); ok && !p.Composable {
 		// Collection's size and the others: their Java names, as kotlinc's.
+		// Their results are the Java method's, where the getter's may be
+		// boxed, as an I4<Int>'s size: Integer.
 		g.invokeVirtual(cls, n, d)
+		g.convertDesc(cf.RetDesc(d), desc(types.GetterType(p)))
 		g.coerce(types.GetterType(p), p.Type)
 		return
 	}

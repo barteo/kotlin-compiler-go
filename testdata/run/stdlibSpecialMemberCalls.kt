@@ -25,6 +25,21 @@ class LengthySequence : Lengthy(), CharSequence {
     override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = ""
 }
 
+// A size that also overrides a generic interface's, whose getter returns
+// an Integer: size() returns an int.
+interface Boxed<T> {
+    @Suppress("UNCHECKED_CAST")
+    val size: T get() = 56 as T
+}
+
+class BoxedSize : Collection<String>, Boxed<Int> {
+    override fun isEmpty() = false
+    override fun contains(element: String) = false
+    override fun iterator(): Iterator<String> = emptyList<String>().iterator()
+    override fun containsAll(elements: Collection<String>) = false
+    override val size: Int get() = super.size
+}
+
 // Delegation to a class whose override takes a value class where the
 // interface takes a type parameter.
 @JvmInline
@@ -63,6 +78,9 @@ fun main() {
     println(ls.length)
     println(ls.get(1))
     println((ls as Lengthy).length)
+    val bs = BoxedSize()
+    println(bs.size)
+    println((bs as Boxed<Int>).size)
 
     val g = ByZGen()
     println(g.combine(Z(1), Z(2)))
