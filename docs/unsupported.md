@@ -1255,11 +1255,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   when the types a call's variable is constrained by have no captured
   types (star projections) and no type parameters out of scope where
   the call is, and the inferred type isn't an intersection's component.
-- Of the Java collection members K2 gives Kotlin's signatures, `kc` maps
-  `contains`, `remove`, `containsAll`, `removeAll`, `retainAll`,
-  `indexOf`, `lastIndexOf`, and a map's `containsKey`, `containsValue`,
-  `get`, `getOrDefault` and both `remove`s; others keep Java's, though
-  named arguments take Kotlin's parameter names.
 - A type written as a Java class that Kotlin maps to a built-in type,
   by its qualified name or a name an explicit import gives it, as
   `java.lang.Comparable<*>` or `java.util.List<Int>`, is the Java class,

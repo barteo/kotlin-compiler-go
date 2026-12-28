@@ -4334,6 +4334,49 @@ func javaField(cls *types.ClassSym, name string) *types.VarSym {
 	return f
 }
 
+// mappedJavaName reports whether name is that of a Java method of class
+// cls that Kotlin sees as another member, keys, entries or values of a
+// Map, or get of a CharSequence (see mappedJavaMethod).
+func (c *Checker) mappedJavaName(cls *types.ClassSym, name string) bool {
+	switch name {
+	case "keySet", "entrySet", "values":
+		return c.isSubclassOf(cls, "java/util/Map")
+	case "charAt":
+		return c.isCharSequence(cls)
+	}
+	return false
+}
+
+// mappedJavaMethod reports whether f, a method of class cls whose name
+// mappedJavaName reports, is the one Kotlin's member is: a Map's
+// keySet(), entrySet() and values(), a CharSequence's charAt(int).
+func (c *Checker) mappedJavaMethod(cls *types.ClassSym, f *types.FunSym) bool {
+	if f.Static || !c.mappedJavaName(cls, f.Name) {
+		return false
+	}
+	if f.Name == "charAt" {
+		return len(f.Params) == 1 && f.Params[0].Type.NonNull() == types.IntType
+	}
+	return len(f.Params) == 0
+}
+
+// jdkMapField reports whether a JDK map class that cls is or extends has
+// a field name, keySet or entrySet, of those its keySet() and
+// entrySet() cache their views in, which kc doesn't read: they aren't
+// public.
+func (c *Checker) jdkMapField(cls *types.ClassSym, name string) bool {
+	var with []string
+	switch name {
+	case "keySet":
+		with = []string{"java/util/AbstractMap", "java/util/Hashtable"}
+	case "entrySet":
+		with = []string{"java/util/HashMap", "java/util/TreeMap", "java/util/Hashtable", "java/util/WeakHashMap",
+			"java/util/EnumMap", "java/util/IdentityHashMap", "java/util/concurrent/ConcurrentHashMap",
+			"java/util/concurrent/ConcurrentSkipListMap"}
+	}
+	return slices.ContainsFunc(with, func(n string) bool { return c.isSubclassOf(cls, n) })
+}
+
 func (c *Checker) isCharSequence(cls *types.ClassSym) bool {
 	return c.isSubclassOf(cls, "java/lang/CharSequence")
 }
@@ -5288,6 +5331,20 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	if c.mappedJavaName(cls, fn.Name) && !slices.ContainsFunc(c.javaMethods(cls, fn.Name), func(f *types.FunSym) bool { return !c.mappedJavaMethod(cls, f) }) {
+		// Kotlin's keys, entries, values and get, as K2's mapped scope
+		// has them: the Java methods aren't members. values() invokes
+		// the property values, and keySet() and entrySet() the fields
+		// of those names a JDK map has, which K2 finds whatever their
+		// visibility.
+		if fn.Name == "values" || fn.Name != "charAt" && (javaField(cls, fn.Name) != nil || c.jdkMapField(cls, fn.Name)) {
+			c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' cannot be invoked as a function", fn.Name)
+		} else {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		}
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if m := javaAnnotationElement(cls, fn.Name); m != nil {
 		// Kotlin sees a Java annotation's elements as properties.
 		c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type %s cannot be invoked as a function", fn.Name, c.kclassOfJava(m.Ret))
@@ -5299,6 +5356,11 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 	}
 	ms := c.lowPriorityGivesWay(c.callableOn(c.accessible(cls, c.javaMethods(cls, fn.Name), c.declaredClass(fn.X, cls)), fn.X), fn.Name, rt, x)
 	ms = c.declaredProtected(fn.X, cls, ms)
+	if c.mappedJavaName(cls, fn.Name) {
+		// The overloads that are Kotlin's members: keySet(V) of a
+		// ConcurrentHashMap, not keySet().
+		ms = slices.DeleteFunc(slices.Clone(ms), func(f *types.FunSym) bool { return c.mappedJavaMethod(cls, f) })
+	}
 	// A member deprecated with level HIDDEN is no candidate, so an
 	// extension of its name is called: Material3's
 	// ExposedDropdownMenuBoxScope.ExposedDropdownMenu(expanded, ...) { }.

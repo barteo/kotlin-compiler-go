@@ -79,6 +79,59 @@ public abstract class Root {
 		want  []string
 	}{
 		{
+			// The Java methods that K2's mapped scope gives Kotlin's
+			// names, size(), keySet(), entrySet(), values(), charAt(),
+			// getKey() and intValue(), aren't members of a Java class
+			// that inherits them: FUNCTION_EXPECTED where a property, or
+			// a JDK map's field, has the name, UNRESOLVED_REFERENCE
+			// otherwise. Another overload is, ConcurrentHashMap's
+			// keySet(V). Kotlin's names compile.
+			name: "mapped collection members",
+			files: map[string]string{"JList.java": `import java.util.*;
+public class JList extends AbstractList<String> {
+    public String get(int i) { return "a"; }
+    public int size() { return 1; }
+}
+`, "JMap.java": `import java.util.*;
+public class JMap extends AbstractMap<String, Integer> {
+    public Set<Map.Entry<String, Integer>> entrySet() { return new HashSet<>(); }
+}
+`, "JM.java": `import java.util.*;
+public abstract class JM implements Map<String, Integer> {}
+`, "JSeq.java": `public abstract class JSeq implements CharSequence {}
+`, "k.kt": `fun bad(l: JList, m: JMap, jm: JM, s: JSeq, h: HashMap<String, Int>, c: java.util.concurrent.ConcurrentHashMap<String, Int>) {
+    l.size()
+    m.keySet()
+    m.entrySet()
+    m.values()
+    for (e in m.entries) e.getKey()
+    jm.keySet()
+    jm.entrySet()
+    s.charAt(0)
+    h.entrySet()
+    c.keySet()
+    StringBuilder().charAt(0)
+    (1 as Number).intValue()
+}
+fun good(l: JList, m: JMap, jm: JM, s: JSeq, c: java.util.concurrent.ConcurrentHashMap<String, Int>) = listOf(
+    l.size, l.removeAt(0), m.keys, m.values, m.entries.map { it.key }, jm.keys, s[0], s.length, c.keySet(1))
+`},
+			want: []string{
+				"k.kt:10:FUNCTION_EXPECTED",
+				"k.kt:11:NO_VALUE_FOR_PARAMETER",
+				"k.kt:12:UNRESOLVED_REFERENCE",
+				"k.kt:13:UNRESOLVED_REFERENCE",
+				"k.kt:2:FUNCTION_EXPECTED",
+				"k.kt:3:FUNCTION_EXPECTED",
+				"k.kt:4:UNRESOLVED_REFERENCE",
+				"k.kt:5:FUNCTION_EXPECTED",
+				"k.kt:6:UNRESOLVED_REFERENCE",
+				"k.kt:7:UNRESOLVED_REFERENCE",
+				"k.kt:8:UNRESOLVED_REFERENCE",
+				"k.kt:9:UNRESOLVED_REFERENCE",
+			},
+		},
+		{
 			// A Java method package-private to another package can't be
 			// implemented: INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR,
 			// besides the visible members' ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED
