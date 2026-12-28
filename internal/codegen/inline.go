@@ -142,9 +142,11 @@ type inliner struct {
 	point  *suspendPoint
 	gaps   *tryCtx
 	finals map[int]int // the depths of the finally blocks copied, by theirs in the body
-	pos    map[int]int // where the copy of each instruction starts, by offset in the body
-	prefix []cf.VType  // the stack below the body's values
-	start  []int       // the locals that hold a value where the body starts
+	// copying is set while a finally block is copied (see copyFinally).
+	copying bool
+	pos     map[int]int // where the copy of each instruction starts, by offset in the body
+	prefix  []cf.VType  // the stack below the body's values
+	start   []int       // the locals that hold a value where the body starts
 	// callerLocals is the number of the caller's locals, allocated before
 	// the body's: frames may add those that an inlined lambda assigns.
 	callerLocals int
@@ -1296,9 +1298,10 @@ func (in *inliner) lambdaSlot(slot int) bool {
 }
 
 // toEnd jumps from the return at index i to the end of the copy, unless
-// the return is the body's last instruction: the end follows it.
+// the return is the body's last instruction: the end follows it, but for
+// a return in a copy of a finally block.
 func (in *inliner) toEnd(i int) {
-	if i < len(in.b.Insns)-1 {
+	if i < len(in.b.Insns)-1 || in.copying {
 		in.c.Jump(cf.GOTO, in.end)
 	}
 }
@@ -1368,16 +1371,30 @@ func (in *inliner) copyFinally(f inline.Finally) {
 	if !c.Reachable() {
 		return // after a finally block inside it that throws
 	}
+	if f.Exits && c.Depth() > len(in.prefix) {
+		// A block that returns or jumps out of the body's loop takes the
+		// stack its exits' labels have: the values above the body's are
+		// those of the jump out of the lambda, which drops them anyway.
+		c.PopTo(len(in.prefix))
+	}
 	start := c.Pos()
-	saved, savedLabels, savedFinals := maps.Clone(in.refs), in.labels, in.finals
-	in.finals = nil
+	exits := map[int]*cf.Label{} // the body's labels that the block jumps to
+	for k := f.Start; k < f.End; k++ {
+		for _, t := range inline.Targets(&in.b.Insns[k]) {
+			if j := in.b.Index[t]; j < f.Start || j >= f.End {
+				exits[t] = in.label(t)
+			}
+		}
+	}
+	saved, savedLabels, savedFinals, savedCopying := maps.Clone(in.refs), in.labels, in.finals, in.copying
+	in.finals, in.copying = nil, true
 	clear(in.refs)
 	for slot, t := range in.b.Frames[f.Frame].Locals {
 		if t.Tag() == cf.VObject || t.Tag() == cf.VNull {
 			in.refs[slot] = t
 		}
 	}
-	in.labels = map[int]*cf.Label{}
+	in.labels = exits
 	for k := f.Start; k < f.End; k++ {
 		off := in.b.Insns[k].Off
 		fr := in.b.Frames[off]
@@ -1419,7 +1436,7 @@ func (in *inliner) copyFinally(f inline.Finally) {
 			in.insn(k)
 		}
 	}
-	in.refs, in.labels, in.finals = saved, savedLabels, savedFinals
+	in.refs, in.labels, in.finals, in.copying = saved, savedLabels, savedFinals, savedCopying
 	in.gaps.gaps = append(in.gaps.gaps, [2]int{start, c.Pos()})
 }
 
