@@ -3,6 +3,7 @@ package check
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -1122,6 +1123,50 @@ func TestWarningsSupertypeParamNames(t *testing.T) {
 // testdata/delegationhides.kt.
 func TestWarningsDelegationHides(t *testing.T) {
 	checkReference(t, "testdata/delegationhides.kt", Options{Warnings: true})
+}
+
+// TestWarningsDelegationHidesEach checks that, as kotlinc,
+// DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE is reported of each member
+// delegation hides, overloads too.
+func TestWarningsDelegationHidesEach(t *testing.T) {
+	src := `interface Base {
+    fun test() = "Base"
+    fun test2() = "Base"
+    val prop: String get() = "Base"
+}
+interface Base2 : Base {
+    override fun test() = "Base2"
+    override fun test2() = "Base2"
+    override val prop: String get() = "Base2"
+}
+class Impl : Base
+class Two : Base2, Base by Impl()
+class LibList(l: List<Int>) : AbstractList<Int>(), List<Int> by l
+class JavaList(l: MutableList<Int>) : java.util.AbstractList<Int>(), MutableList<Int> by l
+abstract class JavaMap(m: Map<Int, Int>) : AbstractMap<Int, Int>(), Map<Int, Int> by m
+abstract class Relisted : java.util.AbstractList<Int>(), MutableList<Int>
+class Through(l: MutableList<Int>) : Relisted(), MutableList<Int> by l
+`
+	n := map[string]int{}
+	for _, w := range checkWarnings(t, src) {
+		n[w]++
+	}
+	// Two: test, test2, prop. LibList: isEmpty, contains, iterator,
+	// containsAll, indexOf, lastIndexOf, listIterator twice, subList.
+	// JavaList: those and add twice, remove, addAll twice, removeAll,
+	// retainAll, clear, set and removeAt. JavaMap: isEmpty, containsKey,
+	// containsValue, get, size, keys and values. Through: JavaList's but
+	// set and removeAt, of a type parameter's type. As kotlinc 2.5.0.
+	want := map[string]int{
+		"12:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 3,
+		"13:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 9,
+		"14:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 19,
+		"15:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 7,
+		"17:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 17,
+	}
+	if !maps.Equal(n, want) {
+		t.Errorf("warnings %v, want %v", n, want)
+	}
 }
 
 // TestWarningsModifiers checks the warnings of modifiers that have no

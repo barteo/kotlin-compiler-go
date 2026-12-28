@@ -44,9 +44,17 @@ func (c *Checker) funGroupsOf(d *syntax.ClassDecl, jdk, lib bool) [][]*types.Fun
 	var groups [][]*types.FunSym
 	external := map[int]bool{}
 	notJDK := map[int]bool{} // has a member from the class path other than a JDK Java method
+	// name is g's name, in libraries' groups as Kotlin sees it:
+	// CharSequence's charAt is get.
+	name := func(g *types.FunSym) string {
+		if lib && g.Name == "charAt" && g.Owner.Name == charSequence {
+			return "get"
+		}
+		return g.Name
+	}
 	add := func(g *types.FunSym, ext, jdkMember bool) {
 		for i, gr := range groups {
-			if gr[0].Name == g.Name && c.sameParams(this, gr[0], g) {
+			if name(gr[0]) == name(g) && c.sameParams(this, gr[0], g) {
 				if !slices.Contains(gr, g) {
 					groups[i] = append(gr, g)
 				}
@@ -100,7 +108,7 @@ func (c *Checker) funGroupsOf(d *syntax.ClassDecl, jdk, lib bool) [][]*types.Fun
 			continue
 		}
 		// The class's own override of them.
-		if slices.ContainsFunc(cls.Methods[gr[0].Name], func(f *types.FunSym) bool { return !f.Static && c.sameParams(this, f, gr[0]) }) {
+		if slices.ContainsFunc(cls.Methods[name(gr[0])], func(f *types.FunSym) bool { return !f.Static && c.sameParams(this, f, gr[0]) }) {
 			continue
 		}
 		all := gr
@@ -149,9 +157,16 @@ func (c *Checker) funGroupsOf(d *syntax.ClassDecl, jdk, lib bool) [][]*types.Fun
 // Java method, all take the same parameters on the JVM: a Java method
 // that takes an Integer and a Kotlin function that takes an Int, an int,
 // are overloads, not one member, as in K2. With jdk, a built-in collection
-// type's method is a Java method.
+// type's method is a Java method; without, a built-in type's, as
+// Comparable's compareTo, isn't.
 func sameJVMParams(gr []*types.FunSym, jdk bool) bool {
-	if !slices.ContainsFunc(gr, func(g *types.FunSym) bool { return isJavaClass(g.Owner) || jdk && g.Owner.Java != nil }) {
+	java := func(g *types.FunSym) bool {
+		if _, ok := platformMapped[g.Owner.Name]; ok && !jdk {
+			return false
+		}
+		return isJavaClass(g.Owner) || jdk && g.Owner.Java != nil
+	}
+	if !slices.ContainsFunc(gr, java) {
 		return true
 	}
 	params := func(g *types.FunSym) string {
@@ -268,6 +283,7 @@ func (c *Checker) checkInheritedFuns(d *syntax.ClassDecl, mixed bool) map[string
 	for _, gr := range c.libraryFunGroups(d) {
 		c.supertypeParamNameWarnings(d, gr)
 	}
+	c.equalsParamNameWarnings(d)
 	for _, gr := range c.inheritedFunGroups(d, false) {
 		name := gr[0].Name
 		c.supertypeParamNameWarnings(d, gr)

@@ -261,13 +261,6 @@ own tests.
     one by one, without projections, and not of a lambda or a
     reference to an interface; of a platform operand only where its
     type arguments are all stars, as a cast of `Class.forName(name)`.
-  - `PARAMETER_NAME_CHANGED_ON_OVERRIDE`,
-    `DIFFERENT_NAMES_FOR_THE_SAME_PARAMETER_IN_SUPERTYPES` and
-    `DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE` compare parameter names
-    only where they are stable, of the program's and Kotlin libraries'
-    functions and the built-in classes' members (`Any`, `CharSequence`,
-    `Comparable` and the collections), not Java methods, and the last
-    two only of the program's Kotlin members.
   - `REDUNDANT_ELSE_IN_WHEN` only of a `when` over a Boolean, an enum
     or a sealed class, or one exhaustive through an unguarded `is`
     check of a supertype of the subject's type, also over a Java enum
