@@ -591,7 +591,7 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 				star := types.GenericType(cls, slices.Repeat([]types.Arg{{V: types.Star}}, len(cls.TypeParams)))
 				c.errorf(ref.P, "NO_TYPE_ARGUMENTS_ON_RHS", "%s expected for %s; use %s if you don't want to pass type arguments", countArgs(len(cls.TypeParams)), types.ClassType(cls), star)
 			} else if strings.Contains(ref.Name, ".") { // G.I for G<T>.I
-				c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(cls.OuterParams), cls.Outer.DisplayName())
+				c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(outerOwn), cls.Outer.DisplayName())
 			} else if c.aliasCaptures(capturedParams(cls.TypeParams[own+extra:], c.typeParamInScope)) {
 			} else {
 				c.errorf(ref.P, "OUTER_CLASS_ARGUMENTS_REQUIRED", "type arguments of the outer class of %s are needed here: write %s<...>.%s", cls.DisplayName(), cls.Outer.DisplayName(), ref.Name)
