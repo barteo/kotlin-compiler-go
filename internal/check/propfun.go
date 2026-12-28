@@ -288,7 +288,7 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 	}
 	c.inAnon(cls)
 	if sym.Suspend {
-		d.Continuation = c.anonName()
+		d.Continuation = c.anonName(d)
 	}
 	if sym.Composable {
 		defer c.composeFunFlow(d)
@@ -300,7 +300,7 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 		}
 	}()
 	if sym.Suspend && cls == nil && d.Name == "main" && d.Recv == nil && (len(d.Params) == 0 || mainArgs(sym)) {
-		defer func() { d.Entry = c.anonName() }()
+		defer func() { d.Entry = c.anonName(nil) }()
 	}
 	if d.Tailrec {
 		defer c.tailCalls(d)

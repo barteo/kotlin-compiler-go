@@ -274,8 +274,6 @@ own tests.
     `java.lang.Integer::class.java`.
   - `NO_TAIL_CALLS_FOUND` not where a recursive call in tail position
     may be a tail call to `kotlinc`, as one on another receiver.
-  - `UNUSED_EXPRESSION` never of property reads, calls or operators;
-    of an object only by its name, qualified or not.
   - `EXTENSION_SHADOWED_BY_MEMBER` and
     `EXTENSION_FUNCTION_SHADOWED_BY_MEMBER_PROPERTY_WITH_INVOKE` by the
     members of the program's classes and of the class path's Kotlin
@@ -286,7 +284,7 @@ own tests.
   - `REDUNDANT_ELSE_IN_WHEN` only of a `when` over a Boolean, an enum
     or a sealed class, or one exhaustive through an unguarded `is`
     check of a supertype of the subject's type, also over a Java enum
-    or a Java sealed class; not over a type parameter's value.
+    or a Java sealed class.
   - `INCOMPATIBLE_ENUM_COMPARISON` and
     `FORBIDDEN_IDENTITY_EQUALS_WARNING` not where a platform type is
     involved, but for `FORBIDDEN_IDENTITY_EQUALS_WARNING` between two
@@ -298,8 +296,6 @@ own tests.
     parameters whose class bounds are incompatible,
     `fun <T : Number, K : String> eq(a: T, b: K) = a == b`; not where
     one of the bounds is an enum class.
-  - `INCOMPATIBLE_TYPES_WARNING` only of a `when` whose subject is a
-    smart-cast variable.
   - `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` of a typealias's
     constructor call that infers the typealias's type arguments, of a
     class in its type's type arguments, and of a call's inferred type
@@ -328,7 +324,6 @@ own tests.
     upper constraints and its declared bounds give, of a delegated
     property's `getValue`, and of a lambda's last call after a bare
     `return`, with Unit.
-  - `DSL_MARKER_APPLIED_TO_WRONG_TARGET` not on a lambda.
   - `REDUNDANT_EXPLICIT_BACKING_FIELD` not of a field the property
     can't have.
   - `LEAKED_IN_PLACE_LAMBDA` and `WRONG_INVOCATION_KIND` not of a
@@ -337,22 +332,15 @@ own tests.
     that jumps, a lambda that jumps, or a `when` without `else` that
     isn't exhaustive, or in a function that never returns normally but
     by a last `throw` or `TODO()` without using the parameter.
-  - `MULTIPLE_DEFAULTS_INHERITED_FROM_SUPERTYPES_DEPRECATION_WARNING`
-    not of a class that doesn't override the function.
   - `UNNECESSARY_LATEINIT` not where an object expression or a local
     class reads the property, nor of a type parameter's type.
   - `WRONG_NUMBER_OF_TYPE_ARGUMENTS` not of the inner classes of a local
     class that captures a class's type parameters.
-  - `ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING` not of a
-    constructor call.
   - `CONTEXTUAL_OVERLOAD_SHADOWED` not where a platform type or a type
     `kc` couldn't resolve is involved, nor between overloads with more
     than sixteen pairs of context parameters to compare.
-  - `REDUNDANT_ANNOTATION_TARGET` not of an annotation in a bracketed
-    list, as `@param:[A B]`.
   - `INCOMPATIBLE_ANNOTATION_TARGETS` only where Java's `@Target` names
     the entries of `ElementType`, not constants of its own.
-  - `REDUNDANT_MODIFIER_FOR_TARGET` only of an `open interface`.
   - `OPERATOR_RENAMED_ON_IMPORT` of top-level functions and objects'
     members, the program's and the class path's Kotlin ones.
   - `CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING`,
@@ -366,7 +354,6 @@ own tests.
     another package, or a class nested in one, not of a private or
     protected nested class, nor of an `if` or `when` that an expected
     type gives a type.
-  - `JAVA_CLASS_ON_COMPANION` not through an alias of a built-in type.
   - `IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT` not of a
     delegated property.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that
@@ -1056,10 +1043,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`RETURN_TYPE_MISMATCH`), is `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`
   of `Iterable<T>.contains`; `c.contains({1})` is K2's
   (`pcla/specialCallsWithLambdas.kt`).
-- `dynamic`, which only Kotlin/JS has, is `UNSUPPORTED` as in
-  `kotlinc`'s JVM compiler. Of the calls on such a receiver, K2 checks
-  only those of a simple name in an extension on `dynamic`, as `kc`
-  does; `kc` resolves none written on a `dynamic` value, `d.f(x)`.
 - Intersection types (`A & B`) are inferred only for the shared
   supertypes of Kotlin classes and generic Java ones (a Java class's
   non-generic interfaces only when nothing else is shared), smart casts between a class type, `String` or a
@@ -1255,11 +1238,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   when the types a call's variable is constrained by have no captured
   types (star projections) and no type parameters out of scope where
   the call is, and the inferred type isn't an intersection's component.
-- Of the Java collection members K2 gives Kotlin's signatures, `kc` maps
-  `contains`, `remove`, `containsAll`, `removeAll`, `retainAll`,
-  `indexOf`, `lastIndexOf`, and a map's `containsKey`, `containsValue`,
-  `get`, `getOrDefault` and both `remove`s; others keep Java's, though
-  named arguments take Kotlin's parameter names.
 - A type written as a Java class that Kotlin maps to a built-in type,
   by its qualified name or a name an explicit import gives it, as
   `java.lang.Comparable<*>` or `java.util.List<Int>`, is the Java class,
@@ -1368,14 +1346,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   as `kotlinc`'s, but for a function the compiler builds in, such as
   `s::plus` of a `String`, where it takes the interface's instantiated
   types.
-  Where `kc` names an object expression's class differently from
-  `kotlinc` (the objects after a lambda in the same function), a lambda's
-  class can get another name than `kotlinc`'s too. A class or object
-  expression in such a lambda is nested in the lambda's enclosing class,
-  not in the lambda's class, and a lambda in the arguments of an object
-  expression's superclass constructor is created in the object's
-  constructor, not in the function around it, which reflection's
-  enclosing method and class show.
+  A class or object expression in a lambda that is a class of its own is
+  nested in the lambda's enclosing class, not in the lambda's class, and
+  a lambda in the arguments of an object expression's superclass
+  constructor is created in the object's constructor, not in the
+  function around it, which reflection's enclosing method and class
+  show.
 - Where `kc` inlines an inline function from source, a
   `@JvmSerializableLambda` lambda in it gets a class of the caller's, as
   other classes there do, where `kotlinc` uses the function's own. A
@@ -1398,10 +1374,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   mangled method and boxes its result, where `kotlinc`'s calls the
   companion's boxed form. The metadata of a `@JvmSerializableLambda`'s
   class lists its strings in another order than `kotlinc`'s.
-- A property delegated to a reference to an extension property, and a
-  local one delegated to a property reference, whose accessors `kotlinc`
-  makes local functions, keep the delegate in a field; `kotlinc` reads
-  it again each time and returns it from `getX$delegate`. A delegate's
+- A local property delegated to a property reference keeps the
+  reference's object, where `kotlinc` reads the property again each time
+  in accessors it makes local functions (`f$lambda$0`). A delegate's
   receiver that a local class captures is kept in `x$receiver`, where
   `kotlinc` reads the capture. A local delegated property's accessors are
   inlined where used. The program's own inline `getValue` always gets a
@@ -1463,9 +1438,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `T` calls a private synthetic method of the class (`safeAs$0`), where
   `kotlinc` writes the check in place. A suspend member of such an object
   that captures a crossinline lambda is copied from the member, where
-  `kotlinc` copies its `name$$forInline` twin: a cast to `T` that
-  `kotlinc` left out of the member (`f() as? T`, of the lambda's result)
-  isn't checked.
+  `kotlinc` copies its `name$$forInline` twin, so a call whose twin has a
+  cast to `T` that `kotlinc` left out of the member (`f() as? T`, of the
+  lambda's result) is reported as not supported.
 - The `DefaultImpls` method of the program's interface inline member
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.
@@ -1486,28 +1461,20 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   keeps the library's SMAP and gets no `$i$a$` markers.
 - A copy keeps some locals that `kotlinc`'s doesn't, such as the
   arguments of omitted parameters, so state machines save them as well.
-- Synthetic classes are named otherwise: `kotlinc` numbers every lambda
-  of a function, `kc` only those that become classes (with the default
-  `-Xlambdas=indy`, the classes of callable references and of
-  `@JvmSerializableLambda` lambdas, and object expressions: `$f$4` where
-  `kotlinc`'s is `$f$10`), and `kc` copies
-  an inline function's objects and continuations as its own classes
-  (`wrapCause$default$1`, `lookAhead$1`) where `kotlinc` has `$$inlined$`
-  copies.
-- A local class declared in a lambda that is inlined (`run { ... }`) is
-  named after the function or class around the lambda
-  (`K$Local`); `kotlinc` names it after the lambda too (`K$q$1$Local`).
+- `kc` copies an inline function's objects and continuations as its own
+  classes (`wrapCause$default$1`, `lookAhead$1`) where `kotlinc` has
+  `$$inlined$` copies.
 - The types of a local class or an object expression's class that use
   type parameters of the declarations around it, which the class doesn't
   declare, give them other ids than `kotlinc`'s, which numbers them as
   its serializer meets them, member by member. Neither names a type
   parameter a reader can find.
 - An inferred type keeps its typealias as `kotlinc`'s does through
-  calls (generic ones too), constructor calls of aliases, lambdas, `!!`,
-  smart casts, `?:`, `if`, `when` and `try`: `val r = f()` where `f`
-  returns an `Id` is an `Id` in metadata. Through other expressions, as
-  operators' results, `kc` writes the type expanded where `kotlinc` may
-  keep the alias as its abbreviation.
+  calls (generic ones, safe calls and operators' too), constructor calls
+  of aliases, lambdas, callable references, `!!`, smart casts, `?:`,
+  `if`, `when` and `try`: `val r = f()` where `f` returns an `Id` is an
+  `Id` in metadata. Through other expressions `kc` writes the type
+  expanded where `kotlinc` may keep the alias as its abbreviation.
 - The nullable type of a type parameter bounded by another that is
   bounded by a primitive type or by a value class over one, `U?` of
   `<T : Int, U : T>`, is the box in descriptors, as `T?` is. `kotlinc`

@@ -172,6 +172,21 @@ func sameJVMParams(gr []*types.FunSym, jdk bool) bool {
 	return true
 }
 
+// inheritedOverridden returns the members of group gr, which a class
+// inherits, and those they override, as an override of them would have
+// them: c.overridden's.
+func (c *Checker) inheritedOverridden(gr []*types.FunSym) []*types.FunSym {
+	out := slices.Clone(gr)
+	for _, g := range gr {
+		for _, o := range c.overridden(g.Owner, g) {
+			if !slices.Contains(out, o) {
+				out = append(out, o)
+			}
+		}
+	}
+	return out
+}
+
 // renamedJDK reports whether Java method g is a member of another name,
 // or a property, in Kotlin: Collection's size() is the property size, and
 // a function size() of an interface isn't one member with it. As in
@@ -296,6 +311,19 @@ func (c *Checker) checkInheritedFuns(d *syntax.ClassDecl, mixed bool) map[string
 			}
 			if n > 1 {
 				c.errorf(d.P, "MULTIPLE_DEFAULTS_INHERITED_FROM_SUPERTYPES_WHEN_NO_EXPLICIT_OVERRIDE", "more than one inherited member declares a default value for parameter %d of '%s': it must be overridden explicitly", i+1, name)
+				break
+			}
+			// kotlinc counts those of all supertypes, and for those it
+			// misses this way warns of what it will report as the error,
+			// as multipleDefaults does of an override.
+			var bases []*types.FunSym
+			for _, g := range c.inheritedOverridden(gr) {
+				if declaresDefault(g, i) && !slices.Contains(bases, g) {
+					bases = append(bases, g)
+				}
+			}
+			if len(bases) > 1 {
+				c.warnf(d.P, "MULTIPLE_DEFAULTS_INHERITED_FROM_SUPERTYPES_WHEN_NO_EXPLICIT_OVERRIDE_DEPRECATION_WARNING", "more than one inherited member declares a default value for parameter %d of '%s'. As the compiler can not make sure these values agree, this will be prohibited in the future: override it explicitly", i+1, name)
 				break
 			}
 		}

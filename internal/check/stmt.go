@@ -2791,6 +2791,13 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 	c.rewrite(&u.X, c.objectTarget(c.staticTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(u.X))))))
 	n := len(c.errs)
 	t, mutable := c.lvalue(u.X)
+	if m, ok := u.X.(*syntax.Member); ok && isDynamic(m.X.Type()) || isDynamic(t) && !u.Prefix && !isIndex(u.X) {
+		// As K2, whose inc() of a dynamic value's member, and x++ of a
+		// dynamic variable, are Kotlin/JS's alone, though d.r += 1,
+		// d[0]++ and ++x are dynamic calls.
+		c.errorf(syntax.StartPos(u), "UNSUPPORTED", "unsupported [dynamic type]")
+		return types.InvalidType
+	}
 	if t.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "VARIABLE_EXPECTED" {
 		// this++, ++"a", or ++s. of a selector a syntax error left out:
 		// as K2, which still resolves inc() on the value, the receiver

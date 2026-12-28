@@ -143,6 +143,10 @@ type File struct {
 	// continuations, which code generation's names for other lambdas'
 	// classes skip.
 	Named map[string]bool
+	// LocalNames names the classes of the file's lambdas, object
+	// expressions, local classes and continuations as kotlinc does, which
+	// the checker sets before it checks their code: see LocalNamer.
+	LocalNames *LocalNamer
 	// KProps are the KProperty objects of the delegated properties, top
 	// level and local, whose delegates use them, in the facade's
 	// $$delegatedProperties array.

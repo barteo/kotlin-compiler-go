@@ -882,14 +882,14 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		// A suspend lambda is an object of a class of its own, and so is
 		// a reference passed for a suspend function type: results::add
 		// for onEach's action.
-		x.Class = c.anonName()
+		x.Class = c.anonName(x)
 	}
 	if !x.Suspend && !x.Inline && x.Ref == nil && x.SerialClass == "" && c.serializableLambda(x) {
 		// A class of its own, named as an object expression's.
-		x.SerialClass = c.anonName()
+		x.SerialClass = c.anonName(x)
 	}
 	if w.samClass != nil && c.samImpls(w.samClass) && !x.Suspend && !x.Inline && x.Ref == nil && x.SerialClass == "" {
-		x.SerialClass = c.anonName()
+		x.SerialClass = c.anonName(x)
 	}
 	saved := c.state
 	if x.Class != "" {

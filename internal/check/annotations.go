@@ -1900,19 +1900,25 @@ func (c *Checker) repeatedSetparam(d *syntax.PropDecl) {
 
 // dslMarkerTarget warns, as kotlinc does, of annotation a of class cls on
 // site if cls is a DSL marker and site isn't a class, a typealias or a
-// type, where the marker has no effect (DSL_MARKER_APPLIED_TO_WRONG_TARGET).
-// kc leaves alone the annotations of expressions, among which kotlinc
-// warns of a lambda's.
+// type, where the marker has no effect (DSL_MARKER_APPLIED_TO_WRONG_TARGET):
+// of the expressions, only on a lambda, an anonymous function to kotlinc.
 func (c *Checker) dslMarkerTarget(a *syntax.Annotation, cls *types.ClassSym, site annotSite) {
+	lambda := site == lambdaSite
 	switch site.kind {
-	case siteUnchecked, siteClass, siteTypealias, siteType, siteExpr, siteInit:
+	case siteUnchecked, siteClass, siteTypealias, siteType, siteInit:
 		return
+	case siteExpr:
+		if !lambda {
+			return
+		}
 	}
 	if !isDslMarker(cls) && !declaredDslMarker(cls) {
 		return
 	}
 	target := site.name
 	switch {
+	case lambda:
+		target = "anonymous function"
 	case a.Accessor && a.Target == "set", a.Target == "set":
 		target = "setter"
 	case a.Accessor, a.Target == "get":

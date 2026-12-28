@@ -12,10 +12,18 @@ import (
 // FirVarargWithNonTrivialUpperBoundInferredToNothingChecker, whose
 // ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING says the array may
 // fail at run time. It is reported at the type argument, if written, and
-// else at the call's name. kc leaves out constructor calls.
+// else at the call's name. A constructor's type parameters are its
+// class's.
 func (c *Checker) varargNothing(x *syntax.Call) {
 	f := x.Sym
-	if f == nil || x.Ctor != nil || x.Invoke || x.Infix || isArrayFactory(f.Builtin) || len(f.TypeParams) == 0 || x.Vararg.K != types.Class || x.Vararg.A == nil || x.Vararg.A.Len() != 1 {
+	if f == nil {
+		return
+	}
+	tps := f.TypeParams
+	if x.Ctor != nil {
+		tps = x.Ctor.TypeParams
+	}
+	if x.Invoke || x.Infix || isArrayFactory(f.Builtin) || len(tps) == 0 || x.Vararg.K != types.Class || x.Vararg.A == nil || x.Vararg.A.Len() != 1 {
 		return
 	}
 	for _, p := range f.Params {
@@ -28,7 +36,7 @@ func (c *Checker) varargNothing(x *syntax.Call) {
 		}
 		tp := et.Param()
 		i := -1
-		for j, q := range f.TypeParams {
+		for j, q := range tps {
 			if q == tp {
 				i = j
 			}

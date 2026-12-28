@@ -5311,6 +5311,10 @@ func (c *Checker) suspendConverted(a syntax.Expr, pt types.Type) syntax.Expr {
 	call.P = p
 	inner := &syntax.Lambda{Arrow: true}
 	inner.P = p
+	if c.adapters == nil {
+		c.adapters = map[*syntax.Lambda]bool{}
+	}
+	c.adapters[inner] = true
 	for k := 0; k < fn.A.Len()-1; k++ {
 		switch {
 		case k < int(fn.X):

@@ -46,3 +46,9 @@ val string0 = String.javaClass // JAVA_CLASS_ON_COMPANION
 val g0 = G.javaClass // JAVA_CLASS_ON_COMPANION
 @Suppress("JAVA_CLASS_ON_COMPANION")
 val s0 = A.javaClass
+
+// Through a typealias of a built-in type, whose companion it names too.
+typealias JcInt = Int
+typealias JcStr = String
+val jcAliasInt = JcInt.javaClass // JAVA_CLASS_ON_COMPANION
+val jcAliasStr = JcStr.javaClass // JAVA_CLASS_ON_COMPANION

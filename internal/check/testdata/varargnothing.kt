@@ -40,3 +40,8 @@ fun test(s: String?) {
 fun inferred(n: Nothing) {
     f(n) // ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING
 }
+
+// A constructor's type parameters are its class's.
+class VnBox<T>(vararg val xs: T)
+val vnCtor = VnBox<Nothing>() // ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING
+val vnCtorNullable = VnBox<Nothing?>()

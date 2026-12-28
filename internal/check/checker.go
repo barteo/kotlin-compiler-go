@@ -87,6 +87,12 @@ type Checker struct {
 	// code around each; anonCount numbers them, by enclosing function.
 	anon      map[*types.ClassSym]*anonCtx
 	anonCount map[string]int
+	// kotlincNames are the names of each file's LocalNames: see
+	// kotlincNamed.
+	kotlincNames map[*syntax.File]map[string]bool
+	// adapters are the lambdas of suspend conversions, which kotlinc
+	// numbers among the code's (see kotlincName).
+	adapters map[*syntax.Lambda]bool
 	// deferred counts the locals declared without a value, and
 	// localDelegates is set if the file has local delegated properties:
 	// without them, the passes that look for them are skipped.

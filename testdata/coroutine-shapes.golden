@@ -4,28 +4,11 @@
 # Captured vars in coroutines that kc doesn't nest as kotlinc does: the
 # Ref holders are the same, but in the classes of the outer lambdas (see
 # the crossinline lambdas below).
-+ StdlibCoroutinesFlowKt$main$1$7 field $last Lkotlin/jvm/internal/Ref$IntRef; 0x1010
-+ StdlibCoroutinesSyncKt$main$1$workers$1 field $maxRunning Lkotlin/jvm/internal/Ref$IntRef; 0x1010
-+ StdlibCoroutinesSyncKt$main$1$workers$1 field $running Lkotlin/jvm/internal/Ref$IntRef; 0x1010
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 field $maxRunning Lkotlin/jvm/internal/Ref$IntRef; 0x1010
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 field $running Lkotlin/jvm/internal/Ref$IntRef; 0x1010
 
 # Crossinline suspend lambdas that inline functions capture in objects
 # (Flow.map, filter, onEach): kc passes them as SuspendLambda objects to
 # the inline functions' classes, which kotlinc copies with the lambdas
 # inlined into them.
-+ StdlibCoroutinesChannelsKt$main$1$workers$1 debug c=StdlibCoroutinesChannelsKt$main$1$workers$1
-+ StdlibCoroutinesChannelsKt$main$1$workers$1 debug f=stdlibCoroutinesChannels.kt
-+ StdlibCoroutinesChannelsKt$main$1$workers$1 debug i=
-+ StdlibCoroutinesChannelsKt$main$1$workers$1 debug l=41
-+ StdlibCoroutinesChannelsKt$main$1$workers$1 debug m=invokeSuspend
-+ StdlibCoroutinesChannelsKt$main$1$workers$1 debug n=
-+ StdlibCoroutinesChannelsKt$main$1$workers$1 debug s=
-+ StdlibCoroutinesChannelsKt$main$1$workers$1 debug v=2
-+ StdlibCoroutinesChannelsKt$main$1$workers$1 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesChannelsKt$main$1$workers$1 field $id I 0x1010
-+ StdlibCoroutinesChannelsKt$main$1$workers$1 field $results Lkotlinx/coroutines/channels/Channel; 0x1010
-+ StdlibCoroutinesChannelsKt$main$1$workers$1 field label I 0x0
 + StdlibCoroutinesFlowKt$main$1$3 debug c=StdlibCoroutinesFlowKt$main$1$3
 + StdlibCoroutinesFlowKt$main$1$3 debug f=stdlibCoroutinesFlow.kt
 + StdlibCoroutinesFlowKt$main$1$3 debug i=
@@ -48,18 +31,6 @@
 + StdlibCoroutinesFlowKt$main$1$5 extends kotlin/coroutines/jvm/internal/SuspendLambda
 + StdlibCoroutinesFlowKt$main$1$5 field I$0 I 0x1000
 + StdlibCoroutinesFlowKt$main$1$5 field label I 0x0
-+ StdlibCoroutinesFlowKt$main$1$7 debug c=StdlibCoroutinesFlowKt$main$1$7
-+ StdlibCoroutinesFlowKt$main$1$7 debug f=stdlibCoroutinesFlow.kt
-+ StdlibCoroutinesFlowKt$main$1$7 debug i=
-+ StdlibCoroutinesFlowKt$main$1$7 debug l=
-+ StdlibCoroutinesFlowKt$main$1$7 debug m=invokeSuspend
-+ StdlibCoroutinesFlowKt$main$1$7 debug n=
-+ StdlibCoroutinesFlowKt$main$1$7 debug s=
-+ StdlibCoroutinesFlowKt$main$1$7 debug v=2
-+ StdlibCoroutinesFlowKt$main$1$7 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesFlowKt$main$1$7 field I$0 I 0x1000
-+ StdlibCoroutinesFlowKt$main$1$7 field I$1 I 0x1000
-+ StdlibCoroutinesFlowKt$main$1$7 field label I 0x0
 + StdlibCoroutinesFlowKt$main$1$doubled$1 debug c=StdlibCoroutinesFlowKt$main$1$doubled$1
 + StdlibCoroutinesFlowKt$main$1$doubled$1 debug f=stdlibCoroutinesFlow.kt
 + StdlibCoroutinesFlowKt$main$1$doubled$1 debug i=
@@ -94,41 +65,8 @@
 + StdlibCoroutinesFlowKt$main$1$transformed$1 field I$0 I 0x1000
 + StdlibCoroutinesFlowKt$main$1$transformed$1 field L$0 Ljava/lang/Object; 0x1002
 + StdlibCoroutinesFlowKt$main$1$transformed$1 field label I 0x0
-+ StdlibCoroutinesSyncKt$main$1$jobs$1 debug c=StdlibCoroutinesSyncKt$main$1$jobs$1
-+ StdlibCoroutinesSyncKt$main$1$jobs$1 debug f=stdlibCoroutinesSync.kt
-+ StdlibCoroutinesSyncKt$main$1$jobs$1 debug i=
-+ StdlibCoroutinesSyncKt$main$1$jobs$1 debug l=28
-+ StdlibCoroutinesSyncKt$main$1$jobs$1 debug m=invokeSuspend
-+ StdlibCoroutinesSyncKt$main$1$jobs$1 debug n=
-+ StdlibCoroutinesSyncKt$main$1$jobs$1 debug s=
-+ StdlibCoroutinesSyncKt$main$1$jobs$1 debug v=2
-+ StdlibCoroutinesSyncKt$main$1$jobs$1 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesSyncKt$main$1$jobs$1 field $account LAccount; 0x1010
-+ StdlibCoroutinesSyncKt$main$1$jobs$1 field $i I 0x1010
-+ StdlibCoroutinesSyncKt$main$1$jobs$1 field label I 0x0
-+ StdlibCoroutinesSyncKt$main$1$workers$1 debug c=StdlibCoroutinesSyncKt$main$1$workers$1
-+ StdlibCoroutinesSyncKt$main$1$workers$1 debug f=stdlibCoroutinesSync.kt
-+ StdlibCoroutinesSyncKt$main$1$workers$1 debug l=43,46
-+ StdlibCoroutinesSyncKt$main$1$workers$1 debug m=invokeSuspend
-+ StdlibCoroutinesSyncKt$main$1$workers$1 debug v=2
-+ StdlibCoroutinesSyncKt$main$1$workers$1 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesSyncKt$main$1$workers$1 field $sem Lkotlinx/coroutines/sync/Semaphore; 0x1010
-+ StdlibCoroutinesSyncKt$main$1$workers$1 field L$0 Ljava/lang/Object; 0x0
-+ StdlibCoroutinesSyncKt$main$1$workers$1 field label I 0x0
 
 # Classes only kotlinc has, for the same reason.
-- StdlibCoroutinesChannelsKt$main$1$workers$1$1 debug c=StdlibCoroutinesChannelsKt$main$1$workers$1$1
-- StdlibCoroutinesChannelsKt$main$1$workers$1$1 debug f=stdlibCoroutinesChannels.kt
-- StdlibCoroutinesChannelsKt$main$1$workers$1$1 debug i=
-- StdlibCoroutinesChannelsKt$main$1$workers$1$1 debug l=41
-- StdlibCoroutinesChannelsKt$main$1$workers$1$1 debug m=invokeSuspend
-- StdlibCoroutinesChannelsKt$main$1$workers$1$1 debug n=
-- StdlibCoroutinesChannelsKt$main$1$workers$1$1 debug s=
-- StdlibCoroutinesChannelsKt$main$1$workers$1$1 debug v=2
-- StdlibCoroutinesChannelsKt$main$1$workers$1$1 extends kotlin/coroutines/jvm/internal/SuspendLambda
-- StdlibCoroutinesChannelsKt$main$1$workers$1$1 field $id I 0x1010
-- StdlibCoroutinesChannelsKt$main$1$workers$1$1 field $results Lkotlinx/coroutines/channels/Channel; 0x1010
-- StdlibCoroutinesChannelsKt$main$1$workers$1$1 field label I 0x0
 - StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 debug c=StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1
 - StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 debug f=stdlibCoroutinesFlow.kt
 - StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 debug i=0,0,0
@@ -408,32 +346,9 @@
 - StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 field label I 0x0
 - StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 field result Ljava/lang/Object; 0x1000
 - StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 field this$0 LStdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2; 0x1010
-- StdlibCoroutinesSyncKt$main$1$jobs$1$1 debug c=StdlibCoroutinesSyncKt$main$1$jobs$1$1
-- StdlibCoroutinesSyncKt$main$1$jobs$1$1 debug f=stdlibCoroutinesSync.kt
-- StdlibCoroutinesSyncKt$main$1$jobs$1$1 debug i=
-- StdlibCoroutinesSyncKt$main$1$jobs$1$1 debug l=28
-- StdlibCoroutinesSyncKt$main$1$jobs$1$1 debug m=invokeSuspend
-- StdlibCoroutinesSyncKt$main$1$jobs$1$1 debug n=
-- StdlibCoroutinesSyncKt$main$1$jobs$1$1 debug s=
-- StdlibCoroutinesSyncKt$main$1$jobs$1$1 debug v=2
-- StdlibCoroutinesSyncKt$main$1$jobs$1$1 extends kotlin/coroutines/jvm/internal/SuspendLambda
-- StdlibCoroutinesSyncKt$main$1$jobs$1$1 field $account LAccount; 0x1010
-- StdlibCoroutinesSyncKt$main$1$jobs$1$1 field $i I 0x1010
-- StdlibCoroutinesSyncKt$main$1$jobs$1$1 field label I 0x0
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 debug c=StdlibCoroutinesSyncKt$main$1$workers$1$1
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 debug f=stdlibCoroutinesSync.kt
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 debug i=0,1
 - StdlibCoroutinesSyncKt$main$1$workers$1$1 debug l=73,46
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 debug m=invokeSuspend
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 debug n=$this$withPermit$iv,$this$withPermit$iv
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 debug s=L$0,L$0
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 debug v=2
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 extends kotlin/coroutines/jvm/internal/SuspendLambda
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 field $sem Lkotlinx/coroutines/sync/Semaphore; 0x1010
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 field L$0 Ljava/lang/Object; 0x0
 - StdlibCoroutinesSyncKt$main$1$workers$1$1 field L$1 Ljava/lang/Object; 0x0
 - StdlibCoroutinesSyncKt$main$1$workers$1$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSyncKt$main$1$workers$1$1 field label I 0x0
 
 # A var that an inlined lambda uses: kotlinc keeps it in a Ref.
 + StdlibSequencesKt$main$doubling$1 debug s=L$0,I$0,I$3
@@ -473,51 +388,6 @@
 + StdlibCoroutinesFlowKt$main$1 field L$6 Ljava/lang/Object; 0x0
 - StdlibCoroutinesSyncKt$main$1$a$1 field L$0 Ljava/lang/Object; 0x0
 - StdlibCoroutinesSyncKt$main$1$b$1 field L$0 Ljava/lang/Object; 0x0
-+ StdlibCoroutinesSyncKt$main$1$workers$1 debug i=0,1
-+ StdlibCoroutinesSyncKt$main$1$workers$1 debug n=$this$withPermit$iv,$this$withPermit$iv
-+ StdlibCoroutinesSyncKt$main$1$workers$1 debug s=L$0,L$0
-+ StdlibCoroutinesTurbineKt$race$2 debug c=StdlibCoroutinesTurbineKt$race$2
-+ StdlibCoroutinesTurbineKt$race$2 debug f=stdlibCoroutinesTurbine.kt
-+ StdlibCoroutinesTurbineKt$race$2 debug i=
-+ StdlibCoroutinesTurbineKt$race$2 debug l=
-+ StdlibCoroutinesTurbineKt$race$2 debug m=invokeSuspend
-+ StdlibCoroutinesTurbineKt$race$2 debug n=
-+ StdlibCoroutinesTurbineKt$race$2 debug s=
-+ StdlibCoroutinesTurbineKt$race$2 debug v=2
-+ StdlibCoroutinesTurbineKt$race$2 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesTurbineKt$race$2 field I$0 I 0x1000
-+ StdlibCoroutinesTurbineKt$race$2 field label I 0x0
-- StdlibCoroutinesTurbineKt$race$2$1 debug c=StdlibCoroutinesTurbineKt$race$2$1
-- StdlibCoroutinesTurbineKt$race$2$1 debug f=stdlibCoroutinesTurbine.kt
-- StdlibCoroutinesTurbineKt$race$2$1 debug i=
-- StdlibCoroutinesTurbineKt$race$2$1 debug l=
-- StdlibCoroutinesTurbineKt$race$2$1 debug m=invokeSuspend
-- StdlibCoroutinesTurbineKt$race$2$1 debug n=
-- StdlibCoroutinesTurbineKt$race$2$1 debug s=
-- StdlibCoroutinesTurbineKt$race$2$1 debug v=2
-- StdlibCoroutinesTurbineKt$race$2$1 extends kotlin/coroutines/jvm/internal/SuspendLambda
-- StdlibCoroutinesTurbineKt$race$2$1 field I$0 I 0x1000
-- StdlibCoroutinesTurbineKt$race$2$1 field label I 0x0
-- StdlibCoroutinesTurbineKt$race$2$2 debug c=StdlibCoroutinesTurbineKt$race$2$2
-- StdlibCoroutinesTurbineKt$race$2$2 debug f=stdlibCoroutinesTurbine.kt
-- StdlibCoroutinesTurbineKt$race$2$2 debug i=
-- StdlibCoroutinesTurbineKt$race$2$2 debug l=
-- StdlibCoroutinesTurbineKt$race$2$2 debug m=invokeSuspend
-- StdlibCoroutinesTurbineKt$race$2$2 debug n=
-- StdlibCoroutinesTurbineKt$race$2$2 debug s=
-- StdlibCoroutinesTurbineKt$race$2$2 debug v=2
-- StdlibCoroutinesTurbineKt$race$2$2 extends kotlin/coroutines/jvm/internal/SuspendLambda
-- StdlibCoroutinesTurbineKt$race$2$2 field label I 0x0
-+ StdlibCoroutinesTurbineKt$race$3 debug c=StdlibCoroutinesTurbineKt$race$3
-+ StdlibCoroutinesTurbineKt$race$3 debug f=stdlibCoroutinesTurbine.kt
-+ StdlibCoroutinesTurbineKt$race$3 debug i=
-+ StdlibCoroutinesTurbineKt$race$3 debug l=
-+ StdlibCoroutinesTurbineKt$race$3 debug m=invokeSuspend
-+ StdlibCoroutinesTurbineKt$race$3 debug n=
-+ StdlibCoroutinesTurbineKt$race$3 debug s=
-+ StdlibCoroutinesTurbineKt$race$3 debug v=2
-+ StdlibCoroutinesTurbineKt$race$3 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesTurbineKt$race$3 field label I 0x0
 - StdlibSequencesKt$primes$1 field L$2 Ljava/lang/Object; 0x0
 + StdlibSuspendInlineKt$inlineSuspend$1 debug l=42,80,84,45
 - StdlibSuspendInlineKt$inlineSuspend$1 debug l=67,69,73,45
@@ -890,30 +760,6 @@
 # A local suspend function in a suspend lambda (stdlibCoroutinesSuspendRefs.kt's
 # local): kc names its continuation class after the lambda's, main$1$7,
 # kotlinc after the function too, main$1$local$1.
-+ StdlibCoroutinesSuspendRefsKt$main$1$7 debug c=StdlibCoroutinesSuspendRefsKt$main$1
-+ StdlibCoroutinesSuspendRefsKt$main$1$7 debug f=stdlibCoroutinesSuspendRefs.kt
-+ StdlibCoroutinesSuspendRefsKt$main$1$7 debug i=0
-+ StdlibCoroutinesSuspendRefsKt$main$1$7 debug l=87
-+ StdlibCoroutinesSuspendRefsKt$main$1$7 debug m=invokeSuspend$local
-+ StdlibCoroutinesSuspendRefsKt$main$1$7 debug n=x
-+ StdlibCoroutinesSuspendRefsKt$main$1$7 debug s=I$0
-+ StdlibCoroutinesSuspendRefsKt$main$1$7 debug v=2
-+ StdlibCoroutinesSuspendRefsKt$main$1$7 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-+ StdlibCoroutinesSuspendRefsKt$main$1$7 field I$0 I 0x0
-+ StdlibCoroutinesSuspendRefsKt$main$1$7 field label I 0x0
-+ StdlibCoroutinesSuspendRefsKt$main$1$7 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesSuspendRefsKt$main$1$local$1 debug c=StdlibCoroutinesSuspendRefsKt$main$1
-- StdlibCoroutinesSuspendRefsKt$main$1$local$1 debug f=stdlibCoroutinesSuspendRefs.kt
-- StdlibCoroutinesSuspendRefsKt$main$1$local$1 debug i=0
-- StdlibCoroutinesSuspendRefsKt$main$1$local$1 debug l=87
-- StdlibCoroutinesSuspendRefsKt$main$1$local$1 debug m=invokeSuspend$local
-- StdlibCoroutinesSuspendRefsKt$main$1$local$1 debug n=x
-- StdlibCoroutinesSuspendRefsKt$main$1$local$1 debug s=I$0
-- StdlibCoroutinesSuspendRefsKt$main$1$local$1 debug v=2
-- StdlibCoroutinesSuspendRefsKt$main$1$local$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesSuspendRefsKt$main$1$local$1 field I$0 I 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$local$1 field label I 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$local$1 field result Ljava/lang/Object; 0x1000
 
 # References to inline suspend functions (stdlibCoroutinesReferenceIdentity.kt's
 # twice and times): in kc the suspensions in invoke, which is a copy of
@@ -929,3 +775,17 @@
 - StdlibCoroutinesReferenceIdentityKt$main$1$t$1$invoke$1 debug l=128,130
 - StdlibCoroutinesReferenceIdentityKt$main$1$t2$1$invoke$1 debug l=128,130
 - StdlibCoroutinesReferenceIdentityKt$main$1$times$1$invoke$1 debug l=128,129
++ StdlibCoroutinesFlowKt$main$1$8 debug c=StdlibCoroutinesFlowKt$main$1$8
++ StdlibCoroutinesFlowKt$main$1$8 debug f=stdlibCoroutinesFlow.kt
++ StdlibCoroutinesFlowKt$main$1$8 debug i=
++ StdlibCoroutinesFlowKt$main$1$8 debug l=
++ StdlibCoroutinesFlowKt$main$1$8 debug m=invokeSuspend
++ StdlibCoroutinesFlowKt$main$1$8 debug n=
++ StdlibCoroutinesFlowKt$main$1$8 debug s=
++ StdlibCoroutinesFlowKt$main$1$8 debug v=2
++ StdlibCoroutinesFlowKt$main$1$8 extends kotlin/coroutines/jvm/internal/SuspendLambda
++ StdlibCoroutinesFlowKt$main$1$8 field $last Lkotlin/jvm/internal/Ref$IntRef; 0x1010
++ StdlibCoroutinesFlowKt$main$1$8 field I$0 I 0x1000
++ StdlibCoroutinesFlowKt$main$1$8 field I$1 I 0x1000
++ StdlibCoroutinesFlowKt$main$1$8 field label I 0x0
++ StdlibCoroutinesSyncKt$main$1$workers$1$1 debug l=43,46
