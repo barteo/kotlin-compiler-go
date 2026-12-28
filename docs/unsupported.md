@@ -274,13 +274,6 @@ own tests.
     `java.lang.Integer::class.java`.
   - `NO_TAIL_CALLS_FOUND` not where a recursive call in tail position
     may be a tail call to `kotlinc`, as one on another receiver.
-  - `EXTENSION_SHADOWED_BY_MEMBER` and
-    `EXTENSION_FUNCTION_SHADOWED_BY_MEMBER_PROPERTY_WITH_INVOKE` by the
-    members of the program's classes and of the class path's Kotlin
-    classes, not of Java classes, and of built-in types only by the
-    `size` of arrays, collections and maps, the `length` of strings and
-    the operators of numbers and `Char` (`Int.plus`), not their other
-    members.
   - `REDUNDANT_ELSE_IN_WHEN` only of a `when` over a Boolean, an enum
     or a sealed class, or one exhaustive through an unguarded `is`
     check of a supertype of the subject's type, also over a Java enum
