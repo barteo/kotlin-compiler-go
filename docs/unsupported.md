@@ -1271,12 +1271,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   names one of Kotlin's collection types (`MutableList`, `Set`, `Map`
   and the others), the only ones K2's JDK classes (`ArrayList`,
   `HashSet`, `HashMap` and others) purely implement too.
-- A nullable argument for a Java method's `T!` makes `T` nullable,
-  except in an in-projected type argument, where kc's substituted
-  explicit type arguments stand for K2's equality constraints. But the
-  call's expected type wins where it has `T` not null:
-  `val s: Set<String> = java.util.HashSet(setOf(null))` compiles, where
-  K2 reports INITIALIZER_TYPE_MISMATCH.
 - A type written as a Java class that Kotlin maps to a built-in type,
   by its qualified name or a name an explicit import gives it, as
   `java.lang.Comparable<*>` or `java.util.List<Int>`, is the Java class,

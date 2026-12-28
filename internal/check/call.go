@@ -3021,9 +3021,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		if c.argWant == syntax.Expr(x) {
 			trial.argParams++
+		} else if c.typeArgWant != syntax.Expr(x) {
+			trial.wantStrict++
 		}
 		trial.sub(ret, want)
-		trial.typeArgs, trial.argParams, trial.strictArgs = 0, 0, 0
+		trial.typeArgs, trial.argParams, trial.strictArgs, trial.wantStrict = 0, 0, 0, 0
 		if trial.ok {
 			sys = trial
 			if c.argWant == syntax.Expr(x) {
