@@ -311,8 +311,8 @@ own tests.
     upper constraints and its declared bounds give, of a delegated
     property's `getValue`, and of a lambda's last call after a bare
     `return`, with Unit.
-  - `REDUNDANT_EXPLICIT_BACKING_FIELD` not of a field the property
-    can't have.
+  - `REDUNDANT_EXPLICIT_BACKING_FIELD` not of a delegated property's
+    field without a type.
   - `LEAKED_IN_PLACE_LAMBDA` and `WRONG_INVOCATION_KIND` not of a
     parameter used in a callable reference, a safe call or a context
     argument, nor the invocation kind where its calls are in a loop
@@ -326,8 +326,6 @@ own tests.
     than sixteen pairs of context parameters to compare.
   - `INCOMPATIBLE_ANNOTATION_TARGETS` only where Java's `@Target` names
     the entries of `ElementType`, not constants of its own.
-  - `OPERATOR_RENAMED_ON_IMPORT` of top-level functions and objects'
-    members, the program's and the class path's Kotlin ones.
   - `CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING`,
     `CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING` and
     `CANNOT_INFER_VISIBILITY_WARNING` only of an inherited var's setter.

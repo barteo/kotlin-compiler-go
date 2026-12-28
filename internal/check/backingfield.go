@@ -140,7 +140,15 @@ func (c *Checker) backingFieldType(d *syntax.PropDecl, owner *types.ClassSym) {
 // its type.
 func (c *Checker) disallowedFieldType(d *syntax.PropDecl, owner *types.ClassSym) {
 	bf, sym := d.BackingField, d.Sym
-	if d.Type == nil || d.Field != nil || d.Recv != nil || sym.Type.K == types.Invalid {
+	if d.Type == nil || sym.Type.K == types.Invalid {
+		return
+	}
+	if d.Field != nil || d.Recv != nil {
+		// A delegated or an extension property's, still judged
+		// redundant by the type written, as K2 does.
+		if bf.Type != nil {
+			bf.Redundant = c.sameFieldType(c.resolveTypeQuiet(bf.Type), sym.Type)
+		}
 		return
 	}
 	var ft types.Type
@@ -155,6 +163,7 @@ func (c *Checker) disallowedFieldType(d *syntax.PropDecl, owner *types.ClassSym)
 		return
 	}
 	c.fieldNarrows(ft, sym.Type, d.P)
+	bf.Redundant = c.sameFieldType(ft, sym.Type)
 	if ft.K != types.Invalid && ft != sym.Type {
 		// The accessors' field is of the type written, as kotlinc's:
 		// get() = field.length for lateinit field: String.
@@ -199,7 +208,8 @@ func (c *Checker) redundantBackingFields() {
 		for _, d := range ds {
 			switch d := d.(type) {
 			case *syntax.PropDecl:
-				if bf := d.BackingField; bf != nil && bf.Allowed && bf.Redundant {
+				// Of a field the property can't have too, as K2's.
+				if bf := d.BackingField; bf != nil && (bf.Redundant || !bf.Allowed && c.redundantInit(d)) {
 					c.warnf(bf.P, "REDUNDANT_EXPLICIT_BACKING_FIELD", "explicit backing field declaration is unnecessary if it has the same type as the property")
 				}
 			case *syntax.ClassDecl:
@@ -210,6 +220,17 @@ func (c *Checker) redundantBackingFields() {
 		}
 	}
 	visit(c.file.Decls)
+}
+
+// redundantInit reports whether the backing field of property d, which
+// it can't have, is of the property's type by its initializer, checked
+// as the property's.
+func (c *Checker) redundantInit(d *syntax.PropDecl) bool {
+	bf := d.BackingField
+	if bf.Type != nil || bf.Init == nil || d.Init != bf.Init || d.Type == nil || d.Field != nil || d.Sym == nil {
+		return false
+	}
+	return c.sameFieldType(bf.Init.Type(), d.Sym.Type)
 }
 
 // inferBackingField checks the initializer of property d's backing field,
