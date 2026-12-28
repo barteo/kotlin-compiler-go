@@ -1460,9 +1460,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `T` calls a private synthetic method of the class (`safeAs$0`), where
   `kotlinc` writes the check in place. A suspend member of such an object
   that captures a crossinline lambda is copied from the member, where
-  `kotlinc` copies its `name$$forInline` twin: a cast to `T` that
-  `kotlinc` left out of the member (`f() as? T`, of the lambda's result)
-  isn't checked.
+  `kotlinc` copies its `name$$forInline` twin, so a call whose twin has a
+  cast to `T` that `kotlinc` left out of the member (`f() as? T`, of the
+  lambda's result) is reported as not supported.
 - The `DefaultImpls` method of the program's interface inline member
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.

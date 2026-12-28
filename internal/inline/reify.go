@@ -214,6 +214,8 @@ func readTemplate(name string, data []byte) (*Template, []nestedRef, error) {
 		}
 	}
 	var nested []nestedRef
+	// marks counts the reified operations of each method, by kind.
+	marks := map[*cf.Method]map[int]int{}
 	for _, m := range order {
 		insns, err := m.Decode()
 		if err != nil {
@@ -253,6 +255,10 @@ func readTemplate(name string, data []byte) (*Template, []nestedRef, error) {
 				return nil, nil, fail("class %s marks a reified operation kc doesn't read", name)
 			}
 			kind, op := constInt(&insns[i-2]), insns[i+1]
+			if marks[m] == nil {
+				marks[m] = map[int]int{}
+			}
+			marks[m][kind]++
 			var catches []int
 			if kind == Catch && op.Op == cf.ASTORE {
 				// The handlers that start at the marker.
@@ -273,6 +279,25 @@ func readTemplate(name string, data []byte) (*Template, []nestedRef, error) {
 				param: trimNullable(insns[i-1].Str), nullable: strings.HasSuffix(insns[i-1].Str, "?"),
 				nameAt: m.CodeOff + insns[i-1].Off + 1, ldc: op.Op == cf.LDC, catches: catches,
 			})
+		}
+	}
+	// A copy copies a suspend member m, not its m$$forInline twin, which
+	// kotlinc's inliner copies with the lambda inlined: a reified
+	// operation kotlinc left out of m, as an as? T of the lambda's result,
+	// would be lost.
+	for _, twin := range methods {
+		member, ok := strings.CutSuffix(twin.Name, "$$forInline")
+		if !ok {
+			continue
+		}
+		j := slices.IndexFunc(methods, func(f *cf.Method) bool { return f.Name == member && f.Desc == twin.Desc })
+		if j < 0 {
+			continue
+		}
+		for kind, n := range marks[twin] {
+			if marks[methods[j]][kind] < n {
+				return nil, nil, fail("class %s's suspend method %s has a reified operation only in %s, which kc doesn't copy", name, member, twin.Name)
+			}
 		}
 	}
 	return t, nested, nil
