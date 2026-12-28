@@ -1322,14 +1322,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   function type, where the inner class is raw. Through a function type,
   `Unit` or `Pair`, `kotlinc` 2.5.0 fails to resolve such an inner class
   ("cannot access class ' kotlin.Unit'"), which `kc` resolves.
-- A value of an error type has members without errors where K2
-  reports some of them unresolved: an element of an array of such a
-  type, or a property whose delegate has no `getValue`. (The members
-  of such a value smart-cast to non-null, of a variable whose written
-  type doesn't resolve or names only classes deprecated with level
-  `HIDDEN`, several of them, of a cast to such a type, or of an inner
-  class constructed without an outer instance, are reported, but not
-  `Any`'s.)
 - The calls in a contract's lambda (`contract { callsInPlace(f) }`)
   are read as its description: only a statement that doesn't describe
   an effect, `ERROR_IN_CONTRACT_DESCRIPTION`, is resolved as code too,
