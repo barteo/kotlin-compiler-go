@@ -643,8 +643,7 @@ own tests.
   markers of what it expands to are required of its uses.
 - A class of the program with the name of a class of the class path
   takes its place in the class path's signatures and supertypes, as in
-  K2. A class of the program's Java sources doesn't: the class path's
-  signatures still name the class path's class of its name.
+  K2.
 - A captured `var` is smart cast as in K2: not where a lambda or local
   function that may run later assigns it, nor where the outermost lambda
   entered since its declaration holds an assignment that isn't checked
@@ -672,9 +671,8 @@ own tests.
 - Two classes of one name on the class path, from different modules,
   are one class, the first, as in K2. A type in the other module's class
   files with another number of type arguments is a type of neither, so
-  `A<Int>` isn't the first module's `A`. kc reads those type arguments only
-  from Kotlin metadata, not from Java generic signatures: a Java class's
-  method that names the other class keeps the first class.
+  `A<Int>` isn't the first module's `A`; a Java class's method that names
+  the other class keeps the first class, as in K2.
 - Java modules (JPMS) are as `kotlinc`'s command line sets them up: a
   `module-info.java` among the Java sources (given as a file, or at the
   root of an `-Xjava-source-roots` directory) makes the compile a named
