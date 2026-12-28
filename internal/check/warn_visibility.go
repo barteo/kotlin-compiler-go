@@ -13,8 +13,9 @@ import (
 // or one that a private or local class it is in hides, or public on a
 // local variable, where it is an error. It is reported
 // where that is certain: not on an override of a member whose visibility
-// is itself inherited, on an override var whose modifier may widen a
-// setter it inherits, or on an override property's accessors.
+// is itself inherited, nor on an override var whose modifier may widen a
+// setter it inherits. An override's setter has the visibility of the
+// setters it overrides.
 
 // visibilityKeywords are the visibility modifiers by keyword.
 var visibilityKeywords = map[string]syntax.Visibility{
@@ -137,17 +138,36 @@ func (c *Checker) redundantVisibility(d syntax.Decl, owner *syntax.ClassDecl) {
 		}
 		if d.Override {
 			// Without a modifier, it has the visibility of the
-			// properties it overrides; its accessors aren't judged.
+			// properties it overrides.
 			if owner == nil || owner.Sym == nil || d.Recv != nil {
 				return
 			}
-			if v, ok := c.overriddenPropVisibility(owner.Sym, d.Sym); ok {
-				if _, set := writtenSetterVisibility(d); d.Sym.Mutable && !set && !c.overriddenSettersAre(owner.Sym, d.Sym, v) {
-					// Its modifier is its setter's too, which it may
-					// widen: public over a protected set.
-					return
-				}
+			v, ok := c.overriddenPropVisibility(owner.Sym, d.Sym)
+			if !ok {
+				return
+			}
+			// Its modifier is its setter's too, which it may widen:
+			// public over a protected set.
+			if _, set := writtenSetterVisibility(d); !d.Sym.Mutable || set || c.overriddenSettersAre(owner.Sym, d.Sym, v) {
 				c.visibilityWarning(d.Written, v, owner)
+			}
+			// Its getter has its visibility; its setter, that of the
+			// setters it overrides, or, over vals, theirs.
+			pv := v
+			if _, w, ok := writtenVisibility(d.Written); ok {
+				pv = w
+			}
+			sv, setOK, overVar := c.overriddenSetterVisibility(owner.Sym, d.Sym, 0)
+			if !overVar {
+				sv, setOK = v, true
+			}
+			for i, mods := range d.AccessorMods {
+				switch {
+				case i >= len(d.AccessorSets) || !d.AccessorSets[i]:
+					c.visibilityWarning(mods, pv, owner)
+				case setOK:
+					c.visibilityWarning(mods, sv, owner)
+				}
 			}
 			return
 		}
@@ -266,9 +286,19 @@ func (c *Checker) overriddenPropVisibility(cls *types.ClassSym, p *types.VarSym)
 
 // overriddenSettersAre reports whether the setters of the properties
 // that mutable property p of class cls overrides all have visibility v,
-// which a setter without a modifier of its own inherits.
+// which a setter without a modifier of its own inherits; vacuously if
+// they are all vals.
 func (c *Checker) overriddenSettersAre(cls *types.ClassSym, p *types.VarSym, v syntax.Visibility) bool {
+	sv, ok, any := c.overriddenSetterVisibility(cls, p, 0)
+	return !any || ok && sv == v
+}
+
+// overriddenSetterVisibility returns the visibility of the setters of the
+// properties that property p of class cls overrides, the nearest ones,
+// if they all have the same: ok. any is set if one of them is a var.
+func (c *Checker) overriddenSetterVisibility(cls *types.ClassSym, p *types.VarSym, depth int) (v syntax.Visibility, ok, any bool) {
 	over := c.overriddenProps(cls, p)
+	ok = true
 	for _, o := range over {
 		if !o.mutable || slices.ContainsFunc(over, func(n superProp) bool { return n.owner != o.owner && n.owner.IsSubclassOf(o.owner) }) {
 			// Overridden itself by another: only the nearest count.
@@ -279,24 +309,29 @@ func (c *Checker) overriddenSettersAre(cls *types.ClassSym, p *types.VarSym, v s
 			// Unless its setter has a modifier, as public set, its
 			// visibility is that of a setter it overrides.
 			q := c.memberProp(o.owner, p.Name)
-			if q == nil {
-				return false
+			if q == nil || depth > 16 {
+				return 0, false, true
 			}
-			d, ok := q.Decl.(*syntax.PropDecl)
-			if !ok {
-				return false
+			d, isDecl := q.Decl.(*syntax.PropDecl)
+			if !isDecl {
+				return 0, false, true
 			}
-			w, set := writtenSetterVisibility(d)
-			if !set {
-				return false
+			if w, set := writtenSetterVisibility(d); set {
+				sv = w
+			} else {
+				w, wok, wany := c.overriddenSetterVisibility(o.owner, q, depth+1)
+				if !wok || !wany {
+					return 0, false, true
+				}
+				sv = w
 			}
-			sv = w
 		}
-		if sv != v {
-			return false
+		if any && sv != v {
+			ok = false
 		}
+		v, any = sv, true
 	}
-	return true
+	return v, ok && any, any
 }
 
 // writtenSetterVisibility returns the visibility modifier written on the
@@ -317,13 +352,17 @@ func writtenSetterVisibility(d *syntax.PropDecl) (syntax.Visibility, bool) {
 // false if one of them inherits its own, or isn't Kotlin's or Java's
 // plain visibility.
 func (c *Checker) overriddenVisibility(cls *types.ClassSym, f *types.FunSym) (syntax.Visibility, bool) {
+	return c.overriddenVisibilityAt(cls, f, 0)
+}
+
+func (c *Checker) overriddenVisibilityAt(cls *types.ClassSym, f *types.FunSym, depth int) (syntax.Visibility, bool) {
 	over := c.overridden(cls, f)
-	if len(over) == 0 {
+	if len(over) == 0 || depth > 16 {
 		return 0, false
 	}
 	v := syntax.Private
 	for _, o := range over {
-		if o.PackagePrivate || inheritsVisibility(o.Decl) {
+		if o.PackagePrivate {
 			return 0, false
 		}
 		if o.Protected && o.Owner != nil && isJavaClass(o.Owner) {
@@ -332,6 +371,18 @@ func (c *Checker) overriddenVisibility(cls *types.ClassSym, f *types.FunSym) (sy
 			return 0, false
 		}
 		ov := memberVisibility(o)
+		if inheritsVisibility(o.Decl) {
+			// Without a modifier, it has the visibility of the members
+			// it overrides in turn.
+			if o.Owner == nil {
+				return 0, false
+			}
+			w, ok := c.overriddenVisibilityAt(o.Owner, o, depth+1)
+			if !ok {
+				return 0, false
+			}
+			ov = w
+		}
 		d, ok := compareVisibility(ov, v)
 		if !ok {
 			return 0, false

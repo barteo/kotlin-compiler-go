@@ -437,9 +437,11 @@ fun cbv10(b: Boolean) { lateinit var s: String; if (b) s = ""; if (b) use(s) } /
 fun cbv11(b: Boolean) { lateinit var s: String; s = ""; use(s); s = "x"; use(s) }
 fun cbv12(b: Boolean) { var a: Int; a = if (b) 1 else 2; use(a) } // CAN_BE_VAL_DELAYED_INITIALIZATION
 fun cbv13(b: Boolean) { var a: Int; for (i in 0..1) { if (b) { a = 1; use(a); break } } } // CAN_BE_VAL_DELAYED_INITIALIZATION
-// kotlinc's CAN_BE_VAL_DELAYED_INITIALIZATION of a do-while (false)'s, a
-// loop it knows runs once, isn't reported.
-fun cbv14(b: Boolean) { var a: Int; do { a = 1 } while (false); use(a) }
+// A do-while (false) runs once.
+fun cbv14(b: Boolean) { var a: Int; do { a = 1 } while (false); use(a) } // CAN_BE_VAL_DELAYED_INITIALIZATION
+fun cbv14b(b: Boolean) { var a: Int; do { if (b) { a = 1; continue }; a = 2 } while (false); use(a) } // CAN_BE_VAL_DELAYED_INITIALIZATION
+fun cbv14c(b: Boolean) { var a: Int; do { a = 1; if (b) break; a = 2 } while (false); use(a) }
+fun cbv14d(b: Boolean) { var a: Int; do { a = 1 } while (b); use(a) }
 fun cbv15(b: Boolean) { var a: Int; val f = { a = 1 }; f() } // ASSIGNED_VALUE_IS_NEVER_READ VARIABLE_NEVER_READ
 fun cbv16(b: Boolean) { var a: Int; fun g() { a = 1 }; g() } // ASSIGNED_VALUE_IS_NEVER_READ VARIABLE_NEVER_READ
 fun cbv17(b: Boolean) { var a: Int; if (b) a = 1; use(1) } // ASSIGNED_VALUE_IS_NEVER_READ CAN_BE_VAL_DELAYED_INITIALIZATION VARIABLE_NEVER_READ

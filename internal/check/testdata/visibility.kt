@@ -145,3 +145,90 @@ class ProtectedJava : java.util.AbstractList<String>() {
     override fun get(index: Int): String = ""
     protected override fun removeRange(fromIndex: Int, toIndex: Int) {}
 }
+
+// An override's accessors: its getter has its visibility, its setter
+// that of the setters it overrides.
+abstract class AccBase {
+    open var w: Int = 0
+        protected set
+    protected open var x: Int = 0
+    open val y: Int get() = 1
+    open var z: Int = 0
+    internal open var q: Int = 0
+    open val v: Int get() = 1
+    protected open val pv: Int get() = 1
+    open var r: Int = 0
+        internal set
+}
+class Acc1 : AccBase() {
+    override var w: Int = 0
+        public set
+    override var x: Int = 0
+        protected set // REDUNDANT_VISIBILITY_MODIFIER
+    override val y: Int public get() = 2 // REDUNDANT_VISIBILITY_MODIFIER
+    override var z: Int = 0
+        public set // REDUNDANT_VISIBILITY_MODIFIER
+    override var v: Int = 0
+        public set // REDUNDANT_VISIBILITY_MODIFIER
+}
+class Acc2 : AccBase() {
+    override var w: Int = 0
+        protected set // REDUNDANT_VISIBILITY_MODIFIER
+    public override var q: Int = 0
+        internal set // REDUNDANT_VISIBILITY_MODIFIER
+    public override var pv: Int = 0
+        protected set // REDUNDANT_VISIBILITY_MODIFIER
+}
+abstract class AccMiddle : AccBase() {
+    abstract override var q: Int
+}
+class Acc3 : AccMiddle() {
+    override var q: Int = 0
+        internal set // REDUNDANT_VISIBILITY_MODIFIER
+}
+class AccOuter {
+    private class Hidden : AccBase() {
+        override var r: Int = 0
+            public set // REDUNDANT_VISIBILITY_MODIFIER
+    }
+}
+
+// An override without a modifier has the visibility of the members it
+// overrides, in turn.
+abstract class Chain0 {
+    protected open fun f() {}
+    internal open fun g() {}
+    open fun h() {}
+    protected open val p: Int get() = 1
+    open var w: Int = 0
+        protected set
+}
+open class Chain1 : Chain0() {
+    override fun f() {}
+    override fun g() {}
+    override fun h() {}
+    override val p: Int get() = 2
+    override var w: Int = 0
+}
+class Chain2 : Chain1() {
+    protected override fun f() {} // REDUNDANT_VISIBILITY_MODIFIER
+    internal override fun g() {} // REDUNDANT_VISIBILITY_MODIFIER
+    public override fun h() {} // REDUNDANT_VISIBILITY_MODIFIER
+    protected override val p: Int get() = 3 // REDUNDANT_VISIBILITY_MODIFIER
+    override var w: Int = 0
+        protected set // REDUNDANT_VISIBILITY_MODIFIER
+}
+open class Chain3 : Chain1()
+class Chain4 : Chain3() {
+    protected override fun f() {} // REDUNDANT_VISIBILITY_MODIFIER
+    public override var w: Int = 0
+}
+interface ChainI { fun i(); var q: Int }
+abstract class ChainJ : ChainI { abstract override fun i() }
+open class ChainK : ChainJ() { public override fun i() {}; override var q: Int = 0 } // REDUNDANT_VISIBILITY_MODIFIER
+class ChainL : ChainK() { public override var q: Int = 0 } // REDUNDANT_VISIBILITY_MODIFIER
+open class ChainM : Chain0() {
+    override var w: Int = 0
+        public set
+}
+class ChainN : ChainM() { public override var w: Int = 0 } // REDUNDANT_VISIBILITY_MODIFIER

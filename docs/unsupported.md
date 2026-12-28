@@ -336,15 +336,7 @@ own tests.
     that statement, left to right, then after it, and to the lambda's
     start again unless a contract says it runs at most once, but not
     from a loop's condition nor past a `return@label` to the lambda
-    after the write; `UNUSED_ANONYMOUS_PARAMETER` not
-    of a parameter whose name the lambda's body uses for another
-    variable; `REDUNDANT_VISIBILITY_MODIFIER` not on an override
-    `var` whose modifier may widen a setter it inherits, an override
-    property's accessors, nor on an override of a member that inherits
-    its visibility; `USELESS_CALL_ON_NOT_NULL` not of a callable
-    reference; and `CAN_BE_VAL_DELAYED_INITIALIZATION` and
-    `CAN_BE_VAL_LATEINIT` not of a `var` assigned in a loop that runs
-    once, `do { … } while (false)`.
+    after the write.
 
 - Language features still experimental in Kotlin 2.5 (no
   `sinceVersion` in kotlinc's `LanguageFeature`), which `kotlinc` 2.5

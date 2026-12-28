@@ -127,6 +127,9 @@ func (c *Checker) localWarnings() {
 			}
 			if n.Ref != nil {
 				c.javaClassRef(n)
+				if c.u.extraWarnings {
+					c.uselessRefOnNotNull(n)
+				}
 				syntax.Inspect(n.Body, func(m any) bool {
 					if x, ok := m.(*syntax.Call); ok {
 						refCalls[x] = true

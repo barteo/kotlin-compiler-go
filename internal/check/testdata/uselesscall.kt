@@ -30,3 +30,20 @@ fun test(q: Sequence<Int>, a: Array<String>, m: Map<String, Int>, cs: CharSequen
 
 fun <T : Any> g(t: List<T>) = t.orEmpty() // USELESS_CALL_ON_NOT_NULL
 fun <T> h(t: T) where T : CharSequence? = t.isNullOrEmpty()
+
+// Callable references: of a value that isn't null, and of a type, which
+// kotlinc never takes for a nullable one.
+fun refs(s: String, l: List<Int>, n: String?, seq: Sequence<Int>) {
+    val a = s::orEmpty // USELESS_CALL_ON_NOT_NULL
+    val b = s::isNullOrEmpty // USELESS_CALL_ON_NOT_NULL
+    val c = l::orEmpty // USELESS_CALL_ON_NOT_NULL
+    val d = String::orEmpty // USELESS_CALL_ON_NOT_NULL
+    val e = String?::orEmpty // USELESS_CALL_ON_NOT_NULL
+    val f = n::orEmpty
+    val g = n!!::isNullOrBlank // USELESS_CALL_ON_NOT_NULL
+    val h = seq::orEmpty // USELESS_CALL_ON_NOT_NULL
+    val i = l::isNullOrEmpty
+    println(listOf(a, b, c, d, e, f, g, h, i))
+    println(listOf("a").map(String::orEmpty)) // USELESS_CALL_ON_NOT_NULL
+}
+fun String.selfRef() = this::orEmpty // USELESS_CALL_ON_NOT_NULL
