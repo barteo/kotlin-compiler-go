@@ -2614,9 +2614,17 @@ func (s *system) flexArgWins(tv *tvar, val types.Type, lowers, uppers []types.Ty
 			return val
 		}
 	}
+	// A constructor's class type parameter's, of a constructor called as
+	// an argument, takes a bound that isn't platform: not a generic
+	// method's own (mappingWithWrongNullability.kt).
+	origin := tv.v
+	if origin.Origin != nil {
+		origin = origin.Origin
+	}
+	_, ctorParam := origin.Owner.(*types.ClassSym)
 	if !slices.ContainsFunc(tv.argUp, func(u types.Type) bool {
 		u = s.apply(u)
-		return !u.HasVars() && s.c.subtype(val.NonNull(), u.Flex())
+		return (u.P || ctorParam) && !u.HasVars() && s.c.subtype(val.NonNull(), u.Flex())
 	}) {
 		return val
 	}
