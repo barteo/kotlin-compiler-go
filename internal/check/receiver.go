@@ -1739,6 +1739,11 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 		}
 		if d != nil && d.Field != nil && d.Field.Sym != nil && d.Field.Sym.InProgress {
 			// So is its delegate: val enabled by lazy { checker.enabled() }.
+			// From elsewhere, as fun f() = 42.f() for val f by lazy { f() },
+			// the order matters too.
+			if d.Type == nil && c.inferring != any(p) && c.inferring != any(d.Field.Sym) {
+				c.orderDependent = p
+			}
 			return types.InvalidType, false
 		}
 		ensureVar(p)
@@ -1787,6 +1792,23 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 		return v.Type, v.Type.Flex().IsExtFunc() // a top-level one: clikt's conversion
 	}
 	return types.InvalidType, false
+}
+
+// memberExtFor reports whether class cls has a member extension function
+// that x.f(), fn, may call, which K2 takes before the invoke of a property
+// f of cls: its receiver's type takes x's, or x's isn't known yet.
+func (c *Checker) memberExtFor(cls *types.ClassSym, fn *syntax.Member) bool {
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		for _, f := range s.ExtMethods[fn.Name] {
+			ensureFun(f)
+			if t := fn.X.Type(); t.K == types.Invalid || f.Recv.K == types.Invalid || f.Recv.HasParams() || c.subtype(t, f.Recv) {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // extRefLocal reports whether name is a local val holding an unbound

@@ -331,8 +331,6 @@ own tests.
   - `CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING`,
     `CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING` and
     `CANNOT_INFER_VISIBILITY_WARNING` only of an inherited var's setter.
-  - `IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT` not of a
-    delegated property.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that
     always jumps, in the right operand of `true ||` and `false &&` and
     in the body of `while (false)`, not after a loop whose only `break`
