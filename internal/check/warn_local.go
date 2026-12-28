@@ -48,7 +48,7 @@ func (c *Checker) localWarnings() {
 	c.uselessPropArgWarnings()
 	c.noteWarnProps(c.file.Decls)
 	c.javaNullDeclWarnings(c.file.Decls)
-	walkCode(c.file.Decls, func(n any) bool {
+	walkCodeIn(c.file.Decls, func(n any, in *syntax.ClassDecl) bool {
 		c.unusedNode(u, n)
 		c.divisionWarning(n)
 		if !c.u.features.On(langfeat.ErrorAboutDataClassCopyVisibilityChange) {
@@ -162,7 +162,7 @@ func (c *Checker) localWarnings() {
 			if !refCalls[n] {
 				c.trimMarginWarning(n)
 				c.conversionWarning(n)
-				c.inferredInvisibleCall(n)
+				c.inferredInvisibleCall(n, in)
 				if c.u.extraWarnings {
 					c.uselessCallOnNotNull(n)
 				}
@@ -190,9 +190,9 @@ func (c *Checker) localWarnings() {
 			c.redundantElseWarning(n)
 			c.duplicateWhenConditions(n)
 			c.whenEnumWarnings(n)
-			c.inferredInvisibleBranches(n)
+			c.inferredInvisibleBranches(n, in)
 		case *syntax.If:
-			c.inferredInvisibleBranches(n)
+			c.inferredInvisibleBranches(n, in)
 		case *syntax.Block:
 			c.sameLineAnnotations(n)
 		case *syntax.StringLit:

@@ -268,8 +268,6 @@ own tests.
     functions and the built-in classes' members (`Any`, `CharSequence`,
     `Comparable` and the collections), not Java methods, and the last
     two only of the program's Kotlin members.
-  - `NO_TAIL_CALLS_FOUND` not where a recursive call in tail position
-    may be a tail call to `kotlinc`, as one on another receiver.
   - `REDUNDANT_ELSE_IN_WHEN` only of a `when` over a Boolean, an enum
     or a sealed class, or one exhaustive through an unguarded `is`
     check of a supertype of the subject's type, also over a Java enum
@@ -333,14 +331,6 @@ own tests.
   - `CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING`,
     `CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING` and
     `CANNOT_INFER_VISIBILITY_WARNING` only of an inherited var's setter.
-  - `INFERRED_INVISIBLE_RETURN_TYPE_WARNING`,
-    `INFERRED_INVISIBLE_WHEN_TYPE_WARNING`,
-    `INFERRED_INVISIBLE_REIFIED_TYPE_ARGUMENT_WARNING` and
-    `INFERRED_INVISIBLE_VARARG_TYPE_ARGUMENT_WARNING` only of a private
-    top-level class of another file or a package-private Java class of
-    another package, or a class nested in one, not of a private or
-    protected nested class, nor of an `if` or `when` that an expected
-    type gives a type.
   - `IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT` not of a
     delegated property.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that

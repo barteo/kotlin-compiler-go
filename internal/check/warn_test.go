@@ -1790,3 +1790,10 @@ func TestWarningsValueBased(t *testing.T) {
 func TestWarningsPlatformClass(t *testing.T) {
 	checkReferenceFiles(t, Options{Warnings: true}, "testdata/platformclass/aliases.kt", "testdata/platformclass/main.kt")
 }
+
+// TestWarningsInferredInvisibleNested checks the warnings of inferred
+// types that name a private or protected nested class against kotlinc's
+// of testdata/inferredvis/nested.kt.
+func TestWarningsInferredInvisibleNested(t *testing.T) {
+	checkReference(t, "testdata/inferredvis/nested.kt", Options{Warnings: true})
+}
