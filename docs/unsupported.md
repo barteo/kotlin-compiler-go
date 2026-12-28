@@ -321,8 +321,6 @@ own tests.
     that jumps, a lambda that jumps, or a `when` without `else` that
     isn't exhaustive, or in a function that never returns normally but
     by a last `throw` or `TODO()` without using the parameter.
-  - `UNNECESSARY_LATEINIT` not where an object expression or a local
-    class reads the property, nor of a type parameter's type.
   - `WRONG_NUMBER_OF_TYPE_ARGUMENTS` not of the inner classes of a local
     class that captures a class's type parameters.
   - `CONTEXTUAL_OVERLOAD_SHADOWED` not where a platform type or a type
