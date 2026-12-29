@@ -534,9 +534,13 @@ func (c *Checker) callInClass(x *syntax.Call, fn *syntax.Ident, name string, wan
 	if obj := c.objectExtension(name, x); obj != nil {
 		// An extension of an object in scope, the companion of a
 		// superclass too: foo() is A.Companion.foo(), for a
-		// fun A.Companion.foo().
+		// fun A.Companion.foo(). One that the arguments don't fit gives
+		// way to a top-level function: runCatching(f) of an f: () -> T is
+		// not Companion.runCatching(f), whose f has a receiver.
 		retarget(x, implicitObject(obj, fn.P), name, fn.P)
-		return c.call(x, want, sink), true
+		if t, ok := c.onReceiver(x, fn, want, sink); ok {
+			return t, true
+		}
 	}
 	if obj := c.objectInner(name); obj != nil && !c.thisMethods(name) {
 		// An inner class's constructor of an object in scope:
