@@ -630,12 +630,11 @@ func pureRet(ft, kt types.Type, cls, owner *types.ClassSym) types.Type {
 	return ft
 }
 
-// jvmClassName returns the name of the JVM class of c: the Java
-// interface of a Kotlin collection type, java/util/List for MutableList.
+// jvmClassName returns the name of the JVM class of c: a Kotlin
+// collection type is named for its Java interface, java/util/List for
+// List and MutableList. Not c.Java's, which c's loading sets, maybe on
+// another goroutine: that class is rawClass(c.Name).
 func jvmClassName(c *types.ClassSym) string {
-	if c.Java != nil {
-		return c.Java.Name
-	}
 	return c.Name
 }
 
