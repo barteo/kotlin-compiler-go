@@ -123,6 +123,12 @@ fun joinedInt(c: Boolean) = joined(c, 1, 2) { it }
 
 fun sameBig() = same(1000) { it }
 
+fun differs() = same(7L) { it + 1 }
+
+fun sameNaN() = same(Double.NaN) { it }
+
+fun sameNegZero() = same(0.0) { -it }
+
 fun pickedWhen(k: Int) = picked(k, 10, 20) { it + 1 }
 
 fun pickedEnumWhen(p: Pick) = pickedEnum(p, 3L, 4L) { (it * 2).toInt() }
@@ -194,6 +200,7 @@ fun main() {
     println(escaped())
     println(joinedInt(false))
     println(sameBig())
+    println("${differs()} ${sameNaN()} ${sameNegZero()}")
     println(pickedWhen(0) + pickedWhen(1) + pickedWhen(9) + pickedWhen(2))
     println(pickedEnumWhen(Pick.X) + pickedEnumWhen(Pick.Y))
     println(pickedStatement(0) + pickedStatement(1))

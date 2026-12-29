@@ -36,8 +36,11 @@ type srcWeb struct {
 	// indexes of the arguments.
 	sources []*syntax.Call
 	sinks   map[*syntax.Call][]int
-	// returns is set if the function's result is the web's.
-	returns bool
+	// returns is set if the function's result is the web's, and compared
+	// if two of its values are compared with == or !=, which a copy keeps
+	// as primitives only if they compare as their boxes do: not
+	// floating-point ones, whose equals differs from == on NaN and -0.0.
+	returns, compared bool
 	// escapes is set while the web is found if a value of it is used
 	// otherwise.
 	escapes bool
@@ -206,6 +209,7 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 		x syntax.Expr
 	}
 	var uses []use
+	compared := map[any]bool{}
 	// In the body's lambdas, objects and local functions, every use of a
 	// variable and every return from d keeps its web out.
 	var nested func(n any) bool
@@ -274,6 +278,17 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 					sinks = append(sinks, sink{n, k, key})
 				}
 			}
+		case *syntax.Binary:
+			if n.Op != syntax.EQ && n.Op != syntax.NE {
+				break
+			}
+			ka, kb := node(n.X), node(n.Y)
+			if ka == nil || kb == nil {
+				break
+			}
+			allowed[n.X], allowed[n.Y] = true, true
+			union(ka, kb)
+			compared[ka] = true
 		case *syntax.Jump:
 			if !returnOf(n) || n.X == nil {
 				break
@@ -383,6 +398,9 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 		if _, ok := parent[k]; ok {
 			web(k).escapes = true
 		}
+	}
+	for k := range compared {
+		web(k).compared = true
 	}
 	for _, w := range webs {
 		if !w.escapes && (len(w.params) > 0 || w.recv || len(w.sources) > 0) && (len(w.sinks) > 0 || w.returns) {
@@ -554,7 +572,7 @@ func (g *gen) keptWebs(x *syntax.Call, d *syntax.FunDecl) srcWebPrims {
 				is(x.T)
 			}
 		}
-		if !ok || prim.K == types.Invalid {
+		if !ok || prim.K == types.Invalid || w.compared && (prim.K == types.Float || prim.K == types.Double) {
 			continue
 		}
 		prim = prim.NonNull()
@@ -653,6 +671,26 @@ func (g *gen) webExpr(x syntax.Expr, p types.Type) {
 	default:
 		panic("not a web's value")
 	}
+}
+
+// webEquals generates x, a == or != of two values of a web that the copy
+// keeps as an integral primitive, as a comparison of the primitives,
+// jumping to l if it is jumpIf, as kotlinc's inliner compares them where
+// it takes the boxes around Intrinsics.areEqual away. It reports whether
+// it did.
+func (g *gen) webEquals(x *syntax.Binary, l *cf.Label, jumpIf bool) bool {
+	if x.Op != syntax.EQ && x.Op != syntax.NE {
+		return false
+	}
+	pa, oka := g.webNode(x.X)
+	pb, okb := g.webNode(x.Y)
+	if !oka || !okb || pa.K != pb.K || pa.K == types.Float || pa.K == types.Double {
+		return false
+	}
+	g.webExpr(x.X, pa)
+	g.webExpr(x.Y, pb)
+	g.branchCompare(pa, x.Op, l, jumpIf)
+	return true
 }
 
 // webBlock generates block b, an if's or a when's branch whose value is a web's,

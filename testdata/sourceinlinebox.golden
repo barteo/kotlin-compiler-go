@@ -19,10 +19,6 @@ StdlibSourceInlineBoxingKt.nestedCall()I
 # box.
 StdlibSourceInlineBoxingKt.nullableLambda()I
 
-# A value compared with == escapes its web; kotlinc removes the boxes
-# around areEqual.
-StdlibSourceInlineBoxingKt.sameBig()Z
-
 # In a state machine, a web with a local of its own stays boxed, as for
 # library bodies; kotlinc keeps it unboxed when no suspension point falls
 # while the local is live.
