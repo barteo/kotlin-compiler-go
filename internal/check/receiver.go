@@ -1956,7 +1956,9 @@ func (c *Checker) extRefValue(f syntax.Expr) bool {
 // and another, the other.
 func (c *Checker) callBound(t types.Type, x *syntax.Call, name string) types.Type {
 	has := func(cls *types.ClassSym) bool {
-		return len(c.javaMethods(cls, name)) > 0 || !cls.External && c.userProp(cls, name) != nil
+		// A CharSequence's get is its JVM charAt (see charSequenceGet):
+		// x[0] of an A & CharSequence.
+		return len(c.javaMethods(cls, name)) > 0 || !cls.External && c.userProp(cls, name) != nil || name == "get" && c.isCharSequence(cls)
 	}
 	b := c.boundWith(t, has)
 	if b == t || x.Names != nil {

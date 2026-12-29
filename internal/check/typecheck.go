@@ -902,7 +902,7 @@ func (c *Checker) paramIntersection(cur, t types.Type) (types.Type, bool) {
 	case b.K == types.String, types.IsPrimitiveKind(b.K):
 	case b.K == types.Class:
 		b.C.Ensure()
-		if b.C.Func || b.HasVars() {
+		if b.HasVars() {
 			return types.InvalidType, false
 		}
 	default:
@@ -961,7 +961,7 @@ func intersectableCast(t types.Type) bool {
 // B, and after a as UByte, a String a is a UByte & String.
 func (c *Checker) narrowedIntersection(cur, t types.Type) (types.Type, bool) {
 	a, b := cur.Flex().NonNull(), t.NonNull()
-	if a.IsIntersection() && (b.K == types.Class && intersectableCast(b) && !b.C.Func || finalBuiltin(b)) && !c.subtype(b, a) {
+	if a.IsIntersection() && (b.K == types.Class && intersectableCast(b) || finalBuiltin(b)) && !c.subtype(b, a) {
 		// A further smart cast of an intersection adds to it: b of a
 		// class B that is an A and a C is a C & A & B. Each component
 		// must be intersectable with the target, but a type
@@ -990,7 +990,7 @@ func (c *Checker) narrowedIntersection(cur, t types.Type) (types.Type, bool) {
 		return i, true
 	}
 	classLike := func(t types.Type) bool {
-		return t.K == types.Class && intersectableCast(t) && !t.C.Func || finalBuiltin(t)
+		return t.K == types.Class && intersectableCast(t) || finalBuiltin(t)
 	}
 	if !classLike(a) || !classLike(b) || c.subtype(b, a) {
 		return types.InvalidType, false
