@@ -683,6 +683,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 				}
 			}
 		case f.Static:
+			if info.Access&classfile.AccEnum != 0 {
+				javaEnumStatic(cls, f, m.Desc)
+			}
 			cls.Statics[m.Name] = append(cls.Statics[m.Name], f)
 		default:
 			cls.Methods[m.Name] = append(cls.Methods[m.Name], f)
@@ -787,6 +790,10 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		if ok && ft.K != types.Unit {
 			fieldType, notNullColl := t.fieldNullabilityColl(fd, ft, classMarked, scopes)
+			if fd.Access&classfile.AccEnum != 0 && fd.Access&classfile.AccStatic != 0 {
+				// An enum entry, which K2 types as the enum, not null.
+				fieldType = fieldType.NonNull()
+			}
 			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, NotNullColl: notNullColl, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), WarnElems: t.fieldWarnElems(fd, ft, scopes), Kind: types.Static, Owner: cls, Resolved: true,
 				Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0, PackagePrivate: pkgPrivate,
 				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: t.fieldDeprecation(&fd)}
@@ -794,6 +801,23 @@ func (t *classTable) load(cls *types.ClassSym) {
 		if fd.Access&classfile.AccEnum != 0 {
 			cls.Entries = append(cls.Entries, fd.Name)
 		}
+	}
+}
+
+// javaEnumStatic gives a Java enum's valueOf and values, f of
+// descriptor desc, the types K2's synthesized ones have, not platform
+// types: valueOf(value: String) returns the enum, and values() an
+// Array of it.
+func javaEnumStatic(cls *types.ClassSym, f *types.FunSym, desc string) {
+	t := types.ClassType(cls)
+	switch {
+	case f.Name == "valueOf" && desc == "(Ljava/lang/String;)L"+cls.Name+";" && len(f.Params) == 1:
+		p := *f.Params[0]
+		p.Name, p.Type = "value", types.StringType
+		f.Params = []*types.VarSym{&p}
+		f.Ret = t
+	case f.Name == "values" && desc == "()[L"+cls.Name+";":
+		f.Ret = types.ArrayOf(t)
 	}
 }
 

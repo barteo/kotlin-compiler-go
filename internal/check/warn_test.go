@@ -1988,3 +1988,35 @@ fun l4() = { x: Int -> listOf(x) } as (Int) -> List<Number>
 		t.Errorf("got %v, want %s", got, want)
 	}
 }
+
+func TestWarningsJavaEnumNotNull(t *testing.T) {
+	// K2 types a Java enum's entries, valueOf and values as the enum, not
+	// a platform type.
+	got := checkWarnings(t, `import java.util.concurrent.TimeUnit
+fun v1() = TimeUnit.valueOf("a")?.name
+fun v2() = TimeUnit.values()[0]?.name
+fun v3() = TimeUnit.values()?.size
+fun v4() = TimeUnit.SECONDS?.name
+fun v5() = TimeUnit.valueOf("a") == null
+fun v6() = TimeUnit.valueOf(value = "a")
+fun v7(t: Thread) = t.state?.name
+`)
+	want := "2:UNNECESSARY_SAFE_CALL,3:UNNECESSARY_SAFE_CALL,4:UNNECESSARY_SAFE_CALL,5:UNNECESSARY_SAFE_CALL,6:SENSELESS_COMPARISON"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestJavaEnumNotNullErrors(t *testing.T) {
+	// valueOf takes a String, and the values of two Java enums, one a
+	// platform type, are incompatible.
+	got := checkWarnings(t, `import java.util.concurrent.TimeUnit
+fun w1(s: String?) = TimeUnit.valueOf(s)
+fun w2(t: Thread) = t.state === TimeUnit.SECONDS
+fun w3(t: Thread) = t.state === TimeUnit.valueOf("a")
+`)
+	want := "2:error,3:error,4:error"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
