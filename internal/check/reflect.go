@@ -756,7 +756,7 @@ func (c *Checker) checkRef1(x *syntax.Lambda, w lambdaWant) ([]types.Type, types
 		return nil, types.InvalidType, false
 	}
 	if r.X == nil && r.Type == nil {
-		if v, _ := c.scope.find(r.Name); v != nil && c.variableRef(v, r.Name) {
+		if v, _ := c.scope.find(r.Name); v != nil && c.variableRef(v, r.Name) && c.unqualifiedRefCands(r, 0) == 0 {
 			c.errorf(p, "UNSUPPORTED", "references to variables aren't supported yet")
 			return nil, types.InvalidType, false
 		}
