@@ -704,7 +704,8 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		if fs := nonExt(pkg.Funs[fn.Name]); len(fs) > 0 && (c.hiddenQualifiedAlias(fn) || !c.ctorsTakeOnly(c.classRef(fn), fs, x)) {
 			return c.resolve(x, methodCallees(fs, nil), want, sink)
 		}
-	} else if fs := c.libraryPackageFuns(fn); len(fs) > 0 && !c.ctorsTakeOnly(c.classRef(fn), fs, x) {
+	}
+	if fs := c.libraryPackageFuns(fn); len(fs) > 0 && (pkg == nil || len(nonExt(pkg.Funs[fn.Name])) == 0) && !c.ctorsTakeOnly(c.classRef(fn), fs, x) {
 		t := c.resolve(x, methodCallees(fs, nil), want, sink) // kotlin.runCatching { }
 		if x.Sym != nil {
 			// kotlin.collections.mutableListOf(), a constructor, as
@@ -712,7 +713,7 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 			x.Builtin = x.Sym.Builtin
 		}
 		return t
-	} else if c.kotlinIntrinsic(fn) {
+	} else if pkg == nil && c.kotlinIntrinsic(fn) {
 		// kotlin.arrayOf(x), which arrayCall checks by its simple name.
 		id := &syntax.Ident{Name: fn.Name}
 		id.P = fn.P
