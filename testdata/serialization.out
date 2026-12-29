@@ -679,6 +679,10 @@ app.FunBox(t: kotlin.Int, crate: kotlinx.serialization.Polymorphic<Crate>?, f: k
 fromLibCallbacks: {"task":{"type":"CallJob","name":"lib"},"map":{"type":"CallInc","by":1},"own":4}
   back: FromLibCallbacks(CallJob(lib), CallInc(1), 4)
 app.FromLibCallbacks(task: kotlinx.serialization.Polymorphic<Runnable>?, map: kotlinx.serialization.Polymorphic<Function1>?, own: kotlin.Int)
+app.CollectionProps(c: kotlin.collections.ArrayList, n: kotlin.collections.ArrayList?, nested: kotlin.collections.ArrayList)
+collections: {"c":[3,1,2],"n":["a","b"],"nested":[[4],[5]]}
+collections: [3, 1, 2] ArrayList [a, b] [[4], [5]]
+collections: {"c":[]}
 true
 [init 5 10 body5 11, init 5 10 body5 11, init 5 10 body5 11, init 1 2 body1 3, init 1 2 body1 3, init 1 2 body1 3, init 3 6 b 7]
 use: {"p":{"i":1,"l":2,"s":3,"b":4,"c":"c","f":1.5,"d":2.5,"z":true,"str":"s"},"c":"vert","s":{"type":"app.Shape.Rect","w":2,"h":3},"e":{"type":"app.Event.Key","id":2,"code":"k"},"w":{"v":1},"inner":{"q":2},"r":{"type":"app.Page","n":3}}

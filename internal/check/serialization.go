@@ -2807,9 +2807,18 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 	// The plugin's standard serializers, of the classes it names: others,
 	// such as MutableCollection and MutableMap.MutableEntry, are
 	// interfaces, written polymorphically (below).
-	case "kotlin/collections/List", "kotlin/collections/MutableList", "kotlin/collections/Collection",
-		"java/util/List", "java/util/ArrayList", "java/util/Collection":
+	case "kotlin/collections/List", "kotlin/collections/MutableList", "java/util/List", "java/util/ArrayList":
 		return of("ArrayListSerializer", 1)
+	case "kotlin/collections/Collection", "java/util/Collection":
+		// The plugin's ArrayListSerializer writes any collection, which
+		// its code passes as the List it serializes: a serializer of
+		// the property's type, Collection<E>, as kc's code is checked.
+		s := of("ArrayListSerializer", 1)
+		typ, ok := kotlinTypeOf(t.NonNull(), true)
+		if s == "" || !ok {
+			return ""
+		}
+		return "(" + s + " as kotlinx.serialization.KSerializer<" + typ + ">)"
 	case "kotlin/collections/Set", "kotlin/collections/MutableSet", "java/util/Set", "java/util/LinkedHashSet":
 		return of("LinkedHashSetSerializer", 1)
 	case "java/util/HashSet":
