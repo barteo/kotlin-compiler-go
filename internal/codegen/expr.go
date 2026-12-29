@@ -2992,6 +2992,10 @@ func (g *gen) whenBody(subj *types.VarSym, b *syntax.Block, t types.Type, value 
 const noWhenBranchThrower = "kotlin/internal/ThrowNoWhenBranchMatchedExceptionKt"
 
 func (g *gen) when(x *syntax.When, t types.Type, value bool) {
+	// A web's when (see webExpr): its branches' values are the web's
+	// primitive. Not those of the whens in them.
+	web := g.webWhen == x
+	g.webWhen = nil
 	var subj *types.VarSym
 	if x.Subject != nil {
 		subj = x.SubjSym
@@ -3035,6 +3039,10 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 			if ord >= 0 && g.sm != nil && !g.code.Retired(ord) {
 				g.code.Retire(ord)
 				defer g.code.Unretire(ord)
+			}
+			if web {
+				g.webBlock(b, t)
+				return
 			}
 			g.whenBody(subj, b, t, value)
 		})

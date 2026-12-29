@@ -139,6 +139,9 @@ type gen struct {
 	// generated there, the capture that holds the this of its code.
 	copied   []*srcInline
 	copyThis *types.VarSym
+	// webWhen is a when that webExpr generates next, whose branches'
+	// values are kept as the web's primitive.
+	webWhen *syntax.When
 	// ownClass is the suspend lambda that materialize gave a class of
 	// the copy's, which its object's creation generates.
 	ownClass *syntax.Lambda

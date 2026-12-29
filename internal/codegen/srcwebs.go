@@ -153,6 +153,30 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 			union(x, ka)
 			union(x, kb)
 			return x
+		case *syntax.When:
+			// One that has a value: an else branch, or exhaustive.
+			if x.Groups || x.Soft || !webType(x.T) || !whenValued(x) {
+				return nil
+			}
+			var keys []any
+			for _, br := range x.Branches {
+				v := blockValue(br.Body)
+				if v == nil {
+					return nil
+				}
+				k := node(v)
+				if k == nil {
+					return nil
+				}
+				keys = append(keys, k)
+			}
+			for _, br := range x.Branches {
+				allowed[blockValue(br.Body)] = true
+			}
+			for _, k := range keys {
+				union(x, k)
+			}
+			return x
 		case *syntax.Ident:
 			if plain(x) {
 				return x.Sym
@@ -295,6 +319,19 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 			escaped[v] = true
 		}
 	}
+	// The body's own locals are candidates before any expression is a
+	// node: an if's or a when's branch may declare the one it ends with.
+	inspectFun(d, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Lambda, *syntax.LocalFun, *syntax.ObjectExpr, *syntax.LocalClass:
+			return false
+		case *syntax.VarStmt:
+			if n.Sym != nil && !n.Unnamed && !n.Lateinit && n.Delegate == nil {
+				addVar(n.Sym)
+			}
+		}
+		return true
+	})
 	inspectFun(d, visit)
 	for _, u := range uses {
 		if !allowed[u.x] {
@@ -355,8 +392,22 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 	return order
 }
 
-// blockValue returns the value of block b, an if's branch: its last
-// statement's expression.
+// whenValued reports whether when x has a value in every case: it has an
+// else branch without a guard, or is exhaustive (NoMatch).
+func whenValued(x *syntax.When) bool {
+	if x.NoMatch != "" {
+		return true
+	}
+	for _, br := range x.Branches {
+		if br.Else && br.Guard == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// blockValue returns the value of block b, an if's or a when's branch:
+// its last statement's expression.
 func blockValue(b *syntax.Block) syntax.Expr {
 	if b == nil || len(b.Stmts) == 0 {
 		return nil
@@ -563,6 +614,12 @@ func (g *gen) webNode(x syntax.Expr) (types.Type, bool) {
 		if v := blockValue(x.Then); v != nil && x.Else != nil {
 			return g.webNode(v) // its branches' too
 		}
+	case *syntax.When:
+		if len(x.Branches) > 0 && whenValued(x) {
+			if v := blockValue(x.Branches[0].Body); v != nil {
+				return g.webNode(v) // its branches' too
+			}
+		}
 	}
 	return types.Type{}, false
 }
@@ -589,12 +646,16 @@ func (g *gen) webExpr(x syntax.Expr, p types.Type) {
 		g.code.Place(els)
 		g.webBlock(x.Else, p)
 		g.code.Place(end)
+	case *syntax.When:
+		// As any when, whose branches' values are generated as p.
+		g.webWhen = x
+		g.when(x, p, true)
 	default:
 		panic("not a web's value")
 	}
 }
 
-// webBlock generates block b, an if's branch whose value is a web's,
+// webBlock generates block b, an if's or a when's branch whose value is a web's,
 // leaving the value as primitive p.
 func (g *gen) webBlock(b *syntax.Block, p types.Type) {
 	scope := g.code.Scope()

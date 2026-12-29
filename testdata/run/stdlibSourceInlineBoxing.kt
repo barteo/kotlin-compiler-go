@@ -55,6 +55,34 @@ inline fun <T> escapes(x: T, g: (T) -> Int): Int {
 
 inline fun <T> joined(c: Boolean, x: T, y: T, g: (T) -> Int): Int = g(if (c) x else y)
 
+inline fun <T> picked(k: Int, x: T, y: T, g: (T) -> Int): Int = g(
+    when (k) {
+        0 -> x
+        1 -> {
+            val z = y
+            z
+        }
+        else -> if (k > 5) x else y
+    },
+)
+
+enum class Pick { X, Y }
+
+inline fun <T> pickedEnum(p: Pick, x: T, y: T, g: (T) -> Int): Int = g(
+    when (p) {
+        Pick.X -> x
+        Pick.Y -> y
+    },
+)
+
+inline fun <T> pickedNoElse(k: Int, x: T, y: T, g: (T) -> Int): Int {
+    var r = x
+    when (k) {
+        0 -> r = y
+    }
+    return g(r)
+}
+
 inline fun <T> same(x: T, g: (T) -> T): Boolean = g(x) == x
 
 inline fun <T> withDefault(x: T, y: T = x, g: (T, T) -> Int): Int = g(x, y)
@@ -94,6 +122,12 @@ fun escaped() = escapes(3) { it }
 fun joinedInt(c: Boolean) = joined(c, 1, 2) { it }
 
 fun sameBig() = same(1000) { it }
+
+fun pickedWhen(k: Int) = picked(k, 10, 20) { it + 1 }
+
+fun pickedEnumWhen(p: Pick) = pickedEnum(p, 3L, 4L) { (it * 2).toInt() }
+
+fun pickedStatement(k: Int) = pickedNoElse(k, 1, 2) { it }
 
 fun defaulted() = withDefault(4) { a, b -> a * b }
 
@@ -160,6 +194,9 @@ fun main() {
     println(escaped())
     println(joinedInt(false))
     println(sameBig())
+    println(pickedWhen(0) + pickedWhen(1) + pickedWhen(9) + pickedWhen(2))
+    println(pickedEnumWhen(Pick.X) + pickedEnumWhen(Pick.Y))
+    println(pickedStatement(0) + pickedStatement(1))
     println(defaulted())
     println(defaultPassed())
     println(defaultOther())
