@@ -77,8 +77,9 @@ func (c *Checker) whenEnumWarnings(x *syntax.When) {
 
 // incompatibleEnums reports whether neither of xt and yt is a subtype of
 // the other and one of them, or one of its bounds, is an enum class that a class or interface the other is, or is
-// bounded by, is neither a superclass nor a subclass of. Platform types
-// and types kc couldn't resolve aren't judged.
+// bounded by, is neither a superclass nor a subclass of. Types kc
+// couldn't resolve aren't judged; a platform type is judged by its class,
+// as K2 judges its upper bound.
 func (c *Checker) incompatibleEnums(xt, yt types.Type) bool {
 	xs, okx := c.enumBoundClasses(xt, nil, 0)
 	ys, oky := c.enumBoundClasses(yt, nil, 0)
@@ -115,10 +116,10 @@ func (c *Checker) incompatibleEnums(xt, yt types.Type) bool {
 
 // enumBoundClasses appends to out the classes of t: its own, or those of
 // a type parameter's bounds, and reports whether t can be judged: it is
-// no platform type and no type kc couldn't resolve. Any and other built-in
+// no type kc couldn't resolve. Any and other built-in
 // types add nothing.
 func (c *Checker) enumBoundClasses(t types.Type, out []*types.ClassSym, depth int) ([]*types.ClassSym, bool) {
-	if depth > 20 || t.P || t.K == types.Invalid {
+	if depth > 20 || t.K == types.Invalid {
 		return out, false
 	}
 	switch {

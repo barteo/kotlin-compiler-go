@@ -135,7 +135,7 @@ func (c *Checker) identityDiag(l, r types.Type) string {
 	if p.K == types.Invalid {
 		p, other = rn, l
 	}
-	if other.P || other.NonNull().K == types.Nothing {
+	if other.NonNull().K == types.Nothing {
 		return "unknown"
 	}
 	if !c.boxesTo(p, other) {
@@ -145,13 +145,13 @@ func (c *Checker) identityDiag(l, r types.Type) string {
 }
 
 // nullablePrimitive returns the primitive type P of a value of type t
-// that is a P?, not a platform type, or a type parameter bounded by P
-// that may be null, or else InvalidType.
+// that is a P? or a P!, which K2 judges as a P?, or a type parameter
+// bounded by P that may be null, or else InvalidType.
 func nullablePrimitive(t types.Type) types.Type {
-	if t.P {
-		return types.InvalidType
-	}
 	if t.K == types.TypeParam {
+		if t.P {
+			return types.InvalidType
+		}
 		for _, b := range t.Param().Bounds {
 			if !b.P && types.IsPrimitiveKind(b.K) && (t.N || b.N) {
 				return b.NonNull()
@@ -159,7 +159,7 @@ func nullablePrimitive(t types.Type) types.Type {
 		}
 		return types.InvalidType
 	}
-	if t.N && types.IsPrimitiveKind(t.K) {
+	if (t.N || t.P) && types.IsPrimitiveKind(t.K) {
 		return t.NonNull()
 	}
 	return types.InvalidType

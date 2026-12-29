@@ -2020,3 +2020,37 @@ fun w3(t: Thread) = t.state === TimeUnit.valueOf("a")
 		t.Errorf("got %v, want %s", got, want)
 	}
 }
+
+func TestWarningsPlatformEnumComparison(t *testing.T) {
+	// A platform enum is judged by its class, as K2 judges its upper
+	// bound; === of two values that may be null isn't.
+	got := checkWarnings(t, `interface I
+fun a1(t: Thread, s: Runnable?) = t.state == s
+fun a2(t: Thread, s: I?) = t.state == s
+fun a3(t: Thread, s: Runnable?) = t.state === s
+fun a4(t: Thread, s: Any?) = t.state == s
+fun a5(l: java.util.Vector<java.util.concurrent.TimeUnit>, r: List<String>?) = l[0] == r
+fun a6(t: Thread, r: Runnable?) = when (t.state) { r -> 1; else -> 2 }
+`)
+	want := "2:INCOMPATIBLE_ENUM_COMPARISON,3:INCOMPATIBLE_ENUM_COMPARISON,6:INCOMPATIBLE_ENUM_COMPARISON,7:INCOMPATIBLE_ENUM_COMPARISON"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsPlatformPrimitiveIdentity(t *testing.T) {
+	// An Int! is boxed, as an Int? is: === with a type its box may be
+	// of is FORBIDDEN_IDENTITY_EQUALS_WARNING, with an Int it boxes it.
+	got := checkWarnings(t, `fun c1(l: java.util.Vector<Int>, v: Any) = l[0] === v
+fun c2(l: java.util.Vector<Int>) = l[0] === l[1]
+fun c3(l: java.util.Vector<Int>, v: Int) = l[0] === v
+fun c4(l: java.util.Vector<Int>, v: Int?) = l[0] === v
+fun <T> c5(l: java.util.Vector<Int>, v: T) = l[0] === v
+fun c6(l: java.util.Vector<Int>, m: java.util.Vector<Any>) = l[0] === m[0]
+fun c7(l: java.util.Vector<Int>) = l[0] === null
+`)
+	want := "1:FORBIDDEN_IDENTITY_EQUALS_WARNING,2:FORBIDDEN_IDENTITY_EQUALS_WARNING,3:IMPLICIT_BOXING_IN_IDENTITY_EQUALS,4:FORBIDDEN_IDENTITY_EQUALS_WARNING,5:FORBIDDEN_IDENTITY_EQUALS_WARNING,6:FORBIDDEN_IDENTITY_EQUALS_WARNING"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
