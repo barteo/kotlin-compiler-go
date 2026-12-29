@@ -739,9 +739,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   call of a function like `arrayOf`, `spread(*arrayOf({ "" }))`, which
   is then ambiguous between candidates taking different function types.
 - `@OnlyInputTypes` (`contains`, `get`, `assertEquals`) is checked only
-  when the types a call's variable is constrained by have no captured
-  types (star projections) and no type parameters out of scope where
-  the call is, and the inferred type isn't an intersection's component.
+  when no constraint of a call's variable is a captured type (of a
+  receiver's star projection, `List<*>`) or a type parameter out of
+  scope where the call is, and the inferred type isn't an intersection's
+  component.
 - Nullability annotations on Java declarations are read as K2 reads
   them, but not on a wildcard itself, `List<@NotNull ?>`. A nullable
   one on a type parameter's only bound, `T extends @Nullable Object`,
