@@ -478,10 +478,15 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 			g.line(d.Body.End)
 			c.Op(cf.NOP)
 		}
-	} else if webs.ret.K != types.Invalid {
-		g.webExpr(d.ExprBody, webs.ret)
 	} else {
-		g.exprAs(d.ExprBody, f.Ret)
+		if mapped {
+			g.line(syntax.StartPos(d.ExprBody)) // as a function's, and kotlinc's copy
+		}
+		if webs.ret.K != types.Invalid {
+			g.webExpr(d.ExprBody, webs.ret)
+		} else {
+			g.exprAs(d.ExprBody, f.Ret)
+		}
 	}
 	g.closeGroups(ctx.groups)
 	if mapped {
@@ -1044,8 +1049,9 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 	}
 	savedNoLines, savedLines, line := g.noLines, g.lines, c.LastLine()
 	if remote {
-		// The lines of the caller's code are another class's.
-		g.noLines++
+		// The nested code is in a class of the caller's file, whose
+		// lines are the lambda's, mapped as in the caller's code.
+		g.lines = ctx.lines
 		savedCopied, savedThis, savedReified := g.copied, g.copyThis, g.lambdaReified
 		g.copied, g.copyThis, g.lambdaReified = ctx.outer, g.shared.copyThis[l], ctx.callerReified
 		defer func() { g.copied, g.copyThis, g.lambdaReified = savedCopied, savedThis, savedReified }()

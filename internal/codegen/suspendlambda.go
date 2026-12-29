@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -155,6 +156,7 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 		iface, method, desc = samIface(x), x.SAM.JVM(), samMethodDesc(x.SAM)
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
+	c.SourceFile = filepath.Base(g.file.Path) // for the methods' lines: see mapLine
 	c.Interfaces = []string{iface}
 	if ref {
 		c.Interfaces = append(c.Interfaces, "kotlin/coroutines/jvm/internal/SuspendFunction")
@@ -522,6 +524,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 		access = cf.AccPublic // as lambdaClass's
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
+	c.SourceFile = filepath.Base(g.file.Path) // for the methods' lines: see mapLine
 	arity := len(params) + 1
 	c.Interfaces = []string{types.KotlinFunctionPackage + "Function" + strconv.Itoa(arity)}
 	spread := arity > types.MaxArity // FunctionN, whose invoke takes an array
