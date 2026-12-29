@@ -98,6 +98,16 @@ fun f(x: Any) {
     }
 }
 `, nil},
+		// A nullable value identical to one that isn't null isn't null:
+		// a of a === b is a Box<Int> & Box<String>, its get() both.
+		{"identity with a value that isn't null", `
+class Box<T>(val v: T) { fun get(): T = v }
+fun f(a: Box<Int>?, b: Box<String>) {
+    if (a === b) { val s: String = a.get(); val i: Int = a.get() }
+    if (b == a) { a.get() }
+}
+fun g(a: Box<Int>?, b: Box<String>?) { if (a === b) a.get() }
+`, []string{"7:55:UNSAFE_CALL"}},
 		// A function type is a component too: x() of a () -> Int after x
 		// is A, and a.a() after a is Function1<*, *> too. A CharSequence
 		// component's get, its JVM charAt, is still an index. The erased

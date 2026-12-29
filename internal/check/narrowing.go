@@ -532,10 +532,16 @@ func (c *Checker) identNarrows(x *syntax.Binary) []narrow {
 			// smart cast is an intersection with the declared type. The
 			// declared type first, which inference, without K2's forks
 			// over the components, takes: bar(s) for an expected X?.
-			if ot.K != types.Class || ot.C.Func || k.t.C.Func || types.MayBeNull(k.t) {
+			// A nullable one equal to a value that isn't null isn't null
+			// either: a of a === b for a Box<Int>? and a Box<String>.
+			kt := k.t
+			if types.MayBeNull(kt) && !types.MayBeNull(ot) && !kt.P {
+				kt = kt.NonNull()
+			}
+			if ot.K != types.Class || ot.C.Func || kt.C.Func || types.MayBeNull(kt) {
 				continue
 			}
-			k.t = c.intersect([]types.Type{k.t, ot})
+			k.t = c.intersect([]types.Type{kt, ot})
 			out = append(out, k)
 			continue
 		}
