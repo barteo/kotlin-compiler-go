@@ -98,6 +98,35 @@ fun f(x: Any) {
     }
 }
 `, nil},
+		// A nullable value identical to one that isn't null isn't null:
+		// a of a === b is a Box<Int> & Box<String>, its get() both.
+		{"identity with a value that isn't null", `
+class Box<T>(val v: T) { fun get(): T = v }
+fun f(a: Box<Int>?, b: Box<String>) {
+    if (a === b) { val s: String = a.get(); val i: Int = a.get() }
+    if (b == a) { a.get() }
+}
+fun g(a: Box<Int>?, b: Box<String>?) { if (a === b) a.get() }
+`, []string{"7:55:UNSAFE_CALL"}},
+		// A function type is a component too: x() of a () -> Int after x
+		// is A, and a.a() after a is Function1<*, *> too. A CharSequence
+		// component's get, its JVM charAt, is still an index. The erased
+		// check and the impossible one are K2's errors.
+		{"an intersection with a function type or a CharSequence", `
+interface A { fun a() = 1 }
+fun f(x: () -> Int, y: (Int) -> Int, z: Any, s: CharSequence): Int {
+    if (x is A) x() + x.a()
+    if (y is A) y(1) + y.a()
+    if (z is Function0<*> && z is A) z()
+    if (z is A && z is Function1<*, *>) z.a()
+    if (z is CharSequence && z is A) z[0] + z.a()
+    if (s is A) s[0] + s.a()
+    if (z is (Int) -> String) z(1)
+    return 0
+}
+fun <T : A> g(x: T) = if (x is Function0<*>) x() to x.a() else null
+fun h(a: Array<String>) = a is A
+`, []string{"10:14:CANNOT_CHECK_FOR_ERASED", "14:29:IMPOSSIBLE_IS_CHECK_ERROR"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrors(t, tc.src, true)
