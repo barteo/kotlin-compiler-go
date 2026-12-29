@@ -5669,7 +5669,9 @@ func (c *Checker) allPlatform(ms []*types.FunSym) bool {
 
 // objectForFunction reports whether call x passes f an object that is no
 // function where f takes a function: a Consumer for Iterable<T>.forEach's
-// (T) -> Unit, in xs.forEach(Consumer { }) or xs.forEach(consumer).
+// (T) -> Unit, in xs.forEach(Consumer { }) or xs.forEach(consumer), or a
+// function value of another number of parameters: an f: (K, V) -> Unit for
+// Map<K, V>.forEach's (Map.Entry<K, V>) -> Unit, in m.forEach(f).
 func (c *Checker) objectForFunction(f *types.FunSym, x *syntax.Call) bool {
 	amap, ok := mapArgs(f, x)
 	if !ok {
@@ -5678,7 +5680,8 @@ func (c *Checker) objectForFunction(f *types.FunSym, x *syntax.Call) bool {
 	cl := callee{f: f, amap: amap, names: x.Names}
 	var ts []types.Type
 	for i, a := range x.Args {
-		if !cl.argType(i, x.Args).Flex().IsFunc() {
+		p := cl.argType(i, x.Args).Flex()
+		if !p.IsFunc() {
 			continue
 		}
 		t := types.InvalidType
@@ -5705,6 +5708,9 @@ func (c *Checker) objectForFunction(f *types.FunSym, x *syntax.Call) bool {
 			t = ts[i]
 		}
 		if t = t.Flex(); t.K == types.Class && !t.IsFunc() && !c.isSubclassOf(t.C, "kotlin/Function") {
+			return true
+		}
+		if v := t.NonNull(); v.IsFunc() && v.A.Len() != p.NonNull().A.Len() {
 			return true
 		}
 	}

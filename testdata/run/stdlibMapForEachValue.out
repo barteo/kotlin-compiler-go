@@ -1,0 +1,15 @@
+each 1 a
+each 2 b
+mutable 1 a
+mutable 2 b
+tree 1 a
+tree 2 b
+entry 1 a
+entry 2 b
+consumer 1 a
+consumer 2 b
+generic 1 a
+generic 2 b
+list x
+row 1 a
+row 2 b
