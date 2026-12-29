@@ -792,12 +792,14 @@ func (c *Checker) binaryOperator(x *syntax.Binary, want types.Type) types.Type {
 		// An operand's branches have their own types: n - (if (s) 0 else
 		// pos) subtracts an Int from a Long.
 		yWant = noWant
+	default:
+		if x.Op == syntax.PLUS && xt.NonNull() == types.StringType {
+			// String.plus takes an Any?: a lambda's result in it is no
+			// String for the one on the left, s + f { list.map { } }.
+			yWant = types.AnyType.Nullable()
+		}
 	}
-	cl := false
-	if c.clArg(x.Y) != nil && x.Op == syntax.PLUS && xt.NonNull() == types.StringType {
-		// A collection literal is String.plus's Any? argument.
-		yWant, cl = types.AnyType.Nullable(), true
-	}
+	cl := c.clArg(x.Y) != nil && x.Op == syntax.PLUS && xt.NonNull() == types.StringType
 	yt := c.fixedStub(c.value(x.Y, yWant)).Flex() // 1 + get(0), as get(0) + 1
 	x.Y, yt = builtinBound(x.Y, yt)
 	if cl && xt == types.StringType && c.clUnresolvedAt(x.Y) {
