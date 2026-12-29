@@ -410,6 +410,19 @@ func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
 		// a Long for a Long? l, and an Int for an Int?, whatever is
 		// expected.
 		yt = c.value(x.Y, lt)
+	} else if want.K == types.Invalid && sink != nil && xt.HasVars() && isCallArg(x.Y) && c.clArg(x.Y) == nil {
+		// As K2's synthetic call elvis(x: K?, y: K), whose variables
+		// are the call's the elvis is an argument of: the right side's
+		// call infers its variables in sink too, below the left side's
+		// type or a supertype of it, the elvis's type. T and its T of
+		// nul() ?: emptySet() are inferred by take(Iterable<Int>).
+		c.sink = sink
+		yt = c.value(x.Y, noWant)
+		c.mayNotRun(nn, nonNull)
+		if st, ok := c.sinkJoin(sink, yt, xt.NonNull()); ok {
+			return st
+		}
+		return c.elvisType(x, xt, yt)
 	} else if want.K == types.Invalid && xt.K != types.Invalid {
 		// The right side expects the left's type, unless it can't be
 		// one: as kotlinc's K is a supertype of both, ktor's
@@ -459,6 +472,38 @@ func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
 		yt = c.elvisRight(x.Y, want, xt, false)
 	}
 	c.mayNotRun(nn, nonNull)
+	return c.elvisType(x, xt, yt)
+}
+
+// sinkJoin constrains yt, a type of sink's variables, below t, or the
+// first generic supertype of t it fits below, which it returns.
+func (c *Checker) sinkJoin(sink *system, yt, t types.Type) (types.Type, bool) {
+	seen := map[*types.ClassSym]bool{}
+	queue := []types.Type{t}
+	for len(queue) > 0 && len(seen) < 32 {
+		st := queue[0]
+		queue = queue[1:]
+		if st.K == types.Class {
+			if seen[st.C] {
+				continue
+			}
+			seen[st.C] = true
+		}
+		trial := sink.clone()
+		if trial.sub(yt, st); trial.ok {
+			*sink = *trial
+			return st, true
+		}
+		if st.K == types.Class {
+			queue = append(queue, c.directSupers(st)...)
+		}
+	}
+	return types.InvalidType, false
+}
+
+// elvisType returns the type of x, the join of its left side's type xt
+// without null and its right side's yt.
+func (c *Checker) elvisType(x *syntax.Binary, xt, yt types.Type) types.Type {
 	t, ok := c.join(xt.NonNull(), yt)
 	// As K2's call ELVIS(x: K?, y: K), whose K an error type
 	// doesn't bound where the other side's is another (see

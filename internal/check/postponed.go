@@ -211,7 +211,7 @@ func (c *Checker) sinkTail(b *syntax.Block, sink *system) {
 		return
 	}
 	if es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
-		if _, call := es.X.(*syntax.Call); call {
+		if sinkableCall(es.X) {
 			c.tailBlock, c.tailSink = b, sink
 			sink.fixups = append(sink.fixups, func(s *system) { b.T = s.final(b.T) })
 		}
