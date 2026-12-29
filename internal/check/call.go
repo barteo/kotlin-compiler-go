@@ -2983,10 +2983,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			trial.sub(ret, want)
 			trial.expecting, trial.typeArgs, trial.argParams, trial.strictArgs, trial.argCall = 0, 0, 0, 0, nil
-			if o := c.operator; !trial.ok && o != nil && o.Op == syntax.ELVIS && o.Y == syntax.Expr(x) && !types.MayBeNull(want) {
+			if o := c.operator; (!trial.ok || hasLambda(x.Args)) && o != nil && o.Op == syntax.ELVIS && o.Y == syntax.Expr(x) && !types.MayBeNull(want) {
 				// The left side's type, which the right side needn't be
 				// (see elvisRight): T of s ?: nullable { it.length } for a
-				// String? s is String.
+				// String? s is String. Nor need its lambda's result: s ?:
+				// run { log(); null } is a String?.
 				trial = sys.clone()
 				trial.sub(ret, want.Nullable())
 			}
