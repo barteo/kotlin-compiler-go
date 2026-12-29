@@ -689,14 +689,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   arithmetic operator's call that no candidate applies to is followed
   only as the left side of `..`
   (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
-- A call on an intersection takes the first component with a member of
-  the name whose parameters take its arguments (of those without
-  parameters, the one with the most specific result), not the most
-  specific of all the components' members: `x.f("")` after `x is B &&
-  x is A`, for an `A.f(Any)` and a `B.f(String)`, is `A`'s. Where a
-  call's variable is constrained by an intersection of different
-  instances of one class, inference forks over them only by the call's
-  own constraints, not its value's use, the cast's type first.
 - A generic candidate of an inner level of scope that doesn't apply once
   its type variables are inferred, out of its bounds or into an empty
   intersection, gives way to an outer level's that does, but this is

@@ -628,6 +628,14 @@ func (c *Checker) membersTake(t types.Type, name string, x *syntax.Call, ts []ty
 	if len(fs) == 0 {
 		return true // a built-in, or an inner class's constructor
 	}
+	return len(c.membersTaking(t, fs, x, ts)) > 0
+}
+
+// membersTaking returns, of member functions fs of a receiver of type t,
+// the parameter types, seen through t, of those that may take call x's
+// arguments of types ts, one list for each, in the arguments' order.
+func (c *Checker) membersTaking(t types.Type, fs []*types.FunSym, x *syntax.Call, ts []types.Type) [][]types.Type {
+	var out [][]types.Type
 	for _, f := range fs {
 		amap, ok := mapArgs(f, x)
 		if !ok || f.Unsupported || !c.mayTake(f, x) {
@@ -636,8 +644,10 @@ func (c *Checker) membersTake(t types.Type, name string, x *syntax.Call, ts []ty
 		cl := callee{f: f, amap: amap, names: x.Names}
 		sub := c.memberSubst(t.Flex(), f.Owner)
 		fits := true
+		ps := make([]types.Type, len(ts))
 		for i, at := range ts {
 			p := sub.Apply(cl.argType(i, x.Args))
+			ps[i] = p
 			if at.K == types.Invalid || p.K == types.Invalid || p.HasParams() || p.HasVars() || at.HasVars() {
 				continue
 			}
@@ -650,10 +660,74 @@ func (c *Checker) membersTake(t types.Type, name string, x *syntax.Call, ts []ty
 			}
 		}
 		if fits {
-			return true
+			out = append(out, ps)
 		}
 	}
-	return false
+	return out
+}
+
+// specificBound returns, of the components of an intersection that have
+// member functions that take call x's arguments, first b and then others,
+// the one whose member is more specific than those of all the others,
+// as K2 chooses among the members of an intersection type: B's f(String)
+// over A's f(Any) for x.f("") of an A & B, whichever x is cast to first.
+func (c *Checker) specificBound(b types.Type, others []types.Type, name string, x *syntax.Call, ts []types.Type) (types.Type, bool) {
+	taking := func(t types.Type) [][]types.Type {
+		cls := c.classOf(t.Flex())
+		if cls == nil || types.MayBeNull(t.Flex()) {
+			return nil
+		}
+		return c.membersTaking(t, c.accessible(cls, c.javaMethods(cls, name)), x, ts)
+	}
+	proper := func(ps []types.Type) bool {
+		for _, p := range ps {
+			if p.K == types.Invalid || p.HasParams() || p.HasVars() {
+				return false
+			}
+		}
+		return true
+	}
+	asSpecific := func(ps, qs []types.Type) bool {
+		for i := range ps {
+			if !c.subtype(ps[i], qs[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	// beats reports whether a member of params ps is more specific than
+	// every member of qss, and not as specific the other way.
+	beats := func(ps []types.Type, qss [][]types.Type) bool {
+		for _, qs := range qss {
+			if !proper(qs) || !asSpecific(ps, qs) || asSpecific(qs, ps) {
+				return false
+			}
+		}
+		return true
+	}
+	bs := taking(b)
+	if len(bs) == 0 || len(ts) == 0 {
+		return types.Type{}, false
+	}
+	for _, o := range others {
+		os := taking(o)
+		for _, ps := range os {
+			if !proper(ps) || !beats(ps, bs) {
+				continue
+			}
+			wins := true
+			for _, o2 := range others {
+				if o2 != o && len(taking(o2)) > 0 && !beats(ps, taking(o2)) {
+					wins = false
+					break
+				}
+			}
+			if wins {
+				return o, true
+			}
+		}
+	}
+	return types.Type{}, false
 }
 
 // extensionsTake reports whether an extension function named name of a
@@ -1964,10 +2038,11 @@ func (c *Checker) callBound(t types.Type, x *syntax.Call, name string) types.Typ
 	if b == t || x.Names != nil {
 		return b
 	}
-	if t.IsIntersection() && len(x.Args) > 0 {
-		// An intersection's members are those of all its components, of
-		// which a call picks one that takes its arguments: x.add(1) for
-		// an x of StringSet & ArrayList (raw) is the raw list's.
+	if len(x.Args) > 0 {
+		// An intersection's members are those of all its components, as
+		// a type parameter's are those of all its bounds, of which a call
+		// picks one that takes its arguments: x.add(1) for an x of
+		// StringSet & ArrayList (raw) is the raw list's.
 		var others []types.Type
 		for _, o := range t.Param().Bounds {
 			if o = o.NonNull(); o != b {
@@ -1984,6 +2059,8 @@ func (c *Checker) callBound(t types.Type, x *syntax.Call, name string) types.Typ
 						return o
 					}
 				}
+			} else if o, ok := c.specificBound(b, others, name, x, ts); ok {
+				return o
 			}
 		}
 	}
