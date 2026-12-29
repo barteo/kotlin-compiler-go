@@ -148,10 +148,6 @@ own tests.
     one by one, without projections, and not of a lambda or a
     reference to an interface; of a platform operand only where its
     type arguments are all stars, as a cast of `Class.forName(name)`.
-  - `REDUNDANT_ELSE_IN_WHEN` only of a `when` over a Boolean, an enum
-    or a sealed class, or one exhaustive through an unguarded `is`
-    check of a supertype of the subject's type, also over a Java enum
-    or a Java sealed class.
   - `EQUALITY_NOT_APPLICABLE_WARNING` of smart-cast values, not of
     enums nor an identity comparison of a value without identity, of
     unrelated types that K1 let both have subtypes, as an interface

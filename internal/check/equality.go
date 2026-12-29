@@ -21,6 +21,7 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 		// compares it: "a" == x for an x of java.lang.CharSequence.
 		return c.equality(p, op, mx, my)
 	}
+	xt, yt = unitObject(xt), unitObject(yt)
 	if xt.K == types.Unit || yt.K == types.Unit {
 		// kotlin.Unit is an object: x == Unit for an x of type R or Any
 		// calls equals with Unit.INSTANCE.
@@ -94,6 +95,17 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 		return xt
 	}
 	return xt.Nullable()
+}
+
+// unitObject returns t, or Unit for the type of the object kotlin.Unit
+// named with its package, which is Unit as the name Unit is.
+func unitObject(t types.Type) types.Type {
+	if t.K == types.Class && t.C != nil && t.C.Name == "kotlin/Unit" && t.A == nil {
+		u := types.UnitType
+		u.N, u.P = t.N, t.P
+		return u
+	}
+	return t
 }
 
 // primitiveIdentity reports whether t is a primitive type, or an

@@ -1111,6 +1111,7 @@ func (c *Checker) thisMethods(name string) bool {
 // exhaustiveness.
 type coverage struct {
 	null, isTrue, isFalse bool
+	unit                  bool              // the object Unit
 	entries               map[string]bool   // enum entries
 	classes               []*types.ClassSym // is checks, and objects compared with
 	// owned are the enum entries by their enum, for an enum below a
@@ -1143,6 +1144,7 @@ func (cv *coverage) add(x syntax.Expr) {
 			cv.add(x.Member) // an imported entry
 			return
 		}
+		cv.unit = cv.unit || x.Unit
 		if x.Object != nil {
 			cv.classes = append(cv.classes, x.Object)
 		}
@@ -1153,6 +1155,7 @@ func (cv *coverage) add(x syntax.Expr) {
 	case *syntax.Member:
 		if x.Object != nil {
 			cv.classes = append(cv.classes, x.Object)
+			cv.unit = cv.unit || x.Object.Name == "kotlin/Unit"
 		}
 		if x.Field != nil {
 			cv.entry(x.Field.Name)
@@ -1184,6 +1187,7 @@ func (cv *coverage) entry(name string) {
 // merge adds what o covers.
 func (cv *coverage) merge(o *coverage) {
 	cv.null = cv.null || o.null
+	cv.unit = cv.unit || o.unit
 	cv.isTrue = cv.isTrue || o.isTrue
 	cv.isFalse = cv.isFalse || o.isFalse
 	for e := range o.entries {
@@ -1201,7 +1205,7 @@ func (cv *coverage) merge(o *coverage) {
 
 // empty reports whether cv covers nothing.
 func (cv *coverage) empty() bool {
-	return !cv.null && !cv.isTrue && !cv.isFalse && len(cv.entries) == 0 && len(cv.classes) == 0 && len(cv.types) == 0 && len(cv.not) == 0
+	return !cv.null && !cv.unit && !cv.isTrue && !cv.isFalse && len(cv.entries) == 0 && len(cv.classes) == 0 && len(cv.types) == 0 && len(cv.not) == 0
 }
 
 // covers reports whether the branches cover every value of a subject of
@@ -1232,6 +1236,8 @@ func (c *Checker) covers(t types.Type, cv *coverage) bool {
 	switch {
 	case t.K == types.Bool:
 		return cv.isTrue && cv.isFalse
+	case t.K == types.Unit || t.K == types.Class && t.C.Name == "kotlin/Unit":
+		return cv.unit // Unit? is the class's type
 	case t.IsIntersection():
 		// A subject smart cast to A & B is covered as an A or a B: as a
 		// sealed I1 after require(x is I2).

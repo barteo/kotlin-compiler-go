@@ -2084,3 +2084,41 @@ fun <T : Int> d4(l: java.util.Vector<T>, v: Int) = l[0] === v
 		t.Errorf("got %v, want %s", got, want)
 	}
 }
+
+func TestWarningsRedundantElseOfSingleton(t *testing.T) {
+	// A when over Unit or an object is exhaustive with its one value, by
+	// its name or with its package, as kotlin.Unit.
+	got := checkWarnings(t, `object O
+fun w1(x: Unit) = when (x) { Unit -> 1; else -> 2 }
+fun w2(x: O) = when (x) { O -> 1; else -> 2 }
+fun w3(x: O?) = when (x) { O -> 1; null -> 2; else -> 3 }
+fun w4(x: Unit) = when (x) { kotlin.Unit -> 1; else -> 2 }
+fun w5(x: Unit) = when (x) { Unit -> 1 }
+fun w6(x: Unit) = x == kotlin.Unit
+fun w7(x: O?) = when (x) { O -> 1; else -> 3 }
+fun w8(x: Unit?) = when (x) { Unit -> 0; null -> 1; else -> 2 }
+fun w9(x: Unit?) = when (x) { Unit -> 0; null -> 1 }
+`)
+	want := "2:REDUNDANT_ELSE_IN_WHEN,3:REDUNDANT_ELSE_IN_WHEN,4:REDUNDANT_ELSE_IN_WHEN,5:REDUNDANT_ELSE_IN_WHEN,9:REDUNDANT_ELSE_IN_WHEN"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsRedundantElseWithNull(t *testing.T) {
+	// An is check of the subject's type covers a nullable subject with
+	// null; null covers a Nothing?, and nothing else does.
+	got := checkWarnings(t, `open class P
+class Q : P()
+fun q1(x: Nothing?) = when (x) { else -> 2 }
+fun q2(x: Int?) = when (x) { is Int -> 1; null -> 2; else -> 3 }
+fun q3(x: Q?) = when (x) { is P -> 1; null -> 2; else -> 3 }
+fun q4(x: Nothing?) = when (x) { null -> 1; else -> 2 }
+fun q5(x: Int?) = when (x) { is Int -> 1; else -> 3 }
+fun q6(x: List<String>?) = when (x) { is List<*> -> 1; null -> 2; else -> 3 }
+`)
+	want := "4:REDUNDANT_ELSE_IN_WHEN,5:REDUNDANT_ELSE_IN_WHEN,6:REDUNDANT_ELSE_IN_WHEN,6:SENSELESS_COMPARISON,8:REDUNDANT_ELSE_IN_WHEN"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
