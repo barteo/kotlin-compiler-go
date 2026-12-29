@@ -799,11 +799,18 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 		}
 		if t.K == types.Class && t.A != nil && len(t.A.List) == 1 {
 			// T of the extension property KClass<T>.java.
-			if a := t.A.List[0].T; a.K == types.Class && boxedPlatform[a.C.Name] {
+			a := t.A.List[0].T
+			k, ok := "", false
+			if a.K == types.Class && boxedPlatform[a.C.Name] {
+				k, ok = platformMapped[a.C.Name], true
+			} else if cls, lk, lok := c.platformLit(cl); lok && cls == c.platformClassOf(a) {
+				k, ok = lk, true // java.lang.String::class.java
+			}
+			if ok {
 				if c.platformArgs == nil {
 					c.platformArgs = map[any]string{}
 				}
-				c.platformArgs[x] = platformMapped[a.C.Name]
+				c.platformArgs[x] = k
 			}
 		}
 		return t

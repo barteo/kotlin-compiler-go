@@ -3,6 +3,9 @@
 // the warnings it reports, if any.
 import java.lang.annotation.ElementType
 import java.lang.annotation.Target as JT
+import java.lang.annotation.ElementType as ET
+import java.lang.annotation.ElementType.METHOD as M
+import java.lang.annotation.ElementType.FIELD
 
 @Target(AnnotationTarget.CLASS)
 @JT(ElementType.PACKAGE) // DEPRECATED_JAVA_ANNOTATION INCOMPATIBLE_ANNOTATION_TARGETS
@@ -287,3 +290,15 @@ annotation class E6
 @Target(allowedTargets = [AnnotationTarget.CLASS])
 @JT(ElementType.PACKAGE) // DEPRECATED_JAVA_ANNOTATION INCOMPATIBLE_ANNOTATION_TARGETS
 annotation class E7
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
+@JT(ET.METHOD) // DEPRECATED_JAVA_ANNOTATION INCOMPATIBLE_ANNOTATION_TARGETS
+annotation class Alias1
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
+@JT(M) // DEPRECATED_JAVA_ANNOTATION INCOMPATIBLE_ANNOTATION_TARGETS
+annotation class Alias2
+@Target(AnnotationTarget.FIELD, AnnotationTarget.FUNCTION)
+@JT(FIELD, M) // DEPRECATED_JAVA_ANNOTATION
+annotation class Alias3
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FIELD)
+@JT(*arrayOf(ElementType.TYPE)) // DEPRECATED_JAVA_ANNOTATION INCOMPATIBLE_ANNOTATION_TARGETS
+annotation class Spread1

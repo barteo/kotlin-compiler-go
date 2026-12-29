@@ -44,9 +44,17 @@ func (c *Checker) funGroupsOf(d *syntax.ClassDecl, jdk, lib bool) [][]*types.Fun
 	var groups [][]*types.FunSym
 	external := map[int]bool{}
 	notJDK := map[int]bool{} // has a member from the class path other than a JDK Java method
+	// name is g's name, in libraries' groups as Kotlin sees it:
+	// CharSequence's charAt is get.
+	name := func(g *types.FunSym) string {
+		if lib && g.Name == "charAt" && g.Owner.Name == charSequence {
+			return "get"
+		}
+		return g.Name
+	}
 	add := func(g *types.FunSym, ext, jdkMember bool) {
 		for i, gr := range groups {
-			if gr[0].Name == g.Name && c.sameParams(this, gr[0], g) {
+			if name(gr[0]) == name(g) && c.sameParams(this, gr[0], g) {
 				if !slices.Contains(gr, g) {
 					groups[i] = append(gr, g)
 				}
@@ -100,7 +108,7 @@ func (c *Checker) funGroupsOf(d *syntax.ClassDecl, jdk, lib bool) [][]*types.Fun
 			continue
 		}
 		// The class's own override of them.
-		if slices.ContainsFunc(cls.Methods[gr[0].Name], func(f *types.FunSym) bool { return !f.Static && c.sameParams(this, f, gr[0]) }) {
+		if slices.ContainsFunc(cls.Methods[name(gr[0])], func(f *types.FunSym) bool { return !f.Static && c.sameParams(this, f, gr[0]) }) {
 			continue
 		}
 		all := gr
@@ -149,9 +157,16 @@ func (c *Checker) funGroupsOf(d *syntax.ClassDecl, jdk, lib bool) [][]*types.Fun
 // Java method, all take the same parameters on the JVM: a Java method
 // that takes an Integer and a Kotlin function that takes an Int, an int,
 // are overloads, not one member, as in K2. With jdk, a built-in collection
-// type's method is a Java method.
+// type's method is a Java method; without, a built-in type's, as
+// Comparable's compareTo, isn't.
 func sameJVMParams(gr []*types.FunSym, jdk bool) bool {
-	if !slices.ContainsFunc(gr, func(g *types.FunSym) bool { return isJavaClass(g.Owner) || jdk && g.Owner.Java != nil }) {
+	java := func(g *types.FunSym) bool {
+		if _, ok := platformMapped[g.Owner.Name]; ok && !jdk {
+			return false
+		}
+		return isJavaClass(g.Owner) || jdk && g.Owner.Java != nil
+	}
+	if !slices.ContainsFunc(gr, java) {
 		return true
 	}
 	params := func(g *types.FunSym) string {
@@ -268,6 +283,7 @@ func (c *Checker) checkInheritedFuns(d *syntax.ClassDecl, mixed bool) map[string
 	for _, gr := range c.libraryFunGroups(d) {
 		c.supertypeParamNameWarnings(d, gr)
 	}
+	c.equalsParamNameWarnings(d)
 	for _, gr := range c.inheritedFunGroups(d, false) {
 		name := gr[0].Name
 		c.supertypeParamNameWarnings(d, gr)
@@ -740,6 +756,7 @@ func (c *Checker) checkDelegatedMembers(d *syntax.ClassDecl) {
 	// A member delegation implements can't override a superclass's final
 	// one (OVERRIDING_FINAL_MEMBER_BY_DELEGATION), reported once.
 	finalReported := false
+	byDelegation, propByDelegation := false, false
 	overridesFinal := func(kind, name string) {
 		if !finalReported {
 			finalReported = true
@@ -770,25 +787,36 @@ func (c *Checker) checkDelegatedMembers(d *syntax.ClassDecl) {
 					break
 				}
 			}
+			// A Java or library member's result is judged as an explicit
+			// override's is (RETURN_TYPE_MISMATCH_ON_OVERRIDE): a Java
+			// collection's as a platform type, while the mapped Kotlin
+			// members it overrides bring their mutability, so a
+			// java.util.AbstractList's iterator() is MutableList's
+			// MutableIterator, which List's Iterator isn't.
+			ret, inherited := c.delegatedRet(this, f)
+			if inherited {
+				continue
+			}
 			var ts []types.Type
+			external := false
 			for _, o := range over {
 				ensureFun(o)
-				if o.Owner.External {
-					ts = nil
-					break
-				}
-				ts = append(ts, c.overrideSubst(this, f, o).Apply(o.Ret))
+				external = external || o.Owner.External
+				ts = append(ts, c.overrideSubst(this, f, o).Apply(c.inheritedRetNullability(o)))
 			}
 			if len(ts) == 0 || slices.ContainsFunc(ts, func(t types.Type) bool { return t.K == types.Invalid }) {
 				continue
 			}
-			switch common, sub := fits(f.Ret, ts); {
+			switch common, sub := fits(ret, ts); {
+			case !common && external:
+				// Not judged.
 			case !common:
 				c.errorf(d.P, "RETURN_TYPE_MISMATCH_ON_INHERITANCE", "return types of inherited members '%s' are incompatible", name)
 				reported[name] = true
-			case !sub:
+			case !sub && !byDelegation:
+				// Only the first, as kotlinc.
 				c.errorf(d.P, "RETURN_TYPE_MISMATCH_BY_DELEGATION", "the return type of '%s', which delegation implements, isn't a subtype of the return types of the members it overrides", name)
-				reported[name] = true
+				reported[name], byDelegation = true, true
 			}
 		}
 	}
@@ -798,14 +826,12 @@ func (c *Checker) checkDelegatedMembers(d *syntax.ClassDecl) {
 		}
 		var ts []types.Type
 		mutable := false
+		external := false
 		for _, o := range c.overriddenProps(cls, p) {
 			if !o.owner.Interface && !o.abstract && o.final {
 				overridesFinal("property", p.Name)
 			}
-			if o.owner.External {
-				ts = nil
-				break
-			}
+			external = external || o.owner.External
 			ts = append(ts, c.memberSubst(this, o.owner).Apply(o.t))
 			mutable = mutable || o.mutable
 		}
@@ -813,17 +839,67 @@ func (c *Checker) checkDelegatedMembers(d *syntax.ClassDecl) {
 			continue
 		}
 		reported["prop "+p.Name] = true
-		if mutable && !p.Mutable {
+		if mutable && !p.Mutable && !external {
 			c.errorf(d.P, "VAR_OVERRIDDEN_BY_VAL_BY_DELEGATION", "var '%s' is overridden by a val that delegation implements", p.Name)
 			continue
 		}
+		// A Java or library property's type is judged as a function's
+		// result is above: java.util.AbstractMap's keySet() is
+		// MutableMap's MutableSet keys, which Map's Set keys isn't.
 		switch common, sub := fits(p.Type, ts); {
+		case !common && external:
+			// Not judged.
 		case !common:
 			c.errorf(d.P, "PROPERTY_TYPE_MISMATCH_ON_INHERITANCE", "the types of the inherited property '%s' don't match", p.Name)
-		case !sub:
+		case !sub && !propByDelegation:
+			// Only the first, as kotlinc.
 			c.errorf(d.P, "PROPERTY_TYPE_MISMATCH_BY_DELEGATION", "the type of property '%s', which delegation implements, isn't a subtype of the types of the properties it overrides", p.Name)
+			propByDelegation = true
 		}
 	}
+}
+
+// delegatedRet returns the result type of f, a method that delegation
+// implements, as kotlinc sees it: the most specific of the results of
+// the members of the delegated interface's hierarchy that it overrides,
+// MutableCollection's MutableIterator for a MutableList's iterator(), not
+// List's Iterator, and SortedMap's SortedMap for its reversed(), not
+// SequencedMap's. inherited reports a member that a Java default method
+// of that hierarchy overrides, which delegation doesn't implement: the
+// class inherits the default method.
+func (c *Checker) delegatedRet(this types.Type, f *types.FunSym) (ret types.Type, inherited bool) {
+	dl, _ := f.Decl.(*syntax.Delegated)
+	if dl == nil || dl.Super == nil || dl.Target == nil || dl.Super.T.K != types.Class {
+		return f.Ret, false
+	}
+	g := dl.Target
+	rets := []types.Type{f.Ret}
+	dl.Super.T.C.Supertypes(func(s *types.ClassSym) bool {
+		if !s.Interface || s == g.Owner {
+			return true
+		}
+		for _, h := range s.Methods[f.Name] {
+			if h.Static || h.Ext || isAnyMember(h) || !c.sameParams(this, g, h) {
+				continue
+			}
+			ensureFun(h)
+			if s.KotlinName == "" && !h.Abstract && s.IsSubclassOf(g.Owner) {
+				inherited = true
+				return false
+			}
+			rets = append(rets, c.overrideSubst(this, g, h).Apply(h.Ret))
+		}
+		return true
+	})
+	if inherited {
+		return f.Ret, true
+	}
+	for _, r := range rets {
+		if r.K != types.Invalid && !slices.ContainsFunc(rets, func(o types.Type) bool { return o.K != types.Invalid && !c.subtype(r, o) }) {
+			return r, false
+		}
+	}
+	return f.Ret, false
 }
 
 // inheritedRetNullability returns the result type of function g: as in

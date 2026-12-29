@@ -1212,6 +1212,11 @@ func stmtWrites(sym *types.VarSym, s syntax.Stmt) (writeCount, bool) {
 		if !ok1 || !ok2 || cond.cont != 0 || cond.out > 0 {
 			return writeCount{}, false
 		}
+		if lit, ok := s.Cond.(*syntax.BoolLit); ok && s.Do && !lit.Val {
+			// do { … } while (false) runs once: a continue leaves it too,
+			// and, as in loopWrites, a return or break completes it.
+			return writeCount{cont: max(body.cont, body.back, body.out), out: -1, back: -1}, true
+		}
 		return loopWrites(body)
 	case *syntax.For:
 		r, ok1 := exprWrites(sym, s.Range)

@@ -56,22 +56,40 @@ func platformKotlin(name string) (string, bool) {
 }
 
 // platformClassRef warns where type reference ref, resolved to t, names
-// a Java class that is a Kotlin one. kc's Kotlin types are the Java
-// classes, so it is the name as written that tells: the Java class's
-// qualified name, a name an explicit import gives the class or one of
-// its outer classes, or Integer, Character or Object, which only the
-// default import of java.lang has. Typealiases to them aren't followed.
+// a Java class that is a Kotlin one (see platformNamed).
 func (c *Checker) platformClassRef(ref *syntax.TypeRef, t types.Type) {
-	if ref.Known != nil || c.classLitLHS || t.K != types.Class {
+	if c.classLitLHS {
 		return
 	}
-	k, ok := platformKotlin(t.C.Name)
-	if !ok {
-		return
-	}
-	if c.namesPlatformClass(ref.Name, t.C) {
+	if k, ok := c.platformNamed(ref, t); ok {
 		c.platformClass(ref.P, k)
 	}
+}
+
+// platformNamed returns the Kotlin class that type reference ref,
+// resolved to t, names as a Java class Kotlin maps to it. kc's Kotlin
+// types are the Java classes, so it is the name as written that tells:
+// the Java class's qualified name, a name an explicit import gives the
+// class or one of its outer classes, Integer, Character or Object, which
+// only the default import of java.lang has, or a typealias of the
+// program whose right side names one, as kotlinc follows them, but not
+// one in its type arguments.
+func (c *Checker) platformNamed(ref *syntax.TypeRef, t types.Type) (string, bool) {
+	if ref == nil || ref.Known != nil || ref.Name == "" {
+		return "", false
+	}
+	if t.K == types.Class {
+		if k, ok := platformKotlin(t.C.Name); ok && c.namesPlatformClass(ref.Name, t.C) {
+			return k, true
+		}
+	}
+	if t.K == types.Invalid {
+		return "", false
+	}
+	if a := c.lookupAlias(ref.Name); a != nil && a.Resolved {
+		return c.u.aliasPlatform.Load(a)
+	}
+	return "", false
 }
 
 // platformConstruct warns where call x, of a constructor of cls, names a
@@ -176,16 +194,93 @@ var boxedPlatform = map[string]bool{
 // which kotlinc warns of at the callee. Not one in a type argument, as
 // KClass<java.lang.Integer> of listOf(java.lang.Integer::class).
 func (c *Checker) notePlatformArgs(n any, tps []*types.TypeParamSym, sub types.Subst, s *system) {
+	lits := c.platformLits(n)
 	for _, tp := range tps {
-		if t := s.final(sub.Apply(types.ParamType(tp))); t.K == types.Class && boxedPlatform[t.C.Name] {
+		t := s.final(sub.Apply(types.ParamType(tp)))
+		k, ok := "", false
+		if t.K == types.Class && boxedPlatform[t.C.Name] {
+			k, ok = platformMapped[t.C.Name], true
+		} else if cls := c.platformClassOf(t); cls != nil {
+			k, ok = lits[cls]
+		}
+		if ok {
 			if c.platformArgs == nil {
 				c.platformArgs = map[any]string{}
 			}
-			c.platformArgs[n] = platformMapped[t.C.Name]
+			c.platformArgs[n] = k
 			return
 		}
 	}
 	delete(c.platformArgs, n)
+}
+
+// platformLits returns the classes that the class literals among call or
+// property read n's receiver and arguments name as Java classes Kotlin
+// maps to its own, with the Kotlin classes: kc's java.lang.String::class
+// is String's, so a type argument inferred from it is told by the
+// literal, T of java.lang.String::class.java or of
+// foo(java.util.List::class).
+func (c *Checker) platformLits(n any) map[*types.ClassSym]string {
+	var es []syntax.Expr
+	switch n := n.(type) {
+	case *syntax.Call:
+		if m, ok := n.Fun.(*syntax.Member); ok {
+			es = append(es, m.X)
+		}
+		es = append(es, n.Args...)
+	case *syntax.Member:
+		es = append(es, n.X)
+	}
+	var out map[*types.ClassSym]string
+	for _, e := range es {
+		lit, ok := e.(*syntax.ClassLit)
+		if !ok {
+			continue
+		}
+		if cls, k, ok := c.platformLit(lit); ok {
+			if out == nil {
+				out = map[*types.ClassSym]string{}
+			}
+			out[cls] = k
+		}
+	}
+	return out
+}
+
+// platformLit returns the Java class that class literal lit names, as
+// platformNamed tells, with the Kotlin class it maps to.
+func (c *Checker) platformLit(lit *syntax.ClassLit) (*types.ClassSym, string, bool) {
+	if lit.Bound {
+		return nil, "", false
+	}
+	ref := lit.Ref
+	if ref == nil {
+		name, ok := c.typeName(lit.X)
+		if !ok {
+			return nil, "", false
+		}
+		ref = &syntax.TypeRef{P: lit.X.Pos(), Name: name}
+	}
+	cls := c.platformClassOf(lit.Class)
+	if cls == nil {
+		return nil, "", false
+	}
+	k, ok := c.platformNamed(ref, types.ClassType(cls))
+	return cls, k, ok
+}
+
+// platformClassOf returns the Java class of type t that platformMapped
+// may map, or nil.
+func (c *Checker) platformClassOf(t types.Type) *types.ClassSym {
+	switch t.K {
+	case types.String:
+		return c.u.ext.class("java/lang/String")
+	case types.Any:
+		return c.u.ext.class("java/lang/Object")
+	case types.Class:
+		return t.C
+	}
+	return nil
 }
 
 // platformArgWarning warns of call or property read n if notePlatformArgs

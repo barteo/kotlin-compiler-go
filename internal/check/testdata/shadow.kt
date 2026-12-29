@@ -108,3 +108,80 @@ operator fun Int.rem(x: Long): Long = 0
 infix fun Int.minus(other: Int): Int = 0
 operator fun Int.minus(other: String): Int = 0
 operator fun Double.unaryMinus(): Double = 0.0 // EXTENSION_SHADOWED_BY_MEMBER
+// The members of Java classes: one without parameters, as a Java
+// method's parameter names aren't stable, and fields, but not getters.
+fun java.io.File.isFile(): Boolean = true // EXTENSION_SHADOWED_BY_MEMBER
+fun java.io.File.renameTo(dest: java.io.File): Boolean = false
+val java.io.File.name: String get() = ""
+fun Thread.start() {} // EXTENSION_SHADOWED_BY_MEMBER
+infix fun Thread.join(millis: Long) {}
+context(x: Int) fun Thread.isAlive(): Boolean = true // EXTENSION_SHADOWED_BY_MEMBER
+fun Thread.isAlive(vararg x: Int): Boolean = true
+val Thread.priority: Int get() = 0
+fun Runnable.run() {} // EXTENSION_SHADOWED_BY_MEMBER
+fun StringBuilder.append(s: String): StringBuilder = this
+fun StringBuilder.reverse(): StringBuilder = this // EXTENSION_SHADOWED_BY_MEMBER
+fun java.util.Optional<String>.get(): String = "" // EXTENSION_SHADOWED_BY_MEMBER
+@JvmName("isEmptyT") fun <T> java.util.ArrayList<T>.isEmpty(): Boolean = true
+fun java.util.ArrayList<Int>.isEmpty(): Boolean = true // EXTENSION_SHADOWED_BY_MEMBER
+fun java.util.ArrayList<Int>.get(index: Int): Int = 0
+fun java.util.ArrayList<String>.size(): Int = 1
+fun java.util.ArrayList<String>.toString(): String = "" // EXTENSION_SHADOWED_BY_MEMBER
+val java.util.ArrayList<String>.size: Int get() = 1 // EXTENSION_SHADOWED_BY_MEMBER
+fun java.util.HashMap<String, Int>.keySet(): Set<String> = setOf()
+val java.util.HashMap<String, Int>.values: Collection<Int> get() = listOf() // EXTENSION_SHADOWED_BY_MEMBER
+val java.util.AbstractMap.SimpleEntry<String, Int>.key: String get() = "" // EXTENSION_SHADOWED_BY_MEMBER
+@JvmName("getKeyF") fun java.util.AbstractMap.SimpleEntry<String, Int>.getKey(): String = ""
+fun java.util.concurrent.atomic.AtomicInteger.toInt(): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun java.math.BigDecimal.toChar(): Char = 'a' // EXTENSION_SHADOWED_BY_MEMBER
+val IllegalStateException.message: String? get() = null // EXTENSION_SHADOWED_BY_MEMBER
+val Throwable.localizedMessage: String get() = ""
+fun Throwable.fillInStackTrace(): Throwable = this // EXTENSION_SHADOWED_BY_MEMBER
+class MyThread : Thread()
+fun MyThread.interrupt() {} // EXTENSION_SHADOWED_BY_MEMBER
+// The members of Kotlin's built-in classes.
+fun String.get(i: Int): Char = 'a'
+fun String.compareTo(other: String): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun String.plus(other: Any?): String = "" // EXTENSION_SHADOWED_BY_MEMBER
+fun String.subSequence(startIndex: Int, endIndex: Int): CharSequence = "" // EXTENSION_SHADOWED_BY_MEMBER
+fun String.chars(): java.util.stream.IntStream = "".chars() // EXTENSION_SHADOWED_BY_MEMBER
+fun String.intern(): String = ""
+fun String.trim(): String = this
+fun StringBuilder.get(index: Int): Char = 'a'
+val Throwable.cause: Throwable? get() = null // EXTENSION_SHADOWED_BY_MEMBER
+val Map<String, Int>.keys: Set<String> get() = setOf() // EXTENSION_SHADOWED_BY_MEMBER
+val Map.Entry<String, Int>.value: Int get() = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun List<Int>.isEmpty(): Boolean = true // EXTENSION_SHADOWED_BY_MEMBER
+fun List<Int>.contains(element: Int): Boolean = true
+operator fun Iterator<Int>.next(): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun MutableList<Int>.removeAt(index: Int): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun Map<String, Int>.get(key: String): Int? = 0
+fun Number.toByte(): Byte = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun Enum<*>.compareTo(other: Nothing): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun Enum<*>.ordinal(): Int = 0
+fun Int.toLong(): Long = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun Int.compareTo(other: Int): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun Int.shl(bitCount: Int): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+infix fun Int.and(other: Int): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun Int.inv(): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun Int.rangeUntil(other: Int): IntRange = 0..<other // EXTENSION_SHADOWED_BY_MEMBER
+fun Int.mod(other: Int): Int = 0
+fun Int.minus(other: Char): Int = 0
+fun Long.and(other: Int): Long = 0
+fun Byte.and(other: Byte): Byte = 0
+fun Byte.rangeTo(other: Long): LongRange = 0L..other // EXTENSION_SHADOWED_BY_MEMBER
+fun Double.toChar(): Char = 'a' // EXTENSION_SHADOWED_BY_MEMBER
+fun Double.compareTo(other: Float): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun Float.rangeTo(other: Float): ClosedFloatingPointRange<Float> = 0f..other
+fun Char.toInt(): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun Char.minus(other: Int): Char = 'a' // EXTENSION_SHADOWED_BY_MEMBER
+fun Char.rangeTo(other: Char): CharRange = 'a'..other // EXTENSION_SHADOWED_BY_MEMBER
+val Char.code: Int get() = 0
+fun Boolean.not(): Boolean = true // EXTENSION_SHADOWED_BY_MEMBER
+infix fun Boolean.xor(other: Boolean): Boolean = true // EXTENSION_SHADOWED_BY_MEMBER
+fun Boolean.compareTo(other: Boolean): Int = 0 // EXTENSION_SHADOWED_BY_MEMBER
+fun IntArray.set(index: Int, value: Int) {} // EXTENSION_SHADOWED_BY_MEMBER
+fun BooleanArray.get(index: Int): Boolean = true // EXTENSION_SHADOWED_BY_MEMBER
+fun Array<String>.iterator(): Iterator<String> = listOf<String>().iterator() // EXTENSION_SHADOWED_BY_MEMBER
+fun Array<String>.set(index: Int, value: String) {}
+fun Array<String>.set(index: Int, value: Nothing) {} // EXTENSION_SHADOWED_BY_MEMBER

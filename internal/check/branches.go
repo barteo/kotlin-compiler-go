@@ -188,6 +188,9 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 		c.errorf(x.P, "", "type mismatch: 'if' branches have incompatible types %s and %s", thenT, elseT)
 		return types.InvalidType
 	}
+	if len(pending) == 0 && (sink != nil || want.K != types.Invalid) {
+		c.noteWantedJoin(x, thenT, elseT)
+	}
 	if sink != nil {
 		return c.sinkBranches(sink, pending, t)
 	}
@@ -761,6 +764,25 @@ func (c *Checker) noteBranchJoin(x syntax.Expr, t types.Type) {
 		c.branchJoins = map[syntax.Expr]types.Type{}
 	}
 	c.branchJoins[x] = t
+}
+
+// noteWantedJoin records the join of bts, the types of the branches of
+// the if or when x that an expected type, or the call it is an argument
+// of, gave a type, all checked: as K2, the warnings judge their own
+// join, not the type expected.
+func (c *Checker) noteWantedJoin(x syntax.Expr, bts ...types.Type) {
+	t := types.NothingType
+	for _, bt := range bts {
+		if bt.HasVars() {
+			return
+		}
+		j, ok := c.join(t, bt)
+		if !ok || j.K == types.Invalid {
+			return
+		}
+		t = j
+	}
+	c.noteBranchJoin(x, t)
 }
 
 // statementJoin returns the join of the values of bodies, the branches of

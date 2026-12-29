@@ -18,16 +18,21 @@ import (
 //   - INFERRED_INVISIBLE_WHEN_TYPE_WARNING, of the type of an if or a when,
 //     the join of its branches.
 //
-// The classes judged invisible are those whose visibility doesn't depend
-// on where in the file the code is: a private top-level class of another
-// file, or one nested in it, and a package-private Java class of another
-// package, or one nested in it. A private or protected nested class
-// isn't judged, nor a local or anonymous one.
+// The classes judged invisible are those the code, in class in or at
+// the top level, can't name: a private class of another file, a private
+// or protected nested class of a class the code isn't in, and a private
+// Java class or a package-private one of another package, or one nested
+// in them.
+// A local or anonymous class isn't judged.
 
 // inferredInvisibleCall reports the call x's types that name a class the
-// code can't see.
-func (c *Checker) inferredInvisibleCall(x *syntax.Call) {
+// code, in class in, can't see.
+func (c *Checker) inferredInvisibleCall(x *syntax.Call, in *syntax.ClassDecl) {
 	if x.Ctor != nil || x.Invoke || x.Value != nil || x.Sym == nil || x.Type().K == types.Invalid {
+		return
+	}
+	defer c.seenIn(in)()
+	if c.invisibleOperand(x) {
 		return
 	}
 	written := func(i int) bool {
@@ -72,16 +77,43 @@ func (c *Checker) inferredInvisibleCall(x *syntax.Call) {
 }
 
 // inferredInvisibleBranches reports an if or a when, x, whose branches'
-// join names a class the code can't see: where no expected type gives it
-// a type, a statement's too, if each branch gives a value.
-func (c *Checker) inferredInvisibleBranches(x syntax.Expr) {
-	if t, ok := c.branchJoins[x]; ok && c.invisibleIn(t) != nil {
+// join names a class the code, in class in, can't see: whatever type is
+// expected of it, a statement's too, if each branch gives a value.
+func (c *Checker) inferredInvisibleBranches(x syntax.Expr, in *syntax.ClassDecl) {
+	t, ok := c.branchJoins[x]
+	if !ok {
+		return
+	}
+	defer c.seenIn(in)()
+	if c.invisibleIn(t) != nil {
 		what := "when"
 		if _, ok := x.(*syntax.If); ok {
 			what = "if"
 		}
 		c.warnf(syntax.StartPos(x), "INFERRED_INVISIBLE_WHEN_TYPE_WARNING", "inferred type '%s' for %s expression is not visible in this scope", t, what)
 	}
+}
+
+// invisibleOperand reports whether call x's receiver, one of its
+// arguments, or the value of a lambda it takes, is of a type that names
+// a class the code can't see: as in K2, the call's type that the
+// operand's gives isn't reported again, listOf(p), p.let { it }.
+func (c *Checker) invisibleOperand(x *syntax.Call) bool {
+	if m, ok := x.Fun.(*syntax.Member); ok && m.X != nil && c.invisibleIn(m.X.Type()) != nil {
+		return true
+	}
+	for _, a := range x.Args {
+		if l, ok := a.(*syntax.Lambda); ok {
+			if c.invisibleIn(l.Ret) != nil {
+				return true
+			}
+			continue
+		}
+		if a != nil && c.invisibleIn(a.Type()) != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // genericVararg returns the vararg parameter of f, if it has one, only
@@ -126,6 +158,9 @@ func (c *Checker) invisibleInDepth(t types.Type, depth int) *types.ClassSym {
 	if depth > 10 || t.K != types.Class || c.file == nil || c.file.SuppressInvisible {
 		return nil
 	}
+	if c.invisibleOuter(t.C) != nil {
+		return t.C
+	}
 	for k := t.C; k != nil; k = k.Outer {
 		if c.surelyInvisible(k) {
 			return t.C
@@ -144,14 +179,26 @@ func (c *Checker) invisibleInDepth(t types.Type, depth int) *types.ClassSym {
 	return nil
 }
 
+// seenIn sets the class the code being judged is in to that of class
+// declaration in, or to none, for the checks of visibility, and returns
+// what restores it.
+func (c *Checker) seenIn(in *syntax.ClassDecl) func() {
+	cls, static, supers, lookup := c.cls, c.staticCls, c.supersOf, c.lookupCls
+	c.cls, c.staticCls, c.supersOf, c.lookupCls = nil, nil, nil, nil
+	if in != nil {
+		c.cls = in.Sym
+	}
+	return func() { c.cls, c.staticCls, c.supersOf, c.lookupCls = cls, static, supers, lookup }
+}
+
 // surelyInvisible reports whether class cls, not as nested in another,
 // can't be seen in the file being checked wherever in it: a private
-// top-level class of another file, or a package-private Java class of
-// another package.
+// top-level class of another file, or a private Java class or a
+// package-private one of another package.
 func (c *Checker) surelyInvisible(cls *types.ClassSym) bool {
 	if cls.External {
 		cls.Ensure()
-		return !cls.Missing && !cls.FromKotlin && cls.PackagePrivate && !c.samePackage(cls)
+		return !cls.Missing && !cls.FromKotlin && cls.Private && (!cls.PackagePrivate || !c.samePackage(cls))
 	}
 	if cls.Outer != nil || cls.Anonymous {
 		return false

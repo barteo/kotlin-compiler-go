@@ -3,6 +3,7 @@ package check
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -893,6 +894,57 @@ func TestWarningsBackingField(t *testing.T) {
 	checkReference(t, "testdata/backingfield.kt", Options{Warnings: true})
 }
 
+// TestRedundantDisallowedBackingField checks that an explicit backing
+// field of its property's type is redundant where the property can't
+// have it too: K2's FirPropertyFieldTypeChecker compares the types
+// whatever else it, or another checker, reports.
+func TestRedundantDisallowedBackingField(t *testing.T) {
+	got := checkWarnings(t, `
+interface I {
+    val a: Int
+        field = 1
+}
+abstract class A {
+    abstract val b: Int
+        field = 1
+    open val c: Int
+        field = 1
+    open val n: Number
+        field = 1
+}
+val Int.e: Int
+    field = 1
+class C {
+    private val g: Int
+        field = 1
+    lateinit var h: String
+        field = ""
+    @JvmField val i: Int
+        field = 1
+    val j: Int = 2
+        field = 1
+    var k: Int
+        field = 1
+    val l: Int
+        field: Int = 1
+        get() = 3
+}
+`)
+	var warns []string
+	for _, w := range got {
+		if !strings.HasSuffix(w, ":error") {
+			warns = append(warns, w)
+		}
+	}
+	want := []string{"10:REDUNDANT_EXPLICIT_BACKING_FIELD", "15:REDUNDANT_EXPLICIT_BACKING_FIELD", "18:REDUNDANT_EXPLICIT_BACKING_FIELD",
+		"20:REDUNDANT_EXPLICIT_BACKING_FIELD", "22:REDUNDANT_EXPLICIT_BACKING_FIELD", "24:REDUNDANT_EXPLICIT_BACKING_FIELD",
+		"26:REDUNDANT_EXPLICIT_BACKING_FIELD", "28:REDUNDANT_EXPLICIT_BACKING_FIELD", "4:REDUNDANT_EXPLICIT_BACKING_FIELD",
+		"8:REDUNDANT_EXPLICIT_BACKING_FIELD"}
+	if !slices.Equal(warns, want) {
+		t.Errorf("got  %q\nwant %q", warns, want)
+	}
+}
+
 // TestWarningsInferredInvisible checks the warnings of inferred types
 // that name a class the code can't see against kotlinc's of
 // testdata/inferredvis/b.kt.
@@ -1071,6 +1123,50 @@ func TestWarningsSupertypeParamNames(t *testing.T) {
 // testdata/delegationhides.kt.
 func TestWarningsDelegationHides(t *testing.T) {
 	checkReference(t, "testdata/delegationhides.kt", Options{Warnings: true})
+}
+
+// TestWarningsDelegationHidesEach checks that, as kotlinc,
+// DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE is reported of each member
+// delegation hides, overloads too.
+func TestWarningsDelegationHidesEach(t *testing.T) {
+	src := `interface Base {
+    fun test() = "Base"
+    fun test2() = "Base"
+    val prop: String get() = "Base"
+}
+interface Base2 : Base {
+    override fun test() = "Base2"
+    override fun test2() = "Base2"
+    override val prop: String get() = "Base2"
+}
+class Impl : Base
+class Two : Base2, Base by Impl()
+class LibList(l: List<Int>) : AbstractList<Int>(), List<Int> by l
+class JavaList(l: MutableList<Int>) : java.util.AbstractList<Int>(), MutableList<Int> by l
+abstract class JavaMap(m: Map<Int, Int>) : AbstractMap<Int, Int>(), Map<Int, Int> by m
+abstract class Relisted : java.util.AbstractList<Int>(), MutableList<Int>
+class Through(l: MutableList<Int>) : Relisted(), MutableList<Int> by l
+`
+	n := map[string]int{}
+	for _, w := range checkWarnings(t, src) {
+		n[w]++
+	}
+	// Two: test, test2, prop. LibList: isEmpty, contains, iterator,
+	// containsAll, indexOf, lastIndexOf, listIterator twice, subList.
+	// JavaList: those and add twice, remove, addAll twice, removeAll,
+	// retainAll, clear, set and removeAt. JavaMap: isEmpty, containsKey,
+	// containsValue, get, size, keys and values. Through: JavaList's but
+	// set and removeAt, of a type parameter's type. As kotlinc 2.5.0.
+	want := map[string]int{
+		"12:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 3,
+		"13:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 9,
+		"14:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 19,
+		"15:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 7,
+		"17:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 17,
+	}
+	if !maps.Equal(n, want) {
+		t.Errorf("warnings %v, want %v", n, want)
+	}
 }
 
 // TestWarningsModifiers checks the warnings of modifiers that have no
@@ -1782,4 +1878,18 @@ fun f(flag: Boolean) {
 // against kotlinc's of testdata/valuebased.kt.
 func TestWarningsValueBased(t *testing.T) {
 	checkReference(t, "testdata/valuebased.kt", Options{Warnings: true})
+}
+
+// TestWarningsPlatformClass checks PLATFORM_CLASS_MAPPED_TO_KOTLIN, of
+// typealiases and class literals among the rest, against kotlinc's
+// warnings of testdata/platformclass/main.kt.
+func TestWarningsPlatformClass(t *testing.T) {
+	checkReferenceFiles(t, Options{Warnings: true}, "testdata/platformclass/aliases.kt", "testdata/platformclass/main.kt")
+}
+
+// TestWarningsInferredInvisibleNested checks the warnings of inferred
+// types that name a private or protected nested class against kotlinc's
+// of testdata/inferredvis/nested.kt.
+func TestWarningsInferredInvisibleNested(t *testing.T) {
+	checkReference(t, "testdata/inferredvis/nested.kt", Options{Warnings: true})
 }

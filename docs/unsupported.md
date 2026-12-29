@@ -261,26 +261,6 @@ own tests.
     one by one, without projections, and not of a lambda or a
     reference to an interface; of a platform operand only where its
     type arguments are all stars, as a cast of `Class.forName(name)`.
-  - `PARAMETER_NAME_CHANGED_ON_OVERRIDE`,
-    `DIFFERENT_NAMES_FOR_THE_SAME_PARAMETER_IN_SUPERTYPES` and
-    `DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE` compare parameter names
-    only where they are stable, of the program's and Kotlin libraries'
-    functions and the built-in classes' members (`Any`, `CharSequence`,
-    `Comparable` and the collections), not Java methods, and the last
-    two only of the program's Kotlin members.
-  - `PLATFORM_CLASS_MAPPED_TO_KOTLIN` where the Java class is named,
-    not through a typealias, and at a call that infers it as a type
-    argument only for a boxed primitive's class, as
-    `java.lang.Integer::class.java`.
-  - `NO_TAIL_CALLS_FOUND` not where a recursive call in tail position
-    may be a tail call to `kotlinc`, as one on another receiver.
-  - `EXTENSION_SHADOWED_BY_MEMBER` and
-    `EXTENSION_FUNCTION_SHADOWED_BY_MEMBER_PROPERTY_WITH_INVOKE` by the
-    members of the program's classes and of the class path's Kotlin
-    classes, not of Java classes, and of built-in types only by the
-    `size` of arrays, collections and maps, the `length` of strings and
-    the operators of numbers and `Char` (`Int.plus`), not their other
-    members.
   - `REDUNDANT_ELSE_IN_WHEN` only of a `when` over a Boolean, an enum
     or a sealed class, or one exhaustive through an unguarded `is`
     check of a supertype of the subject's type, also over a Java enum
@@ -324,38 +304,14 @@ own tests.
     upper constraints and its declared bounds give, of a delegated
     property's `getValue`, and of a lambda's last call after a bare
     `return`, with Unit.
-  - `REDUNDANT_EXPLICIT_BACKING_FIELD` not of a field the property
-    can't have.
+  - `REDUNDANT_EXPLICIT_BACKING_FIELD` not of a delegated property's
+    field without a type.
   - `LEAKED_IN_PLACE_LAMBDA` and `WRONG_INVOCATION_KIND` not of a
     parameter used in a callable reference, a safe call or a context
     argument, nor the invocation kind where its calls are in a loop
     that jumps, a lambda that jumps, or a `when` without `else` that
     isn't exhaustive, or in a function that never returns normally but
     by a last `throw` or `TODO()` without using the parameter.
-  - `UNNECESSARY_LATEINIT` not where an object expression or a local
-    class reads the property, nor of a type parameter's type.
-  - `WRONG_NUMBER_OF_TYPE_ARGUMENTS` not of the inner classes of a local
-    class that captures a class's type parameters.
-  - `CONTEXTUAL_OVERLOAD_SHADOWED` not where a platform type or a type
-    `kc` couldn't resolve is involved, nor between overloads with more
-    than sixteen pairs of context parameters to compare.
-  - `INCOMPATIBLE_ANNOTATION_TARGETS` only where Java's `@Target` names
-    the entries of `ElementType`, not constants of its own.
-  - `OPERATOR_RENAMED_ON_IMPORT` of top-level functions and objects'
-    members, the program's and the class path's Kotlin ones.
-  - `CANNOT_WEAKEN_ACCESS_PRIVILEGE_WARNING`,
-    `CANNOT_CHANGE_ACCESS_PRIVILEGE_WARNING` and
-    `CANNOT_INFER_VISIBILITY_WARNING` only of an inherited var's setter.
-  - `INFERRED_INVISIBLE_RETURN_TYPE_WARNING`,
-    `INFERRED_INVISIBLE_WHEN_TYPE_WARNING`,
-    `INFERRED_INVISIBLE_REIFIED_TYPE_ARGUMENT_WARNING` and
-    `INFERRED_INVISIBLE_VARARG_TYPE_ARGUMENT_WARNING` only of a private
-    top-level class of another file or a package-private Java class of
-    another package, or a class nested in one, not of a private or
-    protected nested class, nor of an `if` or `when` that an expected
-    type gives a type.
-  - `IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT` not of a
-    delegated property.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that
     always jumps, in the right operand of `true ||` and `false &&` and
     in the body of `while (false)`, not after a loop whose only `break`
@@ -380,15 +336,7 @@ own tests.
     that statement, left to right, then after it, and to the lambda's
     start again unless a contract says it runs at most once, but not
     from a loop's condition nor past a `return@label` to the lambda
-    after the write; `UNUSED_ANONYMOUS_PARAMETER` not
-    of a parameter whose name the lambda's body uses for another
-    variable; `REDUNDANT_VISIBILITY_MODIFIER` not on an override
-    `var` whose modifier may widen a setter it inherits, an override
-    property's accessors, nor on an override of a member that inherits
-    its visibility; `USELESS_CALL_ON_NOT_NULL` not of a callable
-    reference; and `CAN_BE_VAL_DELAYED_INITIALIZATION` and
-    `CAN_BE_VAL_LATEINIT` not of a `var` assigned in a loop that runs
-    once, `do { … } while (false)`.
+    after the write.
 
 - Language features still experimental in Kotlin 2.5 (no
   `sinceVersion` in kotlinc's `LanguageFeature`), which `kotlinc` 2.5

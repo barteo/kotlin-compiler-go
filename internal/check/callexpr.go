@@ -794,7 +794,7 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		return c.call(x, want, sink)
 	}
 	ft, ok := c.extFuncVar(fn.Name, fn.X)
-	if p := c.orderDependent; p != nil && p.Owner != nil {
+	if p := c.orderDependent; p != nil && p.Owner != nil && !c.memberExtFor(p.Owner, fn) {
 		c.warnf(fn.P, "IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT",
 			"the resolution result depends on the declaration order. This can lead to false-positive errors in the IDE. Specify the type of '%s' defined in '%s' explicitly", p.Name, p.Owner.DisplayName())
 	}

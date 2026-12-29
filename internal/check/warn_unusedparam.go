@@ -7,9 +7,8 @@ import (
 // unusedLambdaParams reports, as kotlinc's extra checker (-Wextra) does,
 // UNUSED_ANONYMOUS_PARAMETER of each parameter a lambda names but its
 // body never uses: not _, a destructured parameter, nor an anonymous
-// function's. kc counts any use of the name in the body as a use of the
-// parameter, even where another variable of the name shadows it, so as
-// never to warn of a parameter that is used.
+// function's. A variable, a lambda's parameter or a local function of
+// the name in the body is another: its uses aren't the parameter's.
 func (c *Checker) unusedLambdaParams() {
 	// kotlinc counts uses in annotations' arguments, which kc doesn't
 	// resolve, so it leaves alone the parameters of those names.
@@ -35,9 +34,18 @@ func (c *Checker) unusedLambdaParams() {
 				(p.Name == "_" && !p.Quoted) || annotNames[p.Name] {
 				continue
 			}
+			body := []syntax.Decl{&syntax.FunDecl{Body: l.Body}}
+			// A local function of the name, whose calls aren't of p.
+			localFun := false
+			walkCode(body, func(m any) bool {
+				if lf, ok := m.(*syntax.LocalFun); ok && lf.Decl.Name == p.Name {
+					localFun = true
+				}
+				return !localFun
+			})
 			used := false
-			walkCode([]syntax.Decl{&syntax.FunDecl{Body: l.Body}}, func(m any) bool {
-				if id, ok := m.(*syntax.Ident); ok && id.Name == p.Name {
+			walkCode(body, func(m any) bool {
+				if id, ok := m.(*syntax.Ident); ok && id.Name == p.Name && (id.Sym == p.Sym || id.Sym == nil && !localFun) {
 					used = true
 				}
 				return !used

@@ -31,3 +31,26 @@ fun <S> h(s: S): S {
 		t.Errorf("errors %v, want %v", got, want)
 	}
 }
+
+// TestLocalInnerTypeArgs checks WRONG_NUMBER_OF_TYPE_ARGUMENTS of the
+// inner classes of a local class that captures a class's type parameters,
+// as kotlinc 2.5.0 reports them.
+func TestLocalInnerTypeArgs(t *testing.T) {
+	src := `class K<T> {
+    fun m() {
+        class L<X> { inner class GI<Y>; inner class I }
+        val a = L.GI<Int, String>::class
+        val b: L<Int>.GI<Int, String>? = null
+        val c: L<Int>.GI? = null
+        val e: L<Int>.I<String>? = null
+        val f: L.I? = null
+        val g: L<Int>.GI<String>? = null
+    }
+}
+`
+	want := []string{"4:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "5:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "6:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
+		"7:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "8:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}
+	if got := checkErrorNames(t, src); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("errors %v, want %v", got, want)
+	}
+}
