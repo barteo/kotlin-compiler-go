@@ -493,12 +493,8 @@ own tests.
   - The right side of an elvis gives the call on its left its variables
     before that call's lambda is analyzed, as K2's `elvis(x: K?, y: K)`
     does (`val x = find { it.length } ?: ""`), but not in a builder's
-    lambda where the right side has a lambda, an `if`, a `when` or a
-    `try`, or is a call on a literal, `1 to 2`. On the right of `==`, or
-    in `"" + x`, `kc` compiles it where K2 rejects it.
-  - A builder's variable read on the left of an elvis that is an
-    `Any?` argument, `consume(get() ?: 1)`, is inferred from the right
-    side, `Int?`, where K2 infers `Any?`.
+    lambda where the right side is an `if`, a `when`, a `try` or a call
+    on a literal, `1 to 2`.
   - In a call with two lambdas whose first returns a builder's call,
     `b(first = { buildList { add("") } }, second = { it.myExt() })`,
     the builder's variable is inferred before the second lambda is
