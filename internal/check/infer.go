@@ -642,7 +642,9 @@ func (s *system) apply(t types.Type) types.Type {
 	if !t.HasVars() {
 		return t
 	}
-	return s.vals.Apply(t)
+	// A T? whose T is Unit is a Unit?, as the last expression of the lambda
+	// of run { withTimeoutOrNull(1) { f() } } is.
+	return s.c.nullableUnit(t, s.vals.Apply(t))
 }
 
 // proper reports whether t mentions no unfixed variable.
