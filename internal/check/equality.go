@@ -138,7 +138,7 @@ func (c *Checker) equalityError(p syntax.Pos, op syntax.Kind, xt, yt types.Type)
 	switch {
 	case identity && (types.IsPrimitiveKind(x.K) || types.IsPrimitiveKind(y.K)):
 		c.errorf(p, "FORBIDDEN_IDENTITY_EQUALS", "identity equality for arguments of types '%s' and '%s' is prohibited", xt, yt)
-	case (c.enumType(x) || c.enumType(y)) && canHaveSubtypesK1(x) && canHaveSubtypesK1(y):
+	case c.enumsK1(x, y):
 		c.errorf(p, "INCOMPATIBLE_ENUM_COMPARISON_ERROR", "comparison of incompatible enums '%s' and '%s' is always unsuccessful", xt, yt)
 	default:
 		name := "=="
@@ -174,10 +174,10 @@ const (
 func (c *Checker) equalityCompat(op syntax.Kind, xt, yt types.Type) int {
 	x, y := xt.Flex().NonNull(), yt.Flex().NonNull()
 	if op == syntax.EQ || op == syntax.NE {
-		if (c.enumType(x) || c.enumType(y)) && types.MayBeNull(xt) && types.MayBeNull(yt) {
-			// K1 let a nullable enum be compared with any nullable type,
-			// as both may be null: K2 only warns (see
-			// enumComparisonWarning).
+		if c.enumsK1(x, y) && types.MayBeNull(xt) && types.MayBeNull(yt) {
+			// K1 let a nullable enum be compared with any nullable type
+			// that may have subtypes, as both may be null: K2 only warns
+			// (see enumComparisonWarning). Not with a String?.
 			return eqOK
 		}
 		if !c.builtinForEquality(x) && !c.builtinForEquality(y) && !types.IsValue(x) && !types.IsValue(y) {
@@ -207,7 +207,7 @@ func (c *Checker) equalityCompat(op syntax.Kind, xt, yt types.Type) int {
 	if !final(x) && !final(y) && !(class(x) && class(y)) {
 		return eqOK
 	}
-	if canHaveSubtypesK1(x) && canHaveSubtypesK1(y) && c.missedByK1Enums(xt, yt) {
+	if c.canHaveSubtypesK1(x) && c.canHaveSubtypesK1(y) && c.missedByK1Enums(xt, yt) {
 		return eqWarning
 	}
 	return eqError
@@ -283,13 +283,18 @@ func (c *Checker) missedByK1Enums(xt, yt types.Type) bool {
 }
 
 // canHaveSubtypesK1 reports whether a non-null type t can have subtypes,
-// as K1's TypeUtils.canHaveSubtypes has it: a class that isn't final or
-// is an enum can,
-// and so can a final generic one with a star, an in projection or an out
-// argument that can.
-func canHaveSubtypesK1(t types.Type) bool {
+// as K1's TypeUtils.canHaveSubtypes has it and K2 replicates it: a class
+// that isn't final or is an enum can, and so can a final generic one
+// with a star, or a type argument that can be lower, as its variance
+// has it: one that can have subtypes, or one below its parameter's
+// bound, String of Array<T>'s Any?.
+func (c *Checker) canHaveSubtypesK1(t types.Type) bool {
+	return c.canHaveSubtypesK1At(t, 0)
+}
+
+func (c *Checker) canHaveSubtypesK1At(t types.Type, depth int) bool {
 	switch t.K {
-	case types.Any, types.TypeParam:
+	case types.Any, types.TypeParam, types.TypeVar:
 		return true
 	case types.Class:
 	default:
@@ -301,21 +306,50 @@ func canHaveSubtypesK1(t types.Type) bool {
 		// may be its subclasses.
 		return true
 	}
-	if t.A == nil {
+	if t.A == nil || depth > 20 {
+		return depth > 20
+	}
+	// sub is hasSubtypesAboveNothing of a type argument, below
+	// hasSupertypesBelowParameterBounds: a type that isn't one of p's
+	// bounds but a subtype of one.
+	sub := func(a types.Type) bool {
+		return types.MayBeNull(a) || c.canHaveSubtypesK1At(a, depth+1)
+	}
+	below := func(a types.Type, p *types.TypeParamSym) bool {
+		bounds := p.Bounds
+		if len(bounds) == 0 {
+			bounds = []types.Type{types.AnyType.Nullable()}
+		}
+		for _, b := range bounds {
+			if a != b && c.subtype(a, b) {
+				return true
+			}
+		}
 		return false
 	}
 	for i, a := range t.A.List {
-		v := a.V
-		if v == types.Inv && i < len(t.C.TypeParams) {
-			v = t.C.TypeParams[i].Var
-		}
-		switch v {
-		case types.Star, types.In:
+		if a.V == types.Star {
 			return true
-		case types.Out:
-			if types.MayBeNull(a.T) || canHaveSubtypesK1(a.T) {
-				return true
-			}
+		}
+		if i >= len(t.C.TypeParams) || a.T.K == types.Invalid {
+			continue
+		}
+		p := t.C.TypeParams[i]
+		var can bool
+		switch {
+		case a.V == types.Out:
+			can = sub(a.T)
+		case a.V == types.In:
+			can = below(a.T, p)
+		case p.Var == types.Out:
+			can = sub(a.T)
+		case p.Var == types.In:
+			can = below(a.T, p)
+		default:
+			can = sub(a.T) || below(a.T, p)
+		}
+		if can {
+			return true
 		}
 	}
 	return false
@@ -425,17 +459,26 @@ func (c *Checker) castEquality(x *syntax.Binary, xt, yt types.Type) types.Type {
 
 // generalEquality reports whether kotlinc's diagnostic of comparing
 // values of types xt and yt with op, if it is inapplicable, is
-// EQUALITY_NOT_APPLICABLE: not of enums, nor an identity comparison of a
-// value without identity.
+// EQUALITY_NOT_APPLICABLE: not of an enum and a type that both may have
+// subtypes, as K1 has it, nor an identity comparison of a value without
+// identity.
 func (c *Checker) generalEquality(op syntax.Kind, xt, yt types.Type) bool {
 	x, y := xt.Flex().NonNull(), yt.Flex().NonNull()
-	if c.enumType(x) || c.enumType(y) {
+	if c.enumsK1(x, y) {
 		return false
 	}
 	if op == syntax.EQ_EQ_EQ || op == syntax.NOT_EQ_EQ {
 		return !x.IsPrimitive() && !y.IsPrimitive() && !types.IsValue(x) && !types.IsValue(y)
 	}
 	return true
+}
+
+// enumsK1 reports whether comparing values of non-null types x and y,
+// one an enum, is judged as one of enums, as K2 replicates K1: both may
+// have subtypes, as K1's canHaveSubtypes has it. An enum and a final
+// class, String, are judged as other types are.
+func (c *Checker) enumsK1(x, y types.Type) bool {
+	return (c.enumType(x) || c.enumType(y)) && c.canHaveSubtypesK1(x) && c.canHaveSubtypesK1(y)
 }
 
 // originalType returns the type of x, of type t, before smart casts: a

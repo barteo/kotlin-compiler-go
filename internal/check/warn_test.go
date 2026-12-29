@@ -2143,3 +2143,39 @@ fun p10() = java.util.Collections.emptyList<String>() as List<String>
 		t.Errorf("got %v, want %s", got, want)
 	}
 }
+
+func TestWarningsEnumComparisonByBounds(t *testing.T) {
+	// A type parameter bounded by String or Int is incompatible with an
+	// enum; a value smart cast to a final class is judged as of other
+	// types, an interface or an Array<String> as an enum's.
+	got := checkWarnings(t, `enum class E { A }
+interface I
+class C
+fun <T : E, K : String> h1(a: T, b: K) = a == b
+fun <T : E, K : Int> h2(a: T, b: K) = a != b
+fun <K : String> h3(a: E, b: K) = a == b
+fun h4(a: E, b: Any) = if (b is String) a == b else false
+fun h5(a: E, b: Any) = if (b is C) a == b else false
+fun h6(a: E, b: Any) = if (b is I) a == b else false
+fun h7(a: Any) = if (a is String) when (a) { E.A -> 1; else -> 2 } else 0
+fun h8(a: E?, s: Array<String>?) = a == s
+`)
+	want := "10:INCOMPATIBLE_TYPES_WARNING,11:INCOMPATIBLE_ENUM_COMPARISON,4:FINAL_UPPER_BOUND,4:INCOMPATIBLE_ENUM_COMPARISON,5:FINAL_UPPER_BOUND,5:INCOMPATIBLE_ENUM_COMPARISON,6:FINAL_UPPER_BOUND,6:INCOMPATIBLE_ENUM_COMPARISON,7:EQUALITY_NOT_APPLICABLE_WARNING,8:EQUALITY_NOT_APPLICABLE_WARNING,9:INCOMPATIBLE_ENUM_COMPARISON"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestNullableEnumEqualityErrors(t *testing.T) {
+	// Two nullable values may be compared, an enum's with another's,
+	// only where both types may have subtypes, as K1 had it.
+	got := checkWarnings(t, `enum class E { A }
+fun n1(a: E?, s: StringBuilder?) = a == s
+fun n2(a: E?, s: String?) = a == s
+fun n3(t: Thread, s: String?) = t.state == s
+`)
+	want := "2:error,3:error,4:error"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}

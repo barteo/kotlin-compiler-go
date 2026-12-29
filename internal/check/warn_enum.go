@@ -36,7 +36,9 @@ func (c *Checker) enumComparisonWarning(x *syntax.Binary) {
 	default:
 		return
 	}
-	if c.incompatibleEnums(xt, yt) {
+	if c.incompatibleEnums(xt, yt) && c.canHaveSubtypesK1(xt.Flex().NonNull()) && c.canHaveSubtypesK1(yt.Flex().NonNull()) {
+		// Of an enum and a final class, String, K2 warns as of other
+		// types (see generalEquality).
 		c.warnf(syntax.StartPos(x), "INCOMPATIBLE_ENUM_COMPARISON", "comparison of incompatible enums '%s' and '%s' is always unsuccessful", xt, yt)
 	}
 }
@@ -56,7 +58,7 @@ func (c *Checker) whenEnumWarnings(x *syntax.When) {
 				continue
 			}
 			ct := cond.X.Type()
-			if c.incompatibleEnums(st, ct) {
+			if c.incompatibleEnums(st, ct) && c.canHaveSubtypesK1(st.Flex().NonNull()) && c.canHaveSubtypesK1(ct.Flex().NonNull()) {
 				c.warnf(syntax.StartPos(cond.X), "INCOMPATIBLE_ENUM_COMPARISON", "comparison of incompatible enums '%s' and '%s' is always unsuccessful", st, ct)
 				continue
 			}
@@ -116,8 +118,9 @@ func (c *Checker) incompatibleEnums(xt, yt types.Type) bool {
 
 // enumBoundClasses appends to out the classes of t: its own, or those of
 // a type parameter's bounds, and reports whether t can be judged: it is
-// no type kc couldn't resolve. Any and other built-in
-// types add nothing.
+// no type kc couldn't resolve. String and the primitive types as a type
+// parameter's bounds add their Java classes, and Any and the other
+// built-in types nothing.
 func (c *Checker) enumBoundClasses(t types.Type, out []*types.ClassSym, depth int) ([]*types.ClassSym, bool) {
 	if depth > 20 || t.K == types.Invalid {
 		return out, false
@@ -132,6 +135,13 @@ func (c *Checker) enumBoundClasses(t types.Type, out []*types.ClassSym, depth in
 		}
 	case t.K == types.Class:
 		out = append(out, t.C)
+	case depth > 0 && (t.K == types.String || t.IsPrimitive()):
+		// A type parameter's bound String or Int, which no enum is: K2's
+		// T : En compared with a K : String. A value smart cast to a
+		// String it judges otherwise (EQUALITY_NOT_APPLICABLE_WARNING).
+		if cls := c.jvmClass(t); cls != nil {
+			out = append(out, cls)
+		}
 	}
 	return out, true
 }

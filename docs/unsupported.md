@@ -83,18 +83,10 @@ own tests.
 
   These are reported only in part:
   - The null checks, such as `UNNECESSARY_SAFE_CALL`,
-    `SENSELESS_COMPARISON` and `USELESS_ELVIS`, never of a platform
-    type, a type parameter or a type `kc` couldn't resolve, but
-    `UNNECESSARY_SAFE_CALL` and `UNNECESSARY_NOT_NULL_ASSERTION` of a
-    value that Java annotations that only warn say isn't null (see
-    the next item), and of a Java collection that an annotation or
-    null-marked code makes not null, which stays a platform type, being
-    both the mutable collection and the read-only one: the result of a
-    Java method, a Java field, or a `val` initialized with them, where
-    K2's type is `(Mutable)List<T>`, and of a lambda's parameter of type
-    `V` of an extension on `ConcurrentMap<K, V>` called on a
-    `ConcurrentHashMap<String, Int>`, which K2 warns of as an `Int`
-    until language version 2.6 (KTLC-416).
+    `SENSELESS_COMPARISON` and `USELESS_ELVIS`, not of a type `kc`
+    couldn't resolve, nor of a lambda's parameter or result of a Java
+    collection type that an annotation or null-marked code makes not
+    null: `J.list().let { it ?: x }`, `run { J.list() } ?: x`.
   - The warnings of the nullability that Java annotations give at the
     `warn` level (JSR-305's nicknames and defaults, androidx's
     `RecentlyNonNull` and `RecentlyNullable`, Chromium's annotations,
@@ -131,25 +123,19 @@ own tests.
     also of a lambda's parameter that a Java SAM type's annotated type
     argument types, and of a value of a type parameter captured with
     such a bound.
-  - Type checks and casts, such as `USELESS_IS_CHECK`,
-    `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
-    `CAST_NEVER_SUCCEEDS`, are judged as `kotlinc` judges them, by the
-    declared type and then by its smart casts, but never where a type
-    `kc` couldn't resolve is involved, and a platform operand only by
-    its nullable upper bound, for `USELESS_IS_CHECK` and `USELESS_CAST`.
+  - Type checks and casts, such as `USELESS_IS_CHECK`, `USELESS_CAST`
+    and `CAST_NEVER_SUCCEEDS`, not where a type `kc` couldn't resolve
+    is involved, nor `USELESS_CAST` of a lambda cast to a function type
+    with a receiver, `{ s: String -> s.length } as String.() -> Int`.
   - `UNCHECKED_CAST` not of a smart-cast value of a type parameter's
     type cast to another type parameter, nor of a value smart cast to a
     primitive or a `String` or from a platform type, nor of a lambda or
     a callable reference cast to a generic interface, nor of a callable
     reference, an anonymous function or a lambda that returns from
     itself cast to a function type.
-  - `EQUALITY_NOT_APPLICABLE_WARNING` of smart-cast values, not of
-    enums nor an identity comparison of a value without identity, of
-    unrelated types that K1 let both have subtypes, as an interface
-    and a class compared with `===`, and of two values of type
-    parameters whose class bounds are incompatible,
-    `fun <T : Number, K : String> eq(a: T, b: K) = a == b`; not where
-    one of the bounds is an enum class.
+  - `EQUALITY_NOT_APPLICABLE_WARNING` not of a nullable enum's value
+    compared with one smart cast to a nullable final class,
+    `if (b is String?) a == b` for an `a: E?`.
   - `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` of a typealias's
     constructor call that infers the typealias's type arguments, of a
     class in its type's type arguments, and of a call's inferred type
