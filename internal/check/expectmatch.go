@@ -904,6 +904,11 @@ func (m *matcher) memberMatches(s *types.ClassSym, k matchKey, em syntax.Decl, t
 			if n == 0 && (cs.JavaFields[k.name] != nil || cs.KProps[k.name] != nil) {
 				n = 1
 			}
+			if n == 0 && cs.KotlinName != "" && cs.Fields[k.name] != nil {
+				// A library object's @JvmField or const property, a static
+				// field: kotlin.text.Charsets.UTF_8.
+				n = 1
+			}
 			if n == 0 {
 				for _, f := range cs.Methods[types.GetterName(k.name)] {
 					if len(f.Params) == 0 {

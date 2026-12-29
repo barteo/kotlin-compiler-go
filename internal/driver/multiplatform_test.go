@@ -503,6 +503,35 @@ func TestExpectGetOfCharSequence(t *testing.T) {
 	}
 }
 
+// TestExpectObjectOfLibraryFields checks that an expect object's
+// properties match those of a library object that an actual typealias
+// names when they are static fields, @JvmField or const, as ktor-io's
+// Charsets = kotlin.text.Charsets, and that one the object lacks doesn't.
+func TestExpectObjectOfLibraryFields(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(p, []byte("actual typealias Charsets = kotlin.text.Charsets\nactual typealias Typo = kotlin.text.Typography\n"), 0o644)
+	for _, tc := range []struct{ common, want string }{
+		{"expect object Charsets {\n    val UTF_8: java.nio.charset.Charset\n}\nexpect object Typo {\n    val quote: Char\n}\n", ""},
+		{"expect object Charsets\nexpect object Typo {\n    val quote: Char\n    val nope: Char\n}\n",
+			"platform.kt:2:8: actual typealias 'Typo' has no corresponding members"},
+	} {
+		os.WriteFile(c, []byte(tc.common), 0o644)
+		fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+		err := Compile([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs})
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("common:\n%s\ncompile: %v", tc.common, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("common:\n%s\nerror %v, want %q", tc.common, err, tc.want)
+		}
+	}
+}
+
 // TestNestedAliasesAndSyntaxErrors checks that an expect member's type
 // written as a nested typealias matches the actual's expanded type, and
 // that a module with a syntax error is still matched expect against
