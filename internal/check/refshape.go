@@ -41,6 +41,9 @@ func (c *Checker) refShapes(l *syntax.Lambda) []types.Type {
 		if ts := c.ctorRefShapes(r.Name, false); ts != nil {
 			return ts
 		}
+		if c.ownFunRef(r.Name) {
+			return c.boundRefShapes(c.cls.This(), r.Name)
+		}
 		return c.topRefShapes(r.Name)
 	}
 	id, ok := r.X.(*syntax.Ident)
@@ -62,6 +65,19 @@ func (c *Checker) refShapes(l *syntax.Lambda) []types.Type {
 		return nil
 	}
 	return c.memberRefShapes(cls, r.Name)
+}
+
+// ownFunRef reports whether ::name names a method of this class, bound to
+// this, and nothing else in scope: isLeaf(n) in nodes.filter(::isLeaf).
+func (c *Checker) ownFunRef(name string) bool {
+	if c.ownCls() == nil || len(c.recvs) > 0 || len(c.javaMethods(c.cls, name)) == 0 || c.lookupClass(name) != nil {
+		return false
+	}
+	if _, _, ok := c.scope.lookup(name); ok {
+		return false // not isVar: isLeaf() is no getter of a property here
+	}
+	fs, _ := c.scope.findFuns(name)
+	return len(fs) == 0 && len(c.topFuns(name)) == 0 && c.topVar(name) == nil
 }
 
 // builtinCompanionShapes returns the types of reference r, X?::m of a
