@@ -4067,9 +4067,11 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 			return true
 		}
 		var own []string
+		here := map[string]bool{} // those seen in s first
 		for _, f := range s.Methods[name] {
 			params := paramKey(f)
-			if seen[params] || javaRemoveAt(cls, f) || kotlinShaped(s, f) || irrelevantObjectImpl(cls, s, f) || contextTypedKotlin(cls, s, f, params) {
+			renamed := f.JVMName != "" && f.JVMName != f.Name
+			if seen[params] && !(renamed && here[params]) || javaRemoveAt(cls, f) || kotlinShaped(s, f) || irrelevantObjectImpl(cls, s, f) || contextTypedKotlin(cls, s, f, params) {
 				continue
 			}
 			// The program's overloads in one class are distinct even when
@@ -4080,8 +4082,8 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 			// So are two of a Java class's that differ only by their
 			// result, which only broken code declares: a call is
 			// ambiguous, as in K2.
-			if f.Decl == nil && (f.JVMName == "" || f.JVMName == f.Name) && (f.Builtin != types.NotBuiltin || !isJavaClass(s)) {
-				seen[params] = true
+			if f.Decl == nil && !renamed && (f.Builtin != types.NotBuiltin || !isJavaClass(s)) {
+				seen[params], here[params] = true, true
 			} else {
 				own = append(own, params)
 			}
