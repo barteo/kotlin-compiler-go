@@ -608,7 +608,7 @@ func (c *Checker) binaryWarnings(x *syntax.Binary) {
 			}
 		}
 		eq := x.Op == syntax.EQ || x.Op == syntax.EQ_EQ_EQ
-		if t := other.Type(); definitelyNonNull(t) || t.K == types.Null || t.K == types.Nothing && !t.N {
+		if t := other.Type(); definitelyNonNull(t) || t.K == types.Null || t.K == types.Nothing && !t.N || c.notNullColl(other) {
 			c.warnf(syntax.StartPos(x.X), "SENSELESS_COMPARISON", "condition is always '%v'", eq == (t.K == types.Null))
 		}
 	case syntax.ELVIS:
@@ -623,8 +623,10 @@ func (c *Checker) binaryWarnings(x *syntax.Binary) {
 		}
 		// A left operand of type Nothing never gives a value: kotlinc
 		// warns of the elvis too.
-		if t := x.X.Type(); (definitelyNonNull(t) || t.K == types.Nothing && !t.N || c.argsInvalidNonNull(x.X, t)) && !c.maybeNull[x] && !c.classValues[x.X] {
-			c.warnf(x.P, "USELESS_ELVIS", "elvis operator (?:) always returns the left operand of non-nullable type '%s'", t)
+		// A Java collection an annotation makes not null, which is
+		// noted as maybe null, being a platform type.
+		if t := x.X.Type(); ((definitelyNonNull(t) || t.K == types.Nothing && !t.N || c.argsInvalidNonNull(x.X, t)) && !c.maybeNull[x] || c.notNullColl(x.X)) && !c.classValues[x.X] {
+			c.warnf(x.P, "USELESS_ELVIS", "elvis operator (?:) always returns the left operand of non-nullable type '%s'", nonNullShown(t))
 			return
 		}
 		if isNullLit(x.Y) && x.X.Type().K != types.Invalid && !lambdaLike(x.X) {

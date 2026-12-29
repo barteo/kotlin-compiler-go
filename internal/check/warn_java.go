@@ -352,6 +352,46 @@ func warnOfRet(f *types.FunSym) types.WarnNull {
 	return f.WarnRet
 }
 
+// notNullColl reports whether e is a Java collection that an annotation
+// or null-marked code makes not null, which kc keeps a platform type:
+// the result of a Java method, a Java field, or a val initialized with
+// them (see types.FunSym.NotNullRet). K2's type, (Mutable)List<T>, isn't
+// nullable, so kotlinc reports SENSELESS_COMPARISON and USELESS_ELVIS
+// of it.
+func (c *Checker) notNullColl(e syntax.Expr) bool {
+	e = unchecked(e)
+	if e == nil || !e.Type().P {
+		return false
+	}
+	ret := func(f *types.FunSym) bool { return f.NotNullRet && f.WarnRet == types.WarnNone }
+	switch e := e.(type) {
+	case *syntax.Call:
+		return e.Sym != nil && !e.Invoke && e.Value == nil && ret(e.Sym)
+	case *syntax.Member:
+		switch {
+		case e.Safe:
+		case e.Field != nil:
+			return e.Field.NotNullColl
+		case e.Getter != nil:
+			return ret(e.Getter)
+		case e.Prop != nil:
+			return e.Prop.NotNullColl || c.notNullCollVars[e.Prop]
+		}
+	case *syntax.Ident:
+		switch {
+		case e.Member != nil:
+			return c.notNullColl(e.Member)
+		case e.Getter != nil && ret(e.Getter):
+			return true
+		case e.Sym != nil:
+			return e.Sym.NotNullColl || c.notNullCollVars[e.Sym]
+		}
+	case *syntax.Index:
+		return e.Call != nil && c.notNullColl(e.Call)
+	}
+	return false
+}
+
 // noteWarnVar records the nullability, for warnings, of the value of
 // init, which variable v is initialized with and has the type of. A
 // local var isn't: kotlinc's smart casts after its assignments may give
@@ -359,6 +399,12 @@ func warnOfRet(f *types.FunSym) types.WarnNull {
 func (c *Checker) noteWarnVar(v *types.VarSym, ref *syntax.TypeRef, init syntax.Expr) {
 	if v == nil || ref != nil || init == nil || v.Kind == types.Local && v.Mutable {
 		return
+	}
+	if c.notNullColl(init) {
+		if c.notNullCollVars == nil {
+			c.notNullCollVars = map[*types.VarSym]bool{}
+		}
+		c.notNullCollVars[v] = true
 	}
 	if w := c.warnOfExpr(init); w != types.WarnNone {
 		if c.warnVars == nil {
