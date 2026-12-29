@@ -2445,14 +2445,29 @@ func (c *Checker) assign(s *syntax.Assign) {
 		}
 		return
 	}
-	// x op= v on a local var x that a smart cast narrows reads x with it:
-	// x.plusAssign(v) for a MutableList? known not to be null.
+	// x op= v on an x that a smart cast narrows, a local, a parameter or a
+	// stable property, reads x with it: x.plusAssign(v) for a MutableList?
+	// known not to be null.
 	var recv syntax.Expr
-	if v != nil && rt != tt {
-		id := &syntax.Ident{Name: v.Name}
-		id.P = s.Target.Pos()
-		recv = checked(id, c.expr(id, noWant))
-		rt = recv.Type()
+	if rt != tt {
+		switch t := s.Target.(type) {
+		case *syntax.Ident:
+			id := &syntax.Ident{Name: t.Name}
+			id.P = t.P
+			recv = id
+		case *syntax.Member:
+			if !t.Safe {
+				m := &syntax.Member{X: checked(t.X, t.X.Type()), Name: t.Name}
+				m.P = t.P
+				recv = m
+			}
+		}
+		if recv != nil {
+			recv = checked(recv, c.expr(recv, noWant))
+			rt = recv.Type()
+		} else {
+			rt = tt
+		}
 	}
 	if v != nil {
 		c.assignedNested(v, v.Type)
