@@ -1954,3 +1954,37 @@ fun g4(l: List<String>) { val r: (Int) -> Unit = l::get; r(0) }
 		t.Errorf("got %v, want %s", got, want)
 	}
 }
+
+func TestWarningsUncheckedCastUnified(t *testing.T) {
+	// As K2's doUnify: a projection tells its type, a nested type
+	// argument its parameters, a star only a star, and a lambda's
+	// inferred type is judged as another function type's.
+	got := checkWarnings(t, `open class Base<T>
+class P2<A, B>
+class Der<X, Y> : Base<P2<X, Y>>()
+class Der3<X> : Base<X?>()
+class Der4<X> : Base<P2<X, X>>()
+fun b1(b: Base<P2<String, Int>>) = b as Der<String, Int>
+fun b2(b: Base<P2<String, Int>>) = b as Der<String, Any>
+fun b3(b: Base<String>) = b as Der<String, Int>
+fun b4(b: Base<String?>) = b as Der3<String>
+fun b5(b: Base<String?>) = b as Der3<String?>
+fun b6(b: Base<P2<String, String>>) = b as Der4<String>
+fun b7(b: Base<P2<String, Int>>) = b as Der4<String>
+fun b8(b: Base<P2<*, Int>>) = b as Der<String, Int>
+fun c1(c: Collection<out Number>) = c as List<Number>
+fun c2(c: Collection<out Number>) = c as List<Int>
+fun c3(c: MutableCollection<in Int>) = c as MutableList<Int>
+fun m1(m: Map<String, *>) = m as HashMap<String, Int>
+fun m2(m: Map<String, *>) = m as HashMap<String, *>
+fun m3(m: Map<String, *>) = m as HashMap<String, Any?>
+fun l1() = { 1 } as () -> String
+fun l2() = { 1 } as () -> Any
+fun l3() = { x: Int -> if (x > 0) 1 else 2L } as (Int) -> Int
+fun l4() = { x: Int -> listOf(x) } as (Int) -> List<Number>
+`)
+	want := "10:UNCHECKED_CAST,12:UNCHECKED_CAST,13:UNCHECKED_CAST,14:REDUNDANT_PROJECTION,15:REDUNDANT_PROJECTION,15:UNCHECKED_CAST,17:UNCHECKED_CAST,19:UNCHECKED_CAST,20:UNCHECKED_CAST,22:UNCHECKED_CAST,7:UNCHECKED_CAST,8:UNCHECKED_CAST"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}

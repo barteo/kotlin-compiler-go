@@ -428,6 +428,30 @@ func lambdaLike(x syntax.Expr) bool {
 	return ok
 }
 
+// plainLambda reports whether x is a lambda whose type kc infers as
+// kotlinc does, by its parameters and its last expression: not a
+// reference, an anonymous function, a suspend lambda or one that
+// returns from itself.
+func plainLambda(x syntax.Expr) bool {
+	l, ok := x.(*syntax.Lambda)
+	if !ok || l.Ref != nil || l.Anon || l.SuspendMod || l.Suspend || l.SAM != nil || l.Body == nil {
+		return false
+	}
+	plain := true
+	walkNode(l.Body, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Jump:
+			if n.Kind == syntax.RETURN {
+				plain = false
+			}
+		case *syntax.Lambda:
+			return n == l
+		}
+		return plain
+	})
+	return plain
+}
+
 // definitelyNonNull reports whether a value of type t is certainly not
 // null: t isn't nullable, a platform type, a type parameter with a
 // nullable bound, an inference variable, Nothing or a type kc didn't
@@ -831,7 +855,7 @@ func (c *Checker) uncheckedCast(x *syntax.As) {
 		}
 		switch {
 		case t.K == types.Any && !ownParams(target):
-		case target.IsFunc() && t.IsFunc() && t.C == target.C && !t.N && !lambdaLike(unchecked(x.X)):
+		case target.IsFunc() && t.IsFunc() && t.C == target.C && !t.N && (!lambdaLike(unchecked(x.X)) || plainLambda(unchecked(x.X))):
 			// (Int) -> Number as (Any) -> Int: the JVM checks only
 			// that it's a Function1.
 		case t.K == types.Class && t.C != nil && starArgsOnly(t) && target.C.IsSubclassOf(t.C):
@@ -880,8 +904,7 @@ func (c *Checker) builtinCastErased(x *syntax.As, t, target types.Type) bool {
 // as MutableList<Int>. Of a smart-cast operand, t is the intersection of
 // its declared type and its smart casts, whose parts together determine
 // the type arguments. kc judges only casts that can succeed, and where
-// the parts' type arguments map to the class's type parameters one by
-// one, without projections.
+// the parts' types are neither platform types nor definitely non-null.
 func (c *Checker) castErased(x *syntax.As, t, target types.Type) bool {
 	f, ok := c.typeFacts[x]
 	if !ok || !f.certain() || !certainCastType(target) {
@@ -925,9 +948,7 @@ func (c *Checker) castErased(x *syntax.As, t, target types.Type) bool {
 	if k.Local {
 		return false
 	}
-	args := make([]types.Arg, len(k.TypeParams))
-	set := make([]bool, len(k.TypeParams))
-	conflict := false
+	u := castUnifier{k: k, args: make([]types.Arg, len(k.TypeParams)), set: make([]bool, len(k.TypeParams))}
 	for _, t := range parts {
 		t = t.NonNull()
 		if t.K == types.Any {
@@ -947,16 +968,9 @@ func (c *Checker) castErased(x *syntax.As, t, target types.Type) bool {
 				return false
 			}
 			for j, ta := range t.A.List {
-				if ta.V != types.Inv && ta.V != types.Star {
+				if ta.V != types.Inv && ta.V != types.Star || !u.bind(j, ta) {
 					return false
 				}
-				if ta.V == types.Star {
-					ta = target.A.List[j]
-				}
-				if set[j] && args[j] != ta {
-					conflict = true
-				}
-				args[j], set[j] = ta, true
 			}
 			continue
 		}
@@ -968,39 +982,104 @@ func (c *Checker) castErased(x *syntax.As, t, target types.Type) bool {
 			return false
 		}
 		for i, a := range sup.A.List {
-			ta := t.A.List[i]
-			j := -1
-			if a.V == types.Inv && a.T.K == types.TypeParam && !a.T.N {
-				j = slices.Index(k.TypeParams, a.T.Param())
+			if !u.unify(t.A.List[i], a) {
+				return false
 			}
-			if j < 0 && !a.T.Has(func(u types.Type) bool { return u.IsParam() && slices.Contains(k.TypeParams, u.Param()) }) {
-				continue // KI<String> of KTest<K> : KI<String> tells nothing of K
-			}
-			if j < 0 || ta.V != types.Inv && ta.V != types.Star {
-				return false // not one of k's parameters, or projected
-			}
-			arg := ta
-			if ta.V == types.Star {
-				// What a star tells fits anything.
-				arg = target.A.List[j]
-			}
-			if set[j] && args[j] != arg {
-				conflict = true
-			}
-			args[j], set[j] = arg, true
 		}
 	}
-	if conflict {
+	if u.conflict {
 		// Parts that give a type argument different types, Array<Any?>
 		// and Array<Int>, none of them a subtype of target.
 		return true
 	}
 	for j, p := range k.TypeParams {
-		if !set[j] {
-			args[j] = types.Arg{T: types.ParamType(p)}
+		if !u.set[j] {
+			u.args[j] = types.Arg{T: types.ParamType(p)}
 		}
 	}
-	return !c.subtype(types.GenericType(k, args), target)
+	return !c.subtype(types.GenericType(k, u.args), target)
+}
+
+// castUnifier finds the type arguments of class k that a part of a
+// cast's operand tells, as K2's doUnify does: it unifies the part's type
+// argument with the one of k's supertype of the part's class, where k's
+// type parameters stand for its type arguments. Collection<out Number>
+// tells List's E is Number, and Base<String> tells nothing of
+// Der<X, Y> : Base<Pair<X, Y>>.
+type castUnifier struct {
+	k        *types.ClassSym
+	args     []types.Arg
+	set      []bool
+	conflict bool
+}
+
+// unify unifies o, the part's type argument, with w, the supertype's,
+// and reports whether kc could: not of a platform type of the part's
+// or a definitely non-null type.
+func (u *castUnifier) unify(o, w types.Arg) bool {
+	if w.T.P && !w.T.F && !w.T.Q {
+		// A Java supertype's String!, as its lower bound, String.
+		w.T.P, w.T.N = false, false
+	}
+	if o.V != types.Star && !plainUnifyType(o.T) || w.V != types.Star && !plainUnifyType(w.T) {
+		return false
+	}
+	switch {
+	case o.V == w.V && (o.V == types.Out || o.V == types.In):
+		// in Foo ~ in X: Foo ~ X.
+		return u.unify(types.Arg{T: o.T}, types.Arg{T: w.T})
+	case o.V != types.Star && w.V != types.Star && o.T.N && w.T.N:
+		// Foo? ~ X?: Foo ~ X, X itself, not X & Any.
+		ot, wt := o.T, w.T
+		ot.N, wt.N = false, false
+		return u.unify(types.Arg{V: o.V, T: ot}, types.Arg{V: w.V, T: wt})
+	case o.V != w.V && w.V != types.Inv:
+		return true // in Foo ~ out X tells nothing
+	case w.V == types.Star:
+		return true
+	case o.V != types.Star && !o.T.N && w.T.N:
+		return true // Foo ~ X? tells nothing
+	}
+	if w.T.K == types.TypeParam {
+		if j := slices.Index(u.k.TypeParams, w.T.Param()); j >= 0 {
+			// The projection's type: out Number tells Number.
+			arg := types.Arg{T: o.T}
+			if o.V == types.Star {
+				arg = o
+			}
+			return u.bind(j, arg)
+		}
+	}
+	if o.V != w.V || o.T.N != w.T.N || o.T.K != types.Class || w.T.K != types.Class || o.T.C != w.T.C || o.T.A.Len() != w.T.A.Len() {
+		return true // of different classes, which tell nothing
+	}
+	for i := range o.T.A.Len() {
+		if !u.unify(o.T.A.Get(i), w.T.A.Get(i)) {
+			return false
+		}
+	}
+	return true
+}
+
+// bind gives k's j-th type parameter the type argument a, and reports
+// whether kc can tell the result: a star, which K2 makes a type that
+// only a star takes, given another type argument by another part of an
+// intersection, is K2's by the parts' order.
+func (u *castUnifier) bind(j int, a types.Arg) bool {
+	if u.set[j] && u.args[j] != a {
+		if a.V == types.Star || u.args[j].V == types.Star {
+			return false
+		}
+		u.conflict = true
+	}
+	u.args[j], u.set[j] = a, true
+	return true
+}
+
+// plainUnifyType reports whether castUnifier can unify t: not a
+// platform type, a definitely non-null one or one kc didn't find.
+func plainUnifyType(t types.Type) bool {
+	return certainCastType(t) && !t.D && !t.F && !t.Q
 }
 
 // argsTellMore reports whether some type argument of class type t
