@@ -1,0 +1,9 @@
+Ok(v=kotlin.Unit)
+Bad(why=boom)
+Bad(why=three)
+Bad(why=size)
+done 5
+Ok(v=10)
+Bad(why=negative)
+[]
+[1, x]
