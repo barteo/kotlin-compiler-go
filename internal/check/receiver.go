@@ -1250,6 +1250,91 @@ func (c *Checker) peekClass(a syntax.Expr) *types.ClassSym {
 	return cls
 }
 
+// lambdaCallClasses returns the classes of the values of call x's
+// arguments whose types ts, argTypes', leave out as they are calls with
+// lambdas on a receiver, and nil for the others: a List for
+// list.filter { }. It returns nil if there are none.
+func (c *Checker) lambdaCallClasses(x *syntax.Call, ts []types.Type) []*types.ClassSym {
+	var cs []*types.ClassSym
+	for i, a := range x.Args {
+		if ts[i].K != types.Invalid {
+			continue
+		}
+		if t := c.peekMemberCall(a); t.K == types.Class {
+			if cs == nil {
+				cs = make([]*types.ClassSym, len(x.Args))
+			}
+			cs[i] = t.C
+		}
+	}
+	return cs
+}
+
+// peekMemberCall returns the type that a call r.f(args) with lambdas has,
+// without checking the lambdas, if every member and extension f of r that
+// may take the arguments returns the same class: list.filter { } and
+// list.filter { }.map { } are Lists. Its type arguments aren't inferred.
+func (c *Checker) peekMemberCall(a syntax.Expr) types.Type {
+	x, ok := a.(*syntax.Call)
+	if !ok || !hasLambda(x.Args) {
+		return types.InvalidType
+	}
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || m.Safe || c.classRef(m.X) != nil {
+		return types.InvalidType
+	}
+	rt := c.argTypes(&syntax.Call{Args: []syntax.Expr{m.X}})[0]
+	if rt.K == types.Invalid {
+		rt = c.peekMemberCall(m.X)
+	}
+	rt = rt.Flex()
+	if rt.K != types.Class || rt.N {
+		return types.InvalidType
+	}
+	fs := slices.Clone(c.accessible(rt.C, c.javaMethods(rt.C, m.Name)))
+	for _, cl := range c.extCallees(m.Name, rt) {
+		fs = append(fs, cl.f)
+	}
+	r := types.InvalidType
+	for _, f := range fs {
+		if !c.mayTake(f, x) {
+			continue
+		}
+		ensureFun(f)
+		if !f.Resolved || f.Ret.K != types.Class || f.Ret.IsFunc() || r.K != types.Invalid && f.Ret.C != r.C {
+			return types.InvalidType
+		}
+		r = f.Ret
+	}
+	return r
+}
+
+// takeClasses reports whether one of fs takes call x's arguments by the
+// classes cs of their values, where they are known.
+func takeClasses(fs []*types.FunSym, x *syntax.Call, cs []*types.ClassSym) bool {
+	return slices.ContainsFunc(fs, func(f *types.FunSym) bool {
+		amap, ok := mapArgs(f, x)
+		if !ok || f.Unsupported {
+			return false
+		}
+		cl := callee{f: f, amap: amap, names: x.Names}
+		for i, cls := range cs {
+			if cls == nil {
+				continue
+			}
+			switch p := cl.argType(i, x.Args).Flex().NonNull(); {
+			case p.IsPrimitive() || p == types.StringType:
+				return false
+			case p.K == types.Class && !p.IsFunc() && !cls.IsSubclassOf(p.C):
+				if ro, ok := readOnlyView(p); !ok || !cls.IsSubclassOf(ro.C) {
+					return false
+				}
+			}
+		}
+		return true
+	})
+}
+
 // peekType returns the type of a simple argument without checking it:
 // this, a local, a literal, or a Java class's static field. It reports
 // false for other expressions,
