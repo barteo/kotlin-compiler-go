@@ -64,15 +64,19 @@ func invokeCall(x *syntax.Call, name string) *syntax.Ident {
 
 // invokeCalls rewrites the body of d's explicit invokes of its inlinable
 // parameter name, name.invoke(args), as name(args), the form the checker
-// and the copies of the body inline. Not those of another variable of the
-// name.
+// and the copies of the body inline, also in the body's object
+// expressions. Not those of another variable of the name.
 func invokeCalls(d *syntax.FunDecl, name string) {
 	others := shadowedUses(d, name)
-	visit := func(n any) bool {
-		if x, ok := n.(*syntax.Call); ok {
-			if id := invokeCall(x, name); id != nil && !others[id] {
-				x.Fun = id
+	var visit func(n any) bool
+	visit = func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Call:
+			if id := invokeCall(n, name); id != nil && !others[id] {
+				n.Fun = id
 			}
+		case *syntax.ObjectExpr:
+			syntax.InspectClass(n.Decl, visit)
 		}
 		return true
 	}

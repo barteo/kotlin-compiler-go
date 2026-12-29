@@ -41,6 +41,10 @@ type srcInline struct {
 	// outer are the copies the call is in: a lambda passed to the call
 	// is the caller's code, and returns from them.
 	outer []*srcInline
+	// copies are the copies whose nested code the call is in (gen.copied):
+	// where the copy's lambdas copied into its own nested code find the
+	// lambdas they invoke of those.
+	copies []*srcInline
 	// noLines and lines are the caller's gen.noLines and gen.lines, for
 	// the inlined lambdas.
 	noLines int
@@ -412,7 +416,7 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 		fn += "$default"
 	}
 	callerReified := g.reifiedSubst()
-	defaults := &srcInline{d: d, end: join(f.Ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl,
+	defaults := &srcInline{d: d, end: join(f.Ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl, copies: g.copied,
 		reified: g.reifiedArgs(x, f), callerReified: callerReified, noLines: g.noLines, lines: callerLines, fn: fn, self: self, defaults: true, inl: len(g.inl), scope: scope}
 	g.srcInl = append(g.srcInl, defaults)
 	if mapped {
@@ -452,7 +456,7 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	if webs.ret.K != types.Invalid {
 		ret = webs.ret // the web's primitive, which the call leaves
 	}
-	ctx := &srcInline{d: d, end: join(ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl,
+	ctx := &srcInline{d: d, end: join(ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl, copies: g.copied,
 		reified: g.reifiedArgs(x, f), callerReified: callerReified, noLines: g.noLines, lines: callerLines, fn: fn, self: self, groups: g.groupDepth(), inl: len(g.inl), scope: scope,
 		lambdaParams: lambdaParams, webs: webs}
 	g.srcInl = append(g.srcInl, ctx)
@@ -1053,7 +1057,7 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 		// lines are the lambda's, mapped as in the caller's code.
 		g.lines = ctx.lines
 		savedCopied, savedThis, savedReified := g.copied, g.copyThis, g.lambdaReified
-		g.copied, g.copyThis, g.lambdaReified = ctx.outer, g.shared.copyThis[l], ctx.callerReified
+		g.copied, g.copyThis, g.lambdaReified = append(slices.Clip(ctx.copies), ctx.outer...), g.shared.copyThis[l], ctx.callerReified
 		defer func() { g.copied, g.copyThis, g.lambdaReified = savedCopied, savedThis, savedReified }()
 	} else {
 		g.noLines, g.lines = ctx.noLines, ctx.lines // the lambda is the caller's code
