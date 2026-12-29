@@ -1940,3 +1940,17 @@ class C : A, B { override fun f(): Int = 1 }
 		t.Errorf("got %v, want %s", got, want)
 	}
 }
+
+func TestWarningsCoercedGenericReference(t *testing.T) {
+	// invoke of () -> Unit returns Unit, not its declared R, so a
+	// reference to it isn't coerced; of () -> Int it is.
+	got := checkWarningsWith(t, `fun g1(b: () -> Unit) { val r = b::invoke; r() }
+fun g2(b: () -> Unit) { val r: () -> Unit = b::invoke; r() }
+fun g3(b: () -> Int) { val r: () -> Unit = b::invoke; r() }
+fun g4(l: List<String>) { val r: (Int) -> Unit = l::get; r(0) }
+`, Options{Warnings: true, ReturnValues: ReturnValueCheck})
+	want := "3:RETURN_VALUE_NOT_USED_COERCION,4:RETURN_VALUE_NOT_USED_COERCION"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
