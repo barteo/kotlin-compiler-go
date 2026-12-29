@@ -1893,3 +1893,50 @@ func TestWarningsPlatformClass(t *testing.T) {
 func TestWarningsInferredInvisibleNested(t *testing.T) {
 	checkReference(t, "testdata/inferredvis/nested.kt", Options{Warnings: true})
 }
+
+func TestWarningsPureJavaCollectionResults(t *testing.T) {
+	// ArrayList, LinkedHashSet and HashMap implement Kotlin's mutable
+	// collections, so a member that overrides one has its types: get is
+	// String, not String!. Vector doesn't, nor do the members Kotlin's
+	// interfaces don't have.
+	got := checkWarnings(t, `fun get(l: java.util.ArrayList<String>) = l.get(0)?.length
+fun index(l: ArrayList<String>) = l[0]?.length
+fun iter(l: java.util.LinkedList<String>) = l.iterator().next()?.length
+fun listIter(l: java.util.ArrayList<String>) = l.listIterator().next()?.length
+fun loop(l: java.util.ArrayList<String>) { for (x in l) x?.length }
+fun sub(l: java.util.ArrayList<String>) = l.subList(0, 1).get(0)?.length
+fun set(l: java.util.ArrayList<String>) = l.set(0, "a")?.length
+fun inherited(s: java.util.LinkedHashSet<String>) = s.iterator().next()?.length
+fun orDefault(m: java.util.HashMap<String, Int>) = m.getOrDefault("a", 1)?.plus(1)
+fun nullableArg(l: java.util.ArrayList<String?>) = l.get(0)?.length
+fun mapGet(m: java.util.HashMap<String, Int>) = m.get("a")?.plus(1)
+fun notPure(v: java.util.Vector<String>) = v.get(0)?.length
+fun javaOnly(m: java.util.TreeMap<String, Int>) = m.ceilingKey("a")?.length
+class Sub : java.util.ArrayList<String>() {
+    override fun iterator(): MutableIterator<String> = super.iterator()
+    fun first() = get(0)?.length
+}
+`)
+	want := "16:UNNECESSARY_SAFE_CALL,1:UNNECESSARY_SAFE_CALL,2:UNNECESSARY_SAFE_CALL,3:UNNECESSARY_SAFE_CALL,4:UNNECESSARY_SAFE_CALL,5:UNNECESSARY_SAFE_CALL,6:UNNECESSARY_SAFE_CALL,7:UNNECESSARY_SAFE_CALL,8:UNNECESSARY_SAFE_CALL,9:UNNECESSARY_SAFE_CALL"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestPureJavaCollectionResultErrors(t *testing.T) {
+	// subList is MutableList<String>, which isn't MutableList<String?>; and
+	// an override whose result fits neither ArrayList's get nor List's is
+	// one error, as is one that fits neither of two interfaces' members.
+	got := checkWarnings(t, `fun sub(l: java.util.ArrayList<String>): MutableList<String?> = l.subList(0, 1)
+class K : java.util.ArrayList<String>() {
+    override fun get(index: Int): String? = null
+}
+interface A { fun f(): String }
+interface B { fun f(): CharSequence }
+class C : A, B { override fun f(): Int = 1 }
+`)
+	want := "1:error,3:error,7:error"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
