@@ -553,14 +553,20 @@ func (c *Checker) sourceInlineCall(x *syntax.Call, cl *callee, d *syntax.FunDecl
 		if !ok || i < 0 || i >= len(d.Inlinable) {
 			continue
 		}
-		// A callable reference, whose bound receiver the call evaluates,
+		// A bound callable reference, whose receiver the call evaluates,
 		// is passed as an object to a parameter that nested code invokes.
-		if !d.Inlinable[i] || l.Ref != nil && i < len(d.CopiedNested) && d.CopiedNested[i] {
+		if !d.Inlinable[i] || boundRef(l) && i < len(d.CopiedNested) && d.CopiedNested[i] {
 			c.markFrontInline(l, inlineParam(cl.f, i), d.Params[i].Crossinline)
 			continue
 		}
 		c.markSourceInline(l, cl.f, d, i)
 	}
+}
+
+// boundRef reports whether lambda l is a callable reference with a
+// receiver, written or implied: x::f, ::p of this's property.
+func boundRef(l *syntax.Lambda) bool {
+	return l.Ref != nil && (l.Ref.Bound != nil || l.Ref.Implied)
 }
 
 // markSourceInline marks lambda l, passed for parameter i of f, one of

@@ -263,6 +263,10 @@ type fileState struct {
 	// lambdaCopies are the names of the classes of suspend lambdas in
 	// the copies that reify: see nameCopy.
 	lambdaCopies map[lambdaCopy]string
+	// copiedSuspend are the suspend lambdas of the copies being
+	// generated that capture a lambda copied into them, whose classes
+	// are the copies' own: see copyLambdas.
+	copiedSuspend map[*syntax.Lambda]bool
 	// publicLambdas are the lambdas in the file's inline functions that
 	// aren't private: see copiedAbroad.
 	publicLambdas map[*syntax.Lambda]bool

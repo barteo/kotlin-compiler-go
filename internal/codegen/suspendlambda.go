@@ -39,11 +39,12 @@ const (
 func (g *gen) suspendLambda(x *syntax.Lambda) {
 	// A copy of the inline function that declares x creates an object of
 	// the class the function's file generates, unless the copy has type
-	// arguments for reified type parameters, when the class is its own,
-	// or gave x one already.
+	// arguments for reified type parameters, or x captures a lambda that
+	// the copy copies into it (see copyLambdas), when the class is its
+	// own, or gave x one already.
 	gen := true
 	if s := g.copyDeclaring(x); s != nil && g.ownClass != x {
-		if gen = len(s.reified) > 0; gen {
+		if gen = len(s.reified) > 0 || g.shared.copiedSuspend[x]; gen {
 			defer g.nameCopy(x, s)()
 		}
 	}

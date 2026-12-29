@@ -32,7 +32,9 @@ const copiedThis = "this$0"
 // parameter a nested class captures that the copy can't copy, as a
 // suspend lambda's or an object expression's class with classes of its
 // own, is created as a function object for the parameter, as kc's
-// lambdas are, and isn't inlined.
+// lambdas are, and isn't inlined. A suspend lambda that captures a
+// copied lambda gets a class of the copy's, Caller$m$$inlined$d$1, as
+// kotlinc regenerates it, whose invokeSuspend inlines the lambda.
 func (g *gen) copyLambdas(d *syntax.FunDecl, lambdas map[*types.VarSym]*syntax.Lambda, owners map[*syntax.Lambda]*srcInline) func() {
 	frames := map[*types.VarSym][]*types.VarSym{}
 	var undo []func()
@@ -80,7 +82,7 @@ func (g *gen) copyLambdas(d *syntax.FunDecl, lambdas map[*types.VarSym]*syntax.L
 		frames[v] = frame
 	}
 	if len(frames) > 0 {
-		undo = append(undo, recapture(d, frames)...)
+		undo = append(undo, recapture(d, frames, g.markCopiedSuspend)...)
 	}
 	return func() {
 		for i := len(undo) - 1; i >= 0; i-- {
@@ -130,7 +132,7 @@ func (g *gen) copyable(d *syntax.FunDecl, v *types.VarSym) bool {
 	visit = func(n any) bool {
 		switch n := n.(type) {
 		case *syntax.Lambda:
-			if slices.Contains(n.Captures, v) && (n.Class != "" || n.SerialClass != "" || n.KFunClass != "" || n.Composable || n.Suspend) {
+			if slices.Contains(n.Captures, v) && (n.Class != "" && !plainSuspend(n) || n.SerialClass != "" || n.KFunClass != "" || n.Composable) {
 				ok = false
 			}
 		case *syntax.ObjectExpr:
@@ -149,15 +151,40 @@ func (g *gen) copyable(d *syntax.FunDecl, v *types.VarSym) bool {
 	return ok
 }
 
+// plainSuspend reports whether lambda l is a suspend lambda of a class
+// of its own that extends SuspendLambda: not converted to a fun
+// interface nor a reference.
+func plainSuspend(l *syntax.Lambda) bool {
+	return l.Suspend && l.SAM == nil && l.KFun == nil && l.Ref == nil
+}
+
+// markCopiedSuspend records that suspend lambda l captures a copied
+// lambda, so that the copy generates a class of its own for it (see
+// suspendLambda), and returns the function that forgets it.
+func (g *gen) markCopiedSuspend(l *syntax.Lambda) func() {
+	if g.shared.copiedSuspend == nil {
+		g.shared.copiedSuspend = map[*syntax.Lambda]bool{}
+	}
+	was := g.shared.copiedSuspend[l]
+	g.shared.copiedSuspend[l] = true
+	return func() {
+		if !was {
+			delete(g.shared.copiedSuspend, l)
+		}
+	}
+}
+
 // recapture replaces, in the captures of the lambdas and object
 // expressions of d, the parameters in frames with what their frames
-// hold, and returns the functions that restore them.
-func recapture(d *syntax.FunDecl, frames map[*types.VarSym][]*types.VarSym) []func() {
+// hold, and returns the functions that restore them. It calls mark with
+// each suspend lambda whose captures it replaced, if mark isn't nil, and
+// the functions mark returns are among those it returns.
+func recapture(d *syntax.FunDecl, frames map[*types.VarSym][]*types.VarSym, mark func(*syntax.Lambda) func()) []func() {
 	var undo []func()
-	replace := func(caps *[]*types.VarSym) {
+	replace := func(caps *[]*types.VarSym) bool {
 		old := *caps
 		if !slices.ContainsFunc(old, func(v *types.VarSym) bool { _, ok := frames[v]; return ok }) {
-			return
+			return false
 		}
 		var out []*types.VarSym
 		for _, v := range old {
@@ -173,12 +200,15 @@ func recapture(d *syntax.FunDecl, frames map[*types.VarSym][]*types.VarSym) []fu
 		}
 		*caps = out
 		undo = append(undo, func() { *caps = old })
+		return true
 	}
 	var visit func(n any) bool
 	visit = func(n any) bool {
 		switch n := n.(type) {
 		case *syntax.Lambda:
-			replace(&n.Captures)
+			if replace(&n.Captures) && mark != nil && plainSuspend(n) {
+				undo = append(undo, mark(n))
+			}
 		case *syntax.ObjectExpr:
 			if n.Decl.Sym != nil {
 				replace(&n.Decl.Captures)
