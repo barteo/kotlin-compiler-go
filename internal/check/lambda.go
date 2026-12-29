@@ -3852,6 +3852,9 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 	// which run with the others: buildList's in run { one(buildList {
 	// add(1) }) }.
 	for i := 0; i < len(s.lambdas); i++ {
+		if !readyOnly {
+			c.promoteReady(s, i)
+		}
 		pl := s.lambdas[i]
 		var shape types.Type
 		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && !readyOnly {
