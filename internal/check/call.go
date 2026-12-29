@@ -4539,6 +4539,10 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 				lit.T = best.argType(i, x.Args).NonNull()
 			}
 			if p := best.argType(i, x.Args); !c.subtype(ts[i], p) {
+				if ts[i] == types.IntType && p.NonNull() == types.LongType && c.longLitValue(a, true) {
+					x.Args[i] = checked(uncheck(a), types.LongType)
+					continue
+				}
 				if _, ok := c.suspendConstraint(nil, ts[i], p, a); ok {
 					x.Args[i] = c.suspendConverted(a, p)
 				}
@@ -4909,6 +4913,9 @@ func (c *Checker) plainApplicable(cs []callee, args []syntax.Expr, ts []types.Ty
 			}
 			p := cl.argType(i, args)
 			if lit, ok := args[i].(*syntax.IntLit); ok && longLits && fitsLit(lit, p) {
+				continue
+			}
+			if longLits && t == types.IntType && p.NonNull() == types.LongType && c.longLitValue(args[i], false) {
 				continue
 			}
 			_, sam := c.samValue(t, p)
