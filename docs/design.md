@@ -443,11 +443,13 @@ are already renamed per copy (`nameObjects`), so they get those as
 fields. A gen for that nested code inherits the copies around it
 (`gen.copied`), and an invoke of the parameter there generates the
 lambda's body, reading the caller's variables from the captures and its
-`this` from `this$0`. Where that can't work (a local function or class
-uses the parameter, a nested suspend or composable lambda or an object
-with classes of its own invokes it, or the lambda uses a value class's
-`this`), the copy makes the lambda an object in a local first, as for a
-parameter that isn't inlinable. Reified type
+`this` from `this$0`. A copy made in such nested code keeps the copies
+around it (`srcInline.copies`), so a lambda it copies into its own nested
+code in turn finds them. Where that can't work (a local function or class
+uses the parameter, a nested composable lambda or an object with classes
+of its own invokes it, or the lambda uses a value class's `this`), the
+copy makes the lambda an object in a local first, as for a parameter
+that isn't inlinable. Reified type
 arguments (`syntax.Call.Reified`) are substituted in the copy. The
 function's own method, which other modules copy, marks reified operations
 with `Intrinsics.reifiedOperationMarker`, as `kotlinc` does. A copy with
@@ -458,8 +460,10 @@ with them those of the object expressions in their members
 A suspend lambda in the body has a class of its own, which only the
 function's file generates: every copy, in any file, creates objects of
 it, so it is public unless the function is private. A copy with reified
-type arguments has them in the lambda's code, so it generates a class of
-its own instead, `Caller$method$$inlined$f$N` (`nameCopy`). The files of
+type arguments has them in the lambda's code, and one that copies a
+crossinline lambda into it has the lambda's (`copiedSuspend`), so it
+generates a class of its own instead, `Caller$method$$inlined$f$N`
+(`nameCopy`). The files of
 a program are generated in parallel, and each class must come from one of
 them: if two wrote a class of the same name, the last would count, and
 the output would depend on scheduling (`TestParallelInlineLambdas`).
