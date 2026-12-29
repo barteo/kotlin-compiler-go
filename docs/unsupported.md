@@ -152,10 +152,6 @@ own tests.
     or a sealed class, or one exhaustive through an unguarded `is`
     check of a supertype of the subject's type, also over a Java enum
     or a Java sealed class.
-  - `INCOMPATIBLE_ENUM_COMPARISON` and
-    `FORBIDDEN_IDENTITY_EQUALS_WARNING` not where a platform type is
-    involved, but for `FORBIDDEN_IDENTITY_EQUALS_WARNING` between two
-    values of platform type parameters, judged by their bounds.
   - `EQUALITY_NOT_APPLICABLE_WARNING` of smart-cast values, not of
     enums nor an identity comparison of a value without identity, of
     unrelated types that K1 let both have subtypes, as an interface

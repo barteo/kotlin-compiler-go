@@ -2071,3 +2071,16 @@ fun c5(m: ConcurrentHashMap<String, Int>): ConcurrentHashMap.KeySetView<String, 
 		t.Errorf("got %v, want %s", got, want)
 	}
 }
+
+func TestWarningsPlatformTypeParamIdentity(t *testing.T) {
+	// A T! may be null as a T? may: of a T : Int, it is boxed.
+	got := checkWarnings(t, `fun <T : Int?> d1(l: java.util.Vector<T>, v: Any) = l[0] === v
+fun <T : Int> d2(l: java.util.Vector<T>, v: Any?) = l[0] === v
+fun <T : Int, K : Int> d3(l: java.util.Vector<T>, m: java.util.Vector<K>) = l[0] === m[0]
+fun <T : Int> d4(l: java.util.Vector<T>, v: Int) = l[0] === v
+`)
+	want := "1:FORBIDDEN_IDENTITY_EQUALS_WARNING,2:FINAL_UPPER_BOUND,2:FORBIDDEN_IDENTITY_EQUALS_WARNING,3:FINAL_UPPER_BOUND,3:FINAL_UPPER_BOUND,3:FORBIDDEN_IDENTITY_EQUALS_WARNING,4:FINAL_UPPER_BOUND,4:IMPLICIT_BOXING_IN_IDENTITY_EQUALS"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
