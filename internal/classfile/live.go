@@ -42,6 +42,16 @@ func (c *Code) trace(kind traceKind, slot int, labels ...*Label) {
 	}
 }
 
+// LocalToSave loads the reference in local slot for a state machine to
+// save. LiveAt doesn't take it as a read: if none follows, null is saved,
+// also at the points before.
+func (c *Code) LocalToSave(slot int) {
+	tracing := c.tracing
+	c.tracing = false
+	c.Local(ALOAD, slot)
+	c.tracing = tracing
+}
+
 // traceEnd records a return or a throw, which Op has emitted: at its
 // opcode, not after it, where a jump target may start.
 func (c *Code) traceEnd() {

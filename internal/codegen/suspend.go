@@ -1077,8 +1077,10 @@ func (g *gen) saveLocals(p *suspendPoint) {
 		counts[k]++
 		sm.useField(s.field)
 		c.Local(cf.ALOAD, sm.cont)
-		c.Local(loadOpOf(s.desc), s.slot)
-		if k == 'L' && s.name != "" && g.shared.opts.Spilling {
+		if k != 'L' || s.name == "" || !g.shared.opts.Spilling {
+			c.Local(loadOpOf(s.desc), s.slot)
+		} else {
+			c.LocalToSave(s.slot)
 			p.nullOuts = append(p.nullOuts, savedLocal{slot: s.slot, pos: c.Pos()})
 			c.Invoke(cf.INVOKESTATIC, "kotlin/coroutines/jvm/internal/SpillingKt", "nullOutSpilledVariable", "(Ljava/lang/Object;)Ljava/lang/Object;")
 		}
