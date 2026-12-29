@@ -5834,6 +5834,28 @@ func (c *Checker) javaProperty(x *syntax.Member, rt types.Type) (types.Type, boo
 	return c.javaProperty1(x, rt, false)
 }
 
+// narrowedMapView returns the Java method of Java class cls that is its
+// Map's property name, keys, values or entries, of getter kp, where it
+// overrides it with a result of another class: ConcurrentHashMap's
+// keySet() is a KeySetView<K!, V!>!, which K2 types its keys as, not
+// Kotlin's MutableSet<K>.
+func (c *Checker) narrowedMapView(cls *types.ClassSym, name string, kp *types.FunSym) *types.FunSym {
+	jvm := builtinJVMNames[name]
+	if !cls.External || cls.KotlinName != "" || jvm == "" || name == "size" || kp.Ret.K != types.Class || kp.Ret.C == nil {
+		return nil
+	}
+	for _, f := range c.javaMethods(cls, jvm) {
+		r := f.Ret.Flex().NonNull()
+		if f.Static || len(f.Params) > 0 || f.Owner == nil || f.Owner.KotlinName != "" || !f.Ret.P || r.K != types.Class || r.C == nil {
+			continue
+		}
+		if jvmClassName(r.C) != jvmClassName(kp.Ret.C) && r.C.IsSubclassOf(kp.Ret.C) {
+			return f
+		}
+	}
+	return nil
+}
+
 // javaProperty1 is javaProperty, with the getters the code can't see too
 // if all is set.
 func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (types.Type, bool) {
@@ -5850,6 +5872,10 @@ func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (type
 		return kp == nil
 	})
 	if kp = c.kpropAlt(kp); kp != nil {
+		if g := c.narrowedMapView(cls, x.Name, kp.Getter); g != nil {
+			x.Getter, x.Setter = g, nil
+			return c.memberSubst(rt, g.Owner).Apply(g.Ret), true
+		}
 		x.Getter, x.Setter = kp.Getter, kp.Setter
 		return c.memberSubst(rt, kp.Getter.Owner).Apply(kp.Getter.Ret), true
 	}

@@ -2054,3 +2054,20 @@ fun c7(l: java.util.Vector<Int>) = l[0] === null
 		t.Errorf("got %v, want %s", got, want)
 	}
 }
+
+func TestWarningsNarrowedMapView(t *testing.T) {
+	// ConcurrentHashMap's keySet() is a KeySetView<K!, V!>!, which K2
+	// types its keys as: its elements are platform types. Its values and
+	// entries are Kotlin's, as HashMap's keys.
+	got := checkWarnings(t, `import java.util.concurrent.ConcurrentHashMap
+fun c1(m: ConcurrentHashMap<String, Int>) = m.keys.first()?.length
+fun c2(m: ConcurrentHashMap<String, Int>) = m.values.first()?.plus(1)
+fun c3(m: ConcurrentHashMap<String, Int>) = m.entries.first()?.key
+fun c4(m: java.util.HashMap<String, Int>) = m.keys.first()?.length
+fun c5(m: ConcurrentHashMap<String, Int>): ConcurrentHashMap.KeySetView<String, Int> = m.keys
+`)
+	want := "3:UNNECESSARY_SAFE_CALL,4:UNNECESSARY_SAFE_CALL,5:UNNECESSARY_SAFE_CALL"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
