@@ -737,8 +737,8 @@ func (t *classTable) load(cls *types.ClassSym) {
 					prev.Ambiguous = true
 					continue
 				}
-				fieldType, notNullColl := t.fieldNullabilityColl(fd, javaFieldType(ft), classMarked, scopes)
-				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, NotNullColl: notNullColl, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), WarnElems: t.fieldWarnElems(fd, ft, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
+				fieldType := t.fieldNullability(fd, javaFieldType(ft), classMarked, scopes)
+				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), WarnElems: t.fieldWarnElems(fd, ft, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
 					JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0, Protected: fd.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate,
 					Deprecated: t.fieldDeprecation(&fd)}
 			}
@@ -789,12 +789,12 @@ func (t *classTable) load(cls *types.ClassSym) {
 			continue
 		}
 		if ok && ft.K != types.Unit {
-			fieldType, notNullColl := t.fieldNullabilityColl(fd, ft, classMarked, scopes)
+			fieldType := t.fieldNullability(fd, ft, classMarked, scopes)
 			if fd.Access&classfile.AccEnum != 0 && fd.Access&classfile.AccStatic != 0 {
 				// An enum entry, which K2 types as the enum, not null.
 				fieldType = fieldType.NonNull()
 			}
-			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, NotNullColl: notNullColl, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), WarnElems: t.fieldWarnElems(fd, ft, scopes), Kind: types.Static, Owner: cls, Resolved: true,
+			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), WarnElems: t.fieldWarnElems(fd, ft, scopes), Kind: types.Static, Owner: cls, Resolved: true,
 				Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0, PackagePrivate: pkgPrivate,
 				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: t.fieldDeprecation(&fd)}
 		}
@@ -838,16 +838,8 @@ func javaFieldType(ft types.Type) types.Type {
 // that isn't null stays a platform type: the field holds the box, not a
 // Long.
 func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked bool, scopes []jsr305Scope) types.Type {
-	e, _ := t.fieldNullabilityColl(fd, ft, marked, scopes)
-	return e
-}
-
-// fieldNullabilityColl is fieldNullability, which also reports whether
-// the field's type is a Java collection that its annotations or
-// null-marked code make not null (see types.VarSym.NotNullColl).
-func (t *classTable) fieldNullabilityColl(fd classfile.Member, ft types.Type, marked bool, scopes []jsr305Scope) (types.Type, bool) {
 	if !t.javaTypes {
-		return ft, false
+		return ft
 	}
 	decl := classfile.Nullability(fd.Annotations, fd.When)
 	array := arrayDepth(ft)
@@ -857,17 +849,14 @@ func (t *classTable) fieldNullabilityColl(fd classfile.Member, ft types.Type, ma
 		as, _ = t.withStrict(as, withUnknown(warnAnnotations(decl, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft), fd.When), scopes, "FIELD", ft)
 	}
 	e := enhance(as, withMutability(as, ft))
-	notNull := nullKindOf(as) == nullNotNull
-	u := t.typeUseOf(fd.TypeNulls, classfile.TargetField, 0, decl, array, false, marked, scopes)
-	if u.active() {
+	if u := t.typeUseOf(fd.TypeNulls, classfile.TargetField, 0, decl, array, false, marked, scopes); u.active() {
 		u.topKind = nullKindOf(as)
 		e = u.apply(e, nil, true)
-		notNull = notNull || u.marked && u.topKind == nullNone
 	}
 	if e.IsPrimitive() {
-		return ft, false
+		return ft
 	}
-	return e, notNull && javaCollection(e) && e.P
+	return e
 }
 
 // enhanceMethod gives the result and parameters of Java method f, of
@@ -898,15 +887,12 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 	if m.Name != "<init>" {
 		f.WarnRetMut = warnMutOf(as, f.Ret)
 	}
-	f.Ret = enhanceSignature(as, withMutability(as, f.Ret))
-	f.NotNullRet = m.Name != "<init>" && nullKindOf(as) == nullNotNull
+	f.Ret = enhance(as, withMutability(as, f.Ret))
 	if u := t.typeUseOf(m.TypeNulls, classfile.TargetReturn, 0, decl, array, false, marked && m.Name != "<init>", rscopes); u.active() {
 		u.topKind = nullKindOf(as)
 		f.MarkedRet = u.marked && u.topKind == nullNone
 		f.Ret = u.apply(f.Ret, nil, true)
-		f.NotNullRet = f.NotNullRet || f.MarkedRet
 	}
-	f.NotNullRet = f.NotNullRet && javaCollection(f.Ret) && f.Ret.P
 	for j, p := range f.Params {
 		var as []string
 		if i := j - off; i >= 0 && i < len(m.ParamAnnotations) {
@@ -935,7 +921,7 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 		var flexible bool
 		as, flexible = t.withStrict(as, paramWarnAnnotations(m, j, off, pt), t.paramScopes(m, j, off, scopes), "PARAMETER", pt)
 		p.Merged = p.Merged || pt.P && (flexible || j-off >= 0 && paramWhen(m, j-off) == "UNKNOWN")
-		e := enhanceSignature(as, withMutability(as, pt))
+		e := enhance(as, withMutability(as, pt))
 		if u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, decl, array, false, marked, t.paramScopes(m, j, off, scopes)); u.active() {
 			u.topKind = nullKindOf(as)
 			e = u.apply(e, nil, true)
@@ -1032,7 +1018,7 @@ func (t *classTable) mergeOverridden(f *types.FunSym, m classfile.Member, supers
 			return as
 		}
 		if ret && kind(strict(append(classfile.Nullability(m2.Annotations, m2.When), topTypeNulls(m2.TypeNulls, classfile.TargetReturn, 0)...), retWarnAnnotations(m2, platform(f.Ret)), "METHOD", platform(f.Ret))) == nullNotNull {
-			f.Ret, f.MergedRet, f.NotNullRet = platform(f.Ret), true, false
+			f.Ret, f.MergedRet = platform(f.Ret), true
 			ret = false
 		}
 		off := len(f.Params) - len(m2.ParamAnnotations)
@@ -1284,9 +1270,9 @@ func (t *classTable) withStrict(as, warnAs []string, scopes []jsr305Scope, pos s
 
 // enhance returns platform type t as the nullability annotations among
 // as make it: non-null or nullable, or t itself with neither or both. A
-// Java collection that isn't null stays a platform type, which is the
-// only type that is both the mutable collection and the read-only one: a
-// Kotlin override may declare either.
+// Java collection stays both the mutable collection and the read-only
+// one, which a Kotlin override may declare either of (see notNullJava
+// and nullableJava).
 func enhance(as []string, t types.Type) types.Type {
 	if !t.P && !(t.IsParam() && t.Param().JavaNotNull && !t.N) {
 		// Or a use of a type parameter whose bound is annotated not-null,
@@ -1303,7 +1289,7 @@ func enhance(as []string, t types.Type) types.Type {
 	case notNull == nullable:
 		return t
 	case notNull && javaCollection(t):
-		return t
+		return notNullJava(t)
 	case notNull:
 		return t.NonNull()
 	}
@@ -1319,16 +1305,15 @@ func nullableJava(t types.Type) types.Type {
 	return n
 }
 
-// enhanceSignature is enhance for a method's parameter and result types,
-// of which a Java collection stays a platform type where an annotation
-// says it isn't null: an annotated List parameter takes a read-only list,
-// and a result is a read-only list where one is expected, as a mock's
-// answer. One annotated nullable is (Mutable)List? (see nullableJava).
-func enhanceSignature(as []string, t types.Type) types.Type {
-	if javaCollection(t) && nullKindOf(as) != nullNullable {
-		return t
-	}
-	return enhance(as, t)
+// notNullJava returns t, a Java collection type of a Java declaration
+// made not null by an annotation or null-marked code: still both the
+// mutable collection and the read-only one, K2's (Mutable)List<T>, so
+// an annotated List parameter takes a read-only list and a result is a
+// read-only list where one is expected, but null is no value of it.
+func notNullJava(t types.Type) types.Type {
+	n := t.NonNull()
+	n.F = true
+	return n
 }
 
 // javaCollection reports whether t is a Java collection type, which is a
@@ -3703,7 +3688,11 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 						}
 						if fo.Params[j] == p {
 							v := *p
-							v.Type = p.Type.NonNull()
+							if javaCollection(p.Type) {
+								v.Type = notNullJava(p.Type)
+							} else {
+								v.Type = p.Type.NonNull()
+							}
 							fo.Params[j] = &v
 						}
 					}
@@ -3711,16 +3700,17 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			}
 			return true
 		})
-		// A Java collection result that isn't null stays a platform type,
-		// as an annotated one does (see enhanceSignature).
-		if retNotNull && !javaCollection(f.Ret) || !retNotNull && retNullable {
+		if retNotNull || retNullable {
 			if fo == nil {
 				cp := *f
 				fo = &cp
 			}
-			if retNotNull {
+			switch {
+			case retNotNull && javaCollection(f.Ret):
+				fo.Ret = notNullJava(f.Ret)
+			case retNotNull:
 				fo.Ret = f.Ret.NonNull()
-			} else {
+			default:
 				fo.Ret = nullableJava(f.Ret)
 			}
 		}

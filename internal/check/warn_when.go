@@ -108,7 +108,7 @@ func (c *Checker) whenNullWarnings(x *syntax.When) {
 			}
 			null, noted := c.nullConds[cond]
 			switch {
-			case definitelyNonNull(t), noted && !null, x.SubjType == nil && c.notNullColl(x.Subject):
+			case definitelyNonNull(t), noted && !null:
 				c.warnf(cond.X.Pos(), "SENSELESS_NULL_IN_WHEN", "Expression under 'when' is never equal to null.")
 			case t.K == types.Null, null:
 				c.warnf(cond.X.Pos(), "SENSELESS_COMPARISON", "condition is always 'true'")

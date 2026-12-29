@@ -1,7 +1,6 @@
-// A Java collection that an annotation makes not null stays a platform
-// type in kc, both the mutable collection and the read-only one, but its
-// null checks are unnecessary or senseless, as in K2, whose type is
-// (Mutable)List<T>.
+// A Java collection that an annotation makes not null is K2's
+// (Mutable)List<T>, both the mutable collection and the read-only one,
+// whose null checks are unnecessary or senseless.
 fun use(b: B) {
     b.list()!! // WARNING UNNECESSARY_NOT_NULL_ASSERTION
     b.list()?.size // WARNING UNNECESSARY_SAFE_CALL

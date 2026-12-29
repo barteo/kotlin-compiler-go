@@ -774,10 +774,6 @@ type warnNotes struct {
 	// types whose initializers are nullable or not null by Java
 	// annotations kotlinc only warns by: see noteWarnVar.
 	warnVars map[*types.VarSym]types.WarnNull
-	// notNullCollVars are the vals and the file's properties without a
-	// declared type initialized with a Java collection that an
-	// annotation makes not null (see notNullColl).
-	notNullCollVars map[*types.VarSym]bool
 	// warnTypes are the types, for warnings, of the vals and the file's
 	// properties without declared types whose initializers' type
 	// arguments Java annotations kotlinc only warns by make nullable, as

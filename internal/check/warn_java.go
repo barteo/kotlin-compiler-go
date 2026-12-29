@@ -44,7 +44,7 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 	switch e := e.(type) {
 	case *syntax.Call:
 		if e.Sym != nil && !e.Invoke && e.Value == nil {
-			if w := warnOfRet(e.Sym); w != types.WarnNone || e.Sym.Ret.K != types.TypeParam {
+			if w := e.Sym.WarnRet; w != types.WarnNone || e.Sym.Ret.K != types.TypeParam {
 				return w
 			}
 			return c.warnOfArgRet(e)
@@ -55,7 +55,7 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 		case e.Field != nil:
 			return c.warnOfVar(e.Field)
 		case e.Getter != nil:
-			return warnOfRet(e.Getter)
+			return e.Getter.WarnRet
 		case e.Prop != nil:
 			return c.warnOfVar(e.Prop)
 		}
@@ -64,7 +64,7 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 		case e.Member != nil:
 			return c.warnOfExpr(e.Member)
 		case e.Getter != nil:
-			return warnOfRet(e.Getter)
+			return e.Getter.WarnRet
 		case e.Sym != nil:
 			return c.warnOfVar(e.Sym)
 		}
@@ -332,64 +332,10 @@ func rawReceiver(t types.Type) bool {
 // field's, or that of the initializer of a val or a property of the
 // file without a declared type (noteWarnVar).
 func (c *Checker) warnOfVar(v *types.VarSym) types.WarnNull {
-	switch {
-	case v.WarnNull != types.WarnNone:
+	if v.WarnNull != types.WarnNone {
 		return v.WarnNull
-	case v.NotNullColl:
-		return types.WarnNotNull
 	}
 	return c.warnVars[v]
-}
-
-// warnOfRet returns the nullability, for warnings, of the result of Java
-// method f: that annotations kotlinc only warns by give it, or not null
-// for a Java collection that an annotation makes not null, which stays
-// a platform type (see types.FunSym.NotNullRet).
-func warnOfRet(f *types.FunSym) types.WarnNull {
-	if f.WarnRet == types.WarnNone && f.NotNullRet {
-		return types.WarnNotNull
-	}
-	return f.WarnRet
-}
-
-// notNullColl reports whether e is a Java collection that an annotation
-// or null-marked code makes not null, which kc keeps a platform type:
-// the result of a Java method, a Java field, or a val initialized with
-// them (see types.FunSym.NotNullRet). K2's type, (Mutable)List<T>, isn't
-// nullable, so kotlinc reports SENSELESS_COMPARISON and USELESS_ELVIS
-// of it.
-func (c *Checker) notNullColl(e syntax.Expr) bool {
-	e = unchecked(e)
-	if e == nil || !e.Type().P {
-		return false
-	}
-	ret := func(f *types.FunSym) bool { return f.NotNullRet && f.WarnRet == types.WarnNone }
-	switch e := e.(type) {
-	case *syntax.Call:
-		return e.Sym != nil && !e.Invoke && e.Value == nil && ret(e.Sym)
-	case *syntax.Member:
-		switch {
-		case e.Safe:
-		case e.Field != nil:
-			return e.Field.NotNullColl
-		case e.Getter != nil:
-			return ret(e.Getter)
-		case e.Prop != nil:
-			return e.Prop.NotNullColl || c.notNullCollVars[e.Prop]
-		}
-	case *syntax.Ident:
-		switch {
-		case e.Member != nil:
-			return c.notNullColl(e.Member)
-		case e.Getter != nil && ret(e.Getter):
-			return true
-		case e.Sym != nil:
-			return e.Sym.NotNullColl || c.notNullCollVars[e.Sym]
-		}
-	case *syntax.Index:
-		return e.Call != nil && c.notNullColl(e.Call)
-	}
-	return false
 }
 
 // noteWarnVar records the nullability, for warnings, of the value of
@@ -399,12 +345,6 @@ func (c *Checker) notNullColl(e syntax.Expr) bool {
 func (c *Checker) noteWarnVar(v *types.VarSym, ref *syntax.TypeRef, init syntax.Expr) {
 	if v == nil || ref != nil || init == nil || v.Kind == types.Local && v.Mutable {
 		return
-	}
-	if c.notNullColl(init) {
-		if c.notNullCollVars == nil {
-			c.notNullCollVars = map[*types.VarSym]bool{}
-		}
-		c.notNullCollVars[v] = true
 	}
 	if w := c.warnOfExpr(init); w != types.WarnNone {
 		if c.warnVars == nil {
