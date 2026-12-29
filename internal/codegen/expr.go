@@ -31,6 +31,9 @@ func (g *gen) unbox(t types.Type) {
 // The checker guarantees from is assignable to to, a smart cast of it,
 // or a numeric type that widens to it.
 func (g *gen) coerce(from, to types.Type) {
+	if g.leftObject {
+		return // a suspend call's Object, which a statement drops as it is
+	}
 	if p := g.inlinedPrim; p != nil {
 		g.inlinedPrim, from = nil, *p
 	}
@@ -1168,6 +1171,12 @@ func (g *gen) safeCall(m *syntax.Member, memberType, result types.Type, body fun
 		body()
 		g.coerce(memberType, c.t)
 		return
+	}
+	if u := g.unusedSuspend; u != nil && callFun(u) == syntax.Expr(m) {
+		// A statement that drops the value of a suspend call, which may
+		// be left as the Object the call returns (see exprStmt): the
+		// paths join with an Object or null.
+		result = types.AnyType.Nullable()
 	}
 	isNull, end := cf.NewLabel(), join(result)
 	g.code.Op(cf.DUP)
