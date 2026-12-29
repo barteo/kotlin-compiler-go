@@ -5498,7 +5498,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			// (B) -> String is fun B.foo(): String, not a member fun foo().
 			return c.resolve(x, exts, want, sink)
 		}
-		if !hasLambda(x.Args) && len(c.stubs) == 0 && slices.ContainsFunc(ms, func(f *types.FunSym) bool { return len(f.TypeParams) > 0 }) {
+		if (!hasLambda(x.Args) || declaresLambdaTypes(x)) && len(c.stubs) == 0 && slices.ContainsFunc(ms, func(f *types.FunSym) bool { return len(f.TypeParams) > 0 }) {
 			// Generic members that can't take the arguments once their
 			// type variables are inferred give way to extensions that
 			// can (see inferTakes), decided ahead: a call that is a

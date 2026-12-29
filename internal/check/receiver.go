@@ -1075,6 +1075,10 @@ func (c *Checker) invokableWith(t types.Type, x *syntax.Call) bool {
 // would defer its errors, as in append(run(listOf("a"))). If it has
 // errors, it goes back to f(args) (id), and onReceiver reports false.
 func (c *Checker) onReceiver(x *syntax.Call, id *syntax.Ident, want types.Type, sink *system) (types.Type, bool) {
+	if hasLambda(x.Args) && c.recvGivesWayToTop(x, id.Name) {
+		x.Fun = id
+		return types.InvalidType, false
+	}
 	if hasLambda(x.Args) || !c.anyMayTake(c.topFuns(id.Name), x) && !c.anyMayTake(c.kotlinFuns(id.Name, false), x) {
 		return c.call(x, want, sink), true
 	}
@@ -1086,6 +1090,39 @@ func (c *Checker) onReceiver(x *syntax.Call, id *syntax.Ident, want types.Type, 
 		return types.InvalidType, false
 	}
 	return c.call(x, want, sink), true
+}
+
+// recvGivesWayToTop reports whether the generic members of the implicit
+// receiver that call x, rewritten by recvCall, is on can't take its
+// arguments once their type variables are inferred with the types its
+// lambdas declare for their parameters (see inferTakes), and top-level
+// functions of the name can: as K2's tower, foo { x: String -> } in
+// with(r) { } is a top-level fun <T> foo(f: (T) -> Unit), not r's
+// fun <T : Number> foo(f: (T) -> Unit).
+func (c *Checker) recvGivesWayToTop(x *syntax.Call, name string) bool {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || !declaresLambdaTypes(x) || len(c.stubs) > 0 {
+		return false
+	}
+	th, ok := m.X.(*syntax.This)
+	if !ok || th.Recv == nil {
+		return false
+	}
+	t := c.scope.narrowed(th.Recv)
+	cls := c.classOf(t.NonNull())
+	if cls == nil {
+		return false
+	}
+	ms := c.accessible(cls, c.javaMethods(cls, name))
+	if !slices.ContainsFunc(ms, func(f *types.FunSym) bool { return len(f.TypeParams) > 0 }) {
+		return false
+	}
+	tops := c.visible(c.topFunsFor(name, x), x)
+	if !c.anyMayTake(tops, x) {
+		return false
+	}
+	ts := c.argTypes(x)
+	return !c.inferTakes(c.memberCallees(ms, t), x, ts) && c.inferTakes(methodCallees(tops, nil), x, ts)
 }
 
 // thisExtension reports whether the enclosing class's this has an
@@ -2157,6 +2194,42 @@ func conventionOperator(f *types.FunSym) bool {
 	return f.Operator || f.Owner != nil && isJavaClass(f.Owner)
 }
 
+// declaredParamsTake reports whether candidate cd, applicable to call x,
+// stays within its variables' bounds, without an empty intersection of
+// their upper constraints, once the parameter types its lambdas declare
+// constrain them, as K2 adds them to the candidate's system as it
+// resolves the call: foo { x: String -> } of an inner fun <T : Number>
+// foo(f: (T) -> Unit) gives way to an outer fun <T> foo(f: (T) -> Unit).
+func (c *Checker) declaredParamsTake(cd *candidate, x *syntax.Call) bool {
+	with := *cd
+	with.sys = cd.sys.clone()
+	added := false
+	for i, a := range x.Args {
+		if l, ok := a.(*syntax.Lambda); ok && declaresTypes(l) {
+			if !c.declaredParamsIn(with.sys, l, with.sys.apply(cd.params[i]), true) {
+				return false
+			}
+			added = true
+		}
+	}
+	return !added || c.withinBounds(&with) && !c.emptyUppers(&with)
+}
+
+// declaresTypes reports whether lambda l, not a reference, declares the
+// type of a parameter: { x: String -> }, or an anonymous function's.
+func declaresTypes(l *syntax.Lambda) bool {
+	return l.Ref == nil && l.Arrow && slices.ContainsFunc(l.Params, func(p *syntax.LambdaParam) bool { return p.Type != nil })
+}
+
+// declaresLambdaTypes reports whether a lambda among call x's arguments
+// declares the type of a parameter (see declaresTypes).
+func declaresLambdaTypes(x *syntax.Call) bool {
+	return slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
+		l, ok := a.(*syntax.Lambda)
+		return ok && declaresTypes(l)
+	})
+}
+
 // inferTakes reports whether one of cands may take call x's arguments,
 // of types ts as argTypes returns them, once its type variables are
 // inferred from them. As in K2, a generic candidate whose constraints
@@ -2201,7 +2274,7 @@ func (c *Checker) inferTakes(cands []callee, x *syntax.Call, ts []types.Type) bo
 			for j := range x.Args {
 				cd.params[j] = cd.sub.ApplyParam(cl.argType(j, x.Args))
 			}
-			if ok := c.applicable([]*candidate{cd}, x, ts, nil, false); len(ok) > 0 && !c.emptyUppers(ok[0]) {
+			if ok := c.applicable([]*candidate{cd}, x, ts, nil, false); len(ok) > 0 && !c.emptyUppers(ok[0]) && c.declaredParamsTake(ok[0], x) {
 				takes = true
 				return
 			}

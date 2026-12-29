@@ -686,11 +686,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   arithmetic operator's call that no candidate applies to is followed
   only as the left side of `..`
   (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
-- A generic candidate of an inner level of scope that doesn't apply once
-  its type variables are inferred, out of its bounds or into an empty
-  intersection, gives way to an outer level's that does, but this is
-  decided before the call's lambdas are checked: a candidate that only a
-  lambda argument makes inapplicable keeps the call.
 - Constraints are bounds without K2's kinds and origins: an invariant
   argument is two bounds rather than an equality, and of the origins
   only declared bounds are told apart. A safe call passed to a generic

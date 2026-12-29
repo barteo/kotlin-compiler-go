@@ -3506,6 +3506,12 @@ func (c *Checker) lambdaFits(l *syntax.Lambda, p types.Type) bool {
 // Int -> i } calls neither (samConversions/
 // starProjectedTypesAndExplicitLambdaParameters.kt).
 func (c *Checker) declaredParamsFit(s *system, l *syntax.Lambda, p types.Type) bool {
+	return c.declaredParamsIn(s, l, p, false)
+}
+
+// declaredParamsIn is declaredParamsFit, which with add constrains s
+// itself by l's declared parameter types, not a copy of it.
+func (c *Checker) declaredParamsIn(s *system, l *syntax.Lambda, p types.Type, add bool) bool {
 	t := p.Flex().NonNull()
 	if l.Ref != nil || !l.Arrow {
 		return true
@@ -3533,7 +3539,10 @@ func (c *Checker) declaredParamsFit(s *system, l *syntax.Lambda, p types.Type) b
 			continue
 		}
 		if trial == nil {
-			trial = s.clone()
+			trial = s
+			if !add {
+				trial = s.clone()
+			}
 		}
 		if trial.sub(a.T, d); !trial.ok {
 			return false
