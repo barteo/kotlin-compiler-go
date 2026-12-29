@@ -1,6 +1,7 @@
 package check
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -80,9 +81,9 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 				n = append(append(append(n, c.safeReceivers(x.X)...), c.safeCastNonNull(x.X)...), c.callNonNull(x.X)...)
 			case xnull:
 				n = append(append(append(n, c.safeReceivers(x.Y)...), c.safeCastNonNull(x.Y)...), c.callNonNull(x.Y)...)
-			case nonNull(x.Y.Type()):
+			case nonNullValue(x.Y):
 				n, eq = c.equalNonNull(x.X, true), !eq
-			case nonNull(x.X.Type()):
+			case nonNullValue(x.X):
 				n, eq = c.equalNonNull(x.Y, true), !eq
 			}
 			whenTrue, whenFalse = null, n
@@ -991,4 +992,21 @@ func (c *Checker) localKey(k narrow) *types.VarSym {
 // nonNull reports whether a checked expression's type has no null.
 func nonNull(t types.Type) bool {
 	return t.K != types.Invalid && !types.MayBeNull(t)
+}
+
+// nonNullValue reports whether x is never null: of a type without null, or
+// a Java class's constant, which K2 types as not null: intent of
+// intent?.action == Intent.ACTION_VIEW isn't null.
+func nonNullValue(x syntax.Expr) bool {
+	if nonNull(x.Type()) {
+		return true
+	}
+	var v *types.VarSym
+	switch x := unchecked(x).(type) {
+	case *syntax.Ident:
+		v = x.Sym
+	case *syntax.Member:
+		v = cmp.Or(x.Prop, x.Field)
+	}
+	return v != nil && v.Constant != nil
 }
