@@ -405,9 +405,10 @@ func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
 	nn, nonNull := len(c.scope.narrows), c.notNullOf(x.X) // the right side's casts may not run
 	c.noteMaybeNull(x, xt)
 	var yt types.Type
-	if lt := xt.Flex().NonNull(); intLitExpr(x.Y) && (lt == types.LongType || lt == types.ShortType || lt == types.ByteType) {
+	if lt := xt.Flex().NonNull(); intLitExpr(x.Y) && (lt == types.IntType || lt == types.LongType || lt == types.ShortType || lt == types.ByteType) {
 		// An integer literal is of the left side's type: l ?: 0 is
-		// a Long for a Long? l, whatever is expected.
+		// a Long for a Long? l, and an Int for an Int?, whatever is
+		// expected.
 		yt = c.value(x.Y, lt)
 	} else if want.K == types.Invalid && xt.K != types.Invalid {
 		// The right side expects the left's type, unless it can't be
