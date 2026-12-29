@@ -141,7 +141,7 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		// Or to a method of this class: a constructor parameter
 		// log, with an invoke operator, and fun log() in an init block.
 	}
-	if fs, depth := c.scope.findFunsFor(name, func(fs []*types.FunSym) bool { return c.anyMayTake(fs, x) }); len(fs) > 0 && (c.anyMayTake(fs, x) || !c.invokableProp(name) && !c.anyMayTake(c.topFuns(name), x)) && !c.localGivesWay(fs, name, x) && !(x.FromRef && c.refPastLocals(fs, name)) {
+	if fs, depth := c.scope.findFunsFor(name, func(fs []*types.FunSym) bool { return c.anyMayTake(fs, x) }); len(fs) > 0 && (c.anyMayTake(fs, x) || !c.invokableProp(name) && !c.anyMayTake(c.topFuns(name), x)) && !c.localGivesWay(fs, name, x) && !c.memberPastLocals(fs, name, x) && !(x.FromRef && c.refPastLocals(fs, name)) {
 		// Local functions that can't take the arguments give way to
 		// top-level ones that can, as each level in Kotlin.
 		plain := slices.DeleteFunc(slices.Clone(fs), func(f *types.FunSym) bool { return f.Ext })
@@ -409,6 +409,14 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		return types.UnitType
 	}
 	return c.unresolvedCall(x, fn, name, isVar, want, sink)
+}
+
+// memberPastLocals reports whether none of local functions fs, called name,
+// can take call x, and a method of this class or of an object in scope can,
+// as each level of scope is tried in turn in Kotlin: fun off(a: A) = off(a,
+// 1) in a method of a class with a fun off(a: A, n: Int).
+func (c *Checker) memberPastLocals(fs []*types.FunSym, name string, x *syntax.Call) bool {
+	return !c.anyMayTake(fs, x) && (c.ownCls() != nil && c.anyMayTake(c.accessible(c.cls, c.javaMethods(c.cls, name)), x) || c.objectTaking(name, x) != nil)
 }
 
 // callInClass resolves f() in a class's code, if it can: to a method of
