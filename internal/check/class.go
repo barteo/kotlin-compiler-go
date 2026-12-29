@@ -1783,6 +1783,9 @@ func (c *Checker) superProps(cls *types.ClassSym, name string) []superProp {
 						setter = types.SetterJVM(p) + "(" + fd + ")V"
 					}
 					vis, _ := propVisibility(p)
+					if vis == syntax.Private {
+						continue // nor is an interface's, which has no field
+					}
 					setterVis := vis
 					if pd, ok := p.Decl.(*syntax.PropDecl); ok && pd.SetterVis != syntax.Public {
 						setterVis = pd.SetterVis
