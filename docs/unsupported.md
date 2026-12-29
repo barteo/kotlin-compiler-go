@@ -741,12 +741,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   inside another argument is postponed, as K2 does, only in a spread
   call of a function like `arrayOf`, `spread(*arrayOf({ "" }))`, which
   is then ambiguous between candidates taking different function types.
-  `@HidesMembers` is read only on the
-  program's top-level functions, as K2 reads it on no member extension or
-  local function; the standard library's `forEach` hides only
-  members that just Java's collection interfaces declare, and, called
-  infix, `l forEach { }`, is left out as K2 leaves it out inapplicable,
-  for the member's `INFIX_MODIFIER_REQUIRED`.
 - `@OnlyInputTypes` (`contains`, `get`, `assertEquals`) is checked only
   when the types a call's variable is constrained by have no captured
   types (star projections) and no type parameters out of scope where

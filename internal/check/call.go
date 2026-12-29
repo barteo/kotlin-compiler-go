@@ -289,20 +289,64 @@ func fewestSAM[C any](cs []C, args []syntax.Expr, cl func(C) *callee) ([]C, bool
 // come before its members.
 func (c *Checker) hidingExts(name string, rt types.Type, x *syntax.Call) []callee {
 	var out []callee
+	var fs []*types.FunSym
 	for _, cl := range c.extCalleesFor(name, rt, x) {
 		if hidesMembers(cl.f) && c.mayTake(cl.f, x) {
 			out = append(out, cl)
+			fs = append(fs, cl.f)
 		}
+	}
+	if len(out) > 0 && !slices.ContainsFunc(x.Args, isLambdaArg) {
+		// As in K2, an extension that can't take the arguments is
+		// inapplicable, and the members are tried next: forEach(Consumer
+		// { }) of a list is Java's.
+		ts := c.argTypes(x)
+		out = slices.DeleteFunc(out, func(cl callee) bool {
+			return !c.takeTypes([]*types.FunSym{cl.f}, x, ts) || c.funcParamGetsClass(cl.f, x, ts)
+		})
 	}
 	return out
 }
 
-// hidesMembers reports whether top-level function f of the program is
-// annotated @kotlin.internal.HidesMembers. As in K2, the annotation on a
-// member extension or a local function hides nothing.
+// funcParamGetsClass reports whether one of call x's arguments, of types
+// ts, is a value of a class that isn't a function type, or of a function
+// type of another arity, for a parameter of f of a function type: a
+// Consumer, or a (K, V) -> Unit, for a map's forEach's action.
+func (c *Checker) funcParamGetsClass(f *types.FunSym, x *syntax.Call, ts []types.Type) bool {
+	amap, ok := mapArgs(f, x)
+	if !ok {
+		return false
+	}
+	cl := callee{f: f, amap: amap, names: x.Names}
+	for i, t := range ts {
+		p := cl.argType(i, x.Args).Flex().NonNull()
+		if _, call := x.Args[i].(*syntax.Call); p.IsFunc() && t.K == types.Invalid && call {
+			// A call with a lambda, as a SAM constructor's, Consumer { }.
+			t, _ = c.trialTypeOf(x.Args[i])
+		}
+		tt := t.Flex().NonNull()
+		if p.IsFunc() && tt.K == types.Class {
+			if _, ok := c.asSuper(tt, p.C); !ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hidesMembers reports whether top-level function f, of the program or
+// the class path, is annotated @kotlin.internal.HidesMembers, as the
+// standard library's forEach of an Iterable or a Map is. As in K2, only
+// forEach and addSuppressed hide members, and the annotation on a member
+// extension or a local function hides nothing.
 func hidesMembers(f *types.FunSym) bool {
-	d, ok := f.Decl.(*syntax.FunDecl)
-	return ok && f.Owner == nil && (d.Find("", "internal.HidesMembers") != nil || d.Find("", "HidesMembers") != nil)
+	if f.Owner != nil || f.Name != "forEach" && f.Name != "addSuppressed" {
+		return false
+	}
+	if d, ok := f.Decl.(*syntax.FunDecl); ok {
+		return d.Find("", "internal.HidesMembers") != nil || d.Find("", "HidesMembers") != nil
+	}
+	return slices.Contains(f.Annotations, "Lkotlin/internal/HidesMembers;")
 }
 
 // notLowPriority leaves out the candidates marked
