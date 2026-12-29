@@ -1930,6 +1930,7 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 		if conflicting {
 			c.errorf(fd.P, "CONFLICTING_INHERITED_MEMBERS", "'%s' inherits conflicting members: a suspend function and a function that isn't", f.Name)
 		}
+		retMismatch := false
 		for _, o := range over {
 			if o.Infix {
 				f.Infix = true // an override of an infix function is one
@@ -1963,7 +1964,10 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 				continue
 			}
 			ret := c.overrideSubst(this, f, o).Apply(o.Ret)
-			if f.Ret.K != types.Invalid && ret.K != types.Invalid && !c.overrideRetFits(f.Ret, ret) && !delegatedOver(cls, over, o) {
+			if f.Ret.K != types.Invalid && ret.K != types.Invalid && !retMismatch && !c.overrideRetFits(f.Ret, ret) && !delegatedOver(cls, over, o) {
+				// Once, for the first member it doesn't fit, as K2 reports
+				// it: also of ArrayList<String>'s get and List's.
+				retMismatch = true
 				c.errorf(fd.P, "RETURN_TYPE_MISMATCH_ON_OVERRIDE", "return type of '%s' is not a subtype of the return type of the overridden member '%s' defined in '%s'", f.Name, f.Name, o.Owner.DisplayName())
 			}
 			for i, p := range f.Params {

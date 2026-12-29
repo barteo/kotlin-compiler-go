@@ -44,7 +44,7 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 	switch e := e.(type) {
 	case *syntax.Call:
 		if e.Sym != nil && !e.Invoke && e.Value == nil {
-			if w := warnOfRet(e.Sym); w != types.WarnNone || e.Sym.Ret.K != types.TypeParam {
+			if w := e.Sym.WarnRet; w != types.WarnNone || e.Sym.Ret.K != types.TypeParam {
 				return w
 			}
 			return c.warnOfArgRet(e)
@@ -55,7 +55,7 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 		case e.Field != nil:
 			return c.warnOfVar(e.Field)
 		case e.Getter != nil:
-			return warnOfRet(e.Getter)
+			return e.Getter.WarnRet
 		case e.Prop != nil:
 			return c.warnOfVar(e.Prop)
 		}
@@ -64,7 +64,7 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 		case e.Member != nil:
 			return c.warnOfExpr(e.Member)
 		case e.Getter != nil:
-			return warnOfRet(e.Getter)
+			return e.Getter.WarnRet
 		case e.Sym != nil:
 			return c.warnOfVar(e.Sym)
 		}
@@ -332,24 +332,10 @@ func rawReceiver(t types.Type) bool {
 // field's, or that of the initializer of a val or a property of the
 // file without a declared type (noteWarnVar).
 func (c *Checker) warnOfVar(v *types.VarSym) types.WarnNull {
-	switch {
-	case v.WarnNull != types.WarnNone:
+	if v.WarnNull != types.WarnNone {
 		return v.WarnNull
-	case v.NotNullColl:
-		return types.WarnNotNull
 	}
 	return c.warnVars[v]
-}
-
-// warnOfRet returns the nullability, for warnings, of the result of Java
-// method f: that annotations kotlinc only warns by give it, or not null
-// for a Java collection that an annotation makes not null, which stays
-// a platform type (see types.FunSym.NotNullRet).
-func warnOfRet(f *types.FunSym) types.WarnNull {
-	if f.WarnRet == types.WarnNone && f.NotNullRet {
-		return types.WarnNotNull
-	}
-	return f.WarnRet
 }
 
 // noteWarnVar records the nullability, for warnings, of the value of

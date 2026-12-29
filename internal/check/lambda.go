@@ -292,6 +292,9 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 	if x.KProp != nil {
 		return c.kpropType(x, ps, r)
 	}
+	if rt, ok := c.uncoercedRefResult(x, w); ok && len(c.errs) == n {
+		r = rt
+	}
 	t := c.lambdaType(x, ps, r)
 	if x.Ref != nil && c.composableRefs[x] == refComposable && t.K == types.Class && len(ps) <= types.MaxArity {
 		// A composable's, where a function type that isn't composable
@@ -6089,6 +6092,32 @@ func (c *Checker) destructureParams(x *syntax.Lambda) {
 	if decls != nil {
 		x.Body.Stmts = append(decls, x.Body.Stmts...)
 	}
+}
+
+// uncoercedRefResult returns the result type of callable reference x,
+// checked against w, which expects Unit, where K2 doesn't coerce it to
+// Unit: outside a call's arguments, as an initializer, an assignment's
+// value or a function's result, which K2 resolves through a synthetic
+// call of its own, of a function whose declared result is a type
+// parameter that is one still, T of b::invoke for a b of type () -> T,
+// or of c::get for a c of type C<T> (CheckCallableReferenceExpectedType).
+// Its function type then doesn't fit the expected one.
+func (c *Checker) uncoercedRefResult(x *syntax.Lambda, w lambdaWant) (types.Type, bool) {
+	if x.Ref == nil || !w.check || w.ret.K != types.Unit || w.ret.N || x.Body == nil || len(x.Body.Stmts) != 1 || c.lambdaMismatch(x) == "ARGUMENT_TYPE_MISMATCH" {
+		return types.InvalidType, false
+	}
+	es, ok := x.Body.Stmts[0].(*syntax.ExprStmt)
+	if !ok {
+		return types.InvalidType, false
+	}
+	call, ok := es.X.(*syntax.Call)
+	if !ok || call.Sym == nil || call.Sym.Ret.K != types.TypeParam {
+		return types.InvalidType, false
+	}
+	if t := call.Type(); t.K == types.TypeParam && !c.subtype(t, types.UnitType) {
+		return t, true
+	}
+	return types.InvalidType, false
 }
 
 // lambdaMismatch returns the name of the error of lambda x whose shape

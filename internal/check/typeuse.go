@@ -235,6 +235,9 @@ func (u *typeUse) applyIn(t types.Type, path []classfile.PathStep, top bool, def
 	}
 	if top {
 		if u.marked && u.topKind == nullNone {
+			if javaCollection(t) && t.P {
+				return notNullJava(t)
+			}
 			return nullMarkedType(t)
 		}
 		return t
@@ -264,9 +267,10 @@ func (u *typeUse) applyIn(t types.Type, path []classfile.PathStep, top bool, def
 
 // nullMarkedType returns t, a platform type in null-marked code that no
 // annotation says the nullability of, as K2 reads it: a type parameter's
-// use as its argument is, another type non-null, but a Java collection,
-// which stays a platform type, being both the mutable collection and the
-// read-only one.
+// use as its argument is, another type non-null, but a Java collection
+// in a type argument, which stays a platform type, being both the mutable
+// collection and the read-only one. A declaration's own collection type
+// is notNullJava's.
 func nullMarkedType(t types.Type) types.Type {
 	switch {
 	case !t.P || javaCollection(t):

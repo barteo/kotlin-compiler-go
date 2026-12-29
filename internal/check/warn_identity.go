@@ -87,11 +87,6 @@ func (c *Checker) identityWarnings(x *syntax.Binary) {
 // isn't generic; one that is only warns), and
 // "unknown" where kc can't judge.
 func (c *Checker) identityDiag(l, r types.Type) string {
-	if l.K == types.TypeParam && r.K == types.TypeParam && l.P && r.P {
-		// Two platform type parameters, as of MyHelpers.id(a) ===
-		// MyHelpers.id(b), are judged as the parameters themselves.
-		l, r = l.Flex(), r.Flex()
-	}
 	lp, lok := identityPrimitive(l)
 	rp, rok := identityPrimitive(r)
 	switch {
@@ -135,7 +130,7 @@ func (c *Checker) identityDiag(l, r types.Type) string {
 	if p.K == types.Invalid {
 		p, other = rn, l
 	}
-	if other.P || other.NonNull().K == types.Nothing {
+	if other.NonNull().K == types.Nothing {
 		return "unknown"
 	}
 	if !c.boxesTo(p, other) {
@@ -145,21 +140,20 @@ func (c *Checker) identityDiag(l, r types.Type) string {
 }
 
 // nullablePrimitive returns the primitive type P of a value of type t
-// that is a P?, not a platform type, or a type parameter bounded by P
-// that may be null, or else InvalidType.
+// that is a P? or a P!, which K2 judges as a P?, or a type parameter
+// bounded by P that may be null, a platform one too, or else
+// InvalidType.
 func nullablePrimitive(t types.Type) types.Type {
-	if t.P {
-		return types.InvalidType
-	}
 	if t.K == types.TypeParam {
+		// A T!, as of MyHelpers.id(a), may be null, as a T? may.
 		for _, b := range t.Param().Bounds {
-			if !b.P && types.IsPrimitiveKind(b.K) && (t.N || b.N) {
+			if !b.P && types.IsPrimitiveKind(b.K) && (t.N || t.P || b.N) {
 				return b.NonNull()
 			}
 		}
 		return types.InvalidType
 	}
-	if t.N && types.IsPrimitiveKind(t.K) {
+	if (t.N || t.P) && types.IsPrimitiveKind(t.K) {
 		return t.NonNull()
 	}
 	return types.InvalidType
@@ -191,13 +185,14 @@ func (c *Checker) boxesTo(p, t types.Type) bool {
 // operand of === or !==, or InvalidType if it is boxed, and whether kc
 // knows: it doesn't judge types it didn't find, null or Nothing. A
 // platform type (Int!) is boxed, as a nullable one, and a type parameter
-// is the primitive type that bounds it, if any.
+// is the primitive type that bounds it, if any, unless it is a platform
+// type too.
 func identityPrimitive(t types.Type) (types.Type, bool) {
 	switch t.K {
 	case types.Invalid, types.TypeVar, types.Null, types.Nothing, types.Range:
 		return types.InvalidType, false
 	case types.TypeParam:
-		if !t.N {
+		if !t.N && !t.P {
 			for _, b := range t.Param().Bounds {
 				if b.IsPrimitive() && !b.P {
 					return b, true
