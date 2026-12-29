@@ -12,12 +12,7 @@ own tests.
 
 - Warnings: `kc` reports `kotlinc`'s warnings by their names and
   messages, but only where the types make them certain, so that
-  `-Werror` doesn't reject what `kotlinc` compiles. `@Suppress`
-  silences a warning by its name, or all of them with `"warnings"`.
-  It silences an error by its name, warning of it as `kotlinc` does
-  (`ERROR_SUPPRESSION`), only where `kc` can still generate the code: an
-  unresolved reference, a missing argument or `dynamic` (`UNSUPPORTED`)
-  stays an error.
+  `-Werror` doesn't reject what `kotlinc` compiles.
   These warnings that `kotlinc` 2.5.0 reports with its default
   settings are reported only in part:
   - Those of useless type arguments (KTLC-390), in part: `kc` reports
@@ -66,43 +61,8 @@ own tests.
     and `returnsParameter` contracts, with the conformance tests' gaps
     listed in `bench/results/`.
 
-  `kotlinc` 2.5.0 declares other warnings that it doesn't report with
-  its default settings, which `kc` doesn't report either: its
-  `-XXLanguage` turns on only the features it supports (see below). A feature on by default since 2.5
-  or earlier reports an error in their place:
-  `WRONG_ANNOTATION_TARGET_WARNING`,
-  `INAPPLICABLE_TARGET_ON_PROPERTY_WARNING`,
-  `ANNOTATION_WILL_BE_APPLIED_ALSO_TO_PROPERTY_OR_FIELD`,
-  `INAPPLICABLE_JVM_FIELD_WARNING`, the
-  `DEPRECATED_ACCESS_TO_ENTR*` and `DEPRECATED_ACCESS_TO_ENUM_ENTRY_*`
-  warnings, the `MUST_BE_INITIALIZED_*_WARNING`s,
-  `INITIALIZATION_BEFORE_DECLARATION_WARNING`,
-  `NOT_YET_SUPPORTED_IN_INLINE_WARNING`, `INVISIBLE_REFERENCE_WARNING`,
-  `EXPOSED_TYPE_PARAMETER_BOUND_DEPRECATION_WARNING`,
-  `NON_PUBLIC_CALL_FROM_PUBLIC_INLINE_DEPRECATION`,
-  `DEPRECATED_SMARTCAST_ON_DELEGATED_PROPERTY`,
-  `DEPRECATION_ERROR_MIGRATION_PERIOD_WARNING`,
-  `ROOT_IDE_PACKAGE_DEPRECATED`, `DEPRECATED_MODIFIER_FOR_TARGET`,
-  `INAPPLICABLE_OPERATOR_MODIFIER_WARNING`,
-  `MISSING_DEPENDENCY_CLASS_IN_EXPRESSION_TYPE`,
-  `MISSING_DEPENDENCY_CLASS_IN_LAMBDA_PARAMETER`,
-  `MISSING_DEPENDENCY_CLASS_IN_LAMBDA_RECEIVER`,
-  `MISSING_DEPENDENCY_CLASS_IN_TYPEALIAS`,
-  `EXPRESSION_OF_NULLABLE_TYPE_IN_CLASS_LITERAL_LHS_WARNING`,
-  `UNSUPPORTED_ARRAY_OF_NOTHING_IN_CLASS_LITERAL_LHS`,
-  `CONFLICTING_PROJECTION_IN_CALLABLE_REFERENCE_WARNING`,
-  `SYNTHETIC_PROPERTY_WITHOUT_JAVA_ORIGIN` and
-  `TYPE_MISMATCH_WHEN_FLEXIBILITY_CHANGES`. Others need a feature
-  that is off by default:
-  `MISSING_BRANCH_FOR_NON_ABSTRACT_SEALED_CLASS`
-  and `INEFFICIENT_EQUALS_OVERRIDING_IN_VALUE_CLASS`. Some have no report
-  site in K2: `REDUNDANT_LABEL_WARNING`,
-  `RESOLVED_TO_UNDERSCORE_NAMED_CATCH_PARAMETER`,
-  `REPEATED_ANNOTATION_WARNING`, `OPT_IN_MARKER_ON_OVERRIDE_WARNING`,
-  `LOCAL_VARIABLE_WITH_TYPE_PARAMETERS_WARNING`,
-  `DEPRECATED_MODIFIER_PAIR` and
-  `DEPRECATED_MODIFIER_CONTAINING_DECLARATION` (no modifier pair or
-  containing declaration is deprecated).
+  Warnings that `kotlinc` 2.5.0 declares but doesn't report with its
+  default settings aren't reported either.
 
   Of a program with a syntax error, `kc` checks what `kotlinc`'s FIR
   keeps of the broken code, but leaves out the statements and
@@ -135,115 +95,42 @@ own tests.
     `V` of an extension on `ConcurrentMap<K, V>` called on a
     `ConcurrentHashMap<String, Int>`, which K2 warns of as an `Int`
     until language version 2.6 (KTLC-416).
-  - `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` and
-    `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`, of the
-    nullability that the Java annotations `kotlinc` only warns by
-    under its default report levels give Java declarations: JSR-305's
-    nicknames of `@Nonnull` (`@TypeQualifierNickname`, as Spring's
-    `@Nullable`), its defaults (`@TypeQualifierDefault`, as
-    `@ParametersAreNonnullByDefault` or Spring's `@NonNullApi` and
-    `@NonNullFields`) on methods, classes, outer classes and packages
-    (`package-info`), androidx's `RecentlyNonNull` and
-    `RecentlyNullable`, and Chromium's
-    `@Nullable`, `@NonNull`, `@NullMarked` and `@NullUnmarked`, as
-    jSpecify's under `-Xjspecify-annotations=warn` (see below). The
-    receiver warning
-    is reported of an explicit receiver of a member, of an extension on
-    a type that isn't nullable, of an operator or a `for` loop; the
-    mismatch of an argument, an assigned value, a condition, a thrown
-    value, and the value of a declaration of a type that isn't
-    nullable. The values judged are calls of Java methods, reads of
-    Java fields, and `val`s and the file's properties initialized with
-    them without a declared type; not implicit receivers (in `with`,
-    context arguments), destructuring, delegates, a generic callee's
-    parameter of a type parameter, or a value `kc` smart casts. A type
-    argument's warn-level nullability, inside or around one whose
-    annotation is strict, is judged of a value read from it through a
-    member whose result is the class's type parameter, `list.get(0)`,
-    `list[0]` and `e!!.get(0)`, of a call, a Java field or a `val`
-    initialized with them. A type argument inferred from a lambda's result is judged only where a
-    `val` is initialized with the call, `mapped[0]` of `val mapped =
-    c.map { it.method() }`, and only by the lambda's last expression. A Java
-    method that overrides another keeps such nullability only where the
-    methods it overrides have the same, as `kotlinc` merges theirs; the
-    warn-level nullability a Java method inherits from those it
-    overrides isn't read, though the nullability their annotations give
-    its result is, as in `kotlinc`, over its class's own warn-level
-    default. `WRONG_TYPE_FOR_JAVA_OVERRIDE` is reported of a Kotlin
-    override of such a method, by the top of its result's and
-    parameters' types: written as nullable or a type parameter that may
-    be where the method's is not null, or, for a parameter it makes
-    nullable, as one that can't be. `UNEXHAUSTIVE_WHEN_BASED_ON_JAVA_ANNOTATIONS`
-    is reported of a `when` whose subject is such a value that the
-    annotations say may be null, whose branches cover every value but
-    null, and `WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA` of one whose subject is
-    a platform value of an enum or `Boolean` that no annotation says
-    isn't null. `-Xjsr305` sets the report levels of JSR-305's
-    nicknames and defaults as `kotlinc`'s does: `ignore` leaves them
-    out, and with it jSpecify's and Chromium's defaults, `strict` makes
-    types by them, as the annotations `kotlinc` always reads do, and
-    `under-migration:` and `@fq.Name:` set those of annotations marked
-    `@UnderMigration` and of one annotation, whose own
-    `@UnderMigration` status is its level otherwise. Strict nicknames
-    and defaults for `TYPE_USE` reach type arguments, wildcards' bounds
-    and array elements, from the declaration's scopes or a type
-    annotation on the type itself, as K2 enhances them; a Java
-    collection they make non-null stays a platform type (see the null
-    checks above), and a Java override's strict nullability is merged with the methods' it
-    overrides only by the top of its types. `-Xjspecify-annotations` sets the report level of jSpecify's
-    annotations as `kotlinc`'s does: `strict`, the default, makes types
-    by them; `warn` only warns by them, as by Chromium's, which are
-    jSpecify's under other names: by `@Nullable` and `@NonNull` at the
-    top of a declaration's type and on its array elements, and by the
-    defaults of `@NullMarked` and `@NullUnmarked` there, with
-    `@NullnessUnspecified` keeping a platform type. Inside a parameter's
-    type, on its type arguments and wildcards' bounds, an argument is
-    judged by the type the annotations and defaults make it, and on type
-    parameters' bounds: in null-marked code a bound not annotated
-    nullable or unspecified isn't null (a method's type parameter's by
-    its class's defaults, as K2), so a use of the type parameter there
-    takes no nullable argument (`T & Any`), a type argument null is of,
-    written or inferred, draws
-    `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS`, and a use whose
-    bound is nullable is as the receiver's type argument is (a
-    projection's capture taking no null). So are the type arguments of
-    a null-marked method's result and of a field: a member of such a
-    value whose parameter or result is of its class's type parameter
-    takes or gives what the value's type argument says, `consume(null)`
-    on a `Box<String>` warning, as does the `produce()` of a
-    `Box<@Nullable String>`, a `Box<? super String>` and, from a
-    null-marked method, a `Box<? extends @Nullable Object>` (by the
-    parameter's nullable bound for `? super`, and a raw type).
-    `ignore` leaves them out, and with them the defaults of JSR-305 and
-    Chromium, as `kotlinc`'s `disabledDefaultAnnotations`.
-    `-Xnullability-annotations=@fq.name:level` sets the report level of
-    the nullability and mutability annotations of a class or package as
-    `kotlinc`'s does, the most specific name winning, over `kotlinc`
-    2.5's defaults: `strict` makes types by them, `warn` only warns by
-    them, as by androidx's `Recently` annotations, and `ignore` leaves
-    them out; `@org.jspecify.annotations:level` is
-    `-Xjspecify-annotations`'s. A violated bound of such a Java type
-    parameter that a typealias's expansion supplies draws
-    `UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION_BASED_ON_JAVA_ANNOTATIONS`,
-    as in `kotlinc`.
-  - The mutability annotations of Java collections, JetBrains'
-    `@Unmodifiable`, `@UnmodifiableView`, `@ReadOnly` and `@Mutable` and
-    `kotlin.annotations.jvm`'s `@ReadOnly` and `@Mutable`, make a Java
-    method's, field's or type argument's collection type read-only or
-    mutable, as `kotlinc` 2.5 does under its default levels (`strict`),
-    including on type parameters' bounds and through overrides. At
-    `warn` they give `RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`
-    of a call of a mutable collection's member on a value that a
-    read-only one makes read-only, `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`
-    of such a value passed or assigned where a mutable one is expected,
-    or extended by a mutable collection's extension that has no read-only
-    overload, and `WRONG_TYPE_FOR_JAVA_OVERRIDE` of a Kotlin override
-    that returns a read-only collection where the method returns a
-    mutable one, also of a lambda's parameter whose type a Java SAM
-    type's annotated argument gives (`J.foo { list -> list.add("") }`
-    for a `Consumer<@Unmodifiable List<String>>`) and of a value whose
-    type is a type parameter captured with such a bound (`b.t` of a
-    `B<*>`).
+  - The warnings of the nullability that Java annotations give at the
+    `warn` level (JSR-305's nicknames and defaults, androidx's
+    `RecentlyNonNull` and `RecentlyNullable`, Chromium's annotations,
+    jSpecify's with `-Xjspecify-annotations=warn`, and those that
+    `-Xjsr305` and `-Xnullability-annotations` set to `warn`):
+    `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` only of an
+    explicit receiver of a member, of an extension on a type that isn't
+    nullable, of an operator or a `for` loop, and
+    `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` only of an argument, an
+    assigned value, a condition, a thrown value, and the value of a
+    declaration of a type that isn't nullable. The values judged are
+    calls of Java methods, reads of Java fields, and `val`s and the
+    file's properties initialized with them without a declared type;
+    not implicit receivers (in `with`, context arguments),
+    destructuring, delegates, a generic callee's parameter of a type
+    parameter, or a value `kc` smart casts. A type argument's warn-level
+    nullability is judged only of a value read through a member whose
+    result is the class's type parameter (`list[0]`), and one inferred
+    from a lambda's result only where a `val` is initialized with the
+    call, by the lambda's last expression. The warn-level nullability a
+    Java method inherits from those it overrides isn't read, and a Java
+    override's strict nullability is merged with that of the methods it
+    overrides only by the top of its types, as is
+    `WRONG_TYPE_FOR_JAVA_OVERRIDE` judged of a Kotlin override.
+  - The warnings of Java collections' mutability annotations at the
+    `warn` level only of a call of a mutable collection's member on a
+    value they make read-only
+    (`RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`), of such
+    a value passed or assigned where a mutable one is expected, or
+    extended by a mutable collection's extension that has no read-only
+    overload (`TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`), and of a
+    Kotlin override that returns a read-only collection where the
+    method returns a mutable one (`WRONG_TYPE_FOR_JAVA_OVERRIDE`), each
+    also of a lambda's parameter that a Java SAM type's annotated type
+    argument types, and of a value of a type parameter captured with
+    such a bound.
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
     `CAST_NEVER_SUCCEEDS`, are judged as `kotlinc` judges them, by the
@@ -559,68 +446,7 @@ own tests.
   expressions (`MULTIPLE_LABELS_ARE_FORBIDDEN`), but its JVM backend
   fails on them. `kc` reports an error of its own, where the module has
   no other errors.
-- Opt-in requirements (`@RequiresOptIn`, `@SubclassOptInRequired`) and
-  `@Deprecated` are checked, the class path's read from its class files
-  and metadata. Markers and deprecations with level `WARNING` (Java's
-  `@Deprecated` and a Java source's javadoc `@deprecated` among them)
-  give the warnings `OPT_IN_USAGE` and `DEPRECATION`. `@DeprecatedSinceKotlin`'s
-  versions are judged against the API version, `-api-version` (2.2 to
-  2.5, as `kotlinc` 2.5 takes), and declarations of a later
-  `@SinceKotlin` version, the class path's and the program's, are hidden, as K2's
-  `FutureApiDeprecationInfo`: calls and properties are unresolved, types,
-  typealiases and the constructors of such classes are `API_NOT_AVAILABLE`,
-  and those of `@WasExperimental` are kept. A class path's typealias opts in to nothing, as the
-  `@OptIn` it may have had in its source isn't in its class files: the
-  markers of what it expands to are required of its uses.
-- A class of the program with the name of a class of the class path
-  takes its place in the class path's signatures and supertypes, as in
-  K2.
-- A captured `var` is smart cast as in K2: not where a lambda or local
-  function that may run later assigns it, nor where the outermost lambda
-  entered since its declaration holds an assignment that isn't checked
-  yet or assigns another type, nor where an assignment that may run
-  while the lambda does, in a loop around it among them, does; `x++` and
-  `x--` aren't assignments there. A lambda that may run more than once
-  is a loop: it drops the smart casts of the vars it assigns with `=` at
-  its start. Where such a lambda drops a smart cast, as in the arguments
-  after one that a call's lambda assigns (`foo(x.length, run { x = ""
-  }, x.length)`), or after a lambda that may run later, the cast is
-  unstable, as in K2: a use that needs it is `SMARTCAST_IMPOSSIBLE`, not
-  an error of the declared type. So is a smart cast made in those later
-  arguments, `y` of `bar(Z.of({ y = null }), y!!, y)`, even of a lambda
-  run in place: K2 analyzes it with the outer call. After the call, the
-  var has its declared type, unless a lambda argument that may run later
-  assigns it, whose cast stays unstable (`z` of `run3({ z = null }, {});
-  z.plus(1)`). A lambda that is itself an argument is
-  analyzed after the call's other arguments, as in K2, so what it
-  assigns leaves the smart casts of the arguments after it as they are
-  (`foo(x.length, { x = "" }, x.length)`), but not those of the lambdas
-  after it, which may run before it. A smart cast made in a lambda or
-  local function, of a var of the code around it that the code after it
-  assigns, or of a property of such a var, is unstable too (`s as
-  String; s.length` in `invokeLater { }` before `s = null`).
-- Two classes of one name on the class path, from different modules,
-  are one class, the first, as in K2. A type in the other module's class
-  files with another number of type arguments is a type of neither, so
-  `A<Int>` isn't the first module's `A`; a Java class's method that names
-  the other class keeps the first class, as in K2.
-- Builder inference follows the rules of K2's PCLA: a builder's lambda
-  is checked once, with the builder's variables unfixed, on the
-  constraint system that the builder's call shares with the calls in
-  the lambda and with the builders around and in it. A call that
-  mentions the variables is postponed as K2's is, a variable is fixed on
-  demand, for a member or a bound callable reference (`v::member`) of a
-  value of its type or a type written without its arguments in an `is`
-  or `as`, only from the proper constraints it
-  has at that statement, but not for a destructuring declaration, whose
-  `componentN` calls on a value of its type are
-  `COMPONENT_FUNCTION_MISSING` while it isn't fixed (KT-71772), and the
-  errors of this check are the lambda's:
-  a member of a value whose variable can't be fixed yet is unresolved,
-  whatever the statements after it infer, and doesn't keep the
-  variables from being inferred. The inferred types are then written
-  into the lambda's tree. What differs
-  from K2:
+- Builder inference follows K2's PCLA, but for these shapes:
   - A call that fails K2's shared constraint system, a generic
     extension called on an unresolved receiver with a lambda or the
     lambda's `this` (`Unresolved().apply { }`), fails the calls after
@@ -672,9 +498,6 @@ own tests.
     `this as DerivedBuildee<*>` (KT-55281). There K2 still counts the
     bound of a local that the value was assigned to first,
     `val x = getTypeVariable()`, and kc doesn't.
-  - A `var x: Any?` assigned a value of a builder's variable's type is
-    smart cast to it as an argument of an overloaded function, where K2
-    chooses by the declared type: `x = get(); println(x)` is ambiguous.
   - A collection literal whose expected type is a builder's variable,
     `getOrPut(k) { [] }`, is postponed as in K2 and takes its class from
     the builder's other constraints. A smart cast of a builder's value,
@@ -704,12 +527,9 @@ own tests.
     receiver, a statement or an argument for a type that the call
     infers, `listOf(find { it.length } ?: "")`. Not in a builder's
     lambda where the right side has a lambda, an `if`, a `when` or a
-    `try`, or is a call on a literal, `1 to 2`. An elvis whose two sides
-    are both generic calls that only the outer call's parameter infers
-    isn't inferred where that call has overloads, as `yieldAll` and
-    `buildList`'s `addAll` in `addAll(nul() ?: emptyList())`. On the
-    right of `==`, or in `"" + x`, `kc` compiles it, where K2 expects an
-    `Any?` and rejects it.
+    `try`, or is a call on a literal, `1 to 2`. On the right of `==`, or
+    in `"" + x`, `kc` compiles it, where K2 expects an `Any?` and
+    rejects it.
   - A builder's variable read on the left of an elvis that is an
     `Any?` argument, `consume(get() ?: 1)`, is inferred from the right
     side, `Int?`, where K2 infers `Any?`.
@@ -819,50 +639,12 @@ some classes as not supported that kotlinc 2.5.0 fails on too, with an
 internal error of its backend: local classes that capture values (the
 enclosing code's locals or `this`), local classes in generic functions
 or in the functions of generic classes, even where their serializers
-aren't used, subclasses of a superclass from
-another module annotated `@Serializable` but compiled without the
-plugin, which gave it no `write$Self`, and the properties of a file whose
-`@UseSerializers` names a serializer of a type parameter
-(`KSerializer<T>`), or one whose constructor takes the serializers of
-fewer type arguments than the property's type has. Properties
-can be of the primitive types, `String`, `Unit`, enums, `@Serializable`
-classes (generic and local ones too), objects and value classes (generic
-ones too), `UInt`, `ULong`,
-`UShort`, `UByte`, `Duration`, `Instant`, `Uuid`, interfaces
-(polymorphically), the JDK's and the standard library's too
-(`Runnable`, `CharSequence`, `Comparable<T>`, and `MutableCollection`
-and `MutableMap.MutableEntry`, which have no serializers of their own),
-generic ones, whose type arguments' serializers kotlinc's plugin checks
-but doesn't use, and function types, suspend ones too, as their
-`FunctionN` interfaces, whose parameters' and results' serializers it
-doesn't check, the class's type parameters, the primitive and
-unsigned arrays, and `Array`, `List`, `Set`, `Map`, `HashSet`,
-`HashMap`, `Pair` and `Triple` of these, each nullable too; of types
-`@Contextual` or `@Polymorphic` mark, on the property or its type, and of
-those a file's `@UseSerializers` and `@UseContextualSerialization`
-name, `Any` too, which is also the `Any?` of star projections
-(`Array<*>`, `List<*>`). A serializer that `@Serializable(with = ...)`
-or `@UseSerializers` names can be generic, as Arrow's `OptionSerializer`:
-the plugin's code passes its primary constructor the serializers of the
-type's arguments, or, if it takes none, makes one with the type
-arguments that make it a serializer of the type. As kotlinc's plugin, `kc` reports a property of
-type `Any` or a star projection that has no serializer, or of a class
-that isn't serializable, the JDK's (`java.util.Date`) too, without
-`@UseSerializers` or `@Contextual`, at the type or type argument
-(`SERIALIZER_NOT_FOUND`), a property's serializer whose primary
-constructor takes neither no parameters nor a serializer of each of the
-type's arguments (`CUSTOM_SERIALIZER_PARAM_ILLEGAL_COUNT`,
-`CUSTOM_SERIALIZER_PARAM_ILLEGAL_TYPE`), an inner class
-(`INNER_CLASSES_NOT_SUPPORTED`), `@Serializable` on an interface that isn't
-sealed, which is polymorphic without it
-(`SERIALIZABLE_ANNOTATION_IGNORED`) and on a class in an object
-expression (`ANONYMOUS_OBJECTS_NOT_SUPPORTED`), a `@Serializable`
-companion object of a `@Serializable` class
-(`COMPANION_OBJECT_IS_SERIALIZABLE_INSIDE_SERIALIZABLE_CLASS`), and
-`@MetaSerializable` on a nested annotation class
-(`META_SERIALIZABLE_NOT_APPLICABLE`). As kotlinc's plugin's backend, `kc`
-takes an annotation for `@Serializable` only if its class is annotated
-`@MetaSerializable` itself, not through another annotation.
+aren't used, subclasses of a superclass from another module annotated
+`@Serializable` but compiled without the plugin, which gave it no
+`write$Self`, and the properties of a file whose `@UseSerializers` names
+a serializer of a type parameter (`KSerializer<T>`), or one whose
+constructor takes the serializers of fewer type arguments than the
+property's type has.
 
 Without `-serialization`, only classes annotated `@Serializable(with =
 S::class)`, generic ones too, get their `serializer()`. kotlinc without
@@ -877,29 +659,6 @@ such as `Pair`. So is one with a `Parceler` companion object of another
 type than the class's.
 
 ## Compose (`-compose`)
-
-Lambdas converted to fun interfaces with composable methods are, as
-`kotlinc`'s plugin compiles them, objects whose composable overrides of
-the method have their bodies, wherever they are: `val l: Labeler = {
-... }`, a function's result, an argument of a generic function, and with
-destructured parameters too. Names and `super` in their bodies are the
-code around's, as in the lambdas, not the objects', and the type
-arguments that they give their interfaces are inferred, as `P { 1 }` is
-a `P<Int>` of a `fun interface P<T>`. A lambda that declares a
-parameter's type a supertype of the method's, as `{ x: Any -> ... }`,
-overrides the method with one that takes the declared type, and a
-bridge.
-
-References to composables convert to fun interfaces with composable
-methods only as arguments, as `take(::Label)` for a `fun take(l:
-Labeler)`, which `kc` compiles as `kotlinc`'s plugin does, to the
-remembered reference wrapped in an object of the interface. Elsewhere a
-reference is a `KComposableFunctionN`, as with `kotlinc`, which such an
-interface, a function type that isn't composable, or a `KFunctionN`
-mismatches (`val l: Labeler = ::Label`), as do the function types that
-aren't composable that generic functions infer, as `val l: List<(Int) ->
-Unit> = listOf(::Item)` does; of overloads that take a function type
-that isn't composable and one that is, it chooses the one that is.
 
 Not supported, as `kotlinc`'s plugin fails to compile them or compiles
 them to code that leaves groups open or fails at run time:
@@ -926,17 +685,6 @@ them to code that leaves groups open or fails at run time:
   `kotlinc` infers a common supertype, whose projections its plugin fails
   on.
 
-As with `kotlinc`'s plugin, suspend composables, suspend composable
-function types, `is` checks of composable function types (whose type
-arguments are erased), composable `var`s, composable properties with
-backing fields, references to composable properties and `key` without
-keys are errors, and so are composable calls in a `try` block (those in
-`catch` and `finally` blocks compile). Casts to composable function
-types check the arity of their JVM types, with the Composer and the
-change flags.
-A composable annotated `@JvmOverloads` gets no overloads, as with
-`kotlinc`.
-
 Without `-compose`, calls of libraries' composables aren't supported:
 `kotlinc` compiles them, without its plugin, to calls of methods that
 don't exist, without the Composer and the change flags, which fail with
@@ -944,15 +692,12 @@ a `NoSuchMethodError`.
 
 ## Metro (`-metro`)
 
-`kc` implements Metro 1.6.0's dependency graphs: `@DependencyGraph` and its factory, an interface or an abstract class, with `@Provides` and `@Includes` parameters; `@Inject` constructors and objects, `@Provides`, including extensions, `@Binds`, qualifiers and `@SingleIn` scopes; requests as `() -> T`, `Provider<T>` and `Lazy<T>`, and of a `MembersInjector<T>`; accessors annotated `@OptionalBinding`, whose default bodies apply where the graph has no binding; set and map multibindings, including `@ElementsIntoSet`, `@Multibinds` and wrapped map values; `@BindingContainer`; assisted injection; member injection, also into classes of the class path, whose injected fields and methods it reads from their class files, and of members that request their own class as `Lazy` or `Provider`; `@ContributesTo`, `@ContributesBinding`, `@ContributesIntoSet` and `@ContributesIntoMap` with `replaces` and `excludes`, from this module or the class path, and `@Origin`, whose class is replaced and excluded with its origin; `@GraphExtension`s with their factories, which also call their parents' unscoped `@Provides` functions whose dependencies only they provide; `CloseableGraph`s, with their `@OnGraphInit` and `@OnGraphClose` functions and extensions that close with them; graph members that are extensions; calls of `createGraph` and `createGraphFactory`, also those whose type argument Kotlin infers, as from a parameter's type; and `createDynamicGraph` and `createDynamicGraphFactory`, for each graph and set of binding containers writing a graph class, as Metro does, whose containers' bindings replace the graph's. Where Metro rejects a graph, `kc` reports Metro's error.
+[Metro in kc](metro.md) describes what `kc` implements of Metro 1.6.0.
+Its output differs from Metro's in these:
 
-Graphs, graph extensions and contributed interfaces may have generic supertypes, whose accessors, inject functions and extension factories `kc` reads with the supertype's type arguments, and so may assisted factories, classes with injected members and `@Includes` binding containers. As in Metro, `@Provides` and `@Binds` declared in a generic supertype of a graph bind nothing, so requests of their types are `[Metro/MissingBinding]`s.
-
-The options `interop-include-javax-annotations`, `interop-include-jakarta-annotations`, `interop-include-dagger-annotations` (with `enable-dagger-runtime-interop`), `interop-include-anvil-annotations` and `interop-include-guice-annotations` make the annotations and types that they name in Metro play their Metro roles: javax and Jakarta `@Inject`, `@Qualifier`, `@Scope` and `Provider`; and Dagger's `@Component` and `@Subcomponent` with their factories, `@Module` with `includes`, `@Provides`, `@Binds`, `@BindsInstance`, `dagger.Lazy`, assisted injection, multibindings, `@MapKey` and `@BindsOptionalOf`, whose `java.util.Optional` is empty where the graph has no binding; and Anvil's `@ContributesTo`, `@ContributesBinding` with `boundType` and `rank`, `@ContributesMultibinding`, into a map where the class has a map key, `@MergeComponent` with `exclude`, `@MergeSubcomponent`, and `@ContributesSubcomponent` with its factory, `modules` and `exclude`, which, as in Metro, is a graph extension of its scope whose `parentScope` nothing reads: a parent graph exposes it through an accessor, as of a contributed interface. As in Metro, `interop-include-anvil-annotations` includes Dagger's annotations, and with it or `enable-dagger-anvil-interop` a contribution's `rank` is its `priority`, where it has none; Anvil's deprecated `priority`, an enum, and its `@MergeModules` and `@MergeInterfaces`, which Metro doesn't read, change nothing; and Guice's `@Inject`, `@Provides`, `Provider`, `@BindingAnnotation` qualifiers, `@ScopeAnnotation` scopes, `@AssistedInject` and `@Assisted`, whose classes, as in Metro, Metro's `@AssistedFactory` creates, `@MapKey`, and `@ProvidesIntoSet` and `@ProvidesIntoMap`, which, as in Metro, also need a `@Provides`, with Jakarta's annotations; `interop-include-kotlin-inject-annotations` kotlin-inject's `@Component`, a graph, `@Inject`, `@Provides`, `@Assisted`, `@AssistedFactory`, `@IntoSet`, `@IntoMap`, `@Qualifier` and `@Scope`; and `interop-include-kotlin-inject-anvil-annotations` kotlin-inject-anvil's `@ContributesTo`, `@ContributesBinding`, which with `multibinding = true` contributes into a set, as in Metro, even with a map key, `@MergeComponent`, a graph, `@ContributesSubcomponent`, a graph extension, with its factory, and its `@Origin`, with kotlin-inject's annotations. With it or `enable-guice-runtime-interop`, as in Metro, a class that implements Guice's `Module`, as an `AbstractModule`, is a binding container. So do the `custom-*` options, which name annotations and types by class ID (`pkg/Outer.Inner`), separated by colons, for every role. With `enable-derived-bindings`, `@Provides` and `@Binds` functions with type parameters, and classes with type parameters annotated `@ContributesBinding`, bind each type they return that a request matches, before injected classes do; where several match, the most specific does, else `kc` reports Metro's `[Metro/AmbiguousDerivedBinding]`; without it, `kc` reports their type parameters, as Metro does. As in Metro, such functions can't also be `@IntoSet`, `@ElementsIntoSet` or `@IntoMap`, nor can classes with type parameters be `@ContributesIntoSet` or `@ContributesIntoMap`: Metro derives no multibindings, and `kc` reports Metro's errors for them. As in Metro, a parameter of an injected constructor or a `@Provides` function with a default value is an optional dependency, whose default applies where the graph has no binding; with `optional-binding-behavior=REQUIRE_OPTIONAL_BINDING` only if it is also annotated `@OptionalBinding`, and with `DISABLED` never, also of the class path. `kc` reports Metro's errors for a parameter annotated `@OptionalBinding` without a default value, or with `DISABLED`, but not Metro's warning that the annotation is redundant by default. With `DISABLED`, as in Metro, the factories that `generate-factories` writes copy only assisted parameters' default values, and they keep `@OptionalBinding`, which Metro reads in other modules with `REQUIRE_OPTIONAL_BINDING`. As in Metro's command line, the option's old value `REQUIRE_OPTIONAL_DEPENDENCY` is an error. With `generate-assisted-factories`, as in Metro, a class with an assisted-injected constructor and no nested class named `Factory` gets a nested `@AssistedFactory fun interface Factory`, whose `create` takes the assisted parameters, with their `@Assisted` annotations and default values, and which the program can name; where it has default values, which Kotlin's source can't give a `fun interface`'s function, it is an `interface`, and a lambda can't implement it. Generic classes get none. With `enable-kclass-to-class-interop`, as in Metro, a map multibinding keyed by `java.lang.Class`, as by Dagger's `@ClassKey`, is keyed by `KClass`, and a request of a map keyed by `Class`, directly, wrapped or with wrapped values, gets it with its keys converted (`mapKeys { it.key.java }`). With `generate-contribution-providers`, as in Metro, a class contributed with `@ContributesBinding`, `@ContributesIntoSet` or `@ContributesIntoMap`, without `@ExposeImplBinding`, that isn't an `@AssistedFactory`, generic or local, and whose injected constructor isn't private, is bound through a top-level `abstract class <Class>Contributions` in its package, which holds an object `To<Scope>` per scope, a contributed binding container with `@Origin` of the class, whose `@Provides` functions, `provide<Class>As<Type>`, `provideIntoSet…` and `provideIntoMap…`, construct it, with its default values, and inject its members; a scoped class with more than one binding is constructed once, by `provideScopedInstance<Class>` under the qualifier `@Named("metro_scoped_<package>/<Class>")`. The class itself is then no binding of the graph, which reports `[Metro/MissingBinding]` where it is requested; with `@ExposeImplBinding` or a private constructor it is bound as without the option. `replaces`, `excludes`, priorities and graph extensions see the holder as its class. Unlike Metro, `kc` doesn't hide the holder with `@Deprecated(HIDDEN)` or mark it `@IROnlyFactories`, so the program can name it; the hash that Metro appends to a function's name for its qualifier or map key, which varies between builds, is a stable hash in `kc`'s; `kc` doesn't shorten long names; a class that a superclass of the class path injects members of takes a `MembersInjector` of the class where Metro passes the members' values; and `kc` reports no `NON_EXPOSED_IMPL_TYPE` warning. Modules that either compiler compiled with the option can use each other's holders, `kc`'s with `generate-factories`. With `companion-mode=none` graphs get no companion objects, and their factories an object `Impl` nested in them, as in Metro. With `companion-block` and `compatibility`, which need `-Xcompanion-blocks` and `generate-classes-in-ir=true`, as in Metro, a graph's creator is also static, in a companion block of the graph: `invoke()`, a copy of an interface factory's function with the default values that the graph's file declares, or `factory()` for an abstract class factory; `companion-block` writes no companion objects, as `none`, and `compatibility` keeps them. `@Provides` in the companion blocks of graphs and binding containers bind as Metro's do, and `createGraph` and `createGraphFactory` of graphs of the class path call their static creators, or the `Impl` classes that Metro hides. `kc` implements a custom `Provider` or `Lazy` type in its graph's code, so its output needs none of Metro's `interop-*` runtime jars, and it calls the constructors and `@Provides` functions of class-path Dagger declarations, Java ones included, where Metro requires the factories that Dagger's processor generates.
-
-Metro 1.6.0's own code fails at run time on member injection that requests the member's own class: with a `NullPointerException` through `Lazy` or `Provider`, and with a `StackOverflowError` directly. `kc`'s code works for the former, and reports the latter as a `[Metro/DependencyCycle]`. Metro's `MembersInjector` of a class of the class path whose superclass has injected members fails with a `ClassCastException`; `kc`'s works.
-
-As in Metro, requests of `dagger.MembersInjector` and Guice's `MembersInjector`, and of an `Optional` of a `Provider` or a `Lazy`, are `[Metro/MissingBinding]`s. Metro 1.6.0's runtime has no `SuspendCloseableGraph`, so a graph can't implement one with either compiler. Metro's graphs hand out one `Provider` of a binding, Metro's or another framework's, to all that request it; `kc`'s make one at each request, so two requests get providers that aren't the same object (`===`).
+- Metro's graphs hand out one `Provider` of a binding, Metro's or another framework's, to all that request it; `kc`'s make one at each request, so two requests get providers that aren't the same object (`===`).
+- `kc` implements a custom `Provider` or `Lazy` type in its graph's code, so its output needs none of Metro's `interop-*` runtime jars, and it calls the constructors and `@Provides` functions of class-path Dagger declarations, Java ones included, where Metro requires the factories that Dagger's processor generates.
+- With `generate-contribution-providers`, `kc` doesn't hide the holder with `@Deprecated(HIDDEN)` or mark it `@IROnlyFactories`, so the program can name it; the hash that Metro appends to a function's name for its qualifier or map key, which varies between builds, is a stable hash in `kc`'s; `kc` doesn't shorten long names; a class that a superclass of the class path injects members of takes a `MembersInjector` of the class where Metro passes the members' values; and `kc` reports no `NON_EXPOSED_IMPL_TYPE` warning.
 
 Not supported, and reported as such:
 
@@ -960,9 +705,13 @@ Not supported, and reported as such:
 - graphs and contributed interfaces with type parameters, on which Metro 1.6.0 itself fails;
 - calls of `createDynamicGraph` and `createDynamicGraphFactory` whose type argument is inferred other than from a declared type, a return type or a delegation, as from a parameter's type, and those with an argument that isn't an object, a call of a binding container's constructor, or a parameter or local variable whose declared type, or an initializer of either kind, names the container, such as a property or a function's result.
 
-As in Metro, `@Inject` constructors, `@Provides` functions and injected members may be private, and `@Provides` properties may not: `` `@Provides` properties cannot be private yet. ``, unless Metro's option `enable-private-provider-properties` allows them, as Metro's Gradle plugin does for Kotlin 2.4.20 and later. `kc`'s graphs call those of the module through synthetic accessors of their classes, as `kotlinc` does for the factories that Metro nests in them, and those of the class path through the static functions of the factories and members injectors that Metro, or `kc` with `generate-factories=true`, wrote for them. A module that `kc` compiled without that option has none, so a graph that needs one of its private constructors or `@Provides` reports a `[Metro/MissingBinding]`, and one that injects its private members reports that it can't.
+A module that `kc` compiled without `generate-factories=true` has no
+factories, so a graph of another module that needs one of its private constructors or `@Provides` reports a `[Metro/MissingBinding]`, and one that injects its private members reports that it can't.
 
-A graph that `kc` compiles can use modules that either compiler compiled. A graph that `kotlinc` compiles with Metro can use a module that `kc` compiles only with `kc`'s own option `-P plugin:dev.zacsweers.metro.compiler:generate-factories=true`, which writes the factory classes and the metadata that Metro reads in other modules (see [metro-factories.md](metro-factories.md)). It writes them for `@Inject` classes, with `Provider`, `Lazy`, `() -> T` and `Provider<Lazy<T>>` parameters, which share a field per qualified type as Metro's do, qualifiers, default values and type parameters, and with the members they inject, private ones included, their own or those of one superclass of the module; for classes with injected members, whose superclasses inject none; for assisted-injected classes and the `@AssistedFactory` interfaces that create them, whose `Impl` classes it writes; for the `@Provides` of binding containers, objects, classes and interfaces, their companion objects and companion blocks, and of `@ContributesTo` interfaces, with their qualifiers, scopes, multibinding annotations and default values, and as Metro, of any other class but a graph, which a graph that extends it binds, private properties included, whose factories' `declarationMirror` is a property; and Metro's metadata on those classes and on contributing classes' nested interfaces. It writes none, and Metro reports an error where a graph uses them, such as `[Metro/UnprocessedUpstreamDeclaration]` or `[Metro/MissingBinding]`, for `@AssistedFactory` abstract classes, factories whose function is generic or returns a class of another module, and assisted-injected classes whose other parameters' default values use assisted ones, on which Metro 1.6.0 itself fails; for `kc`'s graphs and graph extensions, which a `kotlinc` graph can't include or extend; for `@Provides` with type parameters, a receiver or `suspend`, named `create`, `invoke` or `declarationMirror`, or of generic containers; for classes whose injected members come from more than one class or from the class path, or that are private or inner; and for parameters of other frameworks' `Provider` and `Lazy` types. Its contributing classes' nested interfaces keep `kc`'s names, `MetroContributionToDevzacsweersmetroAppScope`, where Metro 1.6.0 writes `MetroContributionToAppScope`; Metro finds them by their annotation either way.
+A graph that `kotlinc` compiles with Metro can use a module that `kc`
+compiles only with `generate-factories=true` (see
+[metro-factories.md](metro-factories.md)). Even with it, `kc` writes no
+factories for these, so Metro reports an error where a graph uses them, such as `[Metro/UnprocessedUpstreamDeclaration]` or `[Metro/MissingBinding]`: `@AssistedFactory` abstract classes, factories whose function is generic or returns a class of another module, and assisted-injected classes whose other parameters' default values use assisted ones, on which Metro 1.6.0 itself fails; `kc`'s graphs and graph extensions, which a `kotlinc` graph can't include or extend; `@Provides` with type parameters, a receiver or `suspend`, named `create`, `invoke` or `declarationMirror`, or of generic containers; classes whose injected members come from more than one class or from the class path, or that are private or inner; and parameters of other frameworks' `Provider` and `Lazy` types. Its contributing classes' nested interfaces keep `kc`'s names, `MetroContributionToDevzacsweersmetroAppScope`, where Metro 1.6.0 writes `MetroContributionToAppScope`; Metro finds them by their annotation either way.
 
 ## Differences from kotlinc
 
@@ -985,12 +734,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   K2's `Double` that stands for an arithmetic operator's call that no
   candidate applies to is followed only as the left side of `..`
   (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
-- `x in c` takes the standard library's `contains` extensions as
-  candidates beside the member: a lambda, `{1} in setOf({1f})`, which
-  K2 passes to the member `contains` and checks against its parameter
-  (`RETURN_TYPE_MISMATCH`), is `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`
-  of `Iterable<T>.contains`; `c.contains({1})` is K2's
-  (`pcla/specialCallsWithLambdas.kt`).
 - Intersection types (`A & B`) are inferred only for the shared
   supertypes of Kotlin classes and generic Java ones (a Java class's
   non-generic interfaces only when nothing else is shared), smart casts between a class type, `String` or a
@@ -1052,21 +795,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   lambda that declares
   all its parameters' types is checked on its own only when its
   variable has no function type among its bounds.
-- The branches of an `if` or `when` aren't K2's synthetic call: a
-  branch that is a lambda without its parameters' types takes them from
-  the other branches only when the `if` has no expected type. A lambda
+- The branches of an `if` or `when` aren't K2's synthetic call where
+  they are lambdas: one without its parameters' types takes them from
+  the other branches only when the `if` has no expected type, and one
   takes an expected receiver and context parameters as its first
-  parameters, as in K2, only where it is a branch's value, the
-  initializer of a property or variable of a declared type, or an
-  argument for a parameter whose type is a type parameter. The branch
-  lambdas and references of an `if` or `when` that is a call's argument
-  are postponed with the call, as K2's synthetic call's arguments are,
-  where the parameter is of a function type, a fun interface or a type
-  parameter (`list.map(if (b) { { it.length } } else { { 1 } })`), the
-  last statement of its branch too. An `if` or `when` passed to a SAM
-  constructor takes the method's function type, as K2's constructor's
-  parameter is (`F<String, Int>(if (b) { { it.length } } else { { 1 }
-  })`).
+  parameters only where it is a branch's value, the initializer of a
+  property or variable of a declared type, or an argument for a
+  parameter whose type is a type parameter.
 - Conversions during inference are partial. A function value passed for
   a suspend function type with variables gives the converted type's
   constraint, and so does a generic call's result (`id(f)`) whose
@@ -1186,61 +921,25 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   when the types a call's variable is constrained by have no captured
   types (star projections) and no type parameters out of scope where
   the call is, and the inferred type isn't an intersection's component.
-- A type written as a Java class that Kotlin maps to a built-in type,
-  by its qualified name or a name an explicit import gives it, as
-  `java.lang.Comparable<*>` or `java.util.List<Int>`, is the Java class,
-  as in K2: it has the Java class's members, and isn't the built-in
-  type nor a subtype or supertype of it, but `java.lang.Object`, which is
-  `Any`. Not `java.lang.String`, which is `String`, where `kotlinc`
-  keeps the Java class. A type written as one of the classes
-  `kotlin.jvm.functions.FunctionN` is the function type, but where
-  a lambda, an anonymous function or a callable reference initializes a
-  property or a variable of that type, which is an error, as with
-  `kotlinc`: one passed for a parameter of that type is taken.
-- Nullability annotations, jSpecify's `@Nullable` and `@NonNull` among
-  them, are read, from Java sources and class files, at the top of a Java
-  method's, parameter's or field's type, inside it (on type arguments,
-  wildcards' bounds, array elements and dimensions, and a vararg's
-  element), on supertypes' type arguments, and on type parameters'
-  bounds, as K2 reads them; one whose class is a type annotation
-  (`TYPE_USE`), written before an array type, annotates its element, as
-  javac writes it. A not-null one on a type parameter's bound, `T extends
-  @NotNull Object`, makes the bound and the type parameter's uses in its
-  class's or method's members non-null. jSpecify's `@NullMarked` and
-  `@NullUnmarked` are read on methods, classes, the classes they are in,
-  packages (`package-info`) and modules (`module-info`, of a jar or
-  directory of classes, or a `module-info.java` of the Java sources,
-  whose module has the sources in its directory and those in it); both
-  on one declaration are as neither, as K2 reads them: in
-  null-marked code a type no annotation is on isn't a platform type, a
-  bound, `Object` included, is non-null, a type parameter's use is as its
-  argument is, and `@NullnessUnspecified` makes a type flexible again.
-  Not read: an annotation on a wildcard itself, `List<@NotNull ?>`. As
-  in K2, outside null-marked code a `?` for a class's type parameter
-  whose bounds have nullability annotations that are jSpecify's, or
-  that make it nullable, is an `out` projection of its first bound as a
-  platform type (`Box<?>` is `Box<out Any!>` for `Box<V extends
-  @Nullable Object>`), which bounds a call's variable for it. A nullable one on
-  a type parameter's only bound, `T extends @Nullable Object`, makes an
-  explicit type argument for it a type that isn't flexible inside the
-  type of a parameter, as in K2: `nb<String>(JavaBox(null))` for a Java `<T extends
-  @Nullable Object> void nb(JavaBox<T>)` is an error. But not where the
-  parameter's type is the type parameter itself, nor of a constructor:
-  K2 rejects `n2<String>(null)` for a `<T extends @Nullable Object> void
-  n2(T)`, and `val h: HC<String> = HC(null)` for a class `HC<T extends
-  @Nullable Object>` whose constructor takes a `T`, which `kc` compiles.
-- Java sources compiled with the program see the member classes a
-  Kotlin class inherits through any of its supertypes. An inner class
-  inherited through a supertype with type arguments, as
+- Nullability annotations on Java declarations are read as K2 reads
+  them, but not on a wildcard itself, `List<@NotNull ?>`. A nullable
+  one on a type parameter's only bound, `T extends @Nullable Object`,
+  makes an explicit type argument for it a type that isn't flexible
+  only inside the type of a parameter, as `nb<String>(JavaBox(null))`
+  for a Java `<T extends @Nullable Object> void nb(JavaBox<T>)` is an
+  error: not where the parameter's type is the type parameter itself,
+  nor of a constructor. K2 rejects `n2<String>(null)` for a `<T extends
+  @Nullable Object> void n2(T)`, and `val h: HC<String> = HC(null)` for
+  a class `HC<T extends @Nullable Object>` whose constructor takes a
+  `T`, which `kc` compiles.
+- Java sources compiled with the program see an inner class that a
+  Kotlin class inherits through a supertype with type arguments, as
   `Base<String>.Inner` in a Java subclass of `class K :
-  Base<String>()`, takes its outer class's arguments from it where they
-  are classes, built-in types, the class's type parameters, arrays,
-  function types (suspend ones and ones with a receiver too) or the
-  program's typealiases, each with such arguments: not a nested class's
-  type with its outer class's arguments, nor a context or composable
-  function type, where the inner class is raw. Through a function type,
-  `Unit` or `Pair`, `kotlinc` 2.5.0 fails to resolve such an inner class
-  ("cannot access class ' kotlin.Unit'"), which `kc` resolves.
+  Base<String>()`, as raw where an argument is a nested class's type
+  with its outer class's arguments, or a context or composable function
+  type. Through a function type, `Unit` or `Pair`, `kotlinc` 2.5.0 fails
+  to resolve such an inner class ("cannot access class ' kotlin.Unit'"),
+  which `kc` resolves.
 - The calls in a contract's lambda (`contract { callsInPlace(f) }`)
   are read as its description: only a statement that doesn't describe
   an effect, `ERROR_IN_CONTRACT_DESCRIPTION`, is resolved as code too,
@@ -1271,7 +970,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   - An error that `@Suppress` names but that leaves code the backend
     can't generate, which `kc` reports all the same, with
     `ERROR_SUPPRESSION` on the name: `UNRESOLVED_REFERENCE`, named by a
-    constant expression or not (`suppress/complexSuppress.kt`), and
+    constant expression or not (`suppress/complexSuppress.kt`), a missing
+    argument (`NO_VALUE_FOR_PARAMETER`), on which `kotlinc`'s JVM backend
+    fails, and
     `UNSUPPORTED` of `dynamic`, `run<dynamic> { "" }`, on which
     `kotlinc`'s JVM backend fails
     (`coercionToUnit/coercionToUnitWithNothingType.kt`). The diagnostics
