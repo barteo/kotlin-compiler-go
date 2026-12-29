@@ -53,8 +53,8 @@ value class Wrap(val v: Int) {
     fun doubled() = later { it * 2 + v }
 }
 
-// Callable references are copied as lambdas are; a bound one's receiver
-// is evaluated once, where the call is.
+// Callable references are copied as lambdas are, bound ones too: a bound
+// one's receiver is evaluated once, where the call is.
 fun seven() = 7
 
 var made = 0

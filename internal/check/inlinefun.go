@@ -119,11 +119,9 @@ func (c *Checker) nothingToInline(d *syntax.FunDecl) {
 // of another inline function, of the call's name, that is one: of the
 // program's, or a top-level one or an extension of the class path whose
 // body captures it.
-// kc doesn't copy a crossinline lambda into a nested lambda, as kotlinc
-// does, so clikt's convert(metavar, conversion), which passes its
-// conversion to convert(metavarGetter, conversion), whose lambda invokes
-// it, takes a function object too, and so does a test's fixture(config),
-// which passes it to a library's inline featureFixture(config).
+// So a test's fixture(config), which passes it to a library's inline
+// featureFixture(config), takes a function object. One passed on to a
+// parameter whose lambda is copied into nested code is copied there too.
 func forwardInlinable(checkers []*Checker) {
 	byName := map[string][]*syntax.FunDecl{}
 	var all []*syntax.FunDecl
@@ -553,20 +551,12 @@ func (c *Checker) sourceInlineCall(x *syntax.Call, cl *callee, d *syntax.FunDecl
 		if !ok || i < 0 || i >= len(d.Inlinable) {
 			continue
 		}
-		// A bound callable reference, whose receiver the call evaluates,
-		// is passed as an object to a parameter that nested code invokes.
-		if !d.Inlinable[i] || boundRef(l) && i < len(d.CopiedNested) && d.CopiedNested[i] {
+		if !d.Inlinable[i] {
 			c.markFrontInline(l, inlineParam(cl.f, i), d.Params[i].Crossinline)
 			continue
 		}
 		c.markSourceInline(l, cl.f, d, i)
 	}
-}
-
-// boundRef reports whether lambda l is a callable reference with a
-// receiver, written or implied: x::f, ::p of this's property.
-func boundRef(l *syntax.Lambda) bool {
-	return l.Ref != nil && (l.Ref.Bound != nil || l.Ref.Implied)
 }
 
 // markSourceInline marks lambda l, passed for parameter i of f, one of
