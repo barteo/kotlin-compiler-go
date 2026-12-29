@@ -36,6 +36,10 @@ type srcWeb struct {
 	// indexes of the arguments.
 	sources []*syntax.Call
 	sinks   map[*syntax.Call][]int
+	// forwards is set if a value of it is passed to another of the
+	// program's inline functions, whose copy keeps it as the primitive
+	// too if its webs take it (see keptWebs), else gets the box.
+	forwards bool
 	// returns is set if the function's result is the web's, and compared
 	// if two of its values are compared with == or !=, which a copy keeps
 	// as primitives only if they compare as their boxes do: not
@@ -210,6 +214,7 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 	}
 	var uses []use
 	compared := map[any]bool{}
+	var forwards []any
 	// In the body's lambdas, objects and local functions, every use of a
 	// variable and every return from d keeps its web out.
 	var nested func(n any) bool
@@ -269,6 +274,19 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 				escaped[id.Sym] = true
 			}
 		case *syntax.Call:
+			if callee := syntax.SourceInline(n.Sym); callee != nil && !isInvoke(n) {
+				// A variable of the web passed to another inline function.
+				for _, a := range n.Args {
+					switch a.(type) {
+					case *syntax.Ident, *syntax.This:
+						if key := node(a); key != nil {
+							allowed[a] = true
+							forwards = append(forwards, key)
+						}
+					}
+				}
+				break
+			}
 			if !isInvoke(n) {
 				break
 			}
@@ -402,8 +420,11 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 	for k := range compared {
 		web(k).compared = true
 	}
+	for _, k := range forwards {
+		web(k).forwards = true
+	}
 	for _, w := range webs {
-		if !w.escapes && (len(w.params) > 0 || w.recv || len(w.sources) > 0) && (len(w.sinks) > 0 || w.returns) {
+		if !w.escapes && (len(w.params) > 0 || w.recv || len(w.sources) > 0) && (len(w.sinks) > 0 || w.returns || w.forwards) {
 			order = append(order, w)
 		}
 	}
@@ -527,6 +548,10 @@ func (g *gen) keptWebs(x *syntax.Call, d *syntax.FunDecl) srcWebPrims {
 			if a == nil {
 				ok = false
 				break
+			}
+			if p, kept := g.webNode(a); kept {
+				is(p) // a web's value of the copy that passes it on
+				continue
 			}
 			is(a.Type())
 		}

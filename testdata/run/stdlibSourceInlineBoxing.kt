@@ -145,6 +145,10 @@ fun defaultOther() = otherDefault(6) { a, b -> a + b }
 
 fun nestedCall() = nested(7) { it + 1 }
 
+inline fun <T> nestedEscape(x: T, g: (T) -> Int): Int = escapes(x, g) + g(x)
+
+fun nestedEscaped() = nestedEscape(9) { it }
+
 fun captured() = capture(8) { it }
 
 fun nullableLambda() = pass(3) { v: Int? -> (v ?: 0) + 1 }
@@ -208,6 +212,7 @@ fun main() {
     println(defaultPassed())
     println(defaultOther())
     println(nestedCall())
+    println(nestedEscaped())
     println(captured())
     println(nullableLambda())
     println(functionValue { it * 3 })
