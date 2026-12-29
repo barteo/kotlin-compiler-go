@@ -1209,7 +1209,7 @@ func (c *Checker) takeTypes(fs []*types.FunSym, x *syntax.Call, ts []types.Type)
 }
 
 // peekClass returns the class of the value of a call of a top-level
-// function, without checking it, if every function the name may call
+// function or a method of this, without checking it, if every function the name may call
 // returns that class: listOf(m) is a List, whatever its element type, so
 // it can't be a Module; listOf(::A, ::B) of callable references too, so
 // RuleSet(id, listOf(::A)) is a companion's invoke(id, List), not the
@@ -1227,15 +1227,20 @@ func (c *Checker) peekClass(a syntax.Expr) *types.ClassSym {
 	if _, _, ok := c.scope.lookup(fn.Name); ok || c.topVar(fn.Name) != nil || c.imports[fn.Name] != nil || c.pkg.Classes[fn.Name] != nil {
 		return nil
 	}
-	if c.cls != nil && len(c.javaMethods(c.cls, fn.Name)) > 0 {
-		return nil // a member of this is called
+	var fs []*types.FunSym
+	if c.cls != nil {
+		fs = c.javaMethods(c.cls, fn.Name) // a member of this is called
 	}
 	for _, r := range c.recvs {
 		if cls := c.classOf(c.scope.narrowed(r.sym).NonNull()); cls == nil || len(c.javaMethods(cls, fn.Name)) > 0 {
 			return nil // a member of an implicit receiver may be called
 		}
 	}
-	fs := c.topFuns(fn.Name)
+	if len(fs) == 0 {
+		fs = c.topFuns(fn.Name)
+	} else if len(c.topFuns(fn.Name)) > 0 {
+		return nil // or a top-level function, which the arguments decide
+	}
 	if len(fs) == 0 {
 		fs = c.kotlinFuns(fn.Name, false)
 	}
