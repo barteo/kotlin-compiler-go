@@ -376,9 +376,9 @@ expect annotation class B(val s: String) {
 	}
 }
 
-// TestHiddenActual checks that an actual function deprecated with level
-// HIDDEN, whose expect function isn't, is visible to common code, which
-// calls the expect function in K2, and not to the platform's.
+// TestHiddenActual checks that an actual function or property deprecated
+// with level HIDDEN, whose expect one isn't, is visible to common code,
+// which calls the expect one in K2, and not to the platform's.
 func TestHiddenActual(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -386,18 +386,25 @@ func TestHiddenActual(t *testing.T) {
 	}
 	tmp := t.TempDir()
 	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
-	os.WriteFile(c, []byte("expect fun warn(): String\nexpect fun error(): String\nexpect fun hidden(): String\nfun common() = warn() + error() + hidden()\n"), 0o644)
+	os.WriteFile(c, []byte("expect fun warn(): String\nexpect fun error(): String\nexpect fun hidden(): String\nexpect val p: String\nexpect var q: String\n"+
+		"fun common(): String { q = \"\"; return warn() + error() + hidden() + p + q }\n"), 0o644)
 	actuals := `@Deprecated("", level = DeprecationLevel.WARNING)
 actual fun warn(): String = "O"
 @Deprecated("", level = DeprecationLevel.ERROR)
 actual fun error(): String = "K"
 @Deprecated("", level = DeprecationLevel.HIDDEN)
 actual fun hidden(): String = ""
+@Deprecated("", level = DeprecationLevel.HIDDEN)
+actual val p: String = ""
+@Deprecated("", level = DeprecationLevel.HIDDEN)
+actual var q: String = ""
 `
 	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
 	for _, tc := range []struct{ platform, want string }{
 		{actuals + "fun box() = common()\n", ""},
-		{actuals + "fun box() = hidden()\n", "platform.kt:7:13: unresolved reference: hidden"},
+		{actuals + "fun box() = hidden()\n", "platform.kt:11:13: unresolved reference: hidden"},
+		{actuals + "fun box() = p\n", "platform.kt:11:13: unresolved reference: p"},
+		{actuals + "fun box(): String { q = \"\"; return \"\" }\n", "platform.kt:11:21: unresolved reference: q"},
 	} {
 		os.WriteFile(p, []byte(tc.platform), 0o644)
 		var warns []*syntax.Error

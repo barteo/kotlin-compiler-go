@@ -420,9 +420,6 @@ own tests.
     to only where they are integral, `Boolean`, `Char` or `String`
     constants, or arrays of them, not floating-point numbers, enum
     entries, class literals or annotations.
-  - An actual property or class `@Deprecated(level = HIDDEN)` hides the
-    expect one from common code too; an actual function doesn't
-    (`deprecatedAnnotationOnlyOnActual_useInCommon`).
   - The experimental features `ExpectRefinement` and
     `DirectJavaActualization` can't be turned on.
 
@@ -474,13 +471,6 @@ own tests.
     contradicts the builder's variable, `consumeBuildeeReceiver()` of a
     `Buildee<TargetType>` after `setTypeVariable(DifferentType())`,
     reports one `ARGUMENT_TYPE_MISMATCH` where K2 reports two (KT-59426).
-  - A builder's variable whose only bound is a top-level `Any?`
-    (`consumeNullableAny(getTypeVariable())`) isn't inferred from a
-    local that the value was assigned to first after the builder is
-    smart cast, `this as DerivedBuildee<*>`, which K2 counts (KT-55281).
-  - A collection literal whose expected type is a builder's variable,
-    `getOrPut(k) { [] }`, is postponed as in K2 and takes its class from
-    the builder's other constraints.
   - `kc` infers a call's captures of builders' variables other than of
     an `out` projection, which K2 may not.
   - An `if` or `when` whose branches mention a builder's variable joins
@@ -496,12 +486,8 @@ own tests.
   - The right side of an elvis gives the call on its left its variables
     before that call's lambda is analyzed, as K2's `elvis(x: K?, y: K)`
     does (`val x = find { it.length } ?: ""`), but not in a builder's
-    lambda where the right side has a lambda, an `if`, a `when` or a
-    `try`, or is a call on a literal, `1 to 2`. On the right of `==`, or
-    in `"" + x`, `kc` compiles it where K2 rejects it.
-  - A builder's variable read on the left of an elvis that is an
-    `Any?` argument, `consume(get() ?: 1)`, is inferred from the right
-    side, `Int?`, where K2 infers `Any?`.
+    lambda where the right side is an `if`, a `when`, a `try` or a call
+    on a literal, `1 to 2`.
   - In a call with two lambdas whose first returns a builder's call,
     `b(first = { buildList { add("") } }, second = { it.myExt() })`,
     the builder's variable is inferred before the second lambda is
@@ -689,28 +675,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   arithmetic operator's call that no candidate applies to is followed
   only as the left side of `..`
   (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
-- A call on an intersection takes the first component with a member of
-  the name whose parameters take its arguments (of those without
-  parameters, the one with the most specific result), not the most
-  specific of all the components' members: `x.f("")` after `x is B &&
-  x is A`, for an `A.f(Any)` and a `B.f(String)`, is `A`'s. Where a
-  call's variable is constrained by an intersection of different
-  instances of one class, inference forks over them only by the call's
-  own constraints, not its value's use, the cast's type first.
-- A generic candidate of an inner level of scope that doesn't apply once
-  its type variables are inferred, out of its bounds or into an empty
-  intersection, gives way to an outer level's that does, but this is
-  decided before the call's lambdas are checked: a candidate that only a
-  lambda argument makes inapplicable keeps the call.
 - Constraints are bounds without K2's kinds and origins: an invariant
   argument is two bounds rather than an equality, and of the origins
-  only declared bounds are told apart. A safe call passed to a generic
-  call, whose selector K2 completes on its own, is part of the outer
-  call's system, with its variables fixed first.
-- A Java type parameter whose only constraints tie it to another
-  variable, as a SAM constructor's `E` passed for `run`'s
-  (`run(Comp { 1 })`), is inferred as its bound only when that bound is
-  one class other than `Object`.
+  only declared bounds are told apart.
 - `kc` has no captured types: it approximates a projection by its bounds
   where it is substituted, and keeps a capture only where K2's would
   decide a check: a value read from the same stable receiver as the
@@ -718,58 +685,35 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   explicit backing field read through a projected receiver, and a
   receiver's `out` projection in the function type of a lambda's
   parameter. It differs from K2 in these shapes:
-  - A second capture of an argument (`cp(x, y)` for two
-    `MutableList<out Number>`s passed for `MutableList<T>`) is found
-    only in the arguments' own type arguments, not in a receiver's or
-    deeper in a parameter's type.
   - Two reads of one `Out<*>` value are the same type, where they are
     different captures.
-  - The capture of an `in` projection is checked against a variable's
-    bounds only at the top of an argument's type.
-  - A generic extension property's value whose type captures an `out`
-    projection, passed directly as a generic call's argument, doesn't
-    keep the variable it fixes within its bounds
-    (`Enum.valueOf(d::class.myJava, s)` for `KClass<T & Any>.myJava:
-    Class<T>` is an argument mismatch, KT-79864).
-- Where a lambda's result chooses between overloads, one of them
-  marked `@OverloadResolutionByLambdaReturnType`, as in K2 without
-  EagerLambdaAnalysis (off in 2.5), the lambda is checked once,
-  against the first candidate's function type, so a first one
-  returning `Unit` coerces its result, and the variables of its input
-  types stay fixed in the candidate chosen, before an expected type. With
-  `-XXLanguage:+EagerLambdaAnalysis`, as in K2, every overloaded call
-  with lambdas checks each one once, without an expected result, before
-  the most specific candidate is chosen, and the mark is ignored. A
-  lambda or callable reference that is a lambda's result counts only by
-  the candidates' function types, and a nested lambda is checked next.
-  A class's constructor and the functions of its name are chosen
-  together by the lambdas' results only where neither has type
-  parameters and the lambdas have no parameters; otherwise a constructor
-  more specific by its parameters wins, else the functions. A lambda
-  inside another argument is postponed, as K2 does, only in a spread
-  call of a function like `arrayOf`, `spread(*arrayOf({ "" }))`, which
-  is then ambiguous between candidates taking different function types.
-  `@HidesMembers` is read only on the
-  program's top-level functions, as K2 reads it on no member extension or
-  local function; the standard library's `forEach` hides only
-  members that just Java's collection interfaces declare, and, called
-  infix, `l forEach { }`, is left out as K2 leaves it out inapplicable,
-  for the member's `INFIX_MODIFIER_REQUIRED`.
+  - `java.lang.Enum.valueOf(v::class.myJava, "A")`, for a `v: T` of a
+    `<T : Enum<T>>` and a `KClass<T & Any>.myJava: Class<T>`, compiles
+    where K2 reports an argument mismatch (KT-79864).
+- With `-XXLanguage:+EagerLambdaAnalysis`, as in K2, every overloaded
+  call with lambdas checks each one once, without an expected result,
+  before the most specific candidate is chosen, and
+  `@OverloadResolutionByLambdaReturnType` is ignored. A lambda or
+  callable reference that is a lambda's result counts only by the
+  candidates' function types, and a nested lambda is checked next. A
+  class's constructor and the functions of its name are chosen together
+  by the lambdas' results only where neither has type parameters and the
+  lambdas have no parameters; otherwise a constructor more specific by
+  its parameters wins, else the functions. A lambda inside another
+  argument is postponed, as K2 does, only in a spread call of a function
+  like `arrayOf`, `spread(*arrayOf({ "" }))`, which is then ambiguous
+  between candidates taking different function types.
 - `@OnlyInputTypes` (`contains`, `get`, `assertEquals`) is checked only
-  when the types a call's variable is constrained by have no captured
-  types (star projections) and no type parameters out of scope where
-  the call is, and the inferred type isn't an intersection's component.
+  when no constraint of a call's variable is a captured type (of a
+  receiver's star projection, `List<*>`) or a type parameter out of
+  scope where the call is, and the inferred type isn't an intersection's
+  component.
 - Nullability annotations on Java declarations are read as K2 reads
-  them, but not on a wildcard itself, `List<@NotNull ?>`. A nullable
-  one on a type parameter's only bound, `T extends @Nullable Object`,
-  makes an explicit type argument for it a type that isn't flexible
-  only inside the type of a parameter, as `nb<String>(JavaBox(null))`
-  for a Java `<T extends @Nullable Object> void nb(JavaBox<T>)` is an
-  error: not where the parameter's type is the type parameter itself,
-  nor of a constructor. K2 rejects `n2<String>(null)` for a `<T extends
-  @Nullable Object> void n2(T)`, and `val h: HC<String> = HC(null)` for
-  a class `HC<T extends @Nullable Object>` whose constructor takes a
-  `T`, which `kc` compiles.
+  them, but not on a wildcard itself, `List<@NotNull ?>`. A type
+  argument that the expected type gives a type parameter whose only
+  bound is `T extends @Nullable Object` stays flexible: `val h:
+  HC<String> = HC(null)`, for a class `HC<T extends @Nullable Object>`
+  whose constructor takes a `T`, compiles where K2 rejects it.
 - Java sources compiled with the program see an inner class that a
   Kotlin class inherits through a supertype with type arguments, as
   `Base<String>.Inner` in a Java subclass of `class K :

@@ -189,6 +189,10 @@ type config struct {
 	// HIDDEN whose expect functions aren't (unhideActuals): common code
 	// sees the expect function, and only the platform's doesn't.
 	hiddenActuals map[*types.FunSym]bool
+	// hiddenActualProps are the actual properties deprecated with level
+	// HIDDEN whose expect properties aren't (unhideActuals): common code
+	// sees the expect property, and only the platform's doesn't.
+	hiddenActualProps map[*syntax.PropDecl]bool
 	// missingActuals are the expect declarations without an actual one
 	// (matchExpects), which missingActuals reports.
 	missingActuals []lateError

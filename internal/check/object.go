@@ -844,11 +844,12 @@ func (c *Checker) outerObjectFuns(name string) []*types.FunSym {
 // does.
 func (c *Checker) localGivesWay(fs []*types.FunSym, name string, x *syntax.Call) bool {
 	tops := c.topFuns(name)
-	if len(tops) == 0 || !c.anyMayTake(tops, x) || hasLambda(x.Args) {
+	lambdas := hasLambda(x.Args)
+	if len(tops) == 0 || !c.anyMayTake(tops, x) || lambdas && !declaresLambdaTypes(x) {
 		return false
 	}
 	ts := c.argTypes(x)
-	if !c.takeTypes(fs, x, ts) && c.takeTypes(tops, x, ts) {
+	if !lambdas && !c.takeTypes(fs, x, ts) && c.takeTypes(tops, x, ts) {
 		return true
 	}
 	// Or that can't once their type variables are inferred (see
