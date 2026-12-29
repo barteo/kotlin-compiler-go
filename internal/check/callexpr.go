@@ -101,6 +101,10 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 // imports.
 func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, sink *system) types.Type {
 	name := fn.Name
+	if c.ownPropPastLocals(name, x) {
+		retarget(x, classThis(fn.P), name, fn.P)
+		return c.call(x, want, sink)
+	}
 	if show := c.hideUnfitLocals(name, x); show != nil {
 		defer show()
 	}
