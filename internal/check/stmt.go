@@ -3082,7 +3082,7 @@ func mismatchPos(x syntax.Expr) syntax.Pos {
 		}
 	case *syntax.Lambda:
 		if y.Ref != nil && y.Ref.X != nil {
-			return y.P
+			return y.Ref.NameP
 		}
 	}
 	return syntax.StartPos(x)
