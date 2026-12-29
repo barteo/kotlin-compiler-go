@@ -831,8 +831,9 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 			return objectValue(x, obj) // a.b.Obj, Outer.Companion, kotlin.random.Random
 		}
 	}
-	if pkg := c.packageRef(x.X); pkg != nil {
-		// A top-level property by its qualified name: a.b.x.
+	if pkg := c.packageRef(x.X); pkg != nil && (pkg.Vars[x.Name] != nil || c.libraryPackageVar(x) == nil) {
+		// A top-level property by its qualified name: a.b.x. One of a
+		// library's part of the package is below.
 		v, ok := pkg.Vars[x.Name]
 		if !ok {
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
