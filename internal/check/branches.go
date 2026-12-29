@@ -491,13 +491,16 @@ func (c *Checker) ifBranch(b *syntax.Block, want types.Type, valueUsed, together
 	// The call is the branch's last statement, which the system infers:
 	// the statements before it are checked as usual.
 	inner := newSystem(c)
+	savedBlock, savedSink := c.tailBlock, c.tailSink
 	if len(b.Stmts) == 1 {
 		c.sink = inner
 	} else {
 		c.tailBlock, c.tailSink = b, inner
 	}
 	bt := c.block(b, want, valueUsed)
-	c.sink, c.tailBlock, c.tailSink = nil, nil, nil
+	// A lambda around, which ends with the call the branch is in, reads its
+	// own still: see checkTail.
+	c.sink, c.tailBlock, c.tailSink = nil, savedBlock, savedSink
 	t := bt
 	if !valueUsed {
 		t = es.X.Type() // the call's, which the others' constrain
