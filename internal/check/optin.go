@@ -873,6 +873,16 @@ func (w *optWalker) deprecatedUse(p syntax.Pos, name string, d depr) {
 	}
 }
 
+// commonDepr is deprecation d of property v, without its level HIDDEN
+// in common code where v is an actual property hidden whose expect
+// property isn't, which common code reads (unhideActuals).
+func (w *optWalker) commonDepr(v *types.VarSym, d depr) depr {
+	if pd, ok := v.Decl.(*syntax.PropDecl); ok && w.c.inCommon && w.c.u.hiddenActualProps[pd] {
+		return notHidden(d)
+	}
+	return d
+}
+
 // deprecatedPropUse is deprecatedUse of a property, which, deprecated
 // with level HIDDEN, is unresolved.
 func (w *optWalker) deprecatedPropUse(p syntax.Pos, name string, d depr) {
@@ -2436,9 +2446,9 @@ func (w *optWalker) variable(v *types.VarSym, p syntax.Pos, write bool) {
 		// A property, or an accessor, deprecated with level HIDDEN can't
 		// be read or assigned: K2 reports the name unresolved.
 		if !write {
-			w.deprecatedPropUse(p, v.Name, w.propReadDeprecation(v, w.refReads[p]))
+			w.deprecatedPropUse(p, v.Name, w.commonDepr(v, w.propReadDeprecation(v, w.refReads[p])))
 		} else {
-			w.deprecatedPropUse(p, v.Name, w.propWriteDeprecation(v))
+			w.deprecatedPropUse(p, v.Name, w.commonDepr(v, w.propWriteDeprecation(v)))
 		}
 	case types.Local, types.Param:
 		if !write {

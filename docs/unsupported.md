@@ -420,9 +420,6 @@ own tests.
     to only where they are integral, `Boolean`, `Char` or `String`
     constants, or arrays of them, not floating-point numbers, enum
     entries, class literals or annotations.
-  - An actual property or class `@Deprecated(level = HIDDEN)` hides the
-    expect one from common code too; an actual function doesn't
-    (`deprecatedAnnotationOnlyOnActual_useInCommon`).
   - The experimental features `ExpectRefinement` and
     `DirectJavaActualization` can't be turned on.
 
