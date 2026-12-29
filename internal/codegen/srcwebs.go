@@ -26,8 +26,11 @@ type srcWeb struct {
 	vars []*types.VarSym
 	// params are the indexes of the value parameters among vars, whose
 	// arguments enter the web, and recv is set if the receiver does.
-	params []int
-	recv   bool
+	// defaults are those of params whose default values are the web's
+	// values, which an omitted argument takes.
+	params   []int
+	defaults map[int]bool
+	recv     bool
 	// sources are the invokes of lambda parameters whose results enter
 	// the web, and sinks the invokes that take its values, by the
 	// indexes of the arguments.
@@ -102,7 +105,7 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 		if i < len(d.Inlinable) && d.Inlinable[i] {
 			invocable[p] = true
 		}
-		if i < len(d.Params) && d.Params[i].Default == nil {
+		if i < len(d.Params) {
 			addVar(p)
 		}
 	}
@@ -276,6 +279,22 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 			escaped[ret] = true
 		}
 	}
+	// A parameter's default value joins its web if it is a value of
+	// one, x of y: T = x, which an omitted argument takes.
+	defaulted := map[*types.VarSym]bool{}
+	for i, p := range d.Params {
+		v := f.Params[i]
+		if p.Default == nil || !cand[v] {
+			continue
+		}
+		if k := node(p.Default); k != nil {
+			allowed[p.Default] = true
+			union(v, k)
+			defaulted[v] = true
+		} else {
+			escaped[v] = true
+		}
+	}
 	inspectFun(d, visit)
 	for _, u := range uses {
 		if !allowed[u.x] {
@@ -300,6 +319,12 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 			w.vars = append(w.vars, k)
 			if i, ok := paramOf[k]; ok {
 				w.params = append(w.params, i)
+				if defaulted[k] {
+					if w.defaults == nil {
+						w.defaults = map[int]bool{}
+					}
+					w.defaults[i] = true
+				}
 			}
 			if k == d.RecvSym {
 				w.recv = true
@@ -427,6 +452,9 @@ func (g *gen) keptWebs(x *syntax.Call, d *syntax.FunDecl) srcWebPrims {
 		}
 		for _, i := range w.params {
 			a := argOf(i)
+			if a == nil && w.defaults[i] {
+				continue // its default value, another of the web's
+			}
 			if a == nil {
 				ok = false
 				break

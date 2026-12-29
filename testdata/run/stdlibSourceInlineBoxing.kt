@@ -97,6 +97,12 @@ fun sameBig() = same(1000) { it }
 
 fun defaulted() = withDefault(4) { a, b -> a * b }
 
+fun defaultPassed() = withDefault(4, 5) { a, b -> a * b }
+
+inline fun <T> otherDefault(x: T, y: T = run { x }, g: (T, T) -> Int): Int = g(x, y)
+
+fun defaultOther() = otherDefault(6) { a, b -> a + b }
+
 fun nestedCall() = nested(7) { it + 1 }
 
 fun captured() = capture(8) { it }
@@ -155,6 +161,8 @@ fun main() {
     println(joinedInt(false))
     println(sameBig())
     println(defaulted())
+    println(defaultPassed())
+    println(defaultOther())
     println(nestedCall())
     println(captured())
     println(nullableLambda())

@@ -374,7 +374,14 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 			continue
 		}
 		if prim, ok := webs.vars[p]; ok {
-			g.storeEntering(p, prim)
+			if mask.has(len(f.Contexts) + i) {
+				// Omitted: its default value, a value of the web, is
+				// stored below, as the primitive.
+				c.Op(cf.POP)
+				g.setSlot(p, c.AllocLocal(desc(prim)))
+			} else {
+				g.storeEntering(p, prim)
+			}
 			name(g.slot(p), p.Name)
 			continue
 		}
@@ -417,6 +424,11 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 		if mask.has(len(f.Contexts)+i) && d.Params[i].Default != nil {
 			if mapped {
 				g.line(syntax.StartPos(d.Params[i].Default))
+			}
+			if prim, ok := webs.vars[p]; ok {
+				g.webExpr(d.Params[i].Default, prim)
+				c.Local(storeOp(prim), g.slot(p))
+				continue
 			}
 			g.exprAs(d.Params[i].Default, p.Type)
 			if size(p.Type) > 0 {
