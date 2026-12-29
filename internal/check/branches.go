@@ -488,7 +488,7 @@ func (c *Checker) ifBranch(b *syntax.Block, want types.Type, valueUsed, together
 		*pending = append(*pending, pendingBranch{t: t, body: b, lit: es.X})
 		return types.NothingType
 	}
-	if _, call := es.X.(*syntax.Call); !call {
+	if !sinkableCall(es.X) {
 		return c.block(b, want, valueUsed)
 	}
 	// The call is the branch's last statement, which the system infers:
@@ -950,4 +950,15 @@ func (c *Checker) contradictingBranch(b *syntax.Block, want types.Type) bool {
 		}
 	}
 	return true
+}
+
+// sinkableCall reports whether x is a call whose variables a system can
+// infer with others: a call, or one with !!, as K2's checkNotNull call,
+// if (b) nullable()!! else emptyList().
+func sinkableCall(x syntax.Expr) bool {
+	if nn, ok := x.(*syntax.NotNull); ok {
+		x = nn.X
+	}
+	_, ok := x.(*syntax.Call)
+	return ok
 }

@@ -2017,7 +2017,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	// A generic call passed to one of several plain candidates, as
 	// listOf() in this(name, listOf()), is inferred with the candidate it
 	// fits: with the generic path, below.
-	if targs == nil && !anyGeneric(byArity) && (len(byArity) == 1 || !hasLambda(x.Args) && !hasCall(x.Args) && !slices.ContainsFunc(x.Args, c.clBranchArg) && !slices.ContainsFunc(x.Args, lambdaBranch)) {
+	if targs == nil && !anyGeneric(byArity) && (len(byArity) == 1 || !hasLambda(x.Args) && !hasCall(x.Args) && !slices.ContainsFunc(x.Args, c.clBranchArg) && !slices.ContainsFunc(x.Args, lambdaBranch) && !slices.ContainsFunc(x.Args, genericBranches)) {
 		return c.resolvePlain(x, byArity, want)
 	}
 	if targs != nil {
@@ -2285,7 +2285,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			continue
 		}
 		funs := branchValue(a) && lambdaBranch(a) && takesFun(cs, i)
-		if branchValue(a) && (!plain || funs) {
+		if branchValue(a) && (!plain || funs) || genericBranches(a) {
 			// As K2's synthetic call of an if or a when, branches that are
 			// generic calls not inferred on their own are inferred with
 			// this call: compareBy's T in nullsLast(if (b) compareBy({
@@ -2296,6 +2296,14 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			t := c.value(a, noWant)
 			ts[i] = t
 			c.branchSink, c.branchArg, c.branchFun = nil, false, false
+			if plain && !funs && len(inner.lambdas) == 0 && !inner.freeLits() && inner.selfInferable(t) {
+				// Branches that infer on their own choose the candidate
+				// by their type, as a call does.
+				inner.finish()
+				ts[i] = inner.final(t)
+				a.SetType(ts[i])
+				continue
+			}
 			if len(inner.vars) > 0 || len(inner.fixups) > 0 {
 				inner.fixups = append(inner.fixups, func(s *system) { a.SetType(s.final(t)) })
 				partials = append(partials, inner)
@@ -4418,9 +4426,15 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 		}
 	} else {
 		ts := c.args(x, nil)
-		for _, t := range ts {
+		for i, t := range ts {
 			if t.K == types.Invalid {
 				return types.InvalidType
+			}
+			if id := stubCastArg(x.Args[i], t); id != nil {
+				// A var smart cast to a builder's variable that isn't
+				// fixed chooses the candidate by its declared type, as
+				// in K2: println(x) after x = get() of a var x: Any?.
+				ts[i] = id.Sym.Type
 			}
 		}
 		// Integer literals are Int unless no candidate takes them as Int,
@@ -6063,6 +6077,65 @@ func (c *Checker) typedLambdaParams(sys *system, l *syntax.Lambda, p types.Type)
 	return trial
 }
 
+// isElvis reports whether e is x ?: y.
+func isElvis(e syntax.Expr) bool {
+	b, ok := e.(*syntax.Binary)
+	return ok && b.Op == syntax.ELVIS
+}
+
+// genericBranches reports whether the value of e, an elvis, an if or a
+// when, may be a generic call's: K2's synthetic call infers the
+// variables of such calls with the call e is an argument of, as T of
+// nul() in take(nul() ?: emptyList()) for take(Iterable<Int>) and
+// take(Sequence<Int>).
+func genericBranches(e syntax.Expr) bool {
+	if !branchValue(e) && !isElvis(e) {
+		return false
+	}
+	var calls bool
+	for _, v := range branchTails(e) {
+		if !isCallArg(v) {
+			return false
+		}
+		calls = true
+	}
+	return calls
+}
+
+// branchTails returns the values e, an elvis, an if or a when, may be:
+// the sides of an elvis and the last expressions of the branches.
+func branchTails(e syntax.Expr) []syntax.Expr {
+	switch e := e.(type) {
+	case *syntax.Binary:
+		if e.Op == syntax.ELVIS {
+			return append(branchTails(e.X), branchTails(e.Y)...)
+		}
+	case *syntax.If:
+		if e.Else != nil {
+			return append(blockTails(e.Then), blockTails(e.Else)...)
+		}
+	case *syntax.When:
+		var out []syntax.Expr
+		for _, b := range e.Branches {
+			out = append(out, blockTails(b.Body)...)
+		}
+		return out
+	}
+	return []syntax.Expr{e}
+}
+
+// blockTails returns the values of b's last expression (see branchTails),
+// or nil if it doesn't end in one.
+func blockTails(b *syntax.Block) []syntax.Expr {
+	if b == nil || len(b.Stmts) == 0 {
+		return []syntax.Expr{nil}
+	}
+	if s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
+		return branchTails(s.X)
+	}
+	return []syntax.Expr{nil}
+}
+
 // branchValue reports whether e is an if with an else or a when with an
 // else branch, whose value is one of its branches'.
 func branchValue(e syntax.Expr) bool {
@@ -6073,6 +6146,17 @@ func branchValue(e syntax.Expr) bool {
 		return len(e.Branches) > 0 && e.Branches[len(e.Branches)-1].Else
 	}
 	return false
+}
+
+// stubCastArg returns argument a, of type t, if it is a variable that an
+// assignment or a smart cast gives the type of a builder's variable that
+// isn't fixed yet.
+func stubCastArg(a syntax.Expr, t types.Type) *syntax.Ident {
+	id, ok := a.(*syntax.Ident)
+	if !ok || id.Sym == nil || t.NonNull().K != types.TypeVar || id.Sym.Type.HasVars() || id.Sym.Type.K == types.Invalid {
+		return nil
+	}
+	return id
 }
 
 // castParamArg returns argument a if it is a variable of a type
