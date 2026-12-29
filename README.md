@@ -310,8 +310,6 @@ It expects `kotlinc` and the JDK where Homebrew installs them; set
   where its output differs from `kotlinc`'s
 - [Design](docs/design.md): the pipeline, type checking, class file
   generation, the inliner, coroutines and compiler plugins
-- [Metro in kc](docs/metro.md): what `-metro` implements of Metro's
-  compiler plugin, and [Metro factories](docs/metro-factories.md)
 - [Benchmark](docs/benchmark.md): how `kc` is measured against `kotlinc`,
   and the results
 - [Survey of real code](docs/survey.md): which features real libraries use,
