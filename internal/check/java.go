@@ -5524,6 +5524,14 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			if !c.takeTypes(ms, x, ts) && c.takeTypes(gs, x, ts) {
 				return c.resolve(x, exts, want, sink)
 			}
+			// Nor can items(count: Int) take a call of functions that all
+			// return a List, which argTypes doesn't check for its lambda:
+			// items(list.filter { }) { }.
+			if hasLambda(x.Args) {
+				if cs := c.lambdaCallClasses(x, ts); cs != nil && !takeClasses(ms, x, cs) && takeClasses(gs, x, cs) {
+					return c.resolve(x, exts, want, sink)
+				}
+			}
 		}
 		if x.Operator || !hasLambda(x.Args) {
 			// Resolving checks the arguments; lambdas are checked once.
