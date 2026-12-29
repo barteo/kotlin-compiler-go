@@ -137,17 +137,12 @@ own tests.
     declared type and then by its smart casts, but never where a type
     `kc` couldn't resolve is involved, and a platform operand only by
     its nullable upper bound, for `USELESS_IS_CHECK` and `USELESS_CAST`.
-  - `UNCHECKED_CAST` only of a cast to a type parameter that isn't
-    reified (of another type parameter's value only where it isn't
-    smart cast), to a generic type from `Any` or a star-projected
-    supertype, to a function type from another of its class, or to a
-    generic type whose type arguments its operand's type, smart casts
-    included, doesn't tell (a primitive or a `String` only where it
-    isn't smart cast), judged as `kotlinc` does but only where
-    that type's arguments map to the target class's type parameters
-    one by one, without projections, and not of a lambda or a
-    reference to an interface; of a platform operand only where its
-    type arguments are all stars, as a cast of `Class.forName(name)`.
+  - `UNCHECKED_CAST` not of a smart-cast value of a type parameter's
+    type cast to another type parameter, nor of a value smart cast to a
+    primitive or a `String` or from a platform type, nor of a lambda or
+    a callable reference cast to a generic interface, nor of a callable
+    reference, an anonymous function or a lambda that returns from
+    itself cast to a function type.
   - `EQUALITY_NOT_APPLICABLE_WARNING` of smart-cast values, not of
     enums nor an identity comparison of a value without identity, of
     unrelated types that K1 let both have subtypes, as an interface

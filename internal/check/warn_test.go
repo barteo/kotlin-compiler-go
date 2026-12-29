@@ -2122,3 +2122,24 @@ fun q6(x: List<String>?) = when (x) { is List<*> -> 1; null -> 2; else -> 3 }
 		t.Errorf("got %v, want %s", got, want)
 	}
 }
+
+func TestWarningsUncheckedCastOfPlatformType(t *testing.T) {
+	// A platform operand is judged by its lower bound, (Mutable)Map<K!,
+	// V!>! as MutableMap<K!, V!>, whose platform type arguments are what
+	// the target's type parameters are bound to.
+	got := checkWarnings(t, `fun p1() = System.getenv() as HashMap<String, Int>
+fun p2() = System.getenv() as HashMap<String, String>
+fun p3() = System.getenv() as Map<String, Int>
+fun p4() = java.util.Collections.emptyList<String>() as ArrayList<Int>
+fun p5() = java.util.Collections.emptyList<String>() as ArrayList<String>
+fun p6() = java.util.Collections.emptyList<List<String>>() as ArrayList<List<String>>
+fun p7() = java.util.Collections.emptyList<List<String>>() as ArrayList<ArrayList<String>>
+fun p8() = System.getProperties() as Map<String, String>
+fun p9() = Class.forName("a") as Class<String>
+fun p10() = java.util.Collections.emptyList<String>() as List<String>
+`)
+	want := "1:UNCHECKED_CAST,3:UNCHECKED_CAST,4:UNCHECKED_CAST,7:UNCHECKED_CAST,8:UNCHECKED_CAST,9:UNCHECKED_CAST"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}

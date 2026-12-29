@@ -820,12 +820,9 @@ func (c *Checker) uncheckedCast(x *syntax.As) {
 		return
 	}
 	if t.P {
-		// Of a platform type, only what tells nothing of the target's
-		// type arguments: a Class<*>! as Class<T>.
-		t = platformUpper(t)
-		if target.K != types.Class || target.A == nil || !argsTellMore(target) || t.K != types.Class || t.C == nil || t.A == nil || !starArgsOnly(t) || !target.C.IsSubclassOf(t.C) {
-			return
-		}
+		// A platform type is judged by its lower bound, as K2 judges it:
+		// String! as String, (Mutable)List<String!>! as MutableList<String>.
+		t = platformLower(t)
 	}
 	switch {
 	case target.K == types.TypeParam:
@@ -890,7 +887,7 @@ func (c *Checker) builtinCastErased(x *syntax.As, t, target types.Type) bool {
 		return false
 	}
 	f, ok := c.typeFacts[x]
-	if !ok || len(f.casts) > 0 || !f.certain() || !certainCastType(target) {
+	if !ok || len(f.casts) > 0 || !f.certain() && !platformFacts(f) || !certainCastType(target) {
 		return false
 	}
 	sup, ok := c.asSuper(t, target.C)
@@ -906,10 +903,11 @@ func (c *Checker) builtinCastErased(x *syntax.As, t, target types.Type) bool {
 // as MutableList<Int>. Of a smart-cast operand, t is the intersection of
 // its declared type and its smart casts, whose parts together determine
 // the type arguments. kc judges only casts that can succeed, and where
-// the parts' types are neither platform types nor definitely non-null.
+// the parts' types are not definitely non-null, nor platform types but
+// an operand's without smart casts, which platformLower judges.
 func (c *Checker) castErased(x *syntax.As, t, target types.Type) bool {
 	f, ok := c.typeFacts[x]
-	if !ok || !f.certain() || !certainCastType(target) {
+	if !ok || !f.certain() && !platformFacts(f) || !certainCastType(target) {
 		return false
 	}
 	if lambdaLike(unchecked(x.X)) && (target.C.Interface || target.IsFunc()) {
@@ -956,13 +954,15 @@ func (c *Checker) castErased(x *syntax.As, t, target types.Type) bool {
 		if t.K == types.Any {
 			continue
 		}
-		if t.K != types.Class || t.C == nil || platformArgs(t) {
+		if t.K != types.Class || t.C == nil {
 			return false
 		}
 		if c.subtype(t, target) {
 			return false
 		}
-		if t.C == k {
+		if t.C == k && !platformFacts(f) {
+			// Of its own class, which K2 takes as it is, but not of
+			// a platform type's, whose type arguments it unifies.
 			if len(parts) == 1 {
 				return true // not a subtype of target, of its own class
 			}
@@ -1002,6 +1002,26 @@ func (c *Checker) castErased(x *syntax.As, t, target types.Type) bool {
 	return !c.subtype(types.GenericType(k, u.args), target)
 }
 
+// platformLower returns platform type t as its lower bound, which K2
+// judges the class and nullability of a cast's operand and its type
+// arguments by: not null, and a Java collection the mutable one. Its
+// type arguments stay platform types, which K2 binds the target's type
+// parameters to: (Mutable)List<String!>! is MutableList<String!>.
+func platformLower(t types.Type) types.Type {
+	if t.P {
+		t.P, t.N = false, false
+	}
+	t.F, t.Q = false, false
+	return t
+}
+
+// platformFacts reports whether the value f knows of is of a platform
+// type that kc knows as kotlinc does, without smart casts, which
+// platformLower judges casts of.
+func platformFacts(f typeFacts) bool {
+	return len(f.casts) == 0 && f.orig.P && certainCastType(platformLower(f.orig))
+}
+
 // castUnifier finds the type arguments of class k that a part of a
 // cast's operand tells, as K2's doUnify does: it unifies the part's type
 // argument with the one of k's supertype of the part's class, where k's
@@ -1022,6 +1042,11 @@ func (u *castUnifier) unify(o, w types.Arg) bool {
 	if w.T.P && !w.T.F && !w.T.Q {
 		// A Java supertype's String!, as its lower bound, String.
 		w.T.P, w.T.N = false, false
+	}
+	bound := o // what a type parameter is bound to: String!, as it is
+	if o.V != types.Star && o.T.P {
+		// The rest is judged by its lower bound, as is the operand.
+		o.T = platformLower(o.T)
 	}
 	if o.V != types.Star && !plainUnifyType(o.T) || w.V != types.Star && !plainUnifyType(w.T) {
 		return false
@@ -1045,7 +1070,7 @@ func (u *castUnifier) unify(o, w types.Arg) bool {
 	if w.T.K == types.TypeParam {
 		if j := slices.Index(u.k.TypeParams, w.T.Param()); j >= 0 {
 			// The projection's type: out Number tells Number.
-			arg := types.Arg{T: o.T}
+			arg := types.Arg{T: bound.T}
 			if o.V == types.Star {
 				arg = o
 			}
