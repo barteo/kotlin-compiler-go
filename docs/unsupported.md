@@ -448,109 +448,72 @@ own tests.
   no other errors.
 - Builder inference follows K2's PCLA, but for these shapes:
   - A call that fails K2's shared constraint system, a generic
-    extension called on an unresolved receiver with a lambda or the
-    lambda's `this` (`Unresolved().apply { }`), fails the calls after
-    it as K2 does, but leaves the builder's variables uninferred even
-    where a call before it gave them a type, and words the errors of
-    the members of a value whose type wasn't inferred differently.
-    A call on the lambda's receiver of an extension that doesn't take
-    it, `this.f()` for `fun Number.f()` in `buildList { }`, fails the
-    system as K2's does (KT-87881), leaving the builder's variables
-    inferred: kc reports the receiver, then the arguments of the
-    synthetic calls after it, the operands of an equality with an `if`
-    or a `when` and the branches of an `if`, a `when` or a `try` used as
-    a value or ending the lambda, with `SMARTCAST_TO_TYPE_VARIABLE` on a
-    variable compared with one. Only these three tests' cases and
-    `try` were checked against K2.
+    extension called on an unresolved receiver with a lambda
+    (`Unresolved().apply { }`), leaves the builder's variables
+    uninferred even where a call before it gave them a type, and words
+    the errors of their values' members differently. The errors after a
+    call on the lambda's receiver of an extension that doesn't take it,
+    `this.f()` for `fun Number.f()` in `buildList { }` (KT-87881), were
+    checked against K2 only in three tests' cases and in `try`.
   - A variable that is a component of a smart cast's intersection,
-    `OTv & A` after `x is A` or an assignment, is fixed for a member as
-    K2 fixes it, but where nothing bounds it yet K2 reports that the
-    receiver's type hasn't been inferred, and kc reports nothing there.
-    kc fixes one for `++x[i]` and `x[i]++` too, which K2 doesn't
-    (KT-71778).
-  - A call whose constraints contradict the others' in a builder's
-    lambda, `baz(a, 1)` after `baz(a, w)` fixed the builder's variable
-    to `T`, is that call's error, as in K2, and the builder's variables
-    are inferred without it; kc reports it at the call's receiver and
-    the argument that tied its variable, where K2 reports the argument
-    that doesn't fit (`1`). In nested builders, whose one system K2
-    fixes in an order kc doesn't follow, it still fails the calls after
-    it. A call of a Java generic method between the variables of two
-    nested builders, `select(get(), Test.foo(this@outer.getInv()))`, is
+    `OTv & A`, is fixed for a member where nothing bounds it yet, where
+    K2 reports the receiver's type uninferred, and for `++x[i]` and
+    `x[i]++`, which K2 doesn't (KT-71778).
+  - A call whose constraints contradict the builder's, `baz(a, 1)` after
+    `baz(a, w)` fixed its variable to `T`, is reported at its receiver
+    and the argument that tied the variable, where K2 reports the one
+    that doesn't fit (`1`); in nested builders, it still fails the calls
+    after it. A Java generic method's call between two nested builders'
+    variables, `select(get(), Test.foo(this@outer.getInv()))`, is
     accepted where K2 reports its argument.
-  - The positions of K2's "cannot infer" on a parameter or a type
-    argument (`CANNOT_INFER_PARAMETER_TYPE`) in a lambda with errors
-    are kc's own. Of a lambda that a builder's lambda returns before its
-    end, `if (b) return@build { arg -> arg.length }`, only the errors of
-    a parameter nothing infers whose member the lambda ends with were
-    checked against K2.
+  - The positions of `CANNOT_INFER_PARAMETER_TYPE` in a lambda with
+    errors are kc's own, checked against K2 only for a lambda returned
+    before the builder's lambda ends,
+    `if (b) return@build { arg -> arg.length }`.
   - An extension called on the lambda's receiver whose receiver type
-    contradicts the builder's variable's equality constraint,
-    `consumeBuildeeReceiver()` of a `Buildee<TargetType>` after
-    `setTypeVariable(DifferentType())`, is reported at the call as a
-    wrong receiver, with one `ARGUMENT_TYPE_MISMATCH` where K2 reports
-    it twice, and the builder's call is inferred with the receiver's
-    type, `TargetType`, as in K2 (KT-59426); the lambda's own tree keeps
-    the type the other calls gave it.
-  - A builder's variable whose only bound is a top-level `Any?`, as of
-    `consumeNullableAny(getTypeVariable())`, is inferred as `Any?`, as
-    in K2, but not where the builder is smart cast, after
-    `this as DerivedBuildee<*>` (KT-55281). There K2 still counts the
-    bound of a local that the value was assigned to first,
-    `val x = getTypeVariable()`, and kc doesn't.
+    contradicts the builder's variable, `consumeBuildeeReceiver()` of a
+    `Buildee<TargetType>` after `setTypeVariable(DifferentType())`,
+    reports one `ARGUMENT_TYPE_MISMATCH` where K2 reports two (KT-59426).
+  - A builder's variable whose only bound is a top-level `Any?`
+    (`consumeNullableAny(getTypeVariable())`) isn't inferred from a
+    local that the value was assigned to first after the builder is
+    smart cast, `this as DerivedBuildee<*>`, which K2 counts (KT-55281).
   - A collection literal whose expected type is a builder's variable,
     `getOrPut(k) { [] }`, is postponed as in K2 and takes its class from
-    the builder's other constraints. A smart cast of a builder's value,
-    `x as B` of `x = get()`, makes it the intersection of the builder's
-    variable and `B`, as in K2, without constraining the variable.
-  - A fork of the constraint system over a builder's variables waits
-    for its lambda's constraints. A call's variable that captures an
-    `out` projection of a builder's variable is reported as uninferred,
-    and its argument as a mismatch, as K2 reports them, but kc infers
-    its other captures of builders' variables, which K2 may not.
+    the builder's other constraints.
+  - `kc` infers a call's captures of builders' variables other than of
+    an `out` projection, which K2 may not.
   - An `if` or `when` whose branches mention a builder's variable joins
-    them into its inference. A branch's generic call that only the
-    builder's variable, not yet bounded, gives a type to, as
-    `removeLast()` before `add(42)` in the other branch, takes the
-    other branches' join as its bound, as K2's fixation of the join's
-    variable first does; K2's own order of fixation isn't modeled
-    otherwise, but for KT-58232: a builder call returned by the
-    one-branch `when` a lambda ends with can't infer its variables,
-    which are `Nothing`.
+    them into its inference: a branch's generic call that only the
+    variable, not yet bounded, gives a type to, as `removeLast()` before
+    `add(42)` in the other branch, takes the other branches' join as its
+    bound. K2's order of fixation isn't modeled otherwise, but for
+    KT-58232: a builder call returned by the one-branch `when` a lambda
+    ends with can't infer its variables, which are `Nothing`.
   - A builder's lambda that casts its receiver to a star-projected
     subtype, `this as DerivedBuildee<*>`, infers the variable as
     `Unit`, where K2 infers a captured type.
-  - The right side of an elvis gives the call on its left its
-    variables before that call's lambda is analyzed, as K2's `K` of
-    `elvis(x: K?, y: K)` does, where the elvis's type is inferred from
-    it alone: `val x = find { it.length } ?: ""`, an inferred body, a
-    receiver, a statement or an argument for a type that the call
-    infers, `listOf(find { it.length } ?: "")`. Not in a builder's
+  - The right side of an elvis gives the call on its left its variables
+    before that call's lambda is analyzed, as K2's `elvis(x: K?, y: K)`
+    does (`val x = find { it.length } ?: ""`), but not in a builder's
     lambda where the right side has a lambda, an `if`, a `when` or a
     `try`, or is a call on a literal, `1 to 2`. On the right of `==`, or
-    in `"" + x`, `kc` compiles it, where K2 expects an `Any?` and
-    rejects it.
+    in `"" + x`, `kc` compiles it where K2 rejects it.
   - A builder's variable read on the left of an elvis that is an
     `Any?` argument, `consume(get() ?: 1)`, is inferred from the right
     side, `Int?`, where K2 infers `Any?`.
-  - A call with two lambdas whose first returns a builder's call,
+  - In a call with two lambdas whose first returns a builder's call,
     `b(first = { buildList { add("") } }, second = { it.myExt() })`,
-    infers the builder's variable before it checks the second lambda,
-    where K2 analyzes the second with the variable open. An extension
-    called on the second lambda's parameter that doesn't take it is
-    reported as in K2, a wrong receiver and the receiver's argument
-    type mismatch (`pcla/multiLambdaRestriction.kt`), but on another
-    value of the variable's type, as a local initialized with the
-    parameter, only as a wrong receiver.
+    the builder's variable is inferred before the second lambda is
+    checked, where K2 keeps it open; an extension that doesn't take a
+    value of its type is reported only as a wrong receiver where the
+    value isn't the parameter, as a local initialized with it.
   - In the lambda of `b { }` for a `b(lambda: R.(List<R>) -> Unit)`,
-    whose `R` kc fixes to the error type before it checks the lambda,
-    `this()` calls the one `invoke` operator in scope whose receiver
-    isn't a type parameter, as K2, whose receiver is `R`'s type
-    variable, which `operator fun <T> T.invoke()` can't take: the
-    standard library's `DeepRecursiveFunction<T, R>.invoke(value: T)`,
-    without its argument (`NO_VALUE_FOR_PARAMETER`,
-    `pcla/stubTypes/stubTypeReceiverRestriction.kt`). With arguments,
-    or among several such operators, kc calls none.
+    `this()` calls the standard library's
+    `DeepRecursiveFunction<T, R>.invoke(value: T)`, as K2 does
+    (`pcla/stubTypes/stubTypeReceiverRestriction.kt`), only where it is
+    the one `invoke` operator in scope whose receiver isn't a type
+    parameter and the call has no arguments.
 
 ## Without the standard library
 
@@ -720,179 +683,54 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Checking**
 
-- A call on a value of a type parameter's type that its bounds have no
-  member or extension of, or on a property of such a type read through
-  a star or `out` projection (`c.x` of a `C<*>`, K2's captured type), is
-  the wrong receiver of the extensions of the name, the default imports'
-  and the built-in `String?.plus` among them, and of the one candidate's
-  type, as in K2: `r[1]` of a `T` is `MatchGroupCollection.get`'s,
-  a `MatchGroup?`. In a builder's lambda whose system a call failed,
-  `Unresolved().apply { }` also reports `apply`'s `T` uninferred, which
-  K2 doesn't. As in K2, the first wrong receiver on a local of that
-  value, `references[1]`, fixes its type to the candidate's receiver
-  (`MatchGroupCollection`), on which the uses after it resolve; and
-  K2's `Double` that stands for an arithmetic operator's call that no
-  candidate applies to is followed only as the left side of `..`
+- A wrong receiver reports more than K2 in two shapes: in a builder's
+  lambda whose system a call failed, `Unresolved().apply { }` also
+  reports `apply`'s `T` uninferred; and K2's `Double` that stands for an
+  arithmetic operator's call that no candidate applies to is followed
+  only as the left side of `..`
   (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
-- Intersection types (`A & B`) are inferred only for the shared
-  supertypes of Kotlin classes and generic Java ones (a Java class's
-  non-generic interfaces only when nothing else is shared), smart casts between a class type, `String` or a
-  primitive type and an unrelated interface (`Int & A`, `Box<T> & A`), or of such an intersection to another (`C & A & B`),
-  smart casts of a value of a type parameter's type to a class
-  type, a primitive type, a value class, `String` or another type parameter
-  (`String & T`, `Int & T`, `T & R`), and of such an intersection to
-  another class or interface (`String & A & T` after `x is String &&
-  x is A`), identity or safe equality of two
-  generic class types or a cast of one to the other (`Box<T> & Box<A>`),
-  an `is` check or cast of one to a subclass of another instance
-  (`B & A<T>` for a `B : A<Int>`) or to a third instance of the class
-  (`L<A> & L<B> & L<C>`), identity equality of a value of a generic
-  type with one of a class type that has another instance as a
-  supertype (`C & MyList<E>` for a `C : MyList<String>`), and
-  incomparable upper bounds of a variable. Other smart casts are to the
-  target type alone. A member called on an intersection whose
-  components are instances of one class has the intersection of its
-  results through each, as in K2 (`b.get()` after `b as Box<Int>` of a
-  `Box<String>` is a `String & Int`), but a generic member has the
-  result of the component it's taken from, as has a member whose
-  results are type parameters, of components of different classes. A
-  call on an
-  intersection takes the first component with a member of the name
-  whose parameters take its arguments (of those without parameters, the
-  one with the most specific result, a Kotlin one over a Java method's
-  platform type);
-  where a call's variable is constrained by an intersection whose
-  components are different instances of one class, inference forks
-  over them as K2 does, taking the first whose constraint system holds,
-  but only over the call's own constraints, not its value's use, and
-  with the cast's type first.
+- A call on an intersection takes the first component with a member of
+  the name whose parameters take its arguments (of those without
+  parameters, the one with the most specific result), not the most
+  specific of all the components' members: `x.f("")` after `x is B &&
+  x is A`, for an `A.f(Any)` and a `B.f(String)`, is `A`'s. Where a
+  call's variable is constrained by an intersection of different
+  instances of one class, inference forks over them only by the call's
+  own constraints, not its value's use, the cast's type first.
 - A generic candidate of an inner level of scope that doesn't apply once
   its type variables are inferred, out of its bounds or into an empty
-  intersection (`INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING`),
-  gives way to an outer level's that does, as in K2's tower and its
-  compatibility resolution, between a class's members and the objects in
-  scope and top-level functions, a local function and top-level ones,
-  and a receiver's members and its extensions, but is decided before the
-  call's lambdas are checked: a candidate that only a lambda argument
-  makes inapplicable keeps the call. Where no outer candidate infers
-  without the empty intersection, both choose the first, with the
-  warning.
-- Variables are fixed in K2's readiness order, but their constraints
-  are bounds without K2's kinds and origins: an invariant argument is
-  two bounds rather than an equality, and of the origins only declared
-  bounds are told apart. A safe call passed to a generic call, whose
-  selector K2 completes on its own, is part of the outer call's system,
-  with its variables fixed first.
-- A lambda's parameter types are fixed from the constraints known when
-  the lambda is reached; K2 picks the order from the whole system, so it
-  infers some combinations of lambdas `kc` can't. Of K2's ordering,
-  `kc` runs the lambdas whose parameter types are known first, and a
-  lambda that returns a lambda for a function type whose inputs aren't
-  known yet last. As in K2, a lambda written before a nested call whose
-  own lambda takes a type with variables in it (`mapValues`'
-  `Map.Entry<K, V>`) runs first when only that lambda's result would
-  infer its parameter's variable, which then is its declared bound. A
-  lambda that declares
-  all its parameters' types is checked on its own only when its
-  variable has no function type among its bounds.
-- The branches of an `if` or `when` aren't K2's synthetic call where
-  they are lambdas: one without its parameters' types takes them from
-  the other branches only when the `if` has no expected type, and one
-  takes an expected receiver and context parameters as its first
-  parameters only where it is a branch's value, the initializer of a
-  property or variable of a declared type, or an argument for a
-  parameter whose type is a type parameter.
-- Conversions during inference are partial. A function value passed for
-  a suspend function type with variables gives the converted type's
-  constraint, and so does a generic call's result (`id(f)`) whose
-  variable has one lower bound. A lambda passed for a variable takes
-  its type from the variable's upper bound only when that is a suspend
-  function type or a Java SAM interface. As in K2, a Java type parameter
-  without constraints can't be inferred (`J.make()` of `<V extends
-  CharSequence>`), and one whose only constraints tie it to another
+  intersection, gives way to an outer level's that does, but this is
+  decided before the call's lambdas are checked: a candidate that only a
+  lambda argument makes inapplicable keeps the call.
+- Constraints are bounds without K2's kinds and origins: an invariant
+  argument is two bounds rather than an equality, and of the origins
+  only declared bounds are told apart. A safe call passed to a generic
+  call, whose selector K2 completes on its own, is part of the outer
+  call's system, with its variables fixed first.
+- A Java type parameter whose only constraints tie it to another
   variable, as a SAM constructor's `E` passed for `run`'s
-  (`run(Comp { 1 })`), is inferred as its bound; but only when that
-  bound is one class other than `Object`. Among overloads, the declared
-  bounds of an argument's call's variables rule out a candidate whose
-  parameter's class can't meet them (`println(J.v())` is
-  `println(Any?)`, `foo(mk())` of a `<T : CharSequence>` is
-  `foo(CharSequence)`), as in K2.
-- `kc` has no captured types: a projection a variable stands for is
-  approximated by its bounds where it is substituted. A variable that
-  captures a projection of an argument is inferred as that projection,
-  so a parameter of the argument's own or a supertype's type takes it
-  (`Future<F>` for a `CompletableFuture<*>`), and a reified one is an
-  error. As in K2, a call's arguments can't give such a variable a
-  second capture, or a type below it other than `Nothing`: `cp(x, y)`
-  for `fun <T> cp(a: MutableList<T>, b: MutableList<T>)` and two
-  `MutableList<out Number>`s, or `foo(m)` for a `Map<*, *>` passed for
-  a `Map<T, T>`, is an error, and the latter, whose captures conflict
-  within one argument, also leaves `T` uninferred; but only where the projections are the
-  arguments' own type arguments, not those of a receiver or nested
-  deeper in a parameter's type. A member's parameter whose type holds a projected argument
-  takes `Nothing` there, except a lambda's function type (see below),
-  and a value read directly from the same stable receiver: a parameter,
-  a local `val` or a `var` not assigned in the call's arguments, or
-  `this`, whose member's declared type is the same capture, or a type
-  holding it in the parameter's place (`o.set(o.bar())` of an
-  `Outer<out String>` whose `bar()` and `set` take its inner class), as K2
-  captures the receiver once (`a[0] = a[1]` of an `Array<*>`,
-  `l.add(l[0])` of a `MutableList<*>`, `b.put(b.take())`, a Java
-  method's `r.set(r.get())` of an `AtomicReference<*>`, and
-  `encodeToString(sv.serializer, sv.value)` for a callee's own type
-  parameter); so does a value read through an `in` projection of the
-  same stable receiver, whose type is the projection's upper bound
-  (`b.set(b.get())` of a `Box<in Int>`). Not a value stored in a local first, nor one read through
-  `!!`, an `if` or a scope function's result, most of which K2 rejects
-  too, as it approximates the capture. A function value passed
-  for such a parameter can't return the capture, and a
-  member's type parameter, explicit or inferred, is checked against a
-  bound with a projection approximated as such a parameter is (`E :
-  Out<T>` of an `A<out CharSequence>` is bounded by `Out<Nothing>`). Two reads
-  of one `Out<*>` value are the same type, where they are different
-  captures in Kotlin: only an elvis's left call, inferred with the right
-  side's type, sees a star of it as below its bound. A star for a
-  parameter with a recursive bound reads as that bound with a star for
-  the parameter (`Out3<*>` is an `Out3<Out3<*>>` for `Out3<out T :
-  Out3<T>>`), as K2 approximates its capture, and a star for a
-  parameter whose bound names another, given a type without a projection,
-  reads as that bound with the argument (`Box<String, *>` of `Box<A, B
-  : List<A>>` holds a `List<String>`). The capture of an
-  `in` projection is checked against the variable's bounds only at the
-  top of an argument's type. A property written through a projected
-  receiver takes `Nothing` for a generic extension property's type
-  parameter its receiver projects out, and for an invariant argument of
-  a member property's type that a star captures, checked after the
-  value is inferred against the read type; so does a Java field or a
-  Java setter's parameter. A call's parameter, and a Java synthetic
-  setter's, takes `Nothing` for an invariant argument that a star or an
-  `in` projection captures (`setW(w)` of a `KC<in String>`); a Kotlin
-  property's assignment keeps the projection, as K2 approximates it.
-  A call's result that is the receiver of another call keeps its
-  captures, as in K2, only where the call is a member's whose result is
-  its class's type parameter: `mapper.get().bar(out)` of a
-  `Mapper.Impl<*, *>`, whose `get()` is a `Foo<Out<I>>`, takes only an
-  `Out` of the capture of `I`.
-- Of K2's captured types, `kc` has only those of reading an explicit
-  backing field through a stable receiver whose type projects the
-  field's type parameters, `o.num` for an `o: C<*>`: the receiver is
-  smart cast to its type with the projections captured, whose members
-  then take the field's value, `o.consume(o.num)`; and those of a
-  receiver's `out` projection, not of an intersection, in the function
-  type of a member's parameter that a lambda is passed for: the lambda
-  takes the capture, which reads as the projection's type, and returns
-  only the capture or `Nothing` (`a.foo { "" }` is a mismatch for
-  `foo(block: () -> E)` of an `A<out CharSequence>`, `x.foo { it }`
-  isn't for `foo(f: (E) -> E)`). A variable of another lambda's input
-  types fixed to the capture takes the projection's type, as K2
-  approximates it; other variables keep the capture. A generic
-  extension property's value, whose type has an invariant argument
-  that captures an `out` projection, is the capture only where it is
-  passed directly as a generic call's argument: the variable the
-  argument fixes isn't then within its bounds the way the projection
-  is (`Enum.valueOf(d::class.myJava, s)` for `KClass<T & Any>.myJava:
-  Class<T>` is an argument mismatch, KT-79864). Stored in a value, it
-  reads as the projection.
+  (`run(Comp { 1 })`), is inferred as its bound only when that bound is
+  one class other than `Object`.
+- `kc` has no captured types: it approximates a projection by its bounds
+  where it is substituted, and keeps a capture only where K2's would
+  decide a check: a value read from the same stable receiver as the
+  member it is passed to (`l.add(l[0])` of a `MutableList<*>`), an
+  explicit backing field read through a projected receiver, and a
+  receiver's `out` projection in the function type of a lambda's
+  parameter. It differs from K2 in these shapes:
+  - A second capture of an argument (`cp(x, y)` for two
+    `MutableList<out Number>`s passed for `MutableList<T>`) is found
+    only in the arguments' own type arguments, not in a receiver's or
+    deeper in a parameter's type.
+  - Two reads of one `Out<*>` value are the same type, where they are
+    different captures.
+  - The capture of an `in` projection is checked against a variable's
+    bounds only at the top of an argument's type.
+  - A generic extension property's value whose type captures an `out`
+    projection, passed directly as a generic call's argument, doesn't
+    keep the variable it fixes within its bounds
+    (`Enum.valueOf(d::class.myJava, s)` for `KClass<T & Any>.myJava:
+    Class<T>` is an argument mismatch, KT-79864).
 - Where a lambda's result chooses between overloads, one of them
   marked `@OverloadResolutionByLambdaReturnType`, as in K2 without
   EagerLambdaAnalysis (off in 2.5), the lambda is checked once,
