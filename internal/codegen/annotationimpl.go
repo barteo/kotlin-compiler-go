@@ -188,14 +188,14 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, param
 		masks := g.allocMasks(len(params), ctorMarker)
 		for j, p := range params {
 			lib := ann.AnnotationDefaults[p.Name] // a class-path annotation's
-			if !p.Default || lib == nil && (j >= len(defaults) || defaults[j].Default == nil) || lib != nil && !g.elements.Known(lib, p.Type) {
-				// A default whose value kc doesn't know, which the
-				// checker has every instantiation pass.
+			if !p.Default || lib == nil && (j >= len(defaults) || defaults[j].Default == nil) {
 				continue
 			}
 			skip := cf.NewLabel()
 			g.jumpIfPassed(masks, j, skip)
-			if lib != nil {
+			if lib != nil && !g.elements.Known(lib, p.Type) {
+				g.reflectedDefault(ann.Name, p, outer, line)
+			} else if lib != nil {
 				g.elementValue(*lib, p.Type, outer, line)
 			} else {
 				g.exprAs(defaults[j].Default, p.Type)
@@ -388,6 +388,113 @@ func (g *gen) elementValue(v cf.ElementValue, t types.Type, outer string, line i
 			g.elementValue(e, elem, outer, line)
 			g.elemStore(d)
 		}
+	}
+}
+
+// reflectedDefault pushes the default value of parameter p of annotation
+// class ann, a class-path or Java source's, as its class's
+// AnnotationDefault holds it, read with reflection: one that kc doesn't
+// know, as a class literal of a class it doesn't find, or an annotation
+// whose elements it doesn't. It is converted to p's type as elementValue
+// pushes it (fromJava), a box to its primitive.
+func (g *gen) reflectedDefault(ann string, p *types.VarSym, outer string, line int) {
+	g.code.LdcClass(ann)
+	g.code.Sconst(p.Name)
+	g.code.Iconst(0)
+	g.code.ANewArray("java/lang/Class")
+	g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/Class", "getDeclaredMethod",
+		"(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;")
+	g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/reflect/Method", "getDefaultValue", "()Ljava/lang/Object;")
+	if p.Type.IsPrimitive() {
+		g.code.Checkcast(boxClass(p.Type.K))
+		g.unbox(p.Type)
+		return
+	}
+	g.code.Checkcast(className(annotationJVM(p.Type)))
+	g.fromJava(p.Type, outer, line, 0)
+}
+
+// fromJava converts the value on the stack of an annotation's method of
+// type t, as the JVM gives it, to a value of t as elementValue creates it:
+// a Class to a KClass, and an annotation, which the JVM's is a proxy of,
+// to an instance of its impl, whose toString is kotlinc's, its elements
+// converted too.
+func (g *gen) fromJava(t types.Type, outer string, line, depth int) {
+	d := annotationJVM(t)
+	if d != desc(t) {
+		g.kotlinClasses(d, t)
+		return
+	}
+	// An annotation class's elements, or false for another class, or an
+	// annotation whose elements kc doesn't know, whose value stays the
+	// JVM's.
+	elements := func(t types.Type) ([]*types.VarSym, bool) {
+		if t.K != types.Class || t.C == nil {
+			return nil, false
+		}
+		t.C.Ensure()
+		return g.elements.Params(t.C)
+	}
+	if depth > 50 { // an annotation in its own elements, an error in Java
+		return
+	}
+	if params, ok := elements(t); ok {
+		cls := t.C
+		src := g.code.AllocLocal(d)
+		g.code.Local(cf.ASTORE, src)
+		slots := make([]int, len(params))
+		for i, q := range params {
+			g.code.Local(cf.ALOAD, src)
+			g.code.InvokeInterface(cls.Name, q.Name, "()"+annotationJVM(q.Type))
+			g.fromJava(q.Type, outer, line, depth+1)
+			slots[i] = g.code.AllocLocal(desc(q.Type))
+			g.code.Local(storeOp(q.Type), slots[i])
+		}
+		impl := g.annotationImplIn(cls, params, g.elements, outer, line)
+		g.code.New(impl)
+		g.code.Op(cf.DUP)
+		for i, q := range params {
+			g.code.Local(loadOp(q.Type), slots[i])
+		}
+		g.code.Invoke(cf.INVOKESPECIAL, impl, "<init>", methodDesc(params, types.UnitType))
+		return
+	}
+	if !t.IsArray() {
+		return
+	}
+	if _, ok := elements(types.VarargElem(t)); ok {
+		// for (i in src.indices) dst[i] = fromJava(src[i])
+		elem := types.VarargElem(t)
+		src, dst, i := g.code.AllocLocal(d), g.code.AllocLocal(d), g.code.AllocLocal("I")
+		g.code.Local(cf.ASTORE, src)
+		spilled, _ := g.spillStack()
+		g.code.Local(cf.ALOAD, src)
+		g.code.Op(cf.ARRAYLENGTH)
+		g.code.ANewArray(className(d[1:]))
+		g.code.Local(cf.ASTORE, dst)
+		g.code.Iconst(0)
+		g.code.Local(cf.ISTORE, i)
+		loop, end := cf.NewLabel(), cf.NewLabel()
+		g.code.Place(loop)
+		g.code.Local(cf.ILOAD, i)
+		g.code.Local(cf.ALOAD, src)
+		g.code.Op(cf.ARRAYLENGTH)
+		g.code.Jump(cf.IF_ICMPGE, end)
+		g.code.Local(cf.ALOAD, src)
+		g.code.Local(cf.ILOAD, i)
+		g.code.Op(cf.AALOAD)
+		g.fromJava(elem, outer, line, depth+1)
+		e := g.code.AllocLocal(desc(elem))
+		g.code.Local(cf.ASTORE, e)
+		g.code.Local(cf.ALOAD, dst)
+		g.code.Local(cf.ILOAD, i)
+		g.code.Local(cf.ALOAD, e)
+		g.code.Op(cf.AASTORE)
+		g.code.Iinc(i, 1)
+		g.code.Jump(cf.GOTO, loop)
+		g.code.Place(end)
+		g.code.Unspill(spilled)
+		g.code.Local(cf.ALOAD, dst)
 	}
 }
 

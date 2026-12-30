@@ -369,12 +369,59 @@ true
 	if err := Compile([]string{kann, q}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}}); err != nil {
 		t.Errorf("a Kotlin annotation in a default value: %v", err)
 	}
-	missing := write("Missing.java", "public @interface Missing {\n    Class<?> c() default NoSuch.class;\n}\n")
-	use2 := write("use2.kt", "val m = Missing()\n")
-	err = Compile([]string{use2, missing}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}})
-	if err == nil || !strings.Contains(err.Error(), "use2.kt:1:9: omitting arguments of an annotation of the program's Java sources is not supported: pass c") {
-		t.Errorf("a class literal of a missing class in a default value: got %v", err)
+
+	// A default value that names a class javac finds but kc doesn't, as
+	// generated sources it isn't given, is read with reflection, an
+	// annotation in it converted to its impl, as kotlinc writes them.
+	missing := write("q/Missing.java", `import java.lang.annotation.*;
+
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Missing {
+    Class<?> c() default NoSuch.class;
+    Class<?>[] cs() default {String.class, NoSuch.class};
+    String s() default "s";
+}
+`)
+	holder := write("q/Holder.java", `import java.lang.annotation.*;
+
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Holder {
+    Missing m() default @Missing(c = NoSuch.class);
+    Missing[] ms() default {@Missing(s = "a")};
+}
+`)
+	noSuch := write("gen/NoSuch.java", "public class NoSuch {}\n")
+	use3 := write("use3.kt", `@Missing class TM
+@Holder class TH
+
+fun main() {
+    val m = Missing()
+    println(m)
+    println(m.c)
+    println(m.cs.toList())
+    println(m == TM::class.java.getAnnotation(Missing::class.java))
+    println(m.hashCode() == TM::class.java.getAnnotation(Missing::class.java).hashCode())
+    println(Missing(s = "t"))
+    val h = Holder()
+    println(h)
+    println(h.m.c)
+    println(h == TH::class.java.getAnnotation(Holder::class.java))
+}
+`)
+	missingClasses := t.TempDir()
+	if b, err := exec.Command(javac, "-d", missingClasses, missing, holder, noSuch).CombinedOutput(); err != nil {
+		t.Fatalf("javac: %v\n%s", err, b)
 	}
+	run("missing class", "Use3Kt", `@Missing(c=class NoSuch, cs=[class java.lang.String, class NoSuch], s=s)
+class NoSuch (Kotlin reflection is not available)
+[class java.lang.String (Kotlin reflection is not available), class NoSuch (Kotlin reflection is not available)]
+true
+true
+@Missing(c=class NoSuch, cs=[class java.lang.String, class NoSuch], s=t)
+@Holder(m=@Missing(c=class NoSuch, cs=[class java.lang.String, class NoSuch], s=s), ms=[@Missing(c=class NoSuch, cs=[class java.lang.String, class NoSuch], s=a)])
+class NoSuch (Kotlin reflection is not available)
+true
+`, compile([]string{use3, missing, holder}), missingClasses)
 }
 
 // TestSamMissingSupertype checks kotlinc 2.5's
