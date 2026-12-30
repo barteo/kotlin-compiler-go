@@ -1786,6 +1786,7 @@ func (gr *mGraph) memberInjections(t types.Type, x, what string) ([]string, bool
 	cls := t.C
 	var chain []*types.ClassSym
 	for s := cls; s != nil && s.Name != "java/lang/Object"; s = s.Super {
+		s.Ensure() // a class of the class path, whose superclass it reads
 		chain = append([]*types.ClassSym{s}, chain...)
 	}
 	var stmts []string
