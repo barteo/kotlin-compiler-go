@@ -7,6 +7,9 @@ fun main() {
     println(lam<Int>("s")()); println(lam<Int>(2)())
     println(two<Int, String>("s").n()); println(two<Int, String>(1).n()); println(two<Any, CharSequence>("s").n())
     println(through<Long>(1L).n()); println(through<Long>(1).n())
-    val c: suspend () -> Unit = { println(susp<Int>("s") { 5 }.s()); println(susp<String>("s") { 5 }.s()) }
+    val c: suspend () -> Unit = {
+        println(susp<Int>("s") { 5 }.s()); println(susp<String>("s") { 5 }.s())
+        println(lost<String>("s") { 5 }.s()); println(lost<Int>("s") { 5 }.s()); println(lost<Int?>(null) { null }.s())
+    }
     c.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
 }

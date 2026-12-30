@@ -569,6 +569,8 @@ func (b *Body) anonymousObjects() {
 	for i, in := range b.Insns {
 		name := ""
 		switch {
+		case b.Drop[i]:
+			continue
 		case in.Op == cf.NEW:
 			name = in.Class
 		case in.Op == cf.GETSTATIC && in.Name == "INSTANCE" && in.Desc == "L"+in.Owner+";":
@@ -1081,6 +1083,24 @@ func (b *Body) markers() error {
 				}
 				b.Suspends[i] = k
 			}
+			if k := constInt(&b.Insns[i-1]); in.Name == "mark" && in.Desc == "(I)V" && k == BeforeFakeContinuation {
+				// The creation of the continuation of a suspend member's
+				// twin, which tells kotlinc's inliner its class, and its
+				// pop: a copy is a state machine with one of its own.
+				j := i + 1
+				for j < len(b.Insns) && !(b.Insns[j].Op == cf.INVOKESTATIC && b.Insns[j].Owner == in.Owner && b.Insns[j].Name == "mark") {
+					j++
+				}
+				if j+1 >= len(b.Insns) || constInt(&b.Insns[j-1]) != AfterFakeContinuation || b.Insns[j+1].Op != cf.POP {
+					return fail("its continuation's creation isn't as kotlinc writes it")
+				}
+				for k := i + 1; k <= j+1; k++ {
+					if b.Frames[b.Insns[k].Off] != nil {
+						return fail("its continuation's creation isn't as kotlinc writes it")
+					}
+					b.Drop[k] = true
+				}
+			}
 			if k := constInt(&b.Insns[i-1]); in.Name == "mark" && in.Desc == "(I)V" && k == FakeContinuation &&
 				i+1 < len(b.Insns) && b.Insns[i+1].Op == cf.ACONST_NULL {
 				if b.Fakes == nil {
@@ -1282,12 +1302,15 @@ func (b *Body) flow(escaped map[int]string) error {
 		switch op := in.Op; {
 		case b.Drop[i]:
 			// A marker's call or constant, or enumValues' placeholder
-			// anewarray, which takes the length and leaves the array.
+			// anewarray, which takes the length and leaves the array, or
+			// the creation of a twin's continuation, whose dup leaves two.
 			pops, pushes := in.Effect()
 			if err := pop(pops); err != nil {
 				return err
 			}
-			if pushes > 0 {
+			if op == cf.DUP {
+				st = append(st, val{size: 1, param: -1}, val{size: 1, param: -1})
+			} else if pushes > 0 {
 				st = append(st, val{size: int8(pushes), param: -1})
 			}
 		case op == cf.ALOAD:

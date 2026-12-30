@@ -15,3 +15,16 @@ inline fun <reified T> susp(x: Any?, crossinline f: () -> Any?): S = object : S 
     override suspend fun s(): Any? { val v = x as? T; one(); return listOf(v, f()) }
 }
 suspend fun one() = 1
+// A cast of a crossinline lambda's result, which kotlinc leaves out of
+// the suspend member and keeps in its s$$forInline twin: a copy is
+// regenerated from the twin.
+inline fun <reified T> lost(x: Any?, crossinline f: () -> Any?): S = object : S {
+    var n = 0
+    fun cast(y: Any?) = y as? T
+    override suspend fun s(): Any? {
+        val v = x as? T
+        for (i in 0..1) { one(); n += i }
+        val w = try { one(); f() as? T } finally { n++ }
+        return listOf(v, w, cast(f()), n)
+    }
+}

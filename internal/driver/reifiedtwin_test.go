@@ -8,11 +8,12 @@ import (
 	"testing"
 )
 
-// TestReifiedTwinCast checks that a copy of a library's object whose
+// TestReifiedTwinCast checks the copies of a library's object whose
 // suspend member lacks a reified cast that its m$$forInline twin has, as
 // kotlinc leaves the cast of a crossinline lambda's result out of the
-// member, is reported: kc copies the member, which would lose the cast.
-// A member with all of its twin's casts is copied.
+// member: kc regenerates the class from the twin, and reports a copy
+// whose type argument is a reified type parameter, which would keep the
+// markers. A member with all of its twin's casts is copied.
 func TestReifiedTwinCast(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -51,8 +52,12 @@ inline fun <reified T> kept(crossinline f: () -> Any?): S = object : S {
 		t.Errorf("kept: %v", err)
 	}
 	lost := write("Lost.kt", "import tw.*\n\nfun l(): S = lost<String>(\"s\") { 42 }\n")
-	err = Compile([]string{lost}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp})
-	if err == nil || !strings.Contains(err.Error(), "has a reified operation only in s$$forInline") {
-		t.Errorf("lost: %v, want the cast that only s$$forInline has reported", err)
+	if err := Compile([]string{lost}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp}); err != nil {
+		t.Errorf("lost: %v", err)
+	}
+	reified := write("Reified.kt", "import tw.*\n\ninline fun <reified R> r(): S = lost<R>(\"s\") { 42 }\n")
+	err = Compile([]string{reified}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp})
+	if err == nil || !strings.Contains(err.Error(), "can't inline 'lost' for a reified type parameter") {
+		t.Errorf("reified: %v, want the copy that keeps markers reported", err)
 	}
 }
