@@ -1060,7 +1060,8 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 		rscopes := t.withTopDefaults(scopes, topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0))
 		f.WarnRet = t.warnNull(retWarnAnnotations(m, f.Ret), rscopes, "METHOD", f.Ret.IsParam())
 		f.WarnRetArg = f.WarnRet == types.WarnNone && f.Ret.K == types.TypeParam && t.warnAsArg(retWarnAnnotations(m, f.Ret), rscopes, "METHOD")
-		f.WarnRetType = t.warnElemsAt(f.Ret, f.WarnRet, m.TypeNulls, classfile.TargetReturn, 0, rscopes, sigRetStars(m.Sig))
+		nulls := sourceElemNulls(m.TypeNulls, classfile.Nullability(m.Annotations, m.When), classfile.TargetReturn, 0, f.Ret)
+		f.WarnRetType = t.warnElemsAt(f.Ret, f.WarnRet, nulls, classfile.TargetReturn, 0, rscopes, sigRetStars(m.Sig))
 	}
 	for j, p := range f.Params {
 		if !p.Type.P || varargs && j == len(f.Params)-1 {
@@ -1070,7 +1071,11 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 		pscopes := t.paramScopes(m, j, off, scopes)
 		p.WarnNull = t.warnNull(as, pscopes, "PARAMETER", p.Type.IsParam())
 		p.WarnArg = p.WarnNull == types.WarnNone && p.Type.K == types.TypeParam && t.warnAsArg(as, pscopes, "PARAMETER")
-		p.WarnElems = t.warnElems(p.Type, p.WarnNull, m.TypeNulls, j, pscopes, sigStars(m.Sig, j, len(f.Params)))
+		nulls := m.TypeNulls
+		if i := j - off; i >= 0 && i < len(m.ParamAnnotations) {
+			nulls = sourceElemNulls(nulls, classfile.Nullability(m.ParamAnnotations[i], paramWhen(m, i)), classfile.TargetParam, j, p.Type)
+		}
+		p.WarnElems = t.warnElems(p.Type, p.WarnNull, nulls, j, pscopes, sigStars(m.Sig, j, len(f.Params)))
 	}
 	for j, p := range f.Params {
 		p.WarnArgMuts = argWarnMuts(m.TypeNulls, j, p.Type)

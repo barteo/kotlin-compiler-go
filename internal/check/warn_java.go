@@ -47,7 +47,10 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 			if w := e.Sym.WarnRet; w != types.WarnNone || e.Sym.Ret.K != types.TypeParam {
 				return w
 			}
-			return c.warnOfArgRet(e)
+			if w := c.warnOfArgRet(e); w != types.WarnNone {
+				return w
+			}
+			return c.warnOfGenericRet(e)
 		}
 	case *syntax.Member:
 		switch {
@@ -55,9 +58,15 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 		case e.Field != nil:
 			return c.warnOfVar(e.Field)
 		case e.Getter != nil:
-			return e.Getter.WarnRet
+			if w := e.Getter.WarnRet; w != types.WarnNone {
+				return w
+			}
+			return c.warnOfMemberType(e)
 		case e.Prop != nil:
-			return c.warnOfVar(e.Prop)
+			if w := c.warnOfVar(e.Prop); w != types.WarnNone {
+				return w
+			}
+			return c.warnOfMemberType(e)
 		}
 	case *syntax.Ident:
 		switch {
@@ -77,6 +86,20 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 		if e.Call != nil {
 			return c.warnOfExpr(e.Call)
 		}
+	}
+	return types.WarnNone
+}
+
+// warnOfMemberType returns the nullability, for warnings, of read m of a
+// generic class's property of its type parameter's type, by the type for
+// warnings of its receiver (warnTypeOfMember): nullable for the value of
+// a Map.Entry<String, String?>.
+func (c *Checker) warnOfMemberType(m *syntax.Member) types.WarnNull {
+	if !m.T.P {
+		return types.WarnNone
+	}
+	if t := c.warnTypeOfMember(m); t != nil && t.N && !t.P {
+		return types.WarnNullable
 	}
 	return types.WarnNone
 }
@@ -525,6 +548,9 @@ func (c *Checker) javaNullWarnings(n any, callees map[*syntax.Member]bool) {
 		c.javaNullFunWarnings(n.Decl)
 	case *syntax.VarStmt:
 		c.noteWarnVar(n.Sym, n.Type, n.Init)
+		if n.Delegate != nil {
+			c.delegateWarnType(n)
+		}
 		if n.Type != nil && n.Sym != nil && n.Delegate == nil {
 			c.declMismatchWarning(n.Init, types.WarnNone, n.Sym.Type)
 		}
@@ -582,6 +608,7 @@ func (c *Checker) javaNullWarnings(n any, callees map[*syntax.Member]bool) {
 		if n.Iter == nil || takesNonNullReceiver(n.Iter) {
 			c.receiverWarning(n.Range)
 		}
+		c.noteLoopWarnType(n)
 	}
 }
 
@@ -703,6 +730,7 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 		return
 	}
 	c.noteLambdaWarns(x, f)
+	c.noteLambdaWarnTypes(x, f)
 	c.noteSAMWarnMuts(x, f)
 	c.contextWarnings(x, f)
 	c.concurrentMapWarnings(x, f)
