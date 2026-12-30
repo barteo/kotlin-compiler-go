@@ -86,26 +86,22 @@ own tests.
     `warn` level (JSR-305's nicknames and defaults, androidx's
     `RecentlyNonNull` and `RecentlyNullable`, Chromium's annotations,
     jSpecify's with `-Xjspecify-annotations=warn`, and those that
-    `-Xjsr305` and `-Xnullability-annotations` set to `warn`):
-    `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` only of an
-    explicit receiver of a member, of an extension on a type that isn't
-    nullable, of an operator or a `for` loop, and
-    `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` only of an argument, an
-    assigned value, a condition, a thrown value, and the value of a
-    declaration of a type that isn't nullable. The values judged are
-    calls of Java methods, reads of Java fields, and `val`s and the
-    file's properties initialized with them without a declared type;
-    not implicit receivers (in `with`, context arguments),
-    destructuring, delegates, a generic callee's parameter of a type
-    parameter, or a value `kc` smart casts. A type argument's warn-level
-    nullability is judged only of a value read through a member whose
-    result is the class's type parameter (`list[0]`), and one inferred
-    from a lambda's result only where a `val` is initialized with the
-    call, by the lambda's last expression. The warn-level nullability a
-    Java method inherits from those it overrides isn't read, and a Java
-    override's strict nullability is merged with that of the methods it
-    overrides only by the top of its types, as is
-    `WRONG_TYPE_FOR_JAVA_OVERRIDE` judged of a Kotlin override.
+    `-Xjsr305` and `-Xnullability-annotations` set to `warn`): not of a
+    declaration whose type argument or function type doesn't take the
+    value (`val l: Lazy<String> = lazy { j.nullable() }`), of an
+    argument for a type parameter with a generic bound (`maxOf`), or of
+    `toString()` called on such a value, and no
+    `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS` of inferred type
+    arguments (`sorted()` of a `List<@Nullable String>`). The
+    nullability isn't carried through a generic class's constructor
+    (`Pair(x, 1)`), a spread argument, a type parameter that a lambda
+    both takes and returns (`fold`) or that another's bound gives
+    (`ifEmpty`), or builder inference (`buildList`). A receiver in
+    parentheses is reported at its first token inside them, not at the
+    `(`. A Java override's strict nullability
+    is merged with that of the methods it overrides only by the top of
+    its types, as is `WRONG_TYPE_FOR_JAVA_OVERRIDE` judged of a Kotlin
+    override.
   - The warnings of Java collections' mutability annotations at the
     `warn` level only of a call of a mutable collection's member on a
     value they make read-only
