@@ -323,7 +323,19 @@ func (c *Checker) binaryLogic(x *syntax.Binary) types.Type {
 		c.scope.narrows = whenFalse
 	}
 	base := len(c.scope.narrows)
+	// The right side of true || y and false && y never runs: its breaks
+	// and continues don't leave a loop in kotlinc's graph, where while
+	// (true) { true || break } never ends.
+	l, dead := unchecked(x.X).(*syntax.BoolLit)
+	dead = dead && l.Val == (x.Op == syntax.OR) && len(c.loops) > 0
+	var exits []loopExit
+	if dead {
+		exits = c.loopExits()
+	}
 	yt := c.value(x.Y, types.BoolType)
+	if dead {
+		c.restoreLoopExits(exits)
+	}
 	added := slices.Clone(c.scope.narrows[min(base, len(c.scope.narrows)):])
 	c.pop()
 	// The right side may not run: what it assigns, as an in-place

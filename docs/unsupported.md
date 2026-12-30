@@ -160,8 +160,7 @@ own tests.
     last `throw` or `TODO()` without using the parameter.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that
     always jumps, in the right operand of `true ||` and `false &&` and
-    in the body of `while (false)`, not after a loop whose only `break`
-    is in such an operand, nor the dead code of a class's
+    in the body of `while (false)`, not the dead code of a class's
     initialization order; once for each statement, where its dead code
     starts, as `kotlinc`'s command line prints it, though the test data
     marks each range of it apart, as the arguments after one of type

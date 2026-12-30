@@ -80,7 +80,17 @@ func (c *Checker) stmts(b *syntax.Block, want types.Type, valueUsed bool) types.
 			}
 			rec.Stmt(s, valueUsed && last)
 		}
+		// The breaks and continues after a statement that always jumps
+		// don't leave a loop in kotlinc's graph either.
+		var exits []loopExit
+		dead := nothing && len(c.loops) > 0 && c.stmtCFGJumps(b.Stmts[jump])
+		if dead {
+			exits = c.loopExits()
+		}
 		st := c.stmt(s, valueUsed && last, want)
+		if dead {
+			c.restoreLoopExits(exits)
+		}
 		c.placeSAMObjects(reflect.ValueOf(&b.Stmts[i]).Elem())
 		if branches != nil {
 			c.branchSink = nil
