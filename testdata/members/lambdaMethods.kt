@@ -48,3 +48,12 @@ fun any(): (Any?) -> Any? = { it }
 val top = { s: String -> s.length }
 
 val lazyTop by lazy { "t" }
+
+// A value class over a primitive is its box, which LambdaMetafactory
+// doesn't unbox, and Unit is kotlin.Unit.
+@JvmInline value class Meters(val m: Int)
+
+fun meters(): (Meters) -> Int = { it.m + 1 }
+fun toMeters(): (Int) -> Meters = { Meters(it) }
+fun maybeMeters(): (Meters?) -> Int = { it?.m ?: 0 }
+fun unitArg(): (Unit) -> String = { it.toString() }

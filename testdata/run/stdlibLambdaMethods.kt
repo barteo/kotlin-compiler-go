@@ -10,6 +10,9 @@ class Host(val k: Long) {
     fun nul(): (String?) -> Int? = { it?.length }
     fun <T> gen(t: T): (T) -> T = { t }
     fun vc(): (W) -> Int = { it.x }
+    fun toVc(): (Int) -> W = { W(it + 1) }
+    fun maybeVc(): (W?) -> Int = { it?.x ?: -1 }
+    fun unitArg(): (Unit) -> String = { "unit $it" }
     fun str(): (String, String) -> Int = { a, b -> a.compareTo(b) }
 }
 object Obj { val y = 2; fun g(): () -> Int = { y } }
@@ -26,4 +29,7 @@ fun main() {
     val anyF: (Any?) -> Any? = { it }
     println(anyF(null))
     try { (h.unit() as (Any?) -> Unit)(null) } catch (e: NullPointerException) { println("npe " + e.message) }
+    println(h.toVc()(8)); println(h.maybeVc()(null)); println(h.maybeVc()(W(9))); println(h.unitArg()(Unit))
+    try { (h.unitArg() as (Any?) -> String)(null) } catch (e: NullPointerException) { println("npe " + e.message) }
+    try { (h.vc() as (Any?) -> Int)("no") } catch (e: ClassCastException) { println("cce") }
 }

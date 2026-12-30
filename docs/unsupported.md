@@ -715,14 +715,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Classes and members**
 
-- The methods of lambdas whose parameters or results are value classes,
-  reified type parameters, `Unit`, `Nothing` or `null`, and of suspend
-  and composable lambdas, take and return erased types (`Object`), where
-  `kotlinc`'s take the lambda's own types and let `LambdaMetafactory`
-  box. A value class's lambda takes its `this` boxed. A local function
-  in an `init` block, and a lambda in a property's initializer, take the
-  values of the `val` constructor parameters they use, where `kotlinc`'s
-  read their fields.
+- Lambdas whose parameters or results are `Nothing`, `null` or value
+  classes over reference types, and conversions to fun interfaces that
+  take or return value classes, are `invokedynamic` lambdas whose methods
+  take and return `Object`, where `kotlinc` compiles them to classes.
+  Composable lambdas' methods are erased too. A value class's lambda
+  takes its `this` boxed. A local function in an `init` block, and a
+  lambda in a property's initializer, take the values of the `val`
+  constructor parameters they use, where `kotlinc`'s read their fields.
 - With `-Xsam-conversions=class`, the class of a lambda converted to a
   generic interface (`Supplier<Int>`) declares no type parameter, where
   `kotlinc`'s declares an unused `<T>` in its generic signature. The
@@ -780,8 +780,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   caller to the lambda or from the lambda to the result is unboxed
   (`let`, `run`); the boxing that stays is `valueOf`, where `kotlinc`'s
   is `Boxing.boxInt` and the others. Their arguments always go through
-  locals, with a cast after each reference load, and their `$default`
-  bodies' masks are tested at run time rather than folded.
+  locals, and the body's own reference locals are `Object`, with a cast
+  after each load.
 - The program's own inline functions, copied from their AST, leave out
   the boxing of a primitive of a generic type as `kotlinc`'s inliner
   does (`inline fun <T, R> f(x: T, g: (T) -> R) = g(x)` called with an
@@ -857,14 +857,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `<T : Int, U : T>`, is the box in descriptors, as `T?` is. `kotlinc`
   uses the primitive (`int`), which holds no null: its code fails
   verification where one is passed.
-- The annotations of a local function's type parameters aren't type
-  annotations of its method, as `kotlinc` writes them. With
-  `-Xemit-jvm-type-annotations`, only the types written in source get
-  type annotations: `kotlinc` also carries a Java method's `TYPE_USE`
+- With `-Xemit-jvm-type-annotations`, only the types written in source
+  get type annotations: `kotlinc` also carries a Java method's `TYPE_USE`
   annotations of its result into an inferred type, and annotates the
-  types of lambdas' methods. Those of suspend and composable functions,
-  extension properties' accessors and enum and value classes'
-  constructors aren't written either.
+  types of lambdas' methods and of composable functions.
 
 **Compiler plugins**
 

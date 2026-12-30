@@ -98,6 +98,9 @@ type Body struct {
 	nullOut    [][]uint64
 	maskedMu   sync.Mutex
 	nullMasked map[string][][]uint64
+	// folds are the body folded under the masks of omitted arguments, by
+	// the masks (see Folded).
+	folds map[string]*Fold
 	// Webs are the values that only carry a boxed primitive, which a copy
 	// may keep as the primitive (see Web).
 	Webs []*Web
@@ -1224,16 +1227,24 @@ func (b *Body) markers() error {
 // A check is a load of the parameter, a string constant (its name) and a
 // call of Intrinsics.checkNotNullParameter.
 func (b *Body) nullChecks() {
-	params := map[int]bool{}
+	// A parameter qualifies if the body stores it only before its check:
+	// a name$default body's default value, which is Kotlin code's too.
+	lastStore := map[int]int{}
 	for _, p := range b.Params {
 		if p.Desc[0] == 'L' || p.Desc[0] == '[' {
-			params[p.Slot] = !b.stores(p.Slot)
+			lastStore[p.Slot] = -1
+		}
+	}
+	for i, in := range b.Insns {
+		if _, ok := lastStore[in.Local]; ok && (cf.ISTORE <= in.Op && in.Op <= cf.ASTORE || in.Op == cf.IINC) {
+			lastStore[in.Local] = i
 		}
 	}
 	for i := 2; i < len(b.Insns); i++ {
 		in, name, load := &b.Insns[i], &b.Insns[i-1], &b.Insns[i-2]
+		last, param := lastStore[load.Local]
 		if in.Op == cf.INVOKESTATIC && in.Owner == "kotlin/jvm/internal/Intrinsics" && in.Name == "checkNotNullParameter" &&
-			name.Op == cf.LDC && name.Const == cf.ConstString && load.Op == cf.ALOAD && params[load.Local] &&
+			name.Op == cf.LDC && name.Const == cf.ConstString && load.Op == cf.ALOAD && param && last < i-2 &&
 			b.Frames[name.Off] == nil && b.Frames[in.Off] == nil {
 			b.Drop[i], b.Drop[i-1], b.Drop[i-2] = true, true, true
 		}

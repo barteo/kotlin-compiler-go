@@ -619,11 +619,11 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 		}
 		ps, is := "", ""
 		for i, t := range in {
-			ps += desc(t)
+			ps += paramDesc(t)
 			if erased[i].IsPrimitive() {
 				is += desc(t) // the interface's method's primitive, as kotlinc's
 			} else {
-				is += desc(boxedJVM(t))
+				is += paramDesc(boxedJVM(t))
 			}
 		}
 		sig, inst = "("+ps+")"+ret, "("+is+")"+ret
@@ -656,7 +656,7 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 	syms := x.ParamSyms()
 	slots := make([]int, len(in))
 	for i := range in {
-		slots[i] = lg.code.AllocLocal(desc(in[i]))
+		slots[i] = lg.code.AllocLocal(paramDesc(in[i]))
 	}
 	for i, p := range syms {
 		// A value class whose underlying type is Any has its descriptor,
@@ -669,7 +669,7 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 		if desc(in[i]) == desc(p.Type) && !boxed || unit {
 			g.setSlot(p, slots[i])
 			lg.named(p)
-			if typed && x.SAM == nil && !unit {
+			if typed && x.SAM == nil && (!unit || in[i].K == types.Unit) {
 				lg.checkParam(slots[i], p.Type, paramName(p.Name)) // as kotlinc checks its typed parameters
 			}
 			continue
@@ -728,11 +728,28 @@ func indyTypes(x *syntax.Lambda, erased []types.Type, unit bool) (in []types.Typ
 		}
 		return types.IsValue(types.HeldAs(t)) || reifiedIn(t)
 	}
+	// A function type's lambda takes and returns a value class over a
+	// primitive as its box, as kotlinc's, which LambdaMetafactory doesn't
+	// unbox; and takes Unit as kotlin.Unit.
+	own := func(t types.Type) (types.Type, bool) {
+		switch {
+		case x.SAM != nil:
+		case t.K == types.Unit && !t.N:
+			return t, true
+		case boxedValue(t):
+			return t.Nullable(), true
+		}
+		return t, !special(t)
+	}
 	for i, p := range syms {
-		if p == nil || special(p.Type) || erased[i].IsPrimitive() && desc(erased[i]) != desc(p.Type) {
+		if p == nil || erased[i].IsPrimitive() && desc(erased[i]) != desc(p.Type) {
 			return nil, out, false
 		}
-		in = append(in, p.Type)
+		t, ok := own(p.Type)
+		if !ok {
+			return nil, out, false
+		}
+		in = append(in, t)
 	}
 	out = x.Ret
 	if x.SAM != nil {
@@ -744,10 +761,23 @@ func indyTypes(x *syntax.Lambda, erased []types.Type, unit bool) (in []types.Typ
 	if out.K == types.Unit && !out.N {
 		return in, out, true
 	}
-	if special(out) {
+	out, ok = own(out)
+	if !ok {
 		return nil, out, false
 	}
 	return in, out, true
+}
+
+// boxedValue reports whether t is a value class over a primitive, which a
+// lambda's method takes and returns as the class's box, as kotlinc's: one
+// over a reference, which kotlinc's lambda takes as the reference, makes
+// it compile the lambda as a class instead.
+func boxedValue(t types.Type) bool {
+	if t.C == nil || !t.C.Value || t.C.Underlying == nil || len(t.C.TypeParams) > 0 {
+		return false
+	}
+	u := t.C.Underlying.Type
+	return u.IsPrimitive() && !u.N && types.IsValue(types.HeldAs(t))
 }
 
 // hidesAny reports whether a type of ts names a class that the file's
