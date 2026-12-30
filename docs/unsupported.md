@@ -715,14 +715,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Classes and members**
 
-- The methods of lambdas whose parameters or results are value classes,
-  reified type parameters, `Unit`, `Nothing` or `null`, and of suspend
-  and composable lambdas, take and return erased types (`Object`), where
-  `kotlinc`'s take the lambda's own types and let `LambdaMetafactory`
-  box. A value class's lambda takes its `this` boxed. A local function
-  in an `init` block, and a lambda in a property's initializer, take the
-  values of the `val` constructor parameters they use, where `kotlinc`'s
-  read their fields.
+- Lambdas whose parameters or results are `Nothing`, `null` or value
+  classes over reference types, and conversions to fun interfaces that
+  take or return value classes, are `invokedynamic` lambdas whose methods
+  take and return `Object`, where `kotlinc` compiles them to classes.
+  Composable lambdas' methods are erased too. A value class's lambda
+  takes its `this` boxed. A local function in an `init` block, and a
+  lambda in a property's initializer, take the values of the `val`
+  constructor parameters they use, where `kotlinc`'s read their fields.
 - With `-Xsam-conversions=class`, the class of a lambda converted to a
   generic interface (`Supplier<Int>`) declares no type parameter, where
   `kotlinc`'s declares an unused `<T>` in its generic signature. The

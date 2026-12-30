@@ -12,3 +12,9 @@ g
 123.0ctrue
 null
 npe Parameter specified as non-null is null: method Host.unit$lambda$0, parameter it
+W(x=9)
+-1
+9
+unit kotlin.Unit
+npe Parameter specified as non-null is null: method Host.unitArg$lambda$0, parameter it
+cce
