@@ -3453,6 +3453,41 @@ func TestCompose(t *testing.T) {
 		}
 	})
 
+	// kotlinx.serialization's properties of composable function types,
+	// written polymorphically as the interfaces the Compose plugin gives
+	// them, Function2 of a @Composable () -> Unit, or by the serializers
+	// they name, as kotlinc writes them.
+	t.Run("serialization", func(t *testing.T) {
+		serial := serializationJars()
+		if serial == nil {
+			t.Skip("kotlinx.serialization 1.9.0 not found in Gradle's cache: set KC_SERIALIZATION_CP to its core and JSON jars")
+		}
+		file := filepath.Join(t.TempDir(), "serial.kt")
+		os.WriteFile(file, []byte(composeSerialization), 0o644)
+		refOut, kcOut := t.TempDir(), t.TempDir()
+		args := kotlincArgs(path(append(slices.Clone(runtimeJars), serial...)...), refOut, file)
+		args = slices.Insert(args, 0, "-Xplugin="+filepath.Join(filepath.Dir(lib), "kotlinx-serialization-compiler-plugin.jar"))
+		if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
+			t.Fatalf("kotlinc: %v\n%s", err, out)
+		}
+		opts := Options{OutDir: kcOut, Jobs: 1, ClassPath: append(slices.Clone(cp), serial...), Compose: true, Serialization: true}
+		if err := Compile([]string{file}, opts); err != nil {
+			t.Fatalf("compile: %v", err)
+		}
+		run := func(out string) string {
+			cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", path(append([]string{out, rt, lib}, serial...)...), "SerialKt")
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			if err := cmd.Run(); err != nil {
+				t.Fatalf("java SerialKt: %v\n%s", err, stderr.String())
+			}
+			return stdout.String()
+		}
+		if want, got := run(refOut), run(kcOut); got != want {
+			t.Errorf("output mismatch\n%s", diff(want, got))
+		}
+	})
+
 	// What kc doesn't compile as the plugin does is left to kotlinc.
 	for name, src := range map[string]string{
 		"wide lambda":      "val f: @Composable (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> }",
@@ -3568,6 +3603,48 @@ const composableB = "@androidx.compose.runtime.Composable fun B(n: Int) {}\n"
 // samP declares a fun interface whose method is composable, P, for
 // TestCompose's errors.
 const samP = "fun interface P { @androidx.compose.runtime.Composable fun p(x: Int): String }\n"
+
+// composeSerialization is TestCompose's program of serializable classes
+// with properties of composable function types.
+const composeSerialization = `import androidx.compose.runtime.Composable
+import kotlinx.serialization.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.descriptors.*
+import kotlinx.serialization.encoding.*
+
+object ContentSerializer : KSerializer<@Composable () -> Unit> {
+    override val descriptor = PrimitiveSerialDescriptor("Content", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: @Composable () -> Unit) = encoder.encodeString("content")
+    override fun deserialize(decoder: Decoder): @Composable () -> Unit { decoder.decodeString(); return {} }
+}
+
+@Serializable
+class A(val f: @Composable () -> Unit, val g: (@Composable (Int) -> String)? = null)
+
+@Serializable
+class B(
+    val name: String,
+    @Serializable(with = ContentSerializer::class) val content: @Composable () -> Unit,
+    @Contextual val other: (@Composable (Int, Long) -> Unit)? = null,
+    @Transient val t: @Composable () -> Unit = {},
+)
+
+fun describe(d: SerialDescriptor) {
+    for (i in 0 until d.elementsCount) {
+        val e = d.getElementDescriptor(i)
+        println(d.getElementName(i) + ": " + e.serialName + " " + e.isNullable)
+    }
+}
+
+fun main() {
+    describe(A.serializer().descriptor)
+    describe(B.serializer().descriptor)
+    val s = Json.encodeToString(B.serializer(), B("x", {}))
+    println(s)
+    val b = Json.decodeFromString(B.serializer(), s)
+    println(b.name + " " + (b.other == null))
+}
+`
 
 // composeShape returns the members of a class in dir as javap shows them,
 // that TestCompose compares with kotlinc's: the methods' and fields' names
