@@ -722,6 +722,18 @@ func (g *gen) signLocal(mr cf.MemberRef, lf *syntax.LocalFun, desc string) {
 	if s := g.funSig(f, fd, desc, types.InvalidType, f.Params, nil, outer, frame); s != "" {
 		mr.SetSignature(s)
 	}
+	// Its own type parameters follow those of the declarations around it.
+	typeParamAnnotations(mr.AnnotateType, fd.TypeParams, cf.TargetTypeParam, len(outer))
+	if g.shared.opts.EmitTypeAnnotations && !f.Composable {
+		lead := len(f.Contexts)
+		if f.Ext {
+			lead++
+		}
+		gap := len(frame)
+		mr.AnnotateTypes(func(sig string, add func(cf.TypeAnnotation, bool)) {
+			funTypeAnnotationsGap(add, fd, sig, 0, lead, gap)
+		})
+	}
 }
 
 // frameParts returns the parts of what frameDesc describes: the

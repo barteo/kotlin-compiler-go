@@ -857,14 +857,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `<T : Int, U : T>`, is the box in descriptors, as `T?` is. `kotlinc`
   uses the primitive (`int`), which holds no null: its code fails
   verification where one is passed.
-- The annotations of a local function's type parameters aren't type
-  annotations of its method, as `kotlinc` writes them. With
-  `-Xemit-jvm-type-annotations`, only the types written in source get
-  type annotations: `kotlinc` also carries a Java method's `TYPE_USE`
+- With `-Xemit-jvm-type-annotations`, only the types written in source
+  get type annotations: `kotlinc` also carries a Java method's `TYPE_USE`
   annotations of its result into an inferred type, and annotates the
-  types of lambdas' methods. Those of suspend and composable functions,
-  extension properties' accessors and enum and value classes'
-  constructors aren't written either.
+  types of lambdas' methods and of composable functions.
 
 **Compiler plugins**
 
