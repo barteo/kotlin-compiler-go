@@ -124,9 +124,6 @@ own tests.
     type `kc` couldn't resolve is involved, nor `UNCHECKED_CAST` of a
     value of a generic type smart cast to a primitive or a `String`,
     `x as Comparable<Any>` of an `x: Comparable<Int>` that is an `Int`.
-  - `EQUALITY_NOT_APPLICABLE_WARNING` not of a nullable enum's value
-    compared with one smart cast to a nullable final class,
-    `if (b is String?) a == b` for an `a: E?`.
   - `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` of a typealias's
     constructor call that infers the typealias's type arguments, of a
     class in its type's type arguments, and of a call's inferred type
