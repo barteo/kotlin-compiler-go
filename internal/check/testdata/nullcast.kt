@@ -22,7 +22,7 @@ fun casts(f: (Int) -> Number, a: Any) {
     val i = 1 as Long // NUMERIC_CAST_NEVER_SUCCEEDS_BUT_CAN_BE_REPLACED_WITH_TO_CALL
     val g = f as (Any) -> Int // UNCHECKED_CAST
     val h = a as () -> Unit // UNCHECKED_CAST
-    val k = { x: Int -> x } as (Int) -> Int
+    val k = { x: Int -> x } as (Int) -> Int // USELESS_CAST
 }
 
 fun nothing() {

@@ -428,30 +428,6 @@ func lambdaLike(x syntax.Expr) bool {
 	return ok
 }
 
-// plainLambda reports whether x is a lambda whose type kc infers as
-// kotlinc does, by its parameters and its last expression: not a
-// reference, an anonymous function, a suspend lambda or one that
-// returns from itself.
-func plainLambda(x syntax.Expr) bool {
-	l, ok := x.(*syntax.Lambda)
-	if !ok || l.Ref != nil || l.Anon || l.SuspendMod || l.Suspend || l.SAM != nil || l.Body == nil {
-		return false
-	}
-	plain := true
-	walkNode(l.Body, func(n any) bool {
-		switch n := n.(type) {
-		case *syntax.Jump:
-			if n.Kind == syntax.RETURN {
-				plain = false
-			}
-		case *syntax.Lambda:
-			return n == l
-		}
-		return plain
-	})
-	return plain
-}
-
 // definitelyNonNull reports whether a value of type t is certainly not
 // null: t isn't nullable, a platform type, a type parameter with a
 // nullable bound, an inference variable, Nothing or a type kc didn't
@@ -642,10 +618,6 @@ func (c *Checker) castWarnings(x *syntax.As) {
 		return
 	}
 	switch e := x.X.(type) {
-	case *syntax.Lambda:
-		// A cast that gives a lambda or a reference its type changes
-		// what it is.
-		return
 	case *syntax.NullLit:
 		// null as T? gives null its type, except null as Nothing?.
 		if x.Target.K == types.Null {
@@ -833,7 +805,11 @@ func (c *Checker) uncheckedCast(x *syntax.As) {
 			// V), that isn't a subtype of it: not of an intersection or a
 			// smart-cast value, which kc's types may not tell as kotlinc's.
 			// as? T is a cast to T?.
-			if f, ok := c.typeFacts[x]; t.IsIntersection() || !ok || len(f.casts) > 0 || !certainCastType(t) || x.Safe && c.subtype(t, target.Nullable()) {
+			f, ok := c.typeFacts[x]
+			if !ok || !f.certain() || !certainCastType(t) || x.Safe && c.subtype(t, target.Nullable()) {
+				return
+			}
+			if slices.ContainsFunc(f.all(), func(t types.Type) bool { return c.subtype(t, target) || x.Safe && c.subtype(t, target.Nullable()) }) {
 				return
 			}
 		}
@@ -842,8 +818,16 @@ func (c *Checker) uncheckedCast(x *syntax.As) {
 			return
 		case types.Null:
 			// null as T of a T that can't be null never succeeds.
-			if _, ok := x.X.(*syntax.NullLit); !ok || !target.N && !p.NullableBound() {
+			if !target.N && !p.NullableBound() {
 				return
+			}
+			if _, ok := x.X.(*syntax.NullLit); !ok {
+				// A value smart cast to null is judged by its declared
+				// type, as K2 does: x as T of an x: Any? that is null.
+				f, ok := c.typeFacts[x]
+				if !ok || !certainCastType(f.orig) || c.subtype(f.orig, target) || x.Safe && c.subtype(f.orig, target.Nullable()) {
+					return
+				}
 			}
 		}
 	case target.K == types.Class && target.A != nil:
@@ -852,7 +836,7 @@ func (c *Checker) uncheckedCast(x *syntax.As) {
 		}
 		switch {
 		case t.K == types.Any && !ownParams(target):
-		case target.IsFunc() && t.IsFunc() && t.C == target.C && !t.N && (!lambdaLike(unchecked(x.X)) || plainLambda(unchecked(x.X))):
+		case target.IsFunc() && t.IsFunc() && t.C == target.C && !t.N:
 			// (Int) -> Number as (Any) -> Int: the JVM checks only
 			// that it's a Function1.
 		case t.K == types.Class && t.C != nil && starArgsOnly(t) && target.C.IsSubclassOf(t.C):
@@ -878,14 +862,35 @@ func (c *Checker) uncheckedCast(x *syntax.As) {
 // t, a primitive or String, nullable or not, to class type target, which
 // has type arguments, is unchecked: t's supertype of target's class, as
 // Comparable<Int> of Int, isn't a subtype of target, Comparable<Any>.
-// Not of a smart-cast value, whose smart casts may tell more.
+// Of a smart-cast value, the other types known of it must tell nothing of
+// target's type arguments, as Any or a star-projected Comparable<*>, nor
+// be a subtype of target; of one smart cast from a platform type, that
+// type is judged by its lower bound.
 func (c *Checker) builtinCastErased(x *syntax.As, t, target types.Type) bool {
 	t = t.NonNull()
 	if !t.IsPrimitive() && t.K != types.String {
 		return false
 	}
 	f, ok := c.typeFacts[x]
-	if !ok || len(f.casts) > 0 || !f.certain() && !platformFacts(f) || !certainCastType(target) {
+	if !ok || !certainCastType(target) {
+		return false
+	}
+	if len(f.casts) > 0 {
+		for _, k := range f.all() {
+			if k.P {
+				k = platformLower(k)
+			}
+			k = k.NonNull()
+			switch {
+			case !certainCastType(k) || c.subtype(k, target.NonNull()):
+				return false
+			case k.K == types.Any || k == t || c.sameType(k, t):
+			case k.K == types.Class && k.C != nil && (k.A == nil || starArgsOnly(k)):
+			default:
+				return false
+			}
+		}
+	} else if !f.certain() && !platformFacts(f) {
 		return false
 	}
 	sup, ok := c.asSuper(t, target.C)
@@ -906,12 +911,6 @@ func (c *Checker) builtinCastErased(x *syntax.As, t, target types.Type) bool {
 func (c *Checker) castErased(x *syntax.As, t, target types.Type) bool {
 	f, ok := c.typeFacts[x]
 	if !ok || !f.certain() && !platformFacts(f) || !certainCastType(target) {
-		return false
-	}
-	if lambdaLike(unchecked(x.X)) && (target.C.Interface || target.IsFunc()) {
-		// A lambda or a reference is of a function type, which tells
-		// nothing of a class's type arguments, but kc's may not be
-		// kotlinc's to compare with an interface's.
 		return false
 	}
 	if c.castImpossible(f.orig, []types.Type{f.orig}, target, x.Safe) {

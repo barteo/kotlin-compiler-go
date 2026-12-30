@@ -123,16 +123,11 @@ own tests.
     also of a lambda's parameter that a Java SAM type's annotated type
     argument types, and of a value of a type parameter captured with
     such a bound.
-  - Type checks and casts, such as `USELESS_IS_CHECK`, `USELESS_CAST`
-    and `CAST_NEVER_SUCCEEDS`, not where a type `kc` couldn't resolve
-    is involved, nor `USELESS_CAST` of a lambda cast to a function type
-    with a receiver, `{ s: String -> s.length } as String.() -> Int`.
-  - `UNCHECKED_CAST` not of a smart-cast value of a type parameter's
-    type cast to another type parameter, nor of a value smart cast to a
-    primitive or a `String` or from a platform type, nor of a lambda or
-    a callable reference cast to a generic interface, nor of a callable
-    reference, an anonymous function or a lambda that returns from
-    itself cast to a function type.
+  - Type checks and casts, such as `USELESS_IS_CHECK`, `USELESS_CAST`,
+    `CAST_NEVER_SUCCEEDS` and `UNCHECKED_CAST`, not where a type `kc`
+    couldn't resolve is involved, nor `UNCHECKED_CAST` of a value of a
+    generic type smart cast to a primitive or a `String`, `x as
+    Comparable<Any>` of an `x: Comparable<Int>` that is an `Int`.
   - `EQUALITY_NOT_APPLICABLE_WARNING` not of a nullable enum's value
     compared with one smart cast to a nullable final class,
     `if (b is String?) a == b` for an `a: E?`.

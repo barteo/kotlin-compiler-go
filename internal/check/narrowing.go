@@ -493,12 +493,19 @@ func (c *Checker) identNarrows(x *syntax.Binary) []narrow {
 				ot = ot.NonNull()
 			}
 		} else if types.MayBeNull(ot) {
-			// As K2, unless both sides are nullable: a value that isn't
-			// null equal to a T? is a T, y of x == y for an x: T?.
-			if types.MayBeNull(side[0].Type()) || types.MayBeNull(k.t) || ot.IsParam() {
+			// As K2, unless both sides are marked nullable (or platform
+			// types): a value that isn't null equal to a T? is a T, y of
+			// x == y for an x: T?, and one that may be null is a T?, x of
+			// x === y for an x of a type parameter's type and a y: U?. A
+			// type parameter's type that isn't marked nullable makes the
+			// other side one, U for x: T? of x === y and a y: U.
+			st := side[0].Type()
+			if ot.N && (st.N || st.P || k.t.N || k.t.P) {
 				continue
 			}
-			ot = ot.NonNull()
+			if !types.MayBeNull(st) || !types.MayBeNull(k.t) {
+				ot = ot.NonNull()
+			}
 		}
 		if ot.P && types.MayBeNull(k.t) && !k.t.P && !ot.IsParam() {
 			// A nullable value equal to one of a platform type is of

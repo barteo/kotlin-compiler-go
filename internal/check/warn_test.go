@@ -632,6 +632,14 @@ func TestWarningsCasts(t *testing.T) {
 	checkReference(t, "testdata/casts.kt", Options{Warnings: true})
 }
 
+// TestWarningsUncheckedCasts checks the warnings of casts of smart-cast
+// values, of values smart cast to null, and of lambdas, anonymous
+// functions and callable references against those kotlinc reports of
+// testdata/uncheckedcasts.kt.
+func TestWarningsUncheckedCasts(t *testing.T) {
+	checkReference(t, "testdata/uncheckedcasts.kt", Options{Warnings: true})
+}
+
 // TestWarningsContractConds checks the null comparisons and type checks
 // of contracts' conditions against those kotlinc reports of
 // testdata/contractconds.kt.
