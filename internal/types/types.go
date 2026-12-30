@@ -362,6 +362,10 @@ type VarSym struct {
 	// because its annotation and that of a method it overrides differ: it
 	// inherits no nullability from them.
 	Merged bool
+	// WarnMerged is set on a Java method's parameter whose WarnNull its
+	// annotations gave, but that of a method it overrides differs from:
+	// it has none, and inherits none from them.
+	WarnMerged bool
 	// Part is set on a Global of a multi-file class's part that isn't
 	// private: the part, whose field and accessors the facade's call.
 	Part string
@@ -850,9 +854,13 @@ type FunSym struct {
 	// MergedRet is set on a Java method whose result is a platform type
 	// because it is annotated nullable where a method it overrides
 	// returns a non-null one: it inherits no nullability from them.
-	MergedRet   bool
-	Unsupported bool // kc can't call it: see Why
-	Hidden      bool // @Deprecated(level = HIDDEN): compiled, but not a candidate for calls
+	MergedRet bool
+	// WarnMergedRet is set on a Java method whose WarnRet its annotations
+	// gave, but that of a method it overrides differs from: it has none,
+	// and inherits none from them.
+	WarnMergedRet bool
+	Unsupported   bool // kc can't call it: see Why
+	Hidden        bool // @Deprecated(level = HIDDEN): compiled, but not a candidate for calls
 	// Synthesized is set on a class path Kotlin class's member that
 	// kotlinc generated, as a data class's equals.
 	Synthesized bool

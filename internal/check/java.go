@@ -3663,6 +3663,12 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 		// null-marked code's default; the JDK's predefined nullability and
 		// the Kotlin members' are kotlinEnhancedOverrides'.
 		var retNotNull, retNullable, retReadOnly, retWarnReadOnly bool
+		// The nullability for warnings of a result or a parameter that
+		// has none of its own, from those it overrides, as K2 enhances
+		// their types for warnings as it does the others.
+		inheritWarnRet := inheritRet && f.WarnRet == types.WarnNone && !f.WarnMergedRet
+		retWarn := map[types.WarnNull]bool{}
+		var paramWarns []map[types.WarnNull]bool
 		f.Owner.Supertypes(func(s *types.ClassSym) bool {
 			if s == f.Owner || !isJavaClass(s) {
 				return true
@@ -3678,6 +3684,20 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 				if r := g.Ret; inheritRet && !r.P && r.K != types.Invalid && !g.MarkedRet && !jdkPackage(s.Name) {
 					retNotNull = retNotNull || !types.MayBeNull(r)
 					retNullable = retNullable || r.N
+				}
+				if inheritWarnRet && g.WarnRet != types.WarnNone && g.Ret.P && !jdkPackage(s.Name) {
+					retWarn[g.WarnRet] = true
+				}
+				for j, p := range f.Params {
+					if w := g.Params[j].WarnNull; p.Type.P && !p.Merged && p.WarnNull == types.WarnNone && !p.WarnMerged && w != types.WarnNone && !jdkPackage(s.Name) {
+						if paramWarns == nil {
+							paramWarns = make([]map[types.WarnNull]bool, len(f.Params))
+						}
+						if paramWarns[j] == nil {
+							paramWarns[j] = map[types.WarnNull]bool{}
+						}
+						paramWarns[j][w] = true
+					}
 				}
 				for j, p := range f.Params {
 					if q := g.Params[j].Type; p.Type.P && !p.Merged && !q.P && !types.MayBeNull(q) && q.K != types.Invalid {
@@ -3713,6 +3733,37 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			default:
 				fo.Ret = nullableJava(f.Ret)
 			}
+		}
+		if !retNotNull && !retNullable && len(retWarn) > 0 {
+			if fo == nil {
+				cp := *f
+				fo = &cp
+			}
+			// Not null if one of them says so, as for the result's type.
+			if retWarn[types.WarnNotNull] {
+				fo.WarnRet = types.WarnNotNull
+			} else {
+				fo.WarnRet = types.WarnNullable
+			}
+		}
+		for j, ws := range paramWarns {
+			if len(ws) != 1 || fo != nil && fo.Params[j] != f.Params[j] {
+				// None, or they disagree, or the parameter's type takes
+				// the nullability of one of them.
+				continue
+			}
+			if fo == nil {
+				cp := *f
+				fo = &cp
+			}
+			if len(fo.Params) > 0 && &fo.Params[0] == &f.Params[0] {
+				fo.Params = slices.Clone(f.Params)
+			}
+			v := *f.Params[j]
+			for w := range ws {
+				v.WarnNull = w
+			}
+			fo.Params[j] = &v
 		}
 		if retReadOnly || retWarnReadOnly {
 			if fo == nil {

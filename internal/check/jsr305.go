@@ -783,9 +783,9 @@ func (t *classTable) agreeWithOverridden(f *types.FunSym, m classfile.Member, in
 				continue
 			}
 			if jdkPackage(name) {
-				f.WarnRet = types.WarnNone
+				f.WarnRet, f.WarnMergedRet = types.WarnNone, f.WarnRet != types.WarnNone
 				for _, p := range f.Params {
-					p.WarnNull = types.WarnNone
+					p.WarnNull, p.WarnMerged = types.WarnNone, p.WarnNull != types.WarnNone
 				}
 				return
 			}
@@ -797,7 +797,7 @@ func (t *classTable) agreeWithOverridden(f *types.FunSym, m classfile.Member, in
 				own = append([]jsr305Scope{d}, scopes...)
 			}
 			if as := retWarnAnnotations(m2, f.Ret); f.WarnRet != types.WarnNone && t.saysNullability(as, own) && t.warnNull(as, own, "METHOD", f.Ret.IsParam()) != f.WarnRet {
-				f.WarnRet = types.WarnNone
+				f.WarnRet, f.WarnMergedRet = types.WarnNone, true
 			}
 			off := n - len(m2.ParamAnnotations)
 			for j, p := range f.Params {
@@ -805,7 +805,7 @@ func (t *classTable) agreeWithOverridden(f *types.FunSym, m classfile.Member, in
 					continue
 				}
 				if as := paramWarnAnnotations(m2, j, off, p.Type); t.saysNullability(as, own) && t.warnNull(as, own, "PARAMETER", p.Type.IsParam()) != p.WarnNull {
-					p.WarnNull = types.WarnNone
+					p.WarnNull, p.WarnMerged = types.WarnNone, true
 				}
 			}
 		}
