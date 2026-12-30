@@ -78,7 +78,10 @@ type gen struct {
 	// copyMaskInts the number of ints it takes them in.
 	copyMasks    argMask
 	copyMaskInts int
-	inl          []*inlineLambda // the inlined lambdas being generated, innermost last
+	// copyFolded is set if the copy folds the masks' tests, which then
+	// aren't on the stack, nor the marker (see foldsMasks).
+	copyFolded bool
+	inl        []*inlineLambda // the inlined lambdas being generated, innermost last
 	// nonNull holds the parameters and locals whose values are never
 	// null, of which a safe call doesn't check for null: see knownNonNull.
 	nonNull map[*types.VarSym]bool

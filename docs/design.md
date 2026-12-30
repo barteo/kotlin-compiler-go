@@ -496,8 +496,18 @@ that reads the captures from the fields, as a lambda class's methods do.
 Copying a body (`codegen/inline.go`):
 
 - **Locals.** Each slot gets a new local per kind of value, since bodies
-  reuse slots. Reference locals are `Object`, cast after each load,
-  keeping the assembler's one-type-per-local rule.
+  reuse slots. A reference parameter's local is of its own type, cast
+  after a store of an `Object`. The body's other reference locals are
+  `Object`, cast after each load, keeping the assembler's
+  one-type-per-local rule.
+- **Defaults.** A call that omits arguments copies the `name$default`
+  body with its masks known (`inline.Body.Folded`): each mask test the
+  call's masks decide becomes a `goto` or nothing, the code it skips
+  isn't copied, and, if no reached code loads them, the masks, the
+  marker and the omitted arguments' placeholders aren't passed, nor
+  stored in locals (`classfile.Code.RemovePlaceholder`). As with
+  `kotlinc`, a parameter's `checkNotNullParameter` that follows every
+  store to the parameter goes.
 - **Frames.** Each of the body's frames becomes a label with that frame,
   the caller's values below the body's on the stack.
 - **Handlers** are copied with mapped ranges.

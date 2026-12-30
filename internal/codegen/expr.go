@@ -1890,11 +1890,13 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 		case len(args) == 0:
 			// Omitted, or a vararg parameter with a default value that
 			// gets no arguments.
+			pos := g.code.Pos()
 			if boxes {
 				g.omit(p)
 			} else {
 				g.zero(jvm[j])
 			}
+			g.code.MarkPlaceholder(pos)   // a copy may not need it: see inlineWith
 			mask.set(len(f.Contexts) + j) // as kotlinc's, the contexts count
 		default:
 			if slot, ok := stored[arg]; ok {

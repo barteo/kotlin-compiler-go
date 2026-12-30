@@ -286,3 +286,216 @@ func (b *Body) nullsWith(masks map[int]int32) [][]uint64 {
 func (b *Body) targeted(i int) bool {
 	return b.Frames[b.Insns[i].Off] != nil
 }
+
+// Fold is a name$default body under the constant masks of a call's
+// omitted arguments, as kotlinc's inliner folds it: the tests of their
+// bits branch one way only, and the code that the call's arguments don't
+// reach, the default values of the passed parameters, is left out.
+type Fold struct {
+	// Tests are the folded tests, by index, and whether each jumps; their
+	// iload, constant and iand are in Skip. Elided are the tests that jump
+	// only past code that is never reached, which need no goto.
+	Tests  map[int]bool
+	Elided map[int]bool
+	Skip   []bool
+	// Reached marks the instructions that some path reaches, and Targeted
+	// those that a branch, a switch or a handler reaches, which need a
+	// frame; the others are reached only from the instruction before.
+	Reached, Targeted []bool
+	// assigned are the locals that every path to each instruction stores,
+	// before it runs.
+	assigned [][]uint64
+	masks    map[int]int32
+}
+
+// Folded returns the body folded under masks, the constant masks of the
+// call's omitted arguments by the slots of the parameters that take them,
+// or nil if no test of their bits folds.
+func (b *Body) Folded(masks map[int]int32) *Fold {
+	if len(masks) == 0 {
+		return nil
+	}
+	key := fmt.Sprint(masks)
+	b.maskedMu.Lock()
+	defer b.maskedMu.Unlock()
+	if f, ok := b.folds[key]; ok {
+		return f
+	}
+	f := b.fold(masks)
+	if b.folds == nil {
+		b.folds = map[string]*Fold{}
+	}
+	b.folds[key] = f
+	return f
+}
+
+func (b *Body) fold(masks map[int]int32) *Fold {
+	n := len(b.Insns)
+	succ, handlers := b.edges()
+	f := &Fold{Tests: map[int]bool{}, Elided: map[int]bool{}, Skip: make([]bool, n),
+		Reached: make([]bool, n), Targeted: make([]bool, n), masks: masks}
+	for i := range succ {
+		jumps, ok := b.maskTest(i, masks, succ, handlers)
+		if !ok {
+			continue
+		}
+		t, found := b.Index[b.Insns[i].Target]
+		if !found {
+			continue
+		}
+		f.Tests[i] = jumps
+		f.Skip[i-3], f.Skip[i-2], f.Skip[i-1] = true, true, true
+		if jumps {
+			succ[i] = []int{t}
+		} else if i+1 < n {
+			succ[i] = []int{i + 1}
+		} else {
+			succ[i] = nil
+		}
+	}
+	if len(f.Tests) == 0 {
+		return nil
+	}
+	if n == 0 {
+		return f
+	}
+	work := []int{0}
+	f.Reached[0] = true
+	for len(work) > 0 {
+		i := work[len(work)-1]
+		work = work[:len(work)-1]
+		for _, s := range slices.Concat(succ[i], handlers[i]) {
+			if !f.Reached[s] {
+				f.Reached[s] = true
+				work = append(work, s)
+			}
+		}
+	}
+	for i, jumps := range f.Tests {
+		t := b.Index[b.Insns[i].Target]
+		if !jumps || !f.Reached[i] {
+			continue
+		}
+		elide := t > i
+		for j := i + 1; j < t && elide; j++ {
+			elide = !f.Reached[j]
+		}
+		f.Elided[i] = elide
+	}
+	for i := range n {
+		if !f.Reached[i] {
+			continue
+		}
+		for _, h := range handlers[i] {
+			f.Targeted[h] = true
+		}
+		in := &b.Insns[i]
+		if _, folded := f.Tests[i]; folded {
+			if f.Tests[i] && !f.Elided[i] {
+				f.Targeted[succ[i][0]] = true
+			}
+			continue
+		}
+		if isBranch(in.Op) || isSwitch(in.Op) {
+			if t, ok := b.Index[in.Target]; ok {
+				f.Targeted[t] = true
+			}
+			for _, off := range in.Targets {
+				if t, ok := b.Index[off]; ok {
+					f.Targeted[t] = true
+				}
+			}
+		}
+	}
+	f.assigned = b.assignedWith(succ, handlers, f.Reached)
+	return f
+}
+
+// assignedWith computes the locals that every path from the entry, of the
+// successors succ and handlers, stores before each instruction.
+func (b *Body) assignedWith(succ, handlers [][]int, reached []bool) [][]uint64 {
+	n := len(b.Insns)
+	words := b.words()
+	in, out := make([][]uint64, n), make([][]uint64, n)
+	seen := make([]bool, n)
+	for i := range in {
+		in[i], out[i] = make([]uint64, words), make([]uint64, words)
+		for k := range in[i] {
+			in[i][k], out[i][k] = ^uint64(0), ^uint64(0)
+		}
+	}
+	if n == 0 {
+		return in
+	}
+	clear(in[0])
+	seen[0] = true
+	meet := func(to int, s []uint64) bool {
+		changed := !seen[to]
+		seen[to] = true
+		for k, w := range s {
+			if v := in[to][k] & w; v != in[to][k] {
+				in[to][k], changed = v, true
+			}
+		}
+		return changed
+	}
+	for changed := true; changed; {
+		changed = false
+		for i := range n {
+			if !seen[i] || !reached[i] {
+				continue
+			}
+			next := slices.Clone(in[i])
+			ins := &b.Insns[i]
+			if cf.ISTORE <= ins.Op && ins.Op <= cf.ASTORE || ins.Op == cf.IINC {
+				setBit(next, ins.Local, true)
+			}
+			if !slices.Equal(next, out[i]) {
+				copy(out[i], next)
+				changed = true
+			}
+			for _, s := range succ[i] {
+				changed = meet(s, out[i]) || changed
+			}
+			// An exception leaves the locals as before it.
+			for _, h := range handlers[i] {
+				changed = meet(h, in[i]) || changed
+			}
+		}
+	}
+	return in
+}
+
+// Assigned reports whether every path to instruction i stores local slot
+// before it.
+func (f *Fold) Assigned(i, slot int) bool {
+	s := f.assigned[i]
+	return slot < len(s)*64 && s[slot/64]&(1<<(slot%64)) != 0
+}
+
+// LoadsUnassigned reports whether an instruction that the folded body
+// reaches, other than a folded test's, loads local slot where a path to it
+// doesn't store it first: a copy that doesn't store the local's argument
+// then reads it.
+func (b *Body) LoadsUnassigned(f *Fold, slot int) bool {
+	for i, in := range b.Insns {
+		if !f.Reached[i] || f.Skip[i] || b.Drop[i] {
+			continue
+		}
+		if (cf.ILOAD <= in.Op && in.Op <= cf.ALOAD || in.Op == cf.IINC || in.Op == cf.RET) && in.Local == slot && !f.Assigned(i, slot) {
+			return true
+		}
+	}
+	return false
+}
+
+// StoresReached reports whether an instruction that the folded body
+// reaches stores local slot.
+func (b *Body) StoresReached(f *Fold, slot int) bool {
+	for i, in := range b.Insns {
+		if f.Reached[i] && (cf.ISTORE <= in.Op && in.Op <= cf.ASTORE || in.Op == cf.IINC) && in.Local == slot {
+			return true
+		}
+	}
+	return false
+}

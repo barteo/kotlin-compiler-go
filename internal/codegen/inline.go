@@ -67,14 +67,48 @@ func (g *gen) invokeFun(x *syntax.Call, f *types.FunSym, mask argMask) {
 		return
 	}
 	if mask.any() {
-		// name$default takes the masks and a marker after the arguments.
-		g.pushMask(mask, types.DefaultBits(f))
+		// name$default takes the masks and a marker after the arguments,
+		// but for a copy that folds their tests (see inline.Fold).
 		g.copyMasks, g.copyMaskInts = mask, types.MaskInts(types.DefaultBits(f))
+		g.copyFolded = foldsMasks(b, defaultMasks(b, mask, g.copyMaskInts))
+		if !g.copyFolded {
+			g.pushMask(mask, types.DefaultBits(f))
+		}
 	}
 	g.inline(b, x)
 	if f.Suspend {
 		g.inlinedSuspend(x)
 	}
+}
+
+// defaultMasks returns the masks of a call's omitted arguments, mask, by
+// the slots of the parameters of the name$default body b that take them,
+// its last n before the marker; nil if there are none.
+func defaultMasks(b *inline.Body, mask argMask, n int) map[int]int32 {
+	if mask == nil || n <= 0 || n >= len(b.Params) {
+		return nil
+	}
+	masks := map[int]int32{}
+	for k := range n {
+		masks[b.Params[len(b.Params)-1-n+k].Slot] = mask.word(k)
+	}
+	return masks
+}
+
+// foldsMasks reports whether a copy of the name$default body b folds all
+// the tests of masks, as kotlinc's inliner does, so that it needs neither
+// the masks nor the marker, which it never reads otherwise.
+func foldsMasks(b *inline.Body, masks map[int]int32) bool {
+	f := b.Folded(masks)
+	if f == nil {
+		return false
+	}
+	for slot := range masks {
+		if b.LoadsUnassigned(f, slot) {
+			return false
+		}
+	}
+	return !b.LoadsUnassigned(f, b.Params[len(b.Params)-1].Slot)
 }
 
 // inlineBody returns the body that a call of f copies, or nil if it calls
@@ -193,8 +227,13 @@ type inliner struct {
 
 	// masks are the constant masks of the call's omitted arguments, by
 	// the slot of the name$default body's parameter that takes them; nil
-	// if the call omits none.
-	masks map[int]int32
+	// if the call omits none. fold is the body folded under them, and
+	// unassigned the slots of the parameters whose locals the copy
+	// doesn't store at its start, which frames before their stores leave
+	// out.
+	masks      map[int]int32
+	fold       *inline.Fold
+	unassigned map[int]bool
 
 	// The webs that the copy keeps as primitives (see webs): webSlots are
 	// the body's locals that hold them, webParams the parameters whose
@@ -336,8 +375,8 @@ func (g *gen) inline(b *inline.Body, x *syntax.Call) {
 // regenMethod).
 func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) {
 	c := g.code
-	callMasks, maskInts := g.copyMasks, g.copyMaskInts
-	g.copyMasks, g.copyMaskInts = nil, 0
+	callMasks, maskInts, folded := g.copyMasks, g.copyMaskInts, g.copyFolded
+	g.copyMasks, g.copyMaskInts, g.copyFolded = nil, 0, false
 	if !c.Reachable() {
 		return // the call is never reached
 	}
@@ -366,14 +405,14 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 		lambdas: map[int]*syntax.Lambda{}, invokes: map[int]*syntax.Lambda{}, skip: map[int]bool{}, typed: map[int]bool{},
 		unboxedArgs: map[int][]string{}, unboxedRet: map[int]string{},
 		callerLocals: c.MaxLocals(), cont: -1, contParam: -1}
-	if callMasks != nil {
-		// name$default's parameters end with the masks and the marker.
-		if n := maskInts; n > 0 && n < len(b.Params) {
-			in.masks = map[int]int32{}
-			for k := range n {
-				in.masks[b.Params[len(b.Params)-1-n+k].Slot] = callMasks.word(k)
-			}
-		}
+	// name$default's parameters end with the masks and the marker.
+	in.masks = defaultMasks(b, callMasks, maskInts)
+	in.fold = b.Folded(in.masks)
+	// The parameters whose arguments aren't on the stack: the masks and
+	// the marker of a copy that folds their tests.
+	absent := 0
+	if folded && in.fold != nil {
+		absent = maskInts + 1
 	}
 	in.inlineLambdas()
 	if preset != nil {
@@ -382,6 +421,19 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 	in.webs()
 	for i := len(b.Params) - 1; i >= 0; i-- {
 		p := b.Params[i]
+		if i >= len(b.Params)-absent {
+			in.unstored(p.Slot)
+			continue
+		}
+		if in.fold != nil && !b.LoadsUnassigned(in.fold, p.Slot) && c.RemovePlaceholder() {
+			// An omitted argument whose default value the copy stores
+			// before any read, as kotlinc's: its placeholder is taken back.
+			in.unstored(p.Slot)
+			if kind(p.Desc) == 'A' {
+				in.typedLocal(p.Slot, p.Desc)
+			}
+			continue
+		}
 		if in.lambdas[i] != nil {
 			if p.Field == "" {
 				c.Op(cf.POP) // the placeholder of an inlined lambda
@@ -402,7 +454,12 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 		if k == 'A' {
 			t := c.StackTop()
 			in.refs[p.Slot] = t
-			if t.Tag() == cf.VObject && !b.Stores(p.Slot) {
+			stores := b.Stores(p.Slot)
+			if in.fold != nil {
+				stores = b.StoresReached(in.fold, p.Slot)
+			}
+			switch {
+			case t.Tag() == cf.VObject && !stores:
 				// A parameter the body doesn't reassign keeps its
 				// argument's type, so loads need no cast: kotlinc's
 				// inliner follows a lambda only through plain loads.
@@ -410,9 +467,11 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 				if d[0] != '[' {
 					d = "L" + d + ";"
 				}
-				l := c.AllocLocal(d)
-				in.locals[localKey{p.Slot, k}] = l
-				in.typed[p.Slot] = true
+				in.typedLocal(p.Slot, d)
+			case in.fold != nil && stores && i < len(b.Params)-maskInts-1 && p.Desc != "Ljava/lang/Object;":
+				// A parameter with a default value that the folded body
+				// stores: of its declared type, as a frame has it.
+				in.typedLocal(p.Slot, p.Desc)
 			}
 		}
 		c.Local(storeOpOf(kindDesc[k]), in.local(p.Slot, k))
@@ -800,6 +859,22 @@ func vkind(t cf.VType) byte {
 	return 'A'
 }
 
+// unstored records that the copy doesn't store the local of parameter
+// slot where it starts.
+func (in *inliner) unstored(slot int) {
+	if in.unassigned == nil {
+		in.unassigned = map[int]bool{}
+	}
+	in.unassigned[slot] = true
+}
+
+// typedLocal allocates the local of reference parameter slot with type
+// d, whose loads need no cast.
+func (in *inliner) typedLocal(slot int, d string) {
+	in.locals[localKey{slot, 'A'}] = in.c.AllocLocal(d)
+	in.typed[slot] = true
+}
+
 // local returns the local that holds the body's slot for values of a
 // kind, allocating it on first use.
 func (in *inliner) local(slot int, k byte) int {
@@ -852,6 +927,9 @@ func (in *inliner) label(off int) *cf.Label {
 	}
 	assigned := slices.Clone(in.start)
 	for slot, t := range f.Locals {
+		if in.unassigned[slot] && !in.fold.Assigned(in.b.Index[off], slot) {
+			continue // a parameter the copy hasn't stored yet
+		}
 		if t.Tag() != cf.VTop && !in.lambdaSlot(slot) {
 			assigned = append(assigned, in.local(slot, vkind(t)))
 		}
@@ -938,9 +1016,16 @@ func (in *inliner) copy() {
 	b, c := in.b, in.c
 	lines, starts, ends := in.debugInfo()
 	depth := in.g.finallyDepth
+	fold := in.fold
 	for i := range b.Insns {
 		ins := &b.Insns[i]
-		if b.Frames[ins.Off] != nil {
+		if fold != nil && !fold.Reached[i] {
+			// Code that the call's arguments don't reach, as a passed
+			// argument's default value.
+			in.pos[ins.Off] = c.Pos()
+			continue
+		}
+		if b.Frames[ins.Off] != nil && (fold == nil || fold.Targeted[i]) {
 			in.place(ins.Off)
 		}
 		for _, v := range ends[ins.Off] {
@@ -980,6 +1065,19 @@ func (in *inliner) copy() {
 		if m, ok := b.Finals[i]; ok {
 			in.finallyMark(m)
 		}
+		if fold != nil {
+			if jumps, ok := fold.Tests[i]; ok {
+				// A folded test of a mask's bit: a jump, if code that's
+				// reached is between it and its target.
+				if jumps && !fold.Elided[i] {
+					c.Jump(cf.GOTO, in.label(ins.Target))
+				}
+				continue
+			}
+			if fold.Skip[i] {
+				continue
+			}
+		}
 		if !b.Drop[i] && !in.skip[i] {
 			in.insn(i)
 		}
@@ -987,6 +1085,9 @@ func (in *inliner) copy() {
 	in.g.finallyDepth = depth
 	in.pos[len(b.Code)] = c.Pos()
 	for _, h := range b.Handlers {
+		if fold != nil && !fold.Reached[b.Index[h.Handler]] {
+			continue
+		}
 		class := h.Catch
 		if r, ok := b.CatchReified(h); ok && !strings.HasPrefix(in.reified[r.Param], "?") {
 			class = in.reified[r.Param] // catch (e: E) catches E's type argument
@@ -1237,6 +1338,13 @@ func (in *inliner) insn(i int) {
 		t := c.StackTop()
 		if t.Tag() == cf.VUninit {
 			panic("inlined code stores an object under construction")
+		}
+		if in.typed[ins.Local] && t.Tag() == cf.VObject && t.Class() == "java/lang/Object" {
+			// A value the body's frames take as the parameter's type.
+			if d := in.c.LocalDesc(in.local(ins.Local, 'A')); d != "Ljava/lang/Object;" {
+				c.Checkcast(className(d))
+				t = c.StackTop()
+			}
 		}
 		in.refs[ins.Local] = t
 		c.Local(cf.ASTORE, in.local(ins.Local, 'A'))

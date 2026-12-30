@@ -40,3 +40,25 @@ func describeBoxing(_ string, in classfile.Insn) string {
 	}
 	return ""
 }
+
+// TestInlineDefaults compiles testdata/run/stdlibInlineDefaults.kt with
+// kotlinc and kc and compares, in each method, the tests of masks' bits
+// and the null checks of parameters (see describeDefaults). A copy of a
+// library's name$default body folds the tests of the masks of the call's
+// omitted arguments, and leaves out the default values of the passed ones
+// and the null checks of the parameters, as kotlinc's inliner does.
+func TestInlineDefaults(t *testing.T) {
+	compareShapes(t, []string{"../../testdata/run/stdlibInlineDefaults.kt"}, "1.8", "", describeDefaults, nil)
+}
+
+// describeDefaults describes the iand of a test of a mask's bit and the
+// null checks of parameters.
+func describeDefaults(_ string, in classfile.Insn) string {
+	switch {
+	case in.Op == classfile.IAND:
+		return "iand"
+	case in.Op == classfile.INVOKESTATIC && in.Owner == "kotlin/jvm/internal/Intrinsics" && in.Name == "checkNotNullParameter":
+		return "checkNotNullParameter"
+	}
+	return ""
+}
