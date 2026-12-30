@@ -16,14 +16,15 @@ import (
 //     function's inline parameter), and any call of f, or argument, in a
 //     local function, an object, a local class or a lambda that isn't
 //     called in place;
-//   - WRONG_INVOCATION_KIND, on the effect of a parameter that doesn't
-//     leak, when the number of its calls on the paths that return
-//     normally doesn't fit kind.
+//   - WRONG_INVOCATION_KIND, on the effect, when the number of calls of
+//     f on the paths that return normally doesn't fit kind: none if f
+//     leaks. Neither the receiver of a safe call nor that of a callable
+//     reference leaks or is called.
 //
 // kc judges a function only where it can count as kotlinc does: a
-// parameter used in a crossinline lambda, a callable reference, a safe
-// call or a context argument, or called in a loop that also jumps, in a
-// lambda that jumps or in a when without else that isn't exhaustive, is
+// parameter that is the receiver of an extension function's call or a
+// context argument, or called in a loop that also jumps, in a lambda
+// that jumps or in a when without else that isn't exhaustive, is
 // left alone, and so is a function that never returns normally, which
 // kotlinc reports as not calling f at all, but where its body doesn't
 // use f and ends in a throw or a call of TODO().
@@ -76,13 +77,17 @@ func (c *Checker) inPlaceFun(d *syntax.FunDecl) {
 			for _, u := range uses {
 				c.warnf(u, "LEAKED_IN_PLACE_LAMBDA", "leaked in-place lambda '%s: %s'", p.Name, p.Sym.Type)
 			}
-			continue
 		}
 		required, ok := invocationRanges[e.Kind]
 		if !ok {
 			continue
 		}
-		found, ok := countInvocations(d.Body, p.Sym)
+		// kotlinc doesn't count the calls of a parameter that leaks: it
+		// calls it no times.
+		found, ok := occurrences{}, true
+		if len(s.leaks[p.Sym]) == 0 {
+			found, ok = countInvocations(d.Body, p.Sym)
+		}
 		if !ok || found.contains(required) {
 			continue
 		}
@@ -166,7 +171,11 @@ func (s *inPlaceScan) node(node any, valid bool) {
 			a, isArg := s.args[n]
 			switch {
 			case n.Ref != nil:
-				s.doubt(n)
+				// A callable reference reads its receiver, which doesn't
+				// leak by that, and doesn't call it.
+				if n.Ref.BoundExpr != nil {
+					s.node(n.Ref.BoundExpr, valid)
+				}
 			case isArg:
 				// A crossinline lambda doesn't run in place.
 				s.block(n.Body, valid && a.inPlace && !a.crossinline)
@@ -234,7 +243,10 @@ func (s *inPlaceScan) call(x *syntax.Call, valid bool) {
 			break
 		}
 		switch {
-		case f.Safe || x.Sym == nil:
+		case f.Safe:
+			// The receiver of a safe call is the value checked for
+			// null, which neither leaks nor is called.
+		case x.Sym == nil:
 			s.doubt(f.X)
 		case f.Name == "invoke" && x.Sym.Owner != nil && x.Sym.Owner.Func:
 			if !valid {
@@ -536,6 +548,11 @@ func (k *invocationCounter) node(n any, f flowCount) flowCount {
 		return k.node(n.X, f)
 	case *syntax.Ident:
 		return f
+	case *syntax.Lambda:
+		// A callable reference reads its receiver, which it doesn't call.
+		if n.Ref != nil && n.Ref.BoundExpr != nil && !k.mentions(n.Body) {
+			return k.node(n.Ref.BoundExpr, f)
+		}
 	case *syntax.If:
 		f = k.node(n.Cond, f)
 		t := k.block(n.Then, f)
@@ -761,8 +778,7 @@ func (k *invocationCounter) call(x *syntax.Call, f flowCount) flowCount {
 	switch fn := x.Fun.(type) {
 	case *syntax.Member:
 		if fn.Safe {
-			k.unsure = true
-			return f
+			return k.safeCall(x, fn, f)
 		}
 		if k.isP(fn.X) {
 			if fn.Name != "invoke" || x.Sym.Owner == nil || !x.Sym.Owner.Func {
@@ -783,6 +799,12 @@ func (k *invocationCounter) call(x *syntax.Call, f flowCount) flowCount {
 	default:
 		f = k.node(fn, f)
 	}
+	return k.args(x, f, calls)
+}
+
+// args counts the arguments of call x, reached at f, then the calls of p
+// in calls and those that x makes.
+func (k *invocationCounter) args(x *syntax.Call, f flowCount, calls []occurrences) flowCount {
 	for i, a := range x.Args {
 		switch {
 		case k.isP(a):
@@ -825,6 +847,20 @@ func (k *invocationCounter) call(x *syntax.Call, f flowCount) flowCount {
 		return flowCount{}
 	}
 	return f
+}
+
+// safeCall counts safe call x, whose call of fn.Name may not run. It
+// doesn't call p: kotlinc doesn't count the calls of a receiver checked
+// for null.
+func (k *invocationCounter) safeCall(x *syntax.Call, fn *syntax.Member, f flowCount) flowCount {
+	if !k.isP(fn.X) {
+		f = k.node(fn.X, f)
+	}
+	g := k.args(x, f, nil)
+	if k.unsure {
+		return f
+	}
+	return f.join(g)
 }
 
 func isLambdaArg(a syntax.Expr) bool {

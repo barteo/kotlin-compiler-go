@@ -232,3 +232,40 @@ fun u8(x: MyEnum): Int {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// TestIdentitySmartCastTypeParams checks the smart casts that x === y
+// (and !==, and == of a String) gives a value of a type parameter's type,
+// or gives a value from one, as kotlinc 2.5.0 does: unless both sides'
+// types are marked nullable, x is also of y's type, nullable if y's is
+// marked so and x may be null.
+func TestIdentitySmartCastTypeParams(t *testing.T) {
+	src := `
+fun <T, U> f1(x: T, y: U) { if (x === y) { val u: U = x } }
+fun <T, U> f2(x: T?, y: U) { if (x === y) { val u: U = x } }
+fun <T, U> f3(x: T, y: U?) { if (x === y) { val u: U? = x } }
+fun <T, U> f4(x: T, y: U?) { if (x === y) { val u: U = x } }
+fun <T, U> f5(x: T?, y: U?) { if (x === y) { val u: U? = x } }
+fun <T : Any, U : Any> f6(x: T, y: U) { if (x === y) { val u: U = x } }
+fun <T : Any, U> f7(x: T, y: U) { if (x === y) { val u: U = x } }
+fun <T, U : Any> f8(x: T, y: U) { if (x === y) { val u: U = x } }
+fun <T> f9(x: Any?, y: T) { if (x === y) { val u: T = x } }
+fun <T> f10(x: Any, y: T) { if (x === y) { val u: T = x } }
+fun <T> f11(x: T, y: String?) { if (x === y) { val u: String? = x } }
+fun <T> f12(x: T, y: String) { if (x === y) { val u: String = x } }
+fun f13(x: Any?, y: String?) { if (x === y) { val u: String? = x } }
+fun <T, U> g1(x: T, y: U) { if (x == y) { val u: U = x } }
+fun <T> g2(x: T, y: String) { if (y == x) { val u: String = x } }
+fun <T> g3(x: T, y: String?) { if (y == x) { val u: String? = x } }
+fun <T> g4(x: Any?, y: T) { if (x !== y) else { val u: T = x } }
+fun <T, U> h4(x: T, y: U?) { if (x === y) { val t: T = x; val u: U? = x } }
+fun <T> h11(x: T, y: String?) { if (x === y) { val t: T = x; val u: String? = x; x?.length } }
+fun <T> h12(x: T, y: String) { if (x === y) { val t: T = x; val u: String = x; x.length } }
+fun <T : Any> h15(x: T, y: String?) { if (x === y) { val t: T = x; x.length } }
+fun <T, U> h16(x: T?, y: U) { if (x === y) { val t: T? = x; val u: U = x } }
+`
+	want := []string{"5:56:INITIALIZER_TYPE_MISMATCH", "6:58:INITIALIZER_TYPE_MISMATCH", "14:64:INITIALIZER_TYPE_MISMATCH", "15:54:INITIALIZER_TYPE_MISMATCH"}
+	got := strings.Join(checkErrors(t, src, true), " ")
+	if want := strings.Join(slices.Sorted(slices.Values(want)), " "); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

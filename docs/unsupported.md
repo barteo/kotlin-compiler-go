@@ -82,11 +82,6 @@ own tests.
   warnings at all with an error.
 
   These are reported only in part:
-  - The null checks, such as `UNNECESSARY_SAFE_CALL`,
-    `SENSELESS_COMPARISON` and `USELESS_ELVIS`, not of a type `kc`
-    couldn't resolve, nor of a lambda's parameter or result of a Java
-    collection type that an annotation or null-marked code makes not
-    null: `J.list().let { it ?: x }`, `run { J.list() } ?: x`.
   - The warnings of the nullability that Java annotations give at the
     `warn` level (JSR-305's nicknames and defaults, androidx's
     `RecentlyNonNull` and `RecentlyNullable`, Chromium's annotations,
@@ -123,19 +118,12 @@ own tests.
     also of a lambda's parameter that a Java SAM type's annotated type
     argument types, and of a value of a type parameter captured with
     such a bound.
-  - Type checks and casts, such as `USELESS_IS_CHECK`, `USELESS_CAST`
-    and `CAST_NEVER_SUCCEEDS`, not where a type `kc` couldn't resolve
-    is involved, nor `USELESS_CAST` of a lambda cast to a function type
-    with a receiver, `{ s: String -> s.length } as String.() -> Int`.
-  - `UNCHECKED_CAST` not of a smart-cast value of a type parameter's
-    type cast to another type parameter, nor of a value smart cast to a
-    primitive or a `String` or from a platform type, nor of a lambda or
-    a callable reference cast to a generic interface, nor of a callable
-    reference, an anonymous function or a lambda that returns from
-    itself cast to a function type.
-  - `EQUALITY_NOT_APPLICABLE_WARNING` not of a nullable enum's value
-    compared with one smart cast to a nullable final class,
-    `if (b is String?) a == b` for an `a: E?`.
+  - The null checks, such as `UNNECESSARY_SAFE_CALL` and
+    `USELESS_ELVIS`, and type checks and casts, such as
+    `USELESS_IS_CHECK`, `USELESS_CAST` and `UNCHECKED_CAST`, not where a
+    type `kc` couldn't resolve is involved, nor `UNCHECKED_CAST` of a
+    value of a generic type smart cast to a primitive or a `String`,
+    `x as Comparable<Any>` of an `x: Comparable<Int>` that is an `Int`.
   - `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` of a typealias's
     constructor call that infers the typealias's type arguments, of a
     class in its type's type arguments, and of a call's inferred type
@@ -164,18 +152,15 @@ own tests.
     upper constraints and its declared bounds give, of a delegated
     property's `getValue`, and of a lambda's last call after a bare
     `return`, with Unit.
-  - `REDUNDANT_EXPLICIT_BACKING_FIELD` not of a delegated property's
-    field without a type.
   - `LEAKED_IN_PLACE_LAMBDA` and `WRONG_INVOCATION_KIND` not of a
-    parameter used in a callable reference, a safe call or a context
-    argument, nor the invocation kind where its calls are in a loop
-    that jumps, a lambda that jumps, or a `when` without `else` that
-    isn't exhaustive, or in a function that never returns normally but
-    by a last `throw` or `TODO()` without using the parameter.
+    parameter that is the receiver of an extension function's call,
+    nor the invocation kind where its calls are in a loop that jumps, a
+    lambda that jumps, or a `when` without `else` that isn't
+    exhaustive, or in a function that never returns normally but by a
+    last `throw` or `TODO()` without using the parameter.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that
     always jumps, in the right operand of `true ||` and `false &&` and
-    in the body of `while (false)`, not after a loop whose only `break`
-    is in such an operand, nor the dead code of a class's
+    in the body of `while (false)`, not the dead code of a class's
     initialization order; once for each statement, where its dead code
     starts, as `kotlinc`'s command line prints it, though the test data
     marks each range of it apart, as the arguments after one of type

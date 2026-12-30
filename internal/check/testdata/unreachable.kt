@@ -420,3 +420,39 @@ fun ue_loopForever(): Int {
     }
     return 1 // UNREACHABLE_CODE
 }
+
+// A break or continue that never runs, in the right operand of true || or
+// false && or after a jump, doesn't end a loop.
+fun loopDeadOr(): Int {
+    while (true) { true || break } // UNREACHABLE_CODE
+    bar() // UNREACHABLE_CODE
+}
+fun loopDeadAnd(): Int {
+    while (true) { if (false && break) return 1 } // UNREACHABLE_CODE
+    bar() // UNREACHABLE_CODE
+}
+fun loopDeadNested(): Int {
+    while (true) { true || (false || break) } // RETURN_VALUE_NOT_USED UNREACHABLE_CODE
+}
+fun loopDeadDo(): Int {
+    do { (true) || break } while (true) // UNREACHABLE_CODE
+}
+fun loopDeadLambda(): Int {
+    while (true) { true || run { break } } // UNREACHABLE_CODE
+}
+fun loopDeadLabel(): Int {
+    l@ while (true) {
+        while (true) { true || break@l; break } // UNREACHABLE_CODE
+    }
+}
+fun loopAfterReturn(): Int {
+    while (true) {
+        return 1
+        break // UNREACHABLE_CODE
+    }
+    bar() // UNREACHABLE_CODE
+}
+fun loopLiveBreak(): Int {
+    while (true) { true || break; break } // UNREACHABLE_CODE
+    return 1
+}

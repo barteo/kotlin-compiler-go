@@ -632,6 +632,14 @@ func TestWarningsCasts(t *testing.T) {
 	checkReference(t, "testdata/casts.kt", Options{Warnings: true})
 }
 
+// TestWarningsUncheckedCasts checks the warnings of casts of smart-cast
+// values, of values smart cast to null, and of lambdas, anonymous
+// functions and callable references against those kotlinc reports of
+// testdata/uncheckedcasts.kt.
+func TestWarningsUncheckedCasts(t *testing.T) {
+	checkReference(t, "testdata/uncheckedcasts.kt", Options{Warnings: true})
+}
+
 // TestWarningsContractConds checks the null comparisons and type checks
 // of contracts' conditions against those kotlinc reports of
 // testdata/contractconds.kt.
@@ -942,6 +950,39 @@ class C {
 		"8:REDUNDANT_EXPLICIT_BACKING_FIELD"}
 	if !slices.Equal(warns, want) {
 		t.Errorf("got  %q\nwant %q", warns, want)
+	}
+}
+
+// TestRedundantDelegatedBackingField checks the explicit backing fields
+// of delegated properties, which they can't have: K2 still checks the
+// field's initializer, judges the field redundant where it is of the
+// property's type, written or its delegate's, and reports
+// INCONSISTENT_BACKING_FIELD_TYPE, at the property, where it isn't a
+// subtype of it.
+func TestRedundantDelegatedBackingField(t *testing.T) {
+	got := checkWarnings(t, `
+class D { operator fun getValue(t: Any?, p: Any?): Int = 1 }
+class C {
+    val a: List<Int> by lazy { listOf(1) }
+        field = mutableListOf(1)
+    val b: Int by D()
+        field = 1
+    val c: Int by D()
+        field: Int = 1
+    val d by D()
+        field = 1
+    val e: Number by D()
+        field = 1
+    val f: Int by lazy { 1 }
+        field: Number = 1
+    val g by D()
+        field = ""
+}
+`)
+	want := []string{"11:REDUNDANT_EXPLICIT_BACKING_FIELD", "11:error", "13:error", "14:error", "15:error", "16:error", "17:error", "5:error",
+		"7:REDUNDANT_EXPLICIT_BACKING_FIELD", "7:error", "9:REDUNDANT_EXPLICIT_BACKING_FIELD", "9:error"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
 

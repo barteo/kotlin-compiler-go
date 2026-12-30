@@ -75,3 +75,22 @@ fun <T : J1?> kq1(t: T, e: F1?) = t == e // INCOMPATIBLE_ENUM_COMPARISON
 fun <T : J1, K : T> kq2(k: K, e: F1) = k == e // INCOMPATIBLE_ENUM_COMPARISON
 fun <T> kq3(t: T, e: F1?) where T : J1, T : OpenC = t == e // INCOMPATIBLE_ENUM_COMPARISON
 fun kbar(x: Any) = if (x is F1 && x is F2) when (x) { F1.A -> 1; F2.A -> 2; else -> 3 } else 0 // IMPOSSIBLE_IS_CHECK_WARNING
+// A nullable enum against a value smart cast to a final class, nullable
+// or not, which only K2's smart-cast types make inapplicable.
+class ScFinal
+fun sc1(a: E1?, b: Any?) { if (b is String?) println(a == b) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc2(a: E1?, b: Any?) { if (b is String) println(a == b) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc3(a: E1, b: Any?) { if (b is String?) println(a == b) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc4(a: E1, b: Any?) { if (b is String) println(a == b) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc5(a: E1?, b: Any?) { if (b is ScFinal?) println(a == b) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc6(a: E1?, b: Any?) { if (b is ScFinal) println(a == b) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc7(a: E1?, b: Any?) { if (b is String?) println(b == a) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc8(a: E1?, b: Any?) { if (b is String?) println(a != b) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc9(a: E1?, b: Any?) { if (b is Int?) println(a == b) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc10(a: E1?, b: Any) { if (b is String) println(a == b) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc11(a: Any?, b: Any?) { if (a is E1? && b is String?) println(a == b) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc12(a: E1?, b: Any?) { if (b is CharSequence?) println(a == b) } // INCOMPATIBLE_ENUM_COMPARISON
+fun sc13(a: E1?, b: Any?) { if (b is E1?) println(a == b) }
+fun sc15(a: Any?, b: String?) { if (a is E1?) println(a == b) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc16(a: E1?, b: Any?) { if (b is Boolean?) println(a == b) } // EQUALITY_NOT_APPLICABLE_WARNING
+fun sc17(a: E1?, b: Any?) { if (b is Array<*>?) println(a == b) } // INCOMPATIBLE_ENUM_COMPARISON
