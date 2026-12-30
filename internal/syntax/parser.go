@@ -3402,13 +3402,19 @@ func (p *parser) parsePostfix() Expr {
 		case DOT, SAFE_DOT, ERROR_DOT:
 			op := p.next()
 			p.skipNL()
-			if (op.Kind == DOT || op.Kind == SAFE_DOT) && p.at(LPAREN) {
+			if (op.Kind == DOT || op.Kind == SAFE_DOT) && (p.at(LPAREN) || p.at(THIS)) {
 				// r.(f)(args) calls an extension function value with
 				// receiver r: it is (f)(r, args), and like kotlinc it
 				// evaluates f before r. r?.(f)(args) does so only if r
-				// isn't null, after r (see Call.Safe).
+				// isn't null, after r (see Call.Safe). So is r.this(args)
+				// in an extension of a function type with a receiver,
+				// fun (Int.() -> Int).f() = 1.this().
+				this := p.tok()
 				fn := p.parsePrimary()
 				if !p.at(LPAREN) && !p.at(LBRACE) {
+					if this.Kind == THIS {
+						p.failAt(this.Pos, "the expression cannot be a selector (occur after a dot)")
+					}
 					p.expect(LPAREN)
 				}
 				c := p.parseCall(fn, nil).(*Call)

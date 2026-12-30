@@ -148,6 +148,7 @@ func TestParseErrors(t *testing.T) {
 		{"fun f() {}\nimport a.B", "2:1", "imports must come before declarations"},
 		{"import a.*.b", "1:11", "expected newline or ';'"},
 		{"import a.B as", "1:14", "expected identifier"},
+		{"fun (Int.() -> Int).f() = 1.this", "1:29", "the expression cannot be a selector (occur after a dot)"},
 		{"fun ((@receiver:A Int) -> Unit).f() {}", "1:7", "this annotation is not applicable to target 'type usage' and use-site target '@receiver'"},
 		{"val s = \"abc", "1:9", "unterminated string literal"},
 		{"fun f() { try { } }", "1:11", "'try' must have at least one 'catch' or 'finally' block"},
@@ -1025,6 +1026,37 @@ func TestExtensionDecls(t *testing.T) {
 				t.Errorf("%s: unexpected receiver %+v", src, d.Recv)
 			}
 		}
+	}
+}
+
+// TestThisWithReceiver checks that r.this(args) and r?.this@l(args), in
+// an extension of a function type with a receiver, are calls of this with
+// receiver r, as r.(this)(args).
+func TestThisWithReceiver(t *testing.T) {
+	for _, tt := range []struct {
+		src, label string
+		args       int
+		safe       bool
+	}{
+		{"fun (Int.() -> Int).f() = 1.this()", "", 1, false},
+		{"fun (Int.(Int) -> Int).f() = 2.this(3)", "", 2, false},
+		{"fun (Int.() -> Int).f(x: Int?) = x?.this@f()", "f", 1, true},
+		{"fun (Int.() -> Int).f() = 1\n    .this()", "", 1, false},
+	} {
+		t.Run(tt.src, func(t *testing.T) {
+			f, errs := Parse("t.kt", tt.src)
+			if len(errs) > 0 {
+				t.Fatal(errs[0])
+			}
+			c, ok := f.Decls[0].(*FunDecl).ExprBody.(*Call)
+			if !ok {
+				t.Fatalf("not a call: %#v", f.Decls[0].(*FunDecl).ExprBody)
+			}
+			this, ok := c.Fun.(*This)
+			if !ok || this.Label != tt.label || !c.Recv || len(c.Args) != tt.args || c.Safe != tt.safe {
+				t.Errorf("got %#v of %#v", c, c.Fun)
+			}
+		})
 	}
 }
 
