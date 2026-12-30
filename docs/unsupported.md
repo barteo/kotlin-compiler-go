@@ -152,8 +152,6 @@ own tests.
     upper constraints and its declared bounds give, of a delegated
     property's `getValue`, and of a lambda's last call after a bare
     `return`, with Unit.
-  - `REDUNDANT_EXPLICIT_BACKING_FIELD` not of a delegated property's
-    field without a type.
   - `LEAKED_IN_PLACE_LAMBDA` and `WRONG_INVOCATION_KIND` not of a
     parameter used in a callable reference, a safe call or a context
     argument, nor the invocation kind where its calls are in a loop
