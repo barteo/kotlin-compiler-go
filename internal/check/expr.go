@@ -532,6 +532,15 @@ func (c *Checker) binaryExpr(x *syntax.Binary, want types.Type, allowRange bool,
 
 // callExpr checks a call, a collection or array literal too.
 func (c *Checker) callExpr(x *syntax.Call, want types.Type, sink *system) types.Type {
+	if ref := x.As; ref != nil {
+		// A plugin's call in place of another, whose type it has.
+		as := c.resolveType(ref)
+		x.As = nil
+		c.callExpr(x, as, sink)
+		x.As = ref
+		x.SetType(as)
+		return as
+	}
 	if (x.Literal || x.CL) && c.clOn() && !c.annotDefault && c.annotArgs == 0 {
 		c.clUnsupported(x)
 		return c.collectionLiteral(x, want, sink)

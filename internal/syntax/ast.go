@@ -2247,6 +2247,10 @@ type Call struct {
 	// Ungrouped is set on such a call that the checker writes for code
 	// a compiler plugin generates without one, which never gets a group.
 	Ungrouped bool
+	// As is set on a call that a compiler plugin writes in place of
+	// another, as Metro's of a generated graph's constructor in place of
+	// createGraph<G>(): the type of the call it replaces, which it has.
+	As *TypeRef
 	// Elements is set by the checker on an instance of an annotation of
 	// the class path or the program's Java sources, A(x): the parameters
 	// of the Java annotations in its default values, which codegen
