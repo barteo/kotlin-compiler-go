@@ -69,6 +69,7 @@ func (g *gen) invokeFun(x *syntax.Call, f *types.FunSym, mask argMask) {
 	if mask.any() {
 		// name$default takes the masks and a marker after the arguments.
 		g.pushMask(mask, types.DefaultBits(f))
+		g.copyMasks, g.copyMaskInts = mask, types.MaskInts(types.DefaultBits(f))
 	}
 	g.inline(b, x)
 	if f.Suspend {
@@ -189,6 +190,11 @@ type inliner struct {
 	// copies.
 	cont, contParam int
 	suspend         bool
+
+	// masks are the constant masks of the call's omitted arguments, by
+	// the slot of the name$default body's parameter that takes them; nil
+	// if the call omits none.
+	masks map[int]int32
 
 	// The webs that the copy keeps as primitives (see webs): webSlots are
 	// the body's locals that hold them, webParams the parameters whose
@@ -330,6 +336,8 @@ func (g *gen) inline(b *inline.Body, x *syntax.Call) {
 // regenMethod).
 func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) {
 	c := g.code
+	callMasks, maskInts := g.copyMasks, g.copyMaskInts
+	g.copyMasks, g.copyMaskInts = nil, 0
 	if !c.Reachable() {
 		return // the call is never reached
 	}
@@ -358,6 +366,15 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 		lambdas: map[int]*syntax.Lambda{}, invokes: map[int]*syntax.Lambda{}, skip: map[int]bool{}, typed: map[int]bool{},
 		unboxedArgs: map[int][]string{}, unboxedRet: map[int]string{},
 		callerLocals: c.MaxLocals(), cont: -1, contParam: -1}
+	if callMasks != nil {
+		// name$default's parameters end with the masks and the marker.
+		if n := maskInts; n > 0 && n < len(b.Params) {
+			in.masks = map[int]int32{}
+			for k := range n {
+				in.masks[b.Params[len(b.Params)-1-n+k].Slot] = callMasks.word(k)
+			}
+		}
+	}
 	in.inlineLambdas()
 	if preset != nil {
 		preset(in)
@@ -449,26 +466,46 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 	}
 }
 
+// copyLocal is how a local of a copy is at a suspension point: dead, a
+// temporary whose value isn't read again, or holding null.
+type copyLocal byte
+
+const (
+	copyDeadLocal copyLocal = iota + 1
+	copyNullLocal
+)
+
 // deadAfter returns the copy's temporaries, the locals of the body
-// without a name, that are dead after its instruction i, or hold null
-// there: a suspension point there, or in a lambda that it invokes,
-// doesn't save them, but restores them as zero, as kotlinc's state
-// machine spills only live temporaries, and restores null for those that
-// hold it.
-func (in *inliner) deadAfter(i int) map[int]bool {
+// without a name, that are dead after its instruction i, and its locals
+// that hold null there: a suspension point there, or in a lambda that it
+// invokes, doesn't save them, but restores them as zero, as kotlinc's
+// state machine spills only live temporaries, and restores null for the
+// locals that hold it, named ones too, as the arguments of omitted
+// parameters whose default value is null, where the masks of the call's
+// omitted arguments, which kotlinc's inliner folds, decide it.
+func (in *inliner) deadAfter(i int) map[int]copyLocal {
 	if sm := in.g.sm; sm == nil || sm.cls == "" {
 		return nil
 	}
-	var dead map[int]bool
+	var dead map[int]copyLocal
 	for key, l := range in.locals {
-		if name, _ := in.c.Named(l); name != "" || l == in.cont ||
-			in.b.LiveAfter(i, key.slot) && !(key.kind == 'A' && in.b.NullAfter(i, key.slot)) {
+		if l == in.cont {
+			continue
+		}
+		var how copyLocal
+		name, _ := in.c.Named(l)
+		switch {
+		case key.kind == 'A' && in.b.NullAfterMasked(i, key.slot, in.masks):
+			how = copyNullLocal
+		case name == "" && !in.b.LiveAfter(i, key.slot):
+			how = copyDeadLocal
+		default:
 			continue
 		}
 		if dead == nil {
-			dead = map[int]bool{}
+			dead = map[int]copyLocal{}
 		}
-		dead[l] = true
+		dead[l] = how
 	}
 	return dead
 }

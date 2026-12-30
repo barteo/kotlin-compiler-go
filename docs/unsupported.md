@@ -841,8 +841,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - A template class that a library inline function's copy copies for its
   reified type parameters, or in a public inline function's method,
   keeps the library's SMAP and gets no `$i$a$` markers.
-- A copy keeps some locals that `kotlinc`'s doesn't, such as the
-  arguments of omitted parameters, so state machines save them as well.
+- A copy keeps some locals that `kotlinc`'s doesn't, such as
+  `collectIndexed`'s `action$iv`, so state machines save them as well.
 - `kc` copies an inline function's objects and continuations as its own
   classes (`wrapCause$default$1`, `lookAhead$1`) where `kotlinc` has
   `$$inlined$` copies.

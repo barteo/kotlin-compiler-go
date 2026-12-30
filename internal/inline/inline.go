@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 )
@@ -85,8 +86,12 @@ type Body struct {
 	anon map[int]string
 	// liveOut are the locals live after each instruction (see LiveAfter).
 	liveOut [][]uint64
-	// nullOut are the locals that hold null after each (see NullAfter).
-	nullOut [][]uint64
+	// nullOut are the locals that hold null after each (see NullAfter),
+	// and nullMasked those with the masks of omitted arguments, by the
+	// masks (see NullAfterMasked).
+	nullOut    [][]uint64
+	maskedMu   sync.Mutex
+	nullMasked map[string][][]uint64
 	// Webs are the values that only carry a boxed primitive, which a copy
 	// may keep as the primitive (see Web).
 	Webs []*Web

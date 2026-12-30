@@ -362,13 +362,6 @@
 # functions (v$iv, element$iv) and saves them; kc's inliner leaves them
 # unnamed, and saves those that are live. The names of a few of the
 # classes in inlined lambdas differ for the same reason.
-+ Account$deposit$1 debug i=0,0,0,1,1,1,1
-- Account$deposit$1 debug i=0,0,1,1,1
-- Account$deposit$1 debug n=$this$withLock_u24default$iv,n,$this$withLock_u24default$iv,n,b
-+ Account$deposit$1 debug n=owner$iv,$this$withLock_u24default$iv,n,owner$iv,$this$withLock_u24default$iv,n,b
-- Account$deposit$1 debug s=L$0,I$0,L$0,I$0,I$1
-+ Account$deposit$1 debug s=L$0,L$1,I$0,L$0,L$1,I$0,I$1
-+ Account$deposit$1 field L$1 Ljava/lang/Object; 0x0
 + Sources$update$1 debug l=214
 + StdlibCoroutinesChannelsKt$main$1$consumer$1 debug s=I$0,I$3
 - StdlibCoroutinesChannelsKt$main$1$consumer$1 debug s=L$0,I$2
