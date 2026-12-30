@@ -513,7 +513,13 @@ Copying a body (`codegen/inline.go`):
   As `kotlinc`'s reifier, a check against a nullable type argument
   (`is String?`) is true for null, and a cast to a non-null one
   (`as String`) throws for null: in a template, both are written in the
-  bytes of the marker and the operation.
+  bytes of the marker and the operation. A template whose suspend member
+  lacks reified operations of its `name$$forInline` twin, which
+  `kotlinc` leaves out of the member (`f() as? T` of a crossinline
+  lambda's result), has a `Template.Twins`, a `Regen` without lambdas:
+  the copy is regenerated as above, each such member a state machine of
+  its own whose body is the twin's, copied as an inline suspend
+  function's without the continuation the twin creates.
 
 An inlined lambda's body is generated at each invoke, with no capture
 boundary; `return@label` jumps to its end, and a plain `return`, `break`
