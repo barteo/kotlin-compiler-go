@@ -523,22 +523,14 @@ Java classes directly for the rest. Also:
   than `-jvm-target` (default 1.8), such as one `kotlinc` compiled for
   JVM 9 and later with `StringConcatFactory` string templates, is an
   error, as with `kotlinc` (`INLINE_FROM_HIGHER_PLATFORM`).
-- The program's inline function inlines the lambdas of a parameter that
-  its body only invokes, as `c(x)` or `c.invoke(x)`, or passes on to
-  another inline function, an operator too (`a + c`), or, for a
-  crossinline parameter, only invokes
-  or passes on in the lambdas and object expressions of its body, which
-  each copy then copies the lambda into, as `kotlinc` does. A lambda for
-  a crossinline parameter that a local function or class uses, that is
-  passed on to an operator, that a
-  nested suspend, composable, `@JvmSerializableLambda` or reflected
-  lambda or an object expression with classes of its own invokes, or
-  that uses the `this` of a value class, is a function object, where
-  `kotlinc` copies the lambda into theirs too, and so is a callable
-  reference (`f(::bar)`) for such a parameter. A suspend call in a
-  lambda for a parameter that isn't crossinline is inlined with it, and
-  would be reported as not supported if `kc` didn't inline the lambda;
-  no code is known to need that.
+- A lambda for a crossinline parameter of the program's inline function
+  is copied into the nested lambdas, suspend lambdas and object
+  expressions that invoke it, as `kotlinc` does, but is a function
+  object where a local function or class uses it, where it is passed on
+  to an operator, where a nested composable,
+  `@JvmSerializableLambda` or reflected lambda or an object expression
+  with classes of its own invokes it, or where it uses the `this` of a
+  value class.
 - A `return`, `break` or `continue` out of a lambda that a library's
   inline function calls in a `try` with a `finally` isn't compiled if
   the class file lacks the markers around the block, as those of
@@ -803,20 +795,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   locals, with a cast after each reference load, and their `$default`
   bodies' masks are tested at run time rather than folded.
 - The program's own inline functions, copied from their AST, leave out
-  the boxing of a primitive of a generic type that only goes between the
-  caller, their parameters and extension receiver, their locals, the
-  arguments and results of their inlined lambdas, an `if`'s branches and
-  their result, as `kotlinc`'s inliner does (`inline fun <T, R> f(x: T,
-  g: (T) -> R) = g(x)` called with an `Int`, a `timed { … }` that keeps
-  the block's result in a local, a `fold` with a `var` accumulator).
-  Other boxing stays, where `kotlinc` leaves some of it out: a value that
-  a `when` joins, that is compared (`==`, `compareTo`), passed to another
-  call or inline function, captured by a lambda or object that isn't
-  inlined, or that a lambda taking a nullable type (`Int?`) gets; a
-  parameter with a default value; and, in a suspend function's state
-  machine, a value that goes through a local of the body's own. There,
-  as with `kotlinc`, a value that goes from the caller straight to the
-  result stays boxed too.
+  the boxing of a primitive of a generic type as `kotlinc`'s inliner
+  does (`inline fun <T, R> f(x: T, g: (T) -> R) = g(x)` called with an
+  `Int`), but keep the box of a value used in a lambda, also an inlined
+  one's, that a lambda taking a nullable type (`Int?`) gets, or that, in
+  a suspend function's state machine, goes through a local of the body's
+  own (`testdata/sourceinlinebox.golden`).
 - A lambda passed for a crossinline parameter that a library's inline
   function keeps in a lambda or object of its own, a template
   (`ComparisonsKt__ComparisonsKt$thenBy$1`, `sortedBy`'s and `Iterable { }`'s
@@ -836,8 +820,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`Caller$f$$inlined$lambdaOf$1`). A copy of an object expression that
   a nested copy makes is named after the innermost function
   (`K$go$$inlined$action$2`), where `kotlinc` names it after the
-  outermost call (`K$go$$inlined$twice$1`). The lines of a lambda copied
-  into a nested lambda or object aren't mapped in its SMAP.
+  outermost call (`K$go$$inlined$twice$1`). The classes of a copy are of
+  the caller's source file, whose SMAP maps the function's lines;
+  `kotlinc`'s are of the function's. A copy of an expression body has no
+  line for its end.
 - In a copy of a library's object or lambda class, `x as? T` of a reified
   `T` calls a private synthetic method of the class (`safeAs$0`), where
   `kotlinc` writes the check in place. A suspend member of such an object

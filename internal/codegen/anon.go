@@ -217,7 +217,8 @@ func (g *gen) copyObject(cd *syntax.ClassDecl) bool {
 	}
 	defer g.restoreSlots(saved)
 	used := false
-	cg := &gen{file: g.file, shared: g.shared, copied: g.copyStack(), lambdaReified: g.reifiedSubst(), reifiedUse: &used}
+	// The class's file is the caller's, whose SMAP maps the copy's lines.
+	cg := &gen{file: g.file, shared: g.shared, copied: g.copyStack(), lambdaReified: g.reifiedSubst(), reifiedUse: &used, noLines: g.noLines, lines: g.lines.inLambda()}
 	out := cg.classes(cd, nil)
 	c := g.shared.classes[cd.Sym.Name]
 	h := kmeta.WriteClass(cg.classMeta(cd))

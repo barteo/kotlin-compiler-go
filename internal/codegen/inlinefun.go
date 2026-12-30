@@ -41,6 +41,10 @@ type srcInline struct {
 	// outer are the copies the call is in: a lambda passed to the call
 	// is the caller's code, and returns from them.
 	outer []*srcInline
+	// copies are the copies whose nested code the call is in (gen.copied):
+	// where the copy's lambdas copied into its own nested code find the
+	// lambdas they invoke of those.
+	copies []*srcInline
 	// noLines and lines are the caller's gen.noLines and gen.lines, for
 	// the inlined lambdas.
 	noLines int
@@ -374,7 +378,14 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 			continue
 		}
 		if prim, ok := webs.vars[p]; ok {
-			g.storeEntering(p, prim)
+			if mask.has(len(f.Contexts) + i) {
+				// Omitted: its default value, a value of the web, is
+				// stored below, as the primitive.
+				c.Op(cf.POP)
+				g.setSlot(p, c.AllocLocal(desc(prim)))
+			} else {
+				g.storeEntering(p, prim)
+			}
 			name(g.slot(p), p.Name)
 			continue
 		}
@@ -405,7 +416,7 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 		fn += "$default"
 	}
 	callerReified := g.reifiedSubst()
-	defaults := &srcInline{d: d, end: join(f.Ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl,
+	defaults := &srcInline{d: d, end: join(f.Ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl, copies: g.copied,
 		reified: g.reifiedArgs(x, f), callerReified: callerReified, noLines: g.noLines, lines: callerLines, fn: fn, self: self, defaults: true, inl: len(g.inl), scope: scope}
 	g.srcInl = append(g.srcInl, defaults)
 	if mapped {
@@ -417,6 +428,11 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 		if mask.has(len(f.Contexts)+i) && d.Params[i].Default != nil {
 			if mapped {
 				g.line(syntax.StartPos(d.Params[i].Default))
+			}
+			if prim, ok := webs.vars[p]; ok {
+				g.webExpr(d.Params[i].Default, prim)
+				c.Local(storeOp(prim), g.slot(p))
+				continue
 			}
 			g.exprAs(d.Params[i].Default, p.Type)
 			if size(p.Type) > 0 {
@@ -440,7 +456,7 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	if webs.ret.K != types.Invalid {
 		ret = webs.ret // the web's primitive, which the call leaves
 	}
-	ctx := &srcInline{d: d, end: join(ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl,
+	ctx := &srcInline{d: d, end: join(ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl, copies: g.copied,
 		reified: g.reifiedArgs(x, f), callerReified: callerReified, noLines: g.noLines, lines: callerLines, fn: fn, self: self, groups: g.groupDepth(), inl: len(g.inl), scope: scope,
 		lambdaParams: lambdaParams, webs: webs}
 	g.srcInl = append(g.srcInl, ctx)
@@ -466,10 +482,15 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 			g.line(d.Body.End)
 			c.Op(cf.NOP)
 		}
-	} else if webs.ret.K != types.Invalid {
-		g.webExpr(d.ExprBody, webs.ret)
 	} else {
-		g.exprAs(d.ExprBody, f.Ret)
+		if mapped {
+			g.line(syntax.StartPos(d.ExprBody)) // as a function's, and kotlinc's copy
+		}
+		if webs.ret.K != types.Invalid {
+			g.webExpr(d.ExprBody, webs.ret)
+		} else {
+			g.exprAs(d.ExprBody, f.Ret)
+		}
 	}
 	g.closeGroups(ctx.groups)
 	if mapped {
@@ -1032,10 +1053,11 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 	}
 	savedNoLines, savedLines, line := g.noLines, g.lines, c.LastLine()
 	if remote {
-		// The lines of the caller's code are another class's.
-		g.noLines++
+		// The nested code is in a class of the caller's file, whose
+		// lines are the lambda's, mapped as in the caller's code.
+		g.lines = ctx.lines
 		savedCopied, savedThis, savedReified := g.copied, g.copyThis, g.lambdaReified
-		g.copied, g.copyThis, g.lambdaReified = ctx.outer, g.shared.copyThis[l], ctx.callerReified
+		g.copied, g.copyThis, g.lambdaReified = append(slices.Clip(ctx.copies), ctx.outer...), g.shared.copyThis[l], ctx.callerReified
 		defer func() { g.copied, g.copyThis, g.lambdaReified = savedCopied, savedThis, savedReified }()
 	} else {
 		g.noLines, g.lines = ctx.noLines, ctx.lines // the lambda is the caller's code

@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -909,6 +910,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		access = 0 // as kotlinc's
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
+	c.SourceFile = filepath.Base(g.file.Path) // for the methods' lines: see mapLine
 	if kprop == nil {
 		c.Interfaces = []string{iface}
 	}

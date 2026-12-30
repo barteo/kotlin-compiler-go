@@ -26,15 +26,25 @@ type srcWeb struct {
 	vars []*types.VarSym
 	// params are the indexes of the value parameters among vars, whose
 	// arguments enter the web, and recv is set if the receiver does.
-	params []int
-	recv   bool
+	// defaults are those of params whose default values are the web's
+	// values, which an omitted argument takes.
+	params   []int
+	defaults map[int]bool
+	recv     bool
 	// sources are the invokes of lambda parameters whose results enter
 	// the web, and sinks the invokes that take its values, by the
 	// indexes of the arguments.
 	sources []*syntax.Call
 	sinks   map[*syntax.Call][]int
-	// returns is set if the function's result is the web's.
-	returns bool
+	// forwards is set if a value of it is passed to another of the
+	// program's inline functions, whose copy keeps it as the primitive
+	// too if its webs take it (see keptWebs), else gets the box.
+	forwards bool
+	// returns is set if the function's result is the web's, and compared
+	// if two of its values are compared with == or !=, which a copy keeps
+	// as primitives only if they compare as their boxes do: not
+	// floating-point ones, whose equals differs from == on NaN and -0.0.
+	returns, compared bool
 	// escapes is set while the web is found if a value of it is used
 	// otherwise.
 	escapes bool
@@ -102,7 +112,7 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 		if i < len(d.Inlinable) && d.Inlinable[i] {
 			invocable[p] = true
 		}
-		if i < len(d.Params) && d.Params[i].Default == nil {
+		if i < len(d.Params) {
 			addVar(p)
 		}
 	}
@@ -150,6 +160,30 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 			union(x, ka)
 			union(x, kb)
 			return x
+		case *syntax.When:
+			// One that has a value: an else branch, or exhaustive.
+			if x.Groups || x.Soft || !webType(x.T) || !whenValued(x) {
+				return nil
+			}
+			var keys []any
+			for _, br := range x.Branches {
+				v := blockValue(br.Body)
+				if v == nil {
+					return nil
+				}
+				k := node(v)
+				if k == nil {
+					return nil
+				}
+				keys = append(keys, k)
+			}
+			for _, br := range x.Branches {
+				allowed[blockValue(br.Body)] = true
+			}
+			for _, k := range keys {
+				union(x, k)
+			}
+			return x
 		case *syntax.Ident:
 			if plain(x) {
 				return x.Sym
@@ -179,6 +213,8 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 		x syntax.Expr
 	}
 	var uses []use
+	compared := map[any]bool{}
+	var forwards []any
 	// In the body's lambdas, objects and local functions, every use of a
 	// variable and every return from d keeps its web out.
 	var nested func(n any) bool
@@ -238,6 +274,19 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 				escaped[id.Sym] = true
 			}
 		case *syntax.Call:
+			if callee := syntax.SourceInline(n.Sym); callee != nil && !isInvoke(n) {
+				// A variable of the web passed to another inline function.
+				for _, a := range n.Args {
+					switch a.(type) {
+					case *syntax.Ident, *syntax.This:
+						if key := node(a); key != nil {
+							allowed[a] = true
+							forwards = append(forwards, key)
+						}
+					}
+				}
+				break
+			}
 			if !isInvoke(n) {
 				break
 			}
@@ -247,6 +296,17 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 					sinks = append(sinks, sink{n, k, key})
 				}
 			}
+		case *syntax.Binary:
+			if n.Op != syntax.EQ && n.Op != syntax.NE {
+				break
+			}
+			ka, kb := node(n.X), node(n.Y)
+			if ka == nil || kb == nil {
+				break
+			}
+			allowed[n.X], allowed[n.Y] = true, true
+			union(ka, kb)
+			compared[ka] = true
 		case *syntax.Jump:
 			if !returnOf(n) || n.X == nil {
 				break
@@ -276,6 +336,35 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 			escaped[ret] = true
 		}
 	}
+	// A parameter's default value joins its web if it is a value of
+	// one, x of y: T = x, which an omitted argument takes.
+	defaulted := map[*types.VarSym]bool{}
+	for i, p := range d.Params {
+		v := f.Params[i]
+		if p.Default == nil || !cand[v] {
+			continue
+		}
+		if k := node(p.Default); k != nil {
+			allowed[p.Default] = true
+			union(v, k)
+			defaulted[v] = true
+		} else {
+			escaped[v] = true
+		}
+	}
+	// The body's own locals are candidates before any expression is a
+	// node: an if's or a when's branch may declare the one it ends with.
+	inspectFun(d, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Lambda, *syntax.LocalFun, *syntax.ObjectExpr, *syntax.LocalClass:
+			return false
+		case *syntax.VarStmt:
+			if n.Sym != nil && !n.Unnamed && !n.Lateinit && n.Delegate == nil {
+				addVar(n.Sym)
+			}
+		}
+		return true
+	})
 	inspectFun(d, visit)
 	for _, u := range uses {
 		if !allowed[u.x] {
@@ -300,6 +389,12 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 			w.vars = append(w.vars, k)
 			if i, ok := paramOf[k]; ok {
 				w.params = append(w.params, i)
+				if defaulted[k] {
+					if w.defaults == nil {
+						w.defaults = map[int]bool{}
+					}
+					w.defaults[i] = true
+				}
 			}
 			if k == d.RecvSym {
 				w.recv = true
@@ -322,16 +417,36 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 			web(k).escapes = true
 		}
 	}
+	for k := range compared {
+		web(k).compared = true
+	}
+	for _, k := range forwards {
+		web(k).forwards = true
+	}
 	for _, w := range webs {
-		if !w.escapes && (len(w.params) > 0 || w.recv || len(w.sources) > 0) && (len(w.sinks) > 0 || w.returns) {
+		if !w.escapes && (len(w.params) > 0 || w.recv || len(w.sources) > 0) && (len(w.sinks) > 0 || w.returns || w.forwards) {
 			order = append(order, w)
 		}
 	}
 	return order
 }
 
-// blockValue returns the value of block b, an if's branch: its last
-// statement's expression.
+// whenValued reports whether when x has a value in every case: it has an
+// else branch without a guard, or is exhaustive (NoMatch).
+func whenValued(x *syntax.When) bool {
+	if x.NoMatch != "" {
+		return true
+	}
+	for _, br := range x.Branches {
+		if br.Else && br.Guard == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// blockValue returns the value of block b, an if's or a when's branch:
+// its last statement's expression.
 func blockValue(b *syntax.Block) syntax.Expr {
 	if b == nil || len(b.Stmts) == 0 {
 		return nil
@@ -427,9 +542,16 @@ func (g *gen) keptWebs(x *syntax.Call, d *syntax.FunDecl) srcWebPrims {
 		}
 		for _, i := range w.params {
 			a := argOf(i)
+			if a == nil && w.defaults[i] {
+				continue // its default value, another of the web's
+			}
 			if a == nil {
 				ok = false
 				break
+			}
+			if p, kept := g.webNode(a); kept {
+				is(p) // a web's value of the copy that passes it on
+				continue
 			}
 			is(a.Type())
 		}
@@ -475,7 +597,7 @@ func (g *gen) keptWebs(x *syntax.Call, d *syntax.FunDecl) srcWebPrims {
 				is(x.T)
 			}
 		}
-		if !ok || prim.K == types.Invalid {
+		if !ok || prim.K == types.Invalid || w.compared && (prim.K == types.Float || prim.K == types.Double) {
 			continue
 		}
 		prim = prim.NonNull()
@@ -535,6 +657,12 @@ func (g *gen) webNode(x syntax.Expr) (types.Type, bool) {
 		if v := blockValue(x.Then); v != nil && x.Else != nil {
 			return g.webNode(v) // its branches' too
 		}
+	case *syntax.When:
+		if len(x.Branches) > 0 && whenValued(x) {
+			if v := blockValue(x.Branches[0].Body); v != nil {
+				return g.webNode(v) // its branches' too
+			}
+		}
 	}
 	return types.Type{}, false
 }
@@ -561,12 +689,36 @@ func (g *gen) webExpr(x syntax.Expr, p types.Type) {
 		g.code.Place(els)
 		g.webBlock(x.Else, p)
 		g.code.Place(end)
+	case *syntax.When:
+		// As any when, whose branches' values are generated as p.
+		g.webWhen = x
+		g.when(x, p, true)
 	default:
 		panic("not a web's value")
 	}
 }
 
-// webBlock generates block b, an if's branch whose value is a web's,
+// webEquals generates x, a == or != of two values of a web that the copy
+// keeps as an integral primitive, as a comparison of the primitives,
+// jumping to l if it is jumpIf, as kotlinc's inliner compares them where
+// it takes the boxes around Intrinsics.areEqual away. It reports whether
+// it did.
+func (g *gen) webEquals(x *syntax.Binary, l *cf.Label, jumpIf bool) bool {
+	if x.Op != syntax.EQ && x.Op != syntax.NE {
+		return false
+	}
+	pa, oka := g.webNode(x.X)
+	pb, okb := g.webNode(x.Y)
+	if !oka || !okb || pa.K != pb.K || pa.K == types.Float || pa.K == types.Double {
+		return false
+	}
+	g.webExpr(x.X, pa)
+	g.webExpr(x.Y, pb)
+	g.branchCompare(pa, x.Op, l, jumpIf)
+	return true
+}
+
+// webBlock generates block b, an if's or a when's branch whose value is a web's,
 // leaving the value as primitive p.
 func (g *gen) webBlock(b *syntax.Block, p types.Type) {
 	scope := g.code.Scope()

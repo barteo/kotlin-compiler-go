@@ -540,6 +540,7 @@ func (g *gen) continuationClass(sm *stateMachine) {
 		access = cf.AccPublic
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper, sm.cls, continuationImpl)
+	c.SourceFile = filepath.Base(g.file.Path) // for the methods' lines: see mapLine
 	for _, f := range sm.fields {
 		c.AddField(0, f, fieldDesc(f))
 	}
@@ -630,6 +631,11 @@ func (g *gen) localClass(c *cf.Class, owner *cf.Class, method, desc string, line
 	owner.InnerClasses = append(owner.InnerClasses, e)
 	c.Enclosing = &cf.EnclosingMethod{Class: owner.Name, Name: method, Desc: desc}
 	c.SourceFile = filepath.Base(g.file.Path)
+	if l := g.lines; l != nil {
+		// A class of a copy's code: the line is the copy's, which the
+		// class's SMAP maps.
+		line = (&gen{file: g.file, cls: c}).mapLine(l.file, line, l.call)
+	}
 	c.Line = line
 	g.annotateMeta(c, meta)
 	g.shared.classes[c.Name] = c

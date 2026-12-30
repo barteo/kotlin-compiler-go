@@ -54,7 +54,7 @@ func (g *gen) cond(x syntax.Expr, l *cf.Label, jumpIf bool) {
 			}
 			return
 		case syntax.EQ, syntax.NE, syntax.EQ_EQ_EQ, syntax.NOT_EQ_EQ:
-			if g.safeEquals(x, l, jumpIf) {
+			if g.safeEquals(x, l, jumpIf) || g.webEquals(x, l, jumpIf) {
 				return
 			}
 			_, null := x.X.(*syntax.NullLit)

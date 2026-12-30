@@ -139,6 +139,9 @@ type gen struct {
 	// generated there, the capture that holds the this of its code.
 	copied   []*srcInline
 	copyThis *types.VarSym
+	// webWhen is a when that webExpr generates next, whose branches'
+	// values are kept as the web's primitive.
+	webWhen *syntax.When
 	// ownClass is the suspend lambda that materialize gave a class of
 	// the copy's, which its object's creation generates.
 	ownClass *syntax.Lambda
@@ -263,6 +266,10 @@ type fileState struct {
 	// lambdaCopies are the names of the classes of suspend lambdas in
 	// the copies that reify: see nameCopy.
 	lambdaCopies map[lambdaCopy]string
+	// copiedSuspend are the suspend lambdas of the copies being
+	// generated that capture a lambda copied into them, whose classes
+	// are the copies' own: see copyLambdas.
+	copiedSuspend map[*syntax.Lambda]bool
 	// publicLambdas are the lambdas in the file's inline functions that
 	// aren't private: see copiedAbroad.
 	publicLambdas map[*syntax.Lambda]bool
