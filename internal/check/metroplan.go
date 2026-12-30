@@ -347,7 +347,7 @@ type mMeta struct {
 
 func newMetroAnalysis(u *Universe, checkers []*Checker) *metroAnalysis {
 	m := &metroAnalysis{u: u, checkers: checkers, checkerOf: map[*types.ClassSym]*Checker{},
-		plan:                &MetroPlan{members: map[string][]string{}, supers: map[string][]string{}, calls: map[string]map[syntax.Pos]string{}},
+		plan:                &MetroPlan{members: map[string][]string{}, supers: map[string][]string{}, calls: map[string]map[syntax.Pos]metroCall{}},
 		contributesAsInject: true, functionProviders: true, roles: newRoles(),
 		classfiles: map[string]*classfile.Annotated{}, classAnns: map[*types.ClassSym][]*mAnn{}, metas: map[string]mMeta{}, dynamics: map[string]bool{},
 		assistedTargets: map[*types.ClassSym]bool{}}
@@ -1651,36 +1651,55 @@ func (m *metroAnalysis) graphCalls(c *Checker) {
 	var sites []site
 	c.inferGraphTypeArgs()
 	locals := metroLocalTypes(c.file)
+	typed := false // whether a dynamic graph needs the types of the file's code
 	metroCallsIn(c.file, func(x *syntax.Call, outer *syntax.ClassDecl) {
+		switch f := x.Fun.(type) {
+		case *syntax.Ident:
+			if !c.importsMetroFun(f.Name) {
+				return
+			}
+		case *syntax.Member:
+			if q := qualifiedName(f.X); q != metroPkg {
+				return
+			}
+		}
 		var scope *types.ClassSym
 		if outer != nil {
 			scope = outer.Sym
 		}
 		sites = append(sites, site{x, scope})
+		if isDynamicCreate(callName(x)) {
+			typed = typed || len(x.TypeArgs) == 0 || slices.ContainsFunc(x.Args, func(arg syntax.Expr) bool {
+				return m.namedContainer(c, arg, scope, locals) == nil
+			})
+		}
 	})
+	if typed {
+		c.metroTypes()
+	}
 	for _, s := range sites {
-		fn := ""
-		switch f := s.x.Fun.(type) {
-		case *syntax.Ident:
-			fn = f.Name
-			if !c.importsMetroFun(fn) {
+		fn := callName(s.x)
+		var cls *types.ClassSym
+		if len(s.x.TypeArgs) == 0 {
+			// A dynamic graph whose type argument Kotlin infers, as from
+			// a parameter's type, which metroTypes found; else checking
+			// reports the call.
+			t := s.x.T
+			if s.x.Sym == nil || s.x.Sym.Facade != "dev/zacsweers/metro/CreateGraphKt" || t.K != types.Class || t.N {
 				continue
 			}
-		case *syntax.Member:
-			fn = f.Name
-			if q := qualifiedName(f.X); q != metroPkg {
+			cls = t.C
+		} else {
+			ref := s.x.TypeArgs[0].Type
+			if ref == nil {
 				continue
 			}
+			t := c.metroResolve(ref, s.cls)
+			if t.K != types.Class {
+				continue
+			}
+			cls = t.C
 		}
-		ref := s.x.TypeArgs[0].Type
-		if ref == nil {
-			continue
-		}
-		t := c.metroResolve(ref, s.cls)
-		if t.K != types.Class {
-			continue
-		}
-		cls := t.C
 		var src string
 		switch {
 		case isDynamicCreate(fn):
@@ -1705,11 +1724,60 @@ func (m *metroAnalysis) graphCalls(c *Checker) {
 		}
 		calls := m.plan.calls[c.file.Path]
 		if calls == nil {
-			calls = map[syntax.Pos]string{}
+			calls = map[syntax.Pos]metroCall{}
 			m.plan.calls[c.file.Path] = calls
 		}
-		calls[s.x.P] = src
+		calls[s.x.P] = metroCall{src, metroClassName(cls)}
 	}
+}
+
+// namedContainer returns the class of binding container that argument
+// arg of a call of createDynamicGraph or createDynamicGraphFactory in
+// class scope, or at top level, names, as the syntax gives it: an object,
+// a call of a class's constructor, or a parameter or a local variable
+// whose type locals gives; or nil.
+func (m *metroAnalysis) namedContainer(c *Checker, arg syntax.Expr, scope *types.ClassSym, locals map[*syntax.Ident]*syntax.TypeRef) *types.ClassSym {
+	e := arg
+	if call, ok := e.(*syntax.Call); ok {
+		e = call.Fun
+	}
+	if name := qualifiedName(e); name != "" {
+		if t := c.metroResolve(&syntax.TypeRef{P: e.Pos(), Name: name}, scope); t.K == types.Class {
+			return t.C
+		}
+	}
+	if id, ok := e.(*syntax.Ident); ok {
+		// A parameter or a local variable holding the container.
+		if ref := locals[id]; ref != nil {
+			if t := c.metroResolve(ref, scope); t.K == types.Class && !t.N {
+				return t.C
+			}
+		}
+	}
+	return nil
+}
+
+// metroTypes checks the bodies of the file's code, as checking does once
+// the plan is made, for the calls of createDynamicGraph and
+// createDynamicGraphFactory whose type argument or binding containers
+// only the types give: the type argument Kotlin infers, as from a
+// parameter's type, and an argument's type, as a property's or a
+// function's result. Its diagnostics are dropped, which checking reports,
+// and so is a crash, which leaves the types unknown; the driver parses
+// the files again to check them, so what it changes in them doesn't last.
+func (c *Checker) metroTypes() {
+	u := c.u
+	metro, bodies := u.metro, u.bodies
+	nerrs, nwarns := len(c.errs), len(c.warns)
+	// Without the plan, whose calls of createGraph checking would
+	// replace.
+	u.metro, u.bodies = nil, true
+	defer func() {
+		recover()
+		u.metro, u.bodies = metro, bodies
+		c.errs, c.warns = c.errs[:nerrs], c.warns[:nwarns]
+	}()
+	c.checkBodies()
 }
 
 // dynamicGraph writes the class of the dynamic graph that call x of
@@ -1737,31 +1805,22 @@ func (m *metroAnalysis) dynamicGraph(c *Checker, x *syntax.Call, scope, g *types
 	var containers []*types.ClassSym
 	var names []string
 	for _, arg := range x.Args {
-		e := arg
-		if call, ok := e.(*syntax.Call); ok {
-			e = call.Fun
-		}
-		name := qualifiedName(e)
-		var k *types.ClassSym
-		if name != "" {
-			if t := c.metroResolve(&syntax.TypeRef{P: x.P, Name: name}, scope); t.K == types.Class {
-				k = t.C
-			}
-		}
-		if id, ok := e.(*syntax.Ident); ok && k == nil {
-			// A parameter or a local variable holding the container.
-			if ref := locals[id]; ref != nil {
-				if t := c.metroResolve(ref, scope); t.K == types.Class && !t.N {
-					k = t.C
-				}
-			}
+		k := m.namedContainer(c, arg, scope, locals)
+		if t := arg.Type(); k == nil && t.K == types.Class && !t.N {
+			// An argument's type, which metroTypes found: a property's,
+			// or a function's result.
+			k = t.C
 		}
 		if k != nil && !k.Local && !m.isContainer(k) {
-			m.errorf(c, rootPos(e), "", "`%s` only accepts concrete, non-local binding container types as arguments. '%s' is not a binding container.", x.Sym.Name, k.DisplayName())
+			e := arg
+			if call, ok := e.(*syntax.Call); ok {
+				e = call.Fun
+			}
+			m.errorf(c, rootPos(e), "", "`%s` only accepts concrete, non-local binding container types as arguments. '%s' is not a binding container.", callName(x), k.DisplayName())
 			return ""
 		}
 		if k == nil || len(k.TypeParams) > 0 {
-			m.unsupported(c, x.P, "kc can't tell the binding container that an argument of %s is: pass an object, call a container's constructor or name a parameter or a local variable of the container's type", qualifiedName(x.Fun))
+			m.unsupported(c, x.P, "kc can't tell the binding container that an argument of %s is", qualifiedName(x.Fun))
 			return ""
 		}
 		containers = append(containers, k)
@@ -1910,7 +1969,9 @@ func (c *Checker) importsMetroFun(name string) bool {
 	return false
 }
 
-// metroCallsIn is metroCalls, with the class each call is in, or nil.
+// metroCallsIn is metroCalls, with the class each call is in, or nil, and
+// the calls of createDynamicGraph and createDynamicGraphFactory without a
+// type argument too, which only checking may infer.
 func metroCallsIn(file *syntax.File, f func(*syntax.Call, *syntax.ClassDecl)) {
 	var visit func(ds []syntax.Decl, outer *syntax.ClassDecl)
 	visit = func(ds []syntax.Decl, outer *syntax.ClassDecl) {
@@ -1925,7 +1986,13 @@ func metroCallsIn(file *syntax.File, f func(*syntax.Call, *syntax.ClassDecl)) {
 			}
 			own = append(own, d)
 		}
-		metroCalls(&syntax.File{Decls: own}, func(x *syntax.Call) { f(x, outer) })
+		allCalls(&syntax.File{Decls: own}, func(x *syntax.Call) {
+			name := callName(x)
+			if len(x.TypeArgs) == 1 && metroCreateFuns[name] && (len(x.Args) == 0 || isDynamicCreate(name)) ||
+				len(x.TypeArgs) == 0 && isDynamicCreate(name) {
+				f(x, outer)
+			}
+		})
 	}
 	visit(file.Decls, nil)
 }

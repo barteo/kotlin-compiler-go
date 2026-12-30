@@ -2992,12 +2992,10 @@ func serialClassLiteral(t types.Type, boxed bool) string {
 // types.MaxArity. It is cast to a KClass of t, which the serializers made
 // of it then serialize: to the checker, a suspend function isn't the
 // FunctionN+1 it is on the JVM, nor an Array<() -> Unit> an
-// Array<Function0<*>>. It returns "" for a composable function type,
-// whose interface the Compose plugin gives more parameters.
+// Array<Function0<*>>. A composable function type's is the interface
+// the Compose plugin gives it, which takes the Composer and the change
+// flags too, as kotlinc's: Function2 of a @Composable () -> Unit.
 func serialFuncClassLiteral(t types.Type) string {
-	if t.IsComposableFunc() {
-		return ""
-	}
 	typ, ok := kotlinTypeOf(t.NonNull(), true)
 	if !ok {
 		return ""
@@ -3005,6 +3003,9 @@ func serialFuncClassLiteral(t types.Type) string {
 	n := t.A.Len() - 1
 	if t.IsSuspendFunc() {
 		n++
+	}
+	if t.IsComposableFunc() {
+		n += 1 + types.ChangedInts(n+1)
 	}
 	cls := "FunctionN"
 	if n <= types.MaxArity {

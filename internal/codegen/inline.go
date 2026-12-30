@@ -184,8 +184,11 @@ type inliner struct {
 
 	// cont is the local that holds the caller's continuation, the body's
 	// last parameter, and contParam the parameter's slot in the body; -1
-	// if the call isn't of a suspend function.
+	// if the call isn't of a suspend function. suspend is set on the body
+	// of a suspend member's twin (see regenSuspendMethod), which no call
+	// copies.
 	cont, contParam int
+	suspend         bool
 
 	// The webs that the copy keeps as primitives (see webs): webSlots are
 	// the body's locals that hold them, webParams the parameters whose
@@ -272,6 +275,20 @@ func (in *inliner) instantiate(t *inline.Template) bool {
 		}
 	}
 	reifiable := t.Reifiable(reified)
+	if t.Twins != nil {
+		// A class regenerated from its suspend members' twins, whose
+		// markers it can't keep: the checker saw no type argument that is
+		// a reified type parameter.
+		if reifiable {
+			panic("a template regenerated from its twins keeps reified operations")
+		}
+		in.regenClass(&regenUse{r: t.Twins, name: name, ctor: in.desc(t.Twins.Ctor), made: true}, sigs)
+		if in.renamed == nil {
+			in.renamed = map[string]string{}
+		}
+		in.renamed[t.Name] = name
+		return false
+	}
 	copies, err := t.Instantiate(name, reified, sigs, names, in.renamed)
 	if err != nil && reifiable {
 		// A class whose markers kc can't keep: a copy erased, which the
@@ -382,7 +399,7 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 			}
 		}
 		c.Local(storeOpOf(kindDesc[k]), in.local(p.Slot, k))
-		if x != nil && x.Sym.Suspend && i == len(b.Params)-1 && p.Desc == types.ContinuationDesc {
+		if (x != nil && x.Sym.Suspend || in.suspend) && i == len(b.Params)-1 && p.Desc == types.ContinuationDesc {
 			// The caller's continuation, which its resume points restore.
 			g.continuationAlias(in.local(p.Slot, k))
 			in.cont, in.contParam = in.local(p.Slot, k), p.Slot

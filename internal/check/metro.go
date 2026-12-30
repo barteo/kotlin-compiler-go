@@ -48,7 +48,7 @@ type MetroPlan struct {
 	supers map[string][]string
 	// calls replace calls of createGraph and createGraphFactory: by file
 	// path and position, the Kotlin expression that replaces each.
-	calls map[string]map[syntax.Pos]string
+	calls map[string]map[syntax.Pos]metroCall
 	// Files are source files to compile with the module: the hints.
 	Files []MetroFile
 	// noCompanions is companion-mode NONE or COMPANION_BLOCK: graphs get
@@ -477,18 +477,24 @@ func (c *Checker) metroInsert() {
 	}
 	if calls := plan.calls[c.file.Path]; len(calls) > 0 {
 		c.inferGraphTypeArgs() // as the plan's calls were found
-		metroCalls(c.file, func(x *syntax.Call) {
-			src, ok := calls[x.P]
-			if !ok {
+		allCalls(c.file, func(x *syntax.Call) {
+			mc, ok := calls[x.P]
+			if !ok || !metroCreateFuns[callName(x)] {
 				return
 			}
-			r, err := parseExpr(c.file, x.P, src)
+			r, err := parseExpr(c.file, x.P, mc.src)
+			if err != nil {
+				c.errorf(x.P, "", "metro: %v", err)
+				return
+			}
+			as, err := parseType(c.file.Path, x.P, mc.typ)
 			if err != nil {
 				c.errorf(x.P, "", "metro: %v", err)
 				return
 			}
 			args := x.Args
 			*x = *r
+			x.As = as
 			if len(x.Args) == 0 {
 				// A dynamic graph's constructor, or its factory's, takes
 				// the call's binding containers.
@@ -557,6 +563,12 @@ func parseExpr(file *syntax.File, p syntax.Pos, src string) (*syntax.Call, error
 	return call, nil
 }
 
+// metroCall is the expression that replaces a call of createGraph,
+// createGraphFactory, createDynamicGraph or createDynamicGraphFactory,
+// src, and the type of the call, typ, its graph or factory's, which the
+// expression has as the call did (syntax.Call.As).
+type metroCall struct{ src, typ string }
+
 // metroCalls calls f for each call in the file's code that may be one of
 // createGraph, createGraphFactory, createDynamicGraph or
 // createDynamicGraphFactory: a call by a simple or qualified name of them
@@ -566,17 +578,22 @@ func metroCalls(file *syntax.File, f func(*syntax.Call)) {
 		if len(x.TypeArgs) != 1 {
 			return
 		}
-		name := ""
-		switch fn := x.Fun.(type) {
-		case *syntax.Ident:
-			name = fn.Name
-		case *syntax.Member:
-			name = fn.Name
-		}
-		if metroCreateFuns[name] && (len(x.Args) == 0 || isDynamicCreate(name)) {
+		if name := callName(x); metroCreateFuns[name] && (len(x.Args) == 0 || isDynamicCreate(name)) {
 			f(x)
 		}
 	})
+}
+
+// callName returns the name that call x calls by, simple or qualified,
+// or "".
+func callName(x *syntax.Call) string {
+	switch fn := x.Fun.(type) {
+	case *syntax.Ident:
+		return fn.Name
+	case *syntax.Member:
+		return fn.Name
+	}
+	return ""
 }
 
 // metroCreateFuns are Metro's functions that create graphs, whose calls
@@ -642,6 +659,7 @@ func (c *Checker) metroInferred(x *syntax.Call) bool {
 	}
 	*x = *r
 	x.T = t
+	x.As, _ = parseType(c.file.Path, x.P, metroClassName(t.C))
 	return true
 }
 

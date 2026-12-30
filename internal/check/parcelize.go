@@ -1723,12 +1723,9 @@ func kotlinTypeOf(t types.Type, params bool) (string, bool) {
 }
 
 // kotlinFuncTypeOf is kotlinTypeOf of function type t: context(C) R.(P)
-// -> T, suspend too. It reports false for a composable one, and one whose
+// -> T, suspend and composable too. It reports false for one whose
 // arguments are projected.
 func kotlinFuncTypeOf(t types.Type, params bool) (string, bool) {
-	if t.IsComposableFunc() {
-		return "", false
-	}
 	args := make([]string, t.A.Len())
 	for i, a := range t.A.List {
 		if a.V != types.Inv {
@@ -1743,6 +1740,9 @@ func kotlinFuncTypeOf(t types.Type, params bool) (string, bool) {
 		}
 	}
 	var s strings.Builder
+	if t.IsComposableFunc() {
+		s.WriteString("@androidx.compose.runtime.Composable ")
+	}
 	if t.IsSuspendFunc() {
 		s.WriteString("suspend ")
 	}

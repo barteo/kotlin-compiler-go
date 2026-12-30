@@ -548,15 +548,14 @@ Java classes directly for the rest. Also:
 
 ## kotlinx.serialization (`-serialization`)
 
-Not supported: properties of composable function types. `kc` reports
-some classes as not supported that kotlinc 2.5.0 fails on too, with an
-internal error of its backend: local classes that capture values (the
-enclosing code's locals or `this`), local classes in generic functions
-or in the functions of generic classes, even where their serializers
-aren't used, subclasses of a superclass from another module annotated
-`@Serializable` but compiled without the plugin, which gave it no
-`write$Self`, and the properties of a file whose `@UseSerializers` names
-a serializer of a type parameter (`KSerializer<T>`), or one whose
+`kc` reports some classes as not supported that kotlinc 2.5.0 fails on
+too, with an internal error of its backend: local classes that capture
+values (the enclosing code's locals or `this`), local classes in generic
+functions or in the functions of generic classes, even where their
+serializers aren't used, subclasses of a superclass from another module
+annotated `@Serializable` but compiled without the plugin, which gave it
+no `write$Self`, and the properties of a file whose `@UseSerializers`
+names a serializer of a type parameter (`KSerializer<T>`), or one whose
 constructor takes the serializers of fewer type arguments than the
 property's type has.
 
@@ -617,7 +616,7 @@ Not supported, and reported as such:
 
 - the options that Metro 1.6.0 marks experimental, `enable-top-level-function-injection`, `enable-suspend-providers`, `interop-include-hilt-annotations` and `enable-circuit-codegen`, with other values than their defaults; `kc` implements Metro's other options that change its output, and ignores those that only tune Metro's own code generation, reports or diagnostics;
 - graphs and contributed interfaces with type parameters, on which Metro 1.6.0 itself fails;
-- calls of `createDynamicGraph` and `createDynamicGraphFactory` whose type argument is inferred other than from a declared type, a return type or a delegation, as from a parameter's type, and those with an argument that isn't an object, a call of a binding container's constructor, or a parameter or local variable whose declared type, or an initializer of either kind, names the container, such as a property or a function's result.
+- calls of `createDynamicGraph` and `createDynamicGraphFactory` with a generic binding container, `C<Int>()`.
 
 A module that `kc` compiled without `generate-factories=true` has no
 factories, so a graph of another module that needs one of its private constructors or `@Provides` reports a `[Metro/MissingBinding]`, and one that injects its private members reports that it can't.
@@ -692,10 +691,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   an effect, `ERROR_IN_CONTRACT_DESCRIPTION`, is resolved as code too,
   for the errors K2 reports with it (a missing argument, a receiver an
   extension doesn't take). Their warnings aren't reported.
-- An instance of a Java annotation of the program's Java sources,
-  `J(x)`, must be given the arguments of the elements whose default
-  value is, or holds, a class literal of a class that `kc` doesn't
-  find.
 - A few diagnostics `kc` reports as the `kotlinc` command line does,
   where Kotlin's diagnostics tests expect otherwise:
   - `EXTENDING_AN_ANNOTATION_CLASS_ERROR` on each class that inherits
@@ -826,11 +821,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   line for its end.
 - In a copy of a library's object or lambda class, `x as? T` of a reified
   `T` calls a private synthetic method of the class (`safeAs$0`), where
-  `kotlinc` writes the check in place. A suspend member of such an object
-  that captures a crossinline lambda is copied from the member, where
-  `kotlinc` copies its `name$$forInline` twin, so a call whose twin has a
-  cast to `T` that `kotlinc` left out of the member (`f() as? T`, of the
-  lambda's result) is reported as not supported.
+  `kotlinc` writes the check in place. A copy for a reified type
+  parameter of an inline function's own, whose suspend member lacks a
+  cast to `T` of its `name$$forInline` twin (`f() as? T` of a
+  crossinline lambda's result), is reported as not supported.
 - The `DefaultImpls` method of the program's interface inline member
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.
