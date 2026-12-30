@@ -509,16 +509,11 @@ Java classes directly for the rest. Also:
 ## Inlining
 
 - A library's inline function whose body has an `invokedynamic` call
-  other than `StringConcatFactory`'s, such as an indy lambda's
-  (`LambdaMetafactory`) that refers to a private method of the library's
-  class, can't be inlined. A call of one with reified type parameters,
-  or of an inline-only one, is reported; another is called as a
-  function instead, and its lambdas can't return from the caller.
-  `kotlinc` 2.x never writes such a call in an inline function: it
-  compiles a lambda there to a class, even with `-Xlambdas=indy`, and
-  `kc` copies that class as it inlines. Only libraries built by older
-  `kotlinc` versions with `-Xlambdas=indy` or `-Xsam-conversions=indy`,
-  or by other compilers, have them.
+  other than `StringConcatFactory`'s and `LambdaMetafactory`'s, or a
+  serializable lambda's or one of a private instance method, can't be
+  inlined: a call of one with reified type parameters, or of an
+  inline-only one, is reported; another is called as a function, and
+  its lambdas can't return from the caller. `kotlinc` never writes them.
 - An inline function of a class file built for a higher JVM target
   than `-jvm-target` (default 1.8), such as one `kotlinc` compiled for
   JVM 9 and later with `StringConcatFactory` string templates, is an

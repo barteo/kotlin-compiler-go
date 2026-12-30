@@ -40,6 +40,12 @@ type Body struct {
 	// Calls are the private methods of the same class that instructions
 	// call, by instruction index. They are inlined in place of the call.
 	Calls map[int]*Body
+	// Lambdas are the private static methods of the same class that
+	// lambdas' call sites, invokedynamic calls of LambdaMetafactory,
+	// implement their interface with, by instruction index. As the class
+	// that a copy is in can't call them, the copy makes a method of its
+	// own of each, of its body.
+	Lambdas map[int]*Body
 	// FrameParams gives, for each frame, the parameter that each value on
 	// its stack is (-1: none).
 	FrameParams map[int][]int
@@ -775,10 +781,9 @@ func analyzeWith(m *cf.Method, read func(name, desc string) (*cf.Method, error),
 		b.Index[in.Off] = i
 		// The copy makes a call site of its own, with the bootstrap
 		// method's static arguments, which string concatenation's are:
-		// constants. A lambda's (LambdaMetafactory) refers to a private
-		// method of the body's class.
-		if in.Op == cf.INVOKEDYNAMIC && (in.Bootstrap.Owner != "java/lang/invoke/StringConcatFactory" ||
-			slices.ContainsFunc(in.Bootstrap.Args, func(c cf.Const) bool { return c.Kind == cf.ConstOther })) {
+		// constants, and a lambda's method types and the method handle
+		// of its method (see lambdas).
+		if in.Op == cf.INVOKEDYNAMIC && !concatSite(in.Bootstrap) && !LambdaSite(in.Bootstrap) {
 			return nil, fail("its body uses invokedynamic")
 		}
 	}
@@ -842,6 +847,9 @@ func analyzeWith(m *cf.Method, read func(name, desc string) (*cf.Method, error),
 		}
 	}
 	if err := b.calls(read, depth); err != nil {
+		return nil, err
+	}
+	if err := b.lambdas(read, depth); err != nil {
 		return nil, err
 	}
 	if err := b.markers(); err != nil {
@@ -1033,6 +1041,72 @@ func (b *Body) calls(read func(name, desc string) (*cf.Method, error), depth int
 			return err
 		}
 		b.Calls[i] = c
+	}
+	return nil
+}
+
+// concatSite reports whether bsm is string concatenation's, with
+// constants for its static arguments.
+func concatSite(bsm *cf.Bootstrap) bool {
+	return bsm.Owner == "java/lang/invoke/StringConcatFactory" && !slices.ContainsFunc(bsm.Args, func(c cf.Const) bool {
+		return c.Kind == cf.ConstOther || c.Kind == cf.ConstMethodHandle || c.Kind == cf.ConstMethodType
+	})
+}
+
+// LambdaSite reports whether bsm makes a lambda: LambdaMetafactory's
+// metafactory, or its altMetafactory but for a serializable lambda, whose
+// class deserializes it, with the interface method's type, the method
+// handle of the lambda's method and the instantiated method type, and for
+// altMetafactory its flags, marker interfaces and bridges.
+func LambdaSite(bsm *cf.Bootstrap) bool {
+	a := bsm.Args
+	if bsm.Owner != "java/lang/invoke/LambdaMetafactory" || bsm.Kind != cf.RefInvokeStatic || len(a) < 3 ||
+		a[0].Kind != cf.ConstMethodType || a[1].Kind != cf.ConstMethodHandle || a[2].Kind != cf.ConstMethodType {
+		return false
+	}
+	switch bsm.Name {
+	case "metafactory":
+		return len(a) == 3
+	case "altMetafactory":
+		if len(a) < 4 || a[3].Kind != cf.ConstInt || a[3].Int&1 != 0 { // FLAG_SERIALIZABLE
+			return false
+		}
+		return !slices.ContainsFunc(a[4:], func(c cf.Const) bool {
+			return c.Kind != cf.ConstInt && c.Kind != cf.ConstClass && c.Kind != cf.ConstMethodType
+		})
+	}
+	return false
+}
+
+// lambdas finds the lambdas' call sites whose methods are private methods
+// of the same class (see Body.Lambdas).
+func (b *Body) lambdas(read func(name, desc string) (*cf.Method, error), depth int) error {
+	for i, in := range b.Insns {
+		if in.Op != cf.INVOKEDYNAMIC || !LambdaSite(in.Bootstrap) {
+			continue
+		}
+		h := in.Bootstrap.Args[1].Handle
+		if h.Owner != b.Class {
+			continue
+		}
+		m, err := read(h.Name, h.Desc)
+		if err != nil {
+			return fail("its lambda's method %s%s can't be read: %v", h.Name, h.Desc, err)
+		}
+		if m.Access&cf.AccPublic != 0 {
+			continue
+		}
+		if h.Kind != cf.RefInvokeStatic || m.Access&cf.AccStatic == 0 || depth >= maxDepth {
+			return fail("its lambda's method %s is a private instance method", h.Name)
+		}
+		c, err := analyze(m, read, depth+1)
+		if err != nil {
+			return err
+		}
+		if b.Lambdas == nil {
+			b.Lambdas = map[int]*Body{}
+		}
+		b.Lambdas[i] = c
 	}
 	return nil
 }

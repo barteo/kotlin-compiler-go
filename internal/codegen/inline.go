@@ -1279,16 +1279,29 @@ func (in *inliner) insn(i int) {
 	case cf.INVOKEVIRTUAL <= op && op <= cf.INVOKEINTERFACE:
 		in.invoke(i)
 	case op == cf.INVOKEDYNAMIC:
-		// String concatenation (see inline.Analyze): the same call site,
-		// with the bootstrap method in this class.
+		// String concatenation and lambdas (see inline.Analyze): the same
+		// call site, with the bootstrap method in this class, and a
+		// lambda's method, if the body's class's private one, this
+		// class's copy of it.
 		bsm, p := ins.Bootstrap, &in.g.cls.Pool
-		ref := p.Method(bsm.Owner, bsm.Name, bsm.Desc)
-		if bsm.Iface {
-			ref = p.InterfaceMethod(bsm.Owner, bsm.Name, bsm.Desc)
+		handle := func(h *cf.Handle) uint16 {
+			owner, desc := in.cls(h.Owner), in.desc(h.Desc)
+			if h.Iface {
+				return p.MethodHandle(h.Kind, p.InterfaceMethod(owner, h.Name, desc))
+			}
+			return p.MethodHandle(h.Kind, p.Method(owner, h.Name, desc))
 		}
 		args := []uint16{}
-		for _, a := range bsm.Args {
+		for k, a := range bsm.Args {
 			switch a.Kind {
+			case cf.ConstMethodType:
+				args = append(args, p.MethodType(in.desc(a.Str)))
+			case cf.ConstMethodHandle:
+				if l := b.Lambdas[i]; l != nil && k == 1 {
+					args = append(args, in.copyLambdaMethod(l, a.Handle))
+					break
+				}
+				args = append(args, handle(a.Handle))
 			case cf.ConstInt:
 				args = append(args, p.Int(int32(a.Int)))
 			case cf.ConstFloat:
@@ -1302,10 +1315,10 @@ func (in *inliner) insn(i int) {
 			case cf.ConstClass:
 				args = append(args, p.Class(in.cls(a.Str)))
 			default:
-				panic("invokedynamic with a method handle or method type argument") // see inline.Analyze
+				panic("invokedynamic with a dynamic constant argument") // see inline.Analyze
 			}
 		}
-		c.InvokeDynamic(p.Bootstrap(p.MethodHandle(bsm.Kind, ref), args...), ins.Name, in.desc(ins.Desc))
+		c.InvokeDynamic(p.Bootstrap(handle(&bsm.Handle), args...), ins.Name, in.desc(ins.Desc))
 	case op == cf.NEW:
 		c.New(in.cls(ins.Class))
 	case op == cf.NEWARRAY:
@@ -1687,4 +1700,48 @@ func (g *gen) inlineReturn(x *syntax.Jump) {
 	}
 	g.inlineResult(ctx)
 	c.Jump(cf.GOTO, ctx.end)
+}
+
+// copyLambdaMethod makes this class's copy of l, the private static
+// method h of a library inline function's class that a lambda's call site
+// in its body implements the lambda with, and returns its method handle:
+// a private static synthetic method, named as the class's own lambdas'
+// methods are, that copies l's body.
+func (in *inliner) copyLambdaMethod(l *inline.Body, h *cf.Handle) uint16 {
+	g := in.g
+	key := g.cls.Name + "." + g.prefix
+	name := g.prefix + "$" + strconv.Itoa(g.shared.count[key])
+	g.shared.count[key]++
+	desc := in.desc(h.Desc)
+	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: name,
+		lam: &lambdaCtx{slots: map[*types.VarSym]int{}}, noLines: g.noLines, lines: g.lines.inLambda(),
+		lambdaReified: g.reifiedSubst(), libLine: g.libLine, libFn: g.libFn, reified: in.reified, reifiedTypes: g.reifiedTypes}
+	access := uint16(cf.AccPrivate | cf.AccStatic | cf.AccFinal | cf.AccSynthetic)
+	if g.inInterface() {
+		access &^= cf.AccFinal
+	}
+	lg.code = g.cls.NewMethod(access, name, desc)
+	code := lg.code
+	ds := cf.DescParams(desc)
+	slots := make([]int, len(ds))
+	for k, d := range ds {
+		slots[k] = code.AllocLocal(d)
+	}
+	for k, d := range ds {
+		code.Local(loadOpOf(d), slots[k])
+	}
+	lg.inlineWith(l, nil, nil)
+	if code.Reachable() {
+		if ret := cf.RetDesc(desc); ret == "V" {
+			code.Op(cf.RETURN)
+		} else {
+			code.Op(cf.KindOf(ret).Return)
+		}
+	}
+	lg.check()
+	p := &g.cls.Pool
+	if g.inInterface() {
+		return p.MethodHandle(cf.RefInvokeStatic, p.InterfaceMethod(g.cls.Name, name, desc))
+	}
+	return p.MethodHandle(cf.RefInvokeStatic, p.Method(g.cls.Name, name, desc))
 }
