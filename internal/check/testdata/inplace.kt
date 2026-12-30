@@ -215,3 +215,98 @@ fun doWhileTrue(f: () -> Unit) {
         f()
     } while (true)
 }
+
+// A parameter that leaks is called no times, which the kind may not
+// allow.
+fun leakOnce(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // LEAKED_IN_PLACE_LAMBDA WRONG_INVOCATION_KIND
+    anyArg(f) // LEAKED_IN_PLACE_LAMBDA
+}
+fun leakAtLeastOnce(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_LEAST_ONCE) } // LEAKED_IN_PLACE_LAMBDA WRONG_INVOCATION_KIND
+    f()
+    anyArg(f) // LEAKED_IN_PLACE_LAMBDA
+}
+fun leakReceiver(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // LEAKED_IN_PLACE_LAMBDA WRONG_INVOCATION_KIND
+    f()
+    val s = f.toString()::length // LEAKED_IN_PLACE_LAMBDA
+}
+fun leakWith(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // LEAKED_IN_PLACE_LAMBDA WRONG_INVOCATION_KIND
+    with(f) { this() } // LEAKED_IN_PLACE_LAMBDA
+}
+fun anyArg(x: Any?) {}
+inline fun many(g: () -> Unit) { g(); g() }
+
+// A callable reference reads its receiver, which neither leaks nor is
+// called.
+fun refRun(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    run(f::invoke)
+}
+fun refMostOnce(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }
+    bar(f::invoke)
+}
+fun refArg(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    f()
+    anyArg(f::invoke)
+}
+fun refInline(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    many(f::invoke)
+    f()
+}
+fun refVal(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    val r = f::toString
+    r() // RETURN_VALUE_NOT_USED
+}
+
+// The receiver of a safe call is checked for null: it neither leaks nor
+// is called, and the call may not run.
+fun safeInvoke(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    f?.invoke() // UNNECESSARY_SAFE_CALL
+}
+fun safeAndCall(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    f()
+    f?.invoke() // UNNECESSARY_SAFE_CALL
+}
+fun safeLet(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }
+    f?.let { it() } // UNNECESSARY_SAFE_CALL
+}
+fun safeLetCalls(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    f?.let { f() } // UNNECESSARY_SAFE_CALL
+}
+fun safeChain(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    val n = f?.toString()?.length // UNNECESSARY_SAFE_CALL
+    f()
+}
+fun safeVal(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    f()
+    val g = f?.toString() // UNNECESSARY_SAFE_CALL
+}
+fun safeCond(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    if (f?.invoke() == null) f() // UNNECESSARY_SAFE_CALL
+}
+fun safeElvis(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    val r = f?.invoke() ?: f() // UNNECESSARY_SAFE_CALL
+}
+fun safeElse(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    if (cond()) f?.invoke() else f() // UNNECESSARY_SAFE_CALL
+}
+fun safeLoop(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }
+    for (i in 0..2) f?.invoke() // UNNECESSARY_SAFE_CALL
+}
