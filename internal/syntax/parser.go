@@ -656,7 +656,7 @@ func (p *parser) anonFun(label string) *Lambda {
 		p.errorLater(p.next().Pos, "anonymous functions with names are prohibited")
 		l.AnonNamed = true
 	}
-	if !p.at(LPAREN) {
+	if !p.at(LPAREN) || p.parenReceiver(p.i) {
 		// A receiver type, up to the dot before the parameters, or
 		// before a name, R.f().
 		depth, j, named := 0, p.i, false
@@ -673,10 +673,13 @@ func (p *parser) anonFun(label string) *Lambda {
 				break
 			}
 		}
-		kind := p.toks[j].Kind
-		p.toks[j].Kind = SEMI
 		func() {
-			defer func() { p.toks[j].Kind = kind }()
+			// Without a dot, as fun f() {}, the type ends where it does:
+			// the EOF stays, which bounds every scan of the tokens.
+			if kind := p.toks[j].Kind; kind != EOF {
+				p.toks[j].Kind = SEMI
+				defer func() { p.toks[j].Kind = kind }()
+			}
 			p.noUnion = true
 			l.AnonRecv = p.parseType()
 		}()
@@ -738,7 +741,8 @@ func (p *parser) anonFun(label string) *Lambda {
 
 // anonFunAt reports whether the fun at i starts an anonymous function,
 // fun (x: Int) ... or fun Int.() ...: the parenthesis of its parameters
-// follows fun or a receiver's dot, not a name.
+// follows fun or a receiver's dot, not a name. Parentheses after fun that
+// a dot follows are a receiver's: fun (String).f() is a function's.
 func (p *parser) anonFunAt(i int) bool {
 	depth := 0
 	for j := i + 1; ; j++ {
@@ -750,13 +754,77 @@ func (p *parser) anonFunAt(i int) bool {
 		case k == GT:
 			depth--
 		case depth > 0:
+		case k == AT:
+			// The receiver's annotation: fun @A String.() {}.
+			if a := p.pastAnnotations(j); a > j {
+				j = a - 1
+				continue
+			}
+			return false
 		case k == LPAREN:
 			k := p.toks[j-1].Kind
+			if k == FUN && p.parenReceiver(j) {
+				j = p.closing(j)
+				continue
+			}
 			return k == FUN || k == DOT || k == SAFE_DOT
 		case k != IDENT && k != DOT && k != SAFE_DOT && k != QUEST:
 			return false
 		}
 	}
+}
+
+// parenReceiver reports whether the parentheses at i, after fun, are a
+// receiver type's, which a dot follows, fun (String).f() or
+// fun (String).() {}, rather than a function's parameters.
+func (p *parser) parenReceiver(i int) bool {
+	e := p.closing(i)
+	if p.toks[e].Kind == EOF {
+		return false
+	}
+	switch p.toks[e+1].Kind {
+	case DOT, SAFE_DOT, QUEST:
+		return true
+	}
+	return false
+}
+
+// pastAnnotations returns the index of the first token from i on that
+// isn't part of a type's annotations, String's of fun @A String.f(). As
+// parser.annotation reads a type's, parentheses that touch an
+// annotation's name are its arguments.
+func (p *parser) pastAnnotations(i int) int {
+	for p.toks[i].Kind == AT {
+		j := i + 1
+		if p.toks[j].Kind == IDENT && p.toks[j+1].Kind == COLON {
+			j += 2 // a use-site target
+		}
+		if p.toks[j].Kind != IDENT {
+			return i
+		}
+		for j++; p.toks[j].Kind == DOT && p.toks[j+1].Kind == IDENT; j += 2 {
+		}
+		if p.toks[j].Kind == LT {
+			for depth := 0; p.toks[j].Kind != EOF; j++ {
+				if k := p.toks[j].Kind; k == LT {
+					depth++
+				} else if k == GT {
+					if depth--; depth == 0 {
+						j++
+						break
+					}
+				}
+			}
+		}
+		if t, last := p.toks[j], p.toks[j-1]; t.Kind == LPAREN && t.Pos.Line == last.Pos.Line && t.Pos.Col == last.Pos.Col+utf8.RuneCountInString(last.Text) {
+			if j = p.closing(j); p.toks[j].Kind == EOF {
+				return j
+			}
+			j++
+		}
+		i = j
+	}
+	return i
 }
 
 // localClass parses a local class, after its modifiers. Kotlin has no
@@ -781,9 +849,10 @@ func (p *parser) localClass(m Modifiers) *LocalClass {
 	return &LocalClass{Decl: cd}
 }
 
-// relabel makes return@label in function fd's body return@fd, but in
-// lambdas and functions in it labeled the same.
-func relabel(fd *FunDecl, label string) {
+// Relabel makes return@label in function fd's body return@fd, but in
+// lambdas and functions in it labeled the same: fd is a local function
+// labeled label, L@ fun f() { return@L }.
+func Relabel(fd *FunDecl, label string) {
 	if label == fd.Name {
 		return
 	}
@@ -2802,6 +2871,17 @@ func (p *parser) annotationEnd(j int) int {
 
 // matching returns the index of the token that closes the bracket at j.
 func (p *parser) matching(j int) int {
+	e := p.closing(j)
+	if p.toks[e].Kind == EOF {
+		close := map[Kind]Kind{LPAREN: RPAREN, LBRACK: RBRACK, LBRACE: RBRACE}[p.toks[j].Kind]
+		p.failAt(p.toks[e].Pos, "expected '%s'", close)
+	}
+	return e
+}
+
+// closing returns the index of the token that closes the bracket at j,
+// or of the EOF if none does, for a lookahead that reports nothing.
+func (p *parser) closing(j int) int {
 	open := p.toks[j].Kind
 	close := map[Kind]Kind{LPAREN: RPAREN, LBRACK: RBRACK, LBRACE: RBRACE}[open]
 	depth := 0
@@ -2816,7 +2896,6 @@ func (p *parser) matching(j int) int {
 			}
 		}
 	}
-	p.failAt(p.toks[j].Pos, "expected '%s'", close)
 	return j
 }
 
@@ -3073,15 +3152,17 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			for p.toks[j].Kind == NL {
 				j++
 			}
-			if k := p.toks[j+1].Kind; (k == IDENT || k == LT) && !p.anonFunAt(j) {
+			if k := p.toks[p.pastAnnotations(j+1)].Kind; (k == IDENT || k == LT || k == LPAREN) && !p.anonFunAt(j) {
 				p.i = j
 				lf := p.localFun(Modifiers{})
-				relabel(lf.Decl, strings.TrimSuffix(t.Text, "@"))
+				Relabel(lf.Decl, strings.TrimSuffix(t.Text, "@"))
 				return lf
 			}
 		}
 	case FUN:
-		if k := p.toks[p.i+1].Kind; (k == IDENT || k == LT) && !p.anonFunAt(p.i) {
+		// A name, type parameters or a receiver follow, after the
+		// receiver's annotations: fun @A String.f() {}, fun (A).f() {}.
+		if k := p.toks[p.pastAnnotations(p.i+1)].Kind; (k == IDENT || k == LT || k == LPAREN) && !p.anonFunAt(p.i) {
 			return p.localFun(Modifiers{})
 		} else if k == INTERFACE {
 			return p.localClass(Modifiers{})
