@@ -123,4 +123,5 @@ fun main() {
     classPathMembers()
     dynamicGraphs()
     origins()
+    providers()
 }

@@ -85,6 +85,16 @@ fun dynamicGraphs() {
     println(dynamicLabel().label)
     println(createdLabel.label)
     println(LabelHolder(createDynamicGraph(Labels)).graph.label)
+    // Generic binding containers, a graph class for each type.
+    showLabel(createDynamicGraph<LabelGraph>(Fixed("boxed")))
+    showLabel(createDynamicGraph<LabelGraph>(Fixed<String>("typed")))
+    val fixedClock: Fixed<Clock> = Fixed(FakeClock("fixed"))
+    showClock(createDynamicGraphFactory<ClockGraph.Factory>(fixedClock).create(7))
+}
+
+@BindingContainer
+class Fixed<T>(private val value: T) {
+    @Provides fun value(): T = value
 }
 
 fun clockWith(clocks: FakeClocks): ClockGraph = createDynamicGraphFactory<ClockGraph.Factory>(clocks).create(5)

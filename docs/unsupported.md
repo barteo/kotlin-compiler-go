@@ -509,16 +509,11 @@ Java classes directly for the rest. Also:
 ## Inlining
 
 - A library's inline function whose body has an `invokedynamic` call
-  other than `StringConcatFactory`'s, such as an indy lambda's
-  (`LambdaMetafactory`) that refers to a private method of the library's
-  class, can't be inlined. A call of one with reified type parameters,
-  or of an inline-only one, is reported; another is called as a
-  function instead, and its lambdas can't return from the caller.
-  `kotlinc` 2.x never writes such a call in an inline function: it
-  compiles a lambda there to a class, even with `-Xlambdas=indy`, and
-  `kc` copies that class as it inlines. Only libraries built by older
-  `kotlinc` versions with `-Xlambdas=indy` or `-Xsam-conversions=indy`,
-  or by other compilers, have them.
+  other than `StringConcatFactory`'s and `LambdaMetafactory`'s, or a
+  serializable lambda's or one of a private instance method, can't be
+  inlined: a call of one with reified type parameters, or of an
+  inline-only one, is reported; another is called as a function, and
+  its lambdas can't return from the caller. `kotlinc` never writes them.
 - An inline function of a class file built for a higher JVM target
   than `-jvm-target` (default 1.8), such as one `kotlinc` compiled for
   JVM 9 and later with `StringConcatFactory` string templates, is an
@@ -608,15 +603,13 @@ a `NoSuchMethodError`.
 [Metro in kc](metro.md) describes what `kc` implements of Metro 1.6.0.
 Its output differs from Metro's in these:
 
-- Metro's graphs hand out one `Provider` of a binding, Metro's or another framework's, to all that request it; `kc`'s make one at each request, so two requests get providers that aren't the same object (`===`).
 - `kc` implements a custom `Provider` or `Lazy` type in its graph's and factories' code, so its output needs none of Metro's `interop-*` runtime jars, and it calls the constructors and `@Provides` functions of class-path Dagger declarations, Java ones included, where Metro requires the factories that Dagger's processor generates.
 - With `generate-contribution-providers`, `kc` doesn't hide the holder with `@Deprecated(HIDDEN)` or mark it `@IROnlyFactories`, so the program can name it; the hash that Metro appends to a function's name for its qualifier or map key, which varies between builds, is a stable hash in `kc`'s; `kc` doesn't shorten long names; a class that a superclass of the class path injects members of takes a `MembersInjector` of the class where Metro passes the members' values; and `kc` reports no `NON_EXPOSED_IMPL_TYPE` warning.
 
 Not supported, and reported as such:
 
 - the options that Metro 1.6.0 marks experimental, `enable-top-level-function-injection`, `enable-suspend-providers`, `interop-include-hilt-annotations` and `enable-circuit-codegen`, with other values than their defaults; `kc` implements Metro's other options that change its output, and ignores those that only tune Metro's own code generation, reports or diagnostics;
-- graphs and contributed interfaces with type parameters, on which Metro 1.6.0 itself fails;
-- calls of `createDynamicGraph` and `createDynamicGraphFactory` with a generic binding container, `C<Int>()`.
+- graphs and contributed interfaces with type parameters, on which Metro 1.6.0 itself fails.
 
 A module that `kc` compiled without `generate-factories=true` has no
 factories, so a graph of another module that needs one of its private constructors or `@Provides` reports a `[Metro/MissingBinding]`, and one that injects its private members reports that it can't.
@@ -624,7 +617,7 @@ factories, so a graph of another module that needs one of its private constructo
 A graph that `kotlinc` compiles with Metro can use a module that `kc`
 compiles only with `generate-factories=true` (see
 [metro-factories.md](metro-factories.md)). Even with it, `kc` writes no
-factories for these, so Metro reports an error where a graph uses them, such as `[Metro/UnprocessedUpstreamDeclaration]` or `[Metro/MissingBinding]`: assisted-injected classes whose other parameters' default values use assisted ones, on which Metro 1.6.0 itself fails; `kc`'s graphs and graph extensions, which a `kotlinc` graph can't include or extend; `@Provides` that are `suspend`, named `create` or `invoke`, private extension properties, generic ones of generic classes, or in a generic class's companion object or block; and classes whose injected members come from a generic superclass. Its contributing classes' nested interfaces keep `kc`'s names, `MetroContributionToDevzacsweersmetroAppScope`, where Metro 1.6.0 writes `MetroContributionToAppScope`; Metro finds them by their annotation either way.
+factories for these, so Metro reports an error where a graph uses them, such as `[Metro/UnprocessedUpstreamDeclaration]` or `[Metro/MissingBinding]`: assisted-injected classes whose other parameters' default values use assisted ones, on which Metro 1.6.0 itself fails; `kc`'s graphs and graph extensions, which a `kotlinc` graph can't include or extend; `@Provides` that are `suspend`, named `create` or `invoke`, private extension properties, generic ones of generic classes, or in a generic class's companion object or block. Its contributing classes' nested interfaces keep `kc`'s names, `MetroContributionToDevzacsweersmetroAppScope`, where Metro 1.6.0 writes `MetroContributionToAppScope`; Metro finds them by their annotation either way.
 
 ## Differences from kotlinc
 
@@ -843,8 +836,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - A template class that a library inline function's copy copies for its
   reified type parameters, or in a public inline function's method,
   keeps the library's SMAP and gets no `$i$a$` markers.
-- A copy keeps some locals that `kotlinc`'s doesn't, such as the
-  arguments of omitted parameters, so state machines save them as well.
+- A copy keeps some locals that `kotlinc`'s doesn't, such as
+  `collectIndexed`'s `action$iv`, so state machines save them as well.
 - `kc` copies an inline function's objects and continuations as its own
   classes (`wrapCause$default$1`, `lookAhead$1`) where `kotlinc` has
   `$$inlined$` copies.

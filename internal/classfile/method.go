@@ -517,8 +517,8 @@ func (p *pool) invokeDynamic(i uint16) (name, desc string, bsm *Bootstrap, err e
 	if err != nil {
 		return
 	}
-	bsm = &Bootstrap{Kind: p.b[h]}
-	if bsm.Owner, bsm.Name, bsm.Desc, bsm.Iface, err = p.ref(p.u2At(h + 1)); err != nil {
+	bsm = &Bootstrap{}
+	if bsm.Handle, err = p.handle(h); err != nil {
 		return
 	}
 	for _, a := range entry[1:] {
@@ -526,28 +526,56 @@ func (p *pool) invokeDynamic(i uint16) (name, desc string, bsm *Bootstrap, err e
 		if c.Kind, c.Int, c.Float, c.Str, err = p.constant(a); err != nil {
 			return
 		}
+		switch p.tags[a] {
+		case tagMethodHandle:
+			c.Kind = ConstMethodHandle
+			h, err := p.handle(p.offs[a])
+			if err != nil {
+				return "", "", nil, err
+			}
+			c.Handle = &h
+		case tagMethodType:
+			c.Kind = ConstMethodType
+			if c.Str, err = p.utf8(p.u2At(p.offs[a])); err != nil {
+				return
+			}
+		}
 		bsm.Args = append(bsm.Args, c)
 	}
 	return
 }
 
+// handle reads the method handle at offset off of the pool.
+func (p *pool) handle(off int) (h Handle, err error) {
+	h.Kind = p.b[off]
+	h.Owner, h.Name, h.Desc, h.Iface, err = p.ref(p.u2At(off + 1))
+	return
+}
+
 // Bootstrap is the bootstrap method of an invokedynamic instruction: a
-// method handle of kind Kind (RefInvokeStatic and such) to a method, and
-// the static arguments.
+// method handle to a method, and the static arguments.
 type Bootstrap struct {
+	Handle
+	Args []Const
+}
+
+// Handle is a method handle of kind Kind (RefInvokeStatic and such) to a
+// member.
+type Handle struct {
 	Kind              byte
 	Owner, Name, Desc string
 	Iface             bool
-	Args              []Const
 }
 
 // Const is a loadable constant: an int or long's value in Int, a float or
-// double's in Float, a string's or class's in Str.
+// double's in Float, a string's, class's or method type's descriptor in
+// Str, a method handle's in Handle.
 type Const struct {
-	Kind  ConstKind
-	Int   int64
-	Float float64
-	Str   string
+	Kind   ConstKind
+	Int    int64
+	Float  float64
+	Str    string
+	Handle *Handle
 }
 
 // ConstKind is what an ldc instruction loads.
@@ -561,6 +589,10 @@ const (
 	ConstString
 	ConstClass
 	ConstOther // a method handle, method type or dynamic constant
+	// A method handle and a method type, as the static arguments of a
+	// bootstrap method only: an ldc of one loads ConstOther.
+	ConstMethodHandle
+	ConstMethodType
 )
 
 // constant reads a loadable constant.

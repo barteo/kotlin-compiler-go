@@ -10,7 +10,7 @@ import (
 // and programs against them with kotlinc and Metro's plugin, if found,
 // and with kc, and runs both: other frameworks' Provider and Lazy
 // parameters, members injected through superclasses of the module and of
-// the class path, extension providers, the providers of a generic binding
+// the class path, generic ones too, extension providers, the providers of a generic binding
 // container, generic providers with enable-derived-bindings, and
 // assisted factories that are abstract classes or create a class of the
 // class path. Where a library's superclass or assisted class is of
@@ -129,6 +129,45 @@ fun main() {
   println("${k1.z} ${k1.a} ${k1.m} ${k1.b} ${k1.c} ${k1.q} | ${k2.z} ${k2.a} ${k2.w} | ${k3.z} ${k3.a} ${k3.m} ${k3.b} | ${k4.s} ${k4.z} ${k4.a} | ${s1.m} ${s1.b} ${s1.z}")
 }
 `, nil, append([]string{libOut}, cp...), "s 3 cs b c any | s 3 7 | s 3 cs b | s s 3 | cs b s\n")
+			})
+		}
+	})
+
+	t.Run("members injected through generic superclasses", func(t *testing.T) {
+		// The members of GS0 and GS1 have the types that their
+		// subclasses' supertypes give them, as in Metro's factories and
+		// injectors.
+		for _, baseCompiler := range []string{"kotlinc", "kc"} {
+			t.Run("base by "+baseCompiler, func(t *testing.T) {
+				cp := []string{lib, rt}
+				baseOut := metroCompile(t, baseCompiler, "base", "package gbase\n"+header+`@HasMemberInjections abstract class GS0<T> { @Inject lateinit var z: String; var t: T? = null; @Inject fun takeT(v: T) { t = v } }
+`, baseOptions(baseCompiler), cp)
+				cp = append([]string{baseOut}, cp...)
+				libOut := metroCompile(t, "kc", "lib", "package glib\n"+header+`import gbase.*
+@HasMemberInjections open class GS1<U> : GS0<List<U>>() { var u: U? = null; @Inject fun takeU(u: U) { this.u = u } }
+class GK1 : GS1<Int>() { @Inject lateinit var q: CharSequence }
+@Inject class GK2(val c: Char) : GS0<Long>()
+@Inject class GK3 : GS1<Char>()
+`, factories, cp)
+				run(t, `import glib.*
+@DependencyGraph interface G {
+  val k1: MembersInjector<GK1>
+  val k2: GK2
+  val k3: GK3
+  @Provides fun s(): String = "s"
+  @Provides fun i(): Int = 3
+  @Provides fun li(): List<Int> = listOf(1, 2)
+  @Provides fun lc(): List<Char> = listOf('x')
+  @Provides fun l(): Long = 9L
+  @Provides fun cs(): CharSequence = "cs"
+  @Provides fun c(): Char = 'c'
+}
+fun main() {
+  val g = createGraph<G>()
+  val k1 = GK1(); g.k1.injectMembers(k1); val k2 = g.k2; val k3 = g.k3
+  println("${k1.z} ${k1.t} ${k1.u} ${k1.q} | ${k2.z} ${k2.t} ${k2.c} | ${k3.z} ${k3.t} ${k3.u}")
+}
+`, nil, append([]string{libOut}, cp...), "s [1, 2] 3 cs | s 9 c | s [x] c\n")
 			})
 		}
 	})

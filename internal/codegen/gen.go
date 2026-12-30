@@ -71,9 +71,14 @@ type gen struct {
 	backEdges int
 	// copyDead are, for each copy of a library inline function at a
 	// suspension point or a lambda it invokes, its temporaries that are
-	// dead there (see deadAfter).
-	copyDead []map[int]bool
-	inl      []*inlineLambda // the inlined lambdas being generated, innermost last
+	// dead there and its locals that hold null (see deadAfter).
+	copyDead []map[int]copyLocal
+	// copyMasks are the masks of the omitted arguments of the library
+	// inline function's call whose name$default body is copied next, and
+	// copyMaskInts the number of ints it takes them in.
+	copyMasks    argMask
+	copyMaskInts int
+	inl          []*inlineLambda // the inlined lambdas being generated, innermost last
 	// nonNull holds the parameters and locals whose values are never
 	// null, of which a safe call doesn't check for null: see knownNonNull.
 	nonNull map[*types.VarSym]bool

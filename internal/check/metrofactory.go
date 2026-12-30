@@ -413,7 +413,7 @@ func (m *metroAnalysis) membersInjector(c *Checker, d *syntax.ClassDecl) []mInje
 	if cls.Interface || cls.Object {
 		return nil
 	}
-	out, ok := m.injectedMembers(c, d)
+	out, ok := m.injectedMembers(c, d, nil)
 	if !ok || len(out) == 0 {
 		return nil
 	}
@@ -431,22 +431,25 @@ func (m *metroAnalysis) membersInjector(c *Checker, d *syntax.ClassDecl) []mInje
 // them, as Metro's injectors take them, and one of the class path those
 // of the static functions of the members injector that Metro, or kc,
 // wrote for it, in their names' order, as Metro reads them from its
-// metadata. A generic superclass isn't supported.
+// metadata. The members of a generic superclass have the types that the
+// class's supertypes give them, as Metro's.
 func (m *metroAnalysis) superMembers(cls *types.ClassSym) ([]mInjected, bool) {
 	var with []*types.ClassSym
 	for s := cls.Super; s != nil && s.Name != "java/lang/Object"; s = s.Super {
+		s.Ensure() // a class of the class path, whose superclass it reads
 		if m.hasInjectedMembers(s) {
 			with = append(with, s)
 		}
 	}
 	var out []mInjected
 	for _, s := range slices.Backward(with) {
-		if len(s.TypeParams) > 0 {
+		sub := m.memberSubst(cls.This(), s)
+		if len(s.TypeParams) > 0 && sub == nil {
 			return nil, false
 		}
 		via := metroClassName(s) + "." + mInjectorName
 		if !isSource(s) {
-			own, ok := m.classPathInjected(s)
+			own, ok := m.classPathInjected(s, sub)
 			if !ok {
 				return nil, false
 			}
@@ -461,7 +464,7 @@ func (m *metroAnalysis) superMembers(cls *types.ClassSym) ([]mInjected, bool) {
 		if !ok || s.Private || s.Inner || s.Outer != nil && s.Outer.Local || m.checkerOf[s] == nil {
 			return nil, false
 		}
-		own, ok := m.injectedMembers(m.checkerOf[s], sd)
+		own, ok := m.injectedMembers(m.checkerOf[s], sd, sub)
 		if !ok {
 			return nil, false
 		}
@@ -476,8 +479,9 @@ func (m *metroAnalysis) superMembers(cls *types.ClassSym) ([]mInjected, bool) {
 // classPathInjected returns the members that class s of the class path
 // injects, by the static functions of its MetroMembersInjector, sorted
 // by name: injectX(instance: S, ...), which take the members' values, or
-// false if it has none.
-func (m *metroAnalysis) classPathInjected(s *types.ClassSym) ([]mInjected, bool) {
+// false if it has none, with the types that sub, of s's type parameters,
+// gives them.
+func (m *metroAnalysis) classPathInjected(s *types.ClassSym, sub types.Subst) ([]mInjected, bool) {
 	icls := m.class(s.Name + "$" + mInjectorName)
 	if icls == nil {
 		return nil, false
@@ -498,6 +502,22 @@ func (m *metroAnalysis) classPathInjected(s *types.ClassSym) ([]mInjected, bool)
 		if f == nil || len(f.Params) < 2 || f.Params[0].Type.K != types.Class || f.Params[0].Type.C != s {
 			return nil, false
 		}
+		fsub := sub
+		if inst := f.Params[0].Type; len(s.TypeParams) > 0 {
+			// The function's own type parameters, <T> of
+			// injectX(instance: S<T>, x: T), stand for the class's.
+			if inst.A == nil || inst.A.Len() != len(s.TypeParams) {
+				return nil, false
+			}
+			fsub = types.Subst{}
+			for i, p := range s.TypeParams {
+				a := inst.A.Get(i)
+				if a.T.K != types.TypeParam {
+					return nil, false
+				}
+				fsub[a.T.Param()] = types.Arg{T: sub.ApplyExact(types.ParamType(p))}
+			}
+		}
 		var pas [][]classfile.Annotation
 		if cf != nil {
 			for _, am := range cf.Methods {
@@ -512,7 +532,7 @@ func (m *metroAnalysis) classPathInjected(s *types.ClassSym) ([]mInjected, bool)
 			if i+1 < len(pas) {
 				as = convertAll(pas[i+1])
 			}
-			p, ok := m.factoryParam(v.Name, v.Type, as)
+			p, ok := m.factoryParam(v.Name, fsub.ApplyExact(v.Type), as)
 			if !ok {
 				return nil, false
 			}
@@ -525,8 +545,9 @@ func (m *metroAnalysis) classPathInjected(s *types.ClassSym) ([]mInjected, bool)
 
 // injectedMembers returns the members that a class of the program
 // declares that are injected, or false if kc can't write a members
-// injector for one.
-func (m *metroAnalysis) injectedMembers(c *Checker, d *syntax.ClassDecl) ([]mInjected, bool) {
+// injector for one; with the types that sub, of the class's type
+// parameters, gives them.
+func (m *metroAnalysis) injectedMembers(c *Checker, d *syntax.ClassDecl, sub types.Subst) ([]mInjected, bool) {
 	cls := d.Sym
 	var out []mInjected
 	for _, md := range d.Members {
@@ -549,7 +570,7 @@ func (m *metroAnalysis) injectedMembers(c *Checker, d *syntax.ClassDecl) ([]mInj
 			if md.Sym == nil {
 				return nil, false
 			}
-			p, ok := m.factoryParam(md.Name, md.Sym.Type, as)
+			p, ok := m.factoryParam(md.Name, sub.ApplyExact(md.Sym.Type), as)
 			if !ok {
 				return nil, false
 			}
@@ -563,7 +584,7 @@ func (m *metroAnalysis) injectedMembers(c *Checker, d *syntax.ClassDecl) ([]mInj
 			}
 			var ps []mParam
 			for i, v := range md.Sym.Params {
-				p, ok := m.factoryParam(v.Name, v.Type, c.fromSource(md.Params[i].Annotations, cls))
+				p, ok := m.factoryParam(v.Name, sub.ApplyExact(v.Type), c.fromSource(md.Params[i].Annotations, cls))
 				if !ok {
 					return nil, false
 				}
@@ -1288,7 +1309,7 @@ func factoryCreateParams(ps []mParam, recv string) string {
 // without injected members of its own inject, which its factory injects
 // with their members injectors, or false if kc can't (see superMembers).
 func (m *metroAnalysis) superInjections(c *Checker, d *syntax.ClassDecl) ([]mInjected, bool) {
-	if own, ok := m.injectedMembers(c, d); !ok || len(own) > 0 {
+	if own, ok := m.injectedMembers(c, d, nil); !ok || len(own) > 0 {
 		return nil, !ok
 	}
 	return m.superMembers(d.Sym)

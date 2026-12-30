@@ -501,6 +501,13 @@ Copying a body (`codegen/inline.go`):
 - **Frames.** Each of the body's frames becomes a label with that frame,
   the caller's values below the body's on the stack.
 - **Handlers** are copied with mapped ranges.
+- **Call sites** of `StringConcatFactory` and `LambdaMetafactory` are
+  copied, but a lambda whose method is a private static one of the
+  body's class, which the caller can't call, gets a private copy of the
+  method in the caller's class, named as its own lambdas' (`Body.Lambdas`,
+  `inliner.copyLambdaMethod`). `kotlinc` copies the call site as it is,
+  which fails with `IllegalAccessError`. `kotlinc` 2.x never writes one
+  in an inline function, only other compilers do.
 - **Reified operations** that markers flag use the call's type argument.
   An object using the type parameters (`filterIsInstance`'s
   `{ it is R }`) is a template class (`inline.Template`) that each copy

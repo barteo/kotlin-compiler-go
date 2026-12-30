@@ -1058,7 +1058,7 @@ func (g *gen) saveLocals(p *suspendPoint) {
 		}
 		d := c.LocalDesc(slot)
 		name, inScope := c.Named(slot)
-		if name != "" && !inScope || name == "" && (c.Retired(slot) || g.deadInCopy(slot)) || strings.HasPrefix(name, "$i$") {
+		if name != "" && !inScope || name == "" && (c.Retired(slot) || g.deadInCopy(slot)) || g.nullInCopy(slot) || strings.HasPrefix(name, "$i$") {
 			// Its value isn't used again: it is zero when the code
 			// resumes. So are the markers of inlined code, which
 			// kotlinc doesn't save.
@@ -1191,7 +1191,18 @@ func (g *gen) resolveClears(sm *stateMachine) {
 // function's copy that is dead where the code being generated is.
 func (g *gen) deadInCopy(slot int) bool {
 	for _, d := range g.copyDead {
-		if d[slot] {
+		if d[slot] != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// nullInCopy reports whether a local of a library inline function's copy
+// holds null where the code being generated is (see deadAfter).
+func (g *gen) nullInCopy(slot int) bool {
+	for _, d := range g.copyDead {
+		if d[slot] == copyNullLocal {
 			return true
 		}
 	}
