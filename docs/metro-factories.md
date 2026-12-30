@@ -22,7 +22,10 @@ For a module compiled with Metro 1.6.0, where `lib` is the package:
 | `@Provides fun l(): Long` in graph `G` | `lib/G$LMetroFactory` | a class with the receiver as `instance`, and static `create(G)` and `l(G)` |
 | `@Provides @Named("s") private val s: String` in interface `I`, with `enable-private-provider-properties` | `lib/I$SMetroFactory` | as a function's, but `declarationMirror` is a property, whose getter `getDeclarationMirror()` carries the qualifier, and the static `s(I)` calls the synthetic accessor `I.access$getS` |
 | `@AssistedInject class Foo(@Assisted x: Int, d: Dep)` | `lib/Foo$MetroFactory` | as an `@Inject` class's, annotated `@AssistedMarker`, but no `Factory`: `invoke(x: Int): Foo` takes the assisted parameters, and `create` only the others' `Provider`s; `declarationMirror` keeps their `@Assisted` |
-| `@AssistedFactory interface F { fun create(x: Int): Foo }` | `lib/F$Impl` | `: F`, with a private constructor that takes the target's `MetroFactory` as `delegateFactory`, whose `invoke` its function calls, and a `Companion` with `create(delegateFactory): Provider<F>` (also static) |
+| `@AssistedFactory interface F { fun create(x: Int): Foo }` | `lib/F$Impl` | `: F`, with a private constructor that takes the target's `MetroFactory` as `delegateFactory`, whose `invoke` its function calls, and a `Companion` with `create(delegateFactory): Provider<F>` (also static); of an abstract class, `: F()` |
+| `class Sub : Base()`, both with `@Inject` members | `lib/Sub$MetroMembersInjector` | as above, with a `Provider` for each member of its superclasses first, from the topmost down, which `injectMembers` and an `@Inject` class's factory inject with the superclasses' static `injectX`: a superclass's of the module in their declaration's order, one's of the class path in their names' order; the `Companion` declares only the class's own |
+| `@Provides fun String.x(): Int` in object `Mod` | `lib/Mod$XMetroFactory` | as a function's, but the receiver is a dependency, a `Provider` named `<this>`, before the container's `instance`, which the static `x(instance, <this>, ...)` takes first |
+| `@Provides fun x(): Short` in `class Gc<T>`, `@Provides fun <T> l(): List<T>` | `lib/Gc$XMetroFactory<T>` | a class with the class's or the function's type parameters, which `create`, the static function and `declarationMirror` declare too |
 
 A `@Provides` factory is named with the function's or property's name,
 capitalized, followed by `MetroFactory`: `s` gives `SMetroFactory`. Parameters become
@@ -31,7 +34,11 @@ class's factory has one field for each qualified type that its
 constructor's and injected members' parameters request, whether as `T`,
 `Provider<T>`, `Lazy<T>` or `() -> T`, but one for each parameter with a
 default value, and none for assisted parameters; `newInstance` and
-`declarationMirror` take the constructor's parameters as declared. Each of
+`declarationMirror` take the constructor's parameters as declared. A
+parameter of another framework's `Provider`, as `javax.inject.Provider<T>`
+with Metro's interop options, is a field of its own type, which the
+factory passes as it is; one of another framework's `Lazy`, as
+`dagger.Lazy<T>`, a `Provider<T>` that it converts. Each of
 these classes is nested in its declaration's class, as an `InnerClasses`
 entry, and the outer class's Kotlin metadata lists it as nested.
 
@@ -58,7 +65,10 @@ Metro's compiler jar, under `dev/zacsweers/metro/compiler/proto`.
    and for each `@Provides` a `<Name>MetroFactory` with the annotation
    `@CallableMetadata` that Metro reads. These are ordinary nested
    classes, so they get the names in the table with no help from
-   codegen. Each `declarationMirror` and `create` keeps the parameters'
+   codegen. An extension's receiver, which Metro names `<this>`, a name
+   Kotlin's source can't give, is `_this_`; Metro's graphs pass it by its
+   position. A `dagger.Lazy` parameter's value is an object expression
+   that implements it, so the module needs no `interop-*` jar. Each `declarationMirror` and `create` keeps the parameters'
    qualifiers, which Metro reads from them, and a parameter's default
    value is copied from its declaration into `newInstance`, the
    `@Provides` helper and `create`, whose `Provider` computes it. An

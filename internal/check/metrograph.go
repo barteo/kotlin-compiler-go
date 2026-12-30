@@ -2261,8 +2261,9 @@ func (gr *mGraph) ctorBinding(r *mReq, cls *types.ClassSym, ctor *types.FunSym, 
 	return b, true
 }
 
-// assistedFactory returns the binding of an @AssistedFactory interface:
-// an object whose function calls the assisted class's constructor.
+// assistedFactory returns the binding of an @AssistedFactory, an
+// interface or an abstract class: an object whose function calls the
+// assisted class's constructor.
 func (gr *mGraph) assistedFactory(r *mReq, f *types.ClassSym) *mBinding {
 	m := gr.m
 	var sam *mMember
@@ -2328,6 +2329,9 @@ func (gr *mGraph) assistedFactory(r *mReq, f *types.ClassSym) *mBinding {
 		return nil
 	}
 	fs, _ := kotlinTypeSrc(r.t)
+	if !f.Interface {
+		fs += "()" // an abstract class's constructor without parameters
+	}
 	ret, _ := kotlinTypeSrc(sam.ret)
 	samName := backtick(sam.name)
 	return &mBinding{key: r.key, t: r.t, what: f.DisplayName(), deps: inner.deps, prepare: inner.prepare, expr: func(args []string) string {

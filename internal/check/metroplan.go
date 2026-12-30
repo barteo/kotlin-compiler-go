@@ -793,10 +793,17 @@ func (m *metroAnalysis) declared(cls *types.ClassSym) []*mMember {
 		return first, expandContainers(as)
 	}
 	methods := cls.Methods
+	if len(cls.ExtMethods) > 0 {
+		// Its member extensions, which may be @Provides.
+		methods = maps.Clone(cls.Methods)
+		for name, fs := range cls.ExtMethods {
+			methods[name] = append(slices.Clone(methods[name]), fs...)
+		}
+	}
 	if cls.KotlinName == "" && len(cls.Statics) > 0 {
 		// A Java class's static methods too, which a Dagger module's
 		// @Provides may be.
-		methods = maps.Clone(cls.Methods)
+		methods = maps.Clone(methods)
 		for name, fs := range cls.Statics {
 			methods[name] = append(slices.Clone(methods[name]), fs...)
 		}
@@ -842,6 +849,21 @@ func (m *metroAnalysis) declared(cls *types.ClassSym) []*mMember {
 		}
 		out = append(out, mm)
 	}
+	// Its member extension properties, by their getters.
+	for _, name := range slices.Sorted(maps.Keys(cls.ExtProps)) {
+		for _, g := range cls.ExtProps[name] {
+			if g.Owner != cls || !g.Ext {
+				continue
+			}
+			am, as := methodAnns(g.JVM()+types.FunDesc(g), g.JVM()+"$annotations")
+			t := g.Recv
+			mm := &mMember{name: name, owner: cls, prop: true, ret: g.Ret, abstract: g.Abstract, anns: as, recv: &t}
+			if am != nil && len(am.Params) > 0 {
+				mm.recvAnns = convertAll(am.Params[0])
+			}
+			out = append(out, mm)
+		}
+	}
 	if cf != nil {
 		out = append(out, m.privateProviders(cls, cf)...)
 	}
@@ -885,7 +907,7 @@ func (m *metroAnalysis) privateProviders(cls *types.ClassSym, cf *classfile.Anno
 			if j < len(am.Params) {
 				pa = convertAll(am.Params[j])
 			}
-			if j == 0 && p.Name == "<this>" {
+			if j == 0 && isFactoryRecv(p.Name) {
 				t := p.Type
 				mm.recv, mm.recvAnns = &t, pa
 				continue
@@ -962,7 +984,7 @@ func (m *metroAnalysis) privateProvidesProps(cls *types.ClassSym, cf *classfile.
 		if name == "" {
 			continue
 		}
-		if _, public := cls.KProps[name]; public {
+		if _, public := cls.KProps[name]; public || len(cls.ExtProps[name]) > 0 {
 			continue // not private: declared reads it
 		}
 		via, f := m.factoryStatic(fcls, name)
@@ -975,7 +997,7 @@ func (m *metroAnalysis) privateProvidesProps(cls *types.ClassSym, cf *classfile.
 		if instance {
 			ps = ps[1:]
 		}
-		if len(ps) > 0 && ps[0].Name == "<this>" {
+		if len(ps) > 0 && isFactoryRecv(ps[0].Name) {
 			t := ps[0].Type
 			mm.recv, mm.recvAnns = &t, recvAnns[getter]
 			ps = ps[1:]
@@ -2204,4 +2226,11 @@ func (c *Checker) inferGraphTypeArgs() {
 		}
 	}
 	decls(c.file.Decls)
+}
+
+// isFactoryRecv reports whether the parameter of a Metro factory's static
+// function named name is the provider's receiver: Metro names it
+// <this>, and kc's generate-factories, which can't, _this_.
+func isFactoryRecv(name string) bool {
+	return name == "<this>" || name == "_this_"
 }
