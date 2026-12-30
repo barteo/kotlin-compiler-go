@@ -2466,7 +2466,7 @@ func TestMetro(t *testing.T) {
 		"generic contributed interface": {src: "@ContributesTo(AppScope::class) interface C<T>\n@DependencyGraph(AppScope::class) interface G", feature: true},
 		"provides in a generic supertype": {src: "interface M<T> { @Provides fun l(x: T): List<T> = listOf(x) }\n@DependencyGraph interface G : M<String> { val l: List<String>\n@Provides fun s(): String = \"\" }",
 			msg: "[Metro/MissingBinding]"},
-		"dynamic graph of a generic container": {src: "@DependencyGraph interface G\n@BindingContainer class C<T>\nfun g() = createDynamicGraph<G>(C<Int>())", feature: true},
+		"dynamic graph of a type parameter's container": {src: "@DependencyGraph interface G\n@BindingContainer class C<T>\nfun <T> g(c: C<T>) = createDynamicGraph<G>(c)", feature: true},
 		"dynamic graph of a non-container": {src: "@DependencyGraph interface G\nclass C\nfun g() = createDynamicGraph<G>(C())",
 			msg: "5:33: `createDynamicGraph` only accepts concrete, non-local binding container types as arguments. 'C' is not a binding container."},
 		"member of its own type": {src: "@Inject class S { @Inject lateinit var s: S }\n@DependencyGraph interface G { val s: S }",

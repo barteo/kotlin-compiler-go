@@ -661,7 +661,7 @@ func (gr *mGraph) addDynamic() {
 	var params []string
 	for i, k := range gr.dynamic {
 		field := gr.name('d', i)
-		params = append(params, fmt.Sprintf("private val %s: %s", field, metroClassName(k)))
+		params = append(params, fmt.Sprintf("private val %s: %s", field, gr.containerSrc(k)))
 		before := map[string]int{}
 		for key, bs := range gr.bindings {
 			before[key] = len(bs)
@@ -675,6 +675,17 @@ func (gr *mGraph) addDynamic() {
 		}
 	}
 	gr.ctorParams = append(params, gr.ctorParams...)
+}
+
+// containerSrc returns the type of binding container k, with the type
+// arguments it has in the graph if it is generic.
+func (gr *mGraph) containerSrc(k *types.ClassSym) string {
+	if t, ok := gr.containerTypes[k]; ok {
+		if src, ok := kotlinTypeSrc(t); ok {
+			return src
+		}
+	}
+	return metroClassName(k)
 }
 
 // resolveAccessors implements the graph's abstract members.
@@ -2035,6 +2046,13 @@ func (gr *mGraph) resolve(r *mReq) *mBinding {
 			return b
 		}
 	}
+	for anc := gr.parent; anc != nil; anc = anc.parent {
+		if b := anc.implicit[r.key]; b != nil && b.owner == anc && !gr.needsBelow(b.deps, anc, map[string]bool{}) {
+			// An injected class that an ancestor binds already: as
+			// Metro, the graph shares its binding, and its providers.
+			return b
+		}
+	}
 	if r.q != "" || r.t.K != types.Class || r.t.N {
 		return nil
 	}
@@ -2383,7 +2401,12 @@ func (gr *mGraph) expr(r *mReq, site string) string {
 	if len(r.wrap) == 0 {
 		return x
 	}
-	return gr.wrapped(r, x)
+	if b.owner != nil {
+		// A graph extension's request of its parent's binding shares
+		// the parent's providers.
+		return b.owner.wrapped(r, b, x)
+	}
+	return gr.wrapped(r, b, x)
 }
 
 // isClassType reports whether t is java.lang.Class.
@@ -2413,33 +2436,79 @@ func (gr *mGraph) javaKeys(mu *mMulti, r *mReq, x string) string {
 	return fmt.Sprintf("%s.mapKeys<%s, %s, %s> { it.key.java }", x, kt, vt, rt)
 }
 
-// wrapped returns a call of the function that returns value x wrapped as
-// request r asks.
-func (gr *mGraph) wrapped(r *mReq, x string) string {
+// wrapped returns value x wrapped as request r asks. As Metro's graphs,
+// it hands out one provider of a binding, of a type, to all requests of
+// it: a field of Impl, which () -> T shares with Metro's Provider, that
+// is one. A Lazy is a new one at each request, so wrappers around one,
+// and it, are a function's.
+func (gr *mGraph) wrapped(r *mReq, b *mBinding, x string) string {
 	key := fmt.Sprintf("%s|%s|%s", r.key, wrapsKey(r.wrap), wrapsKey(r.vwrap))
 	if fn, ok := gr.wrappers[key]; ok {
-		return fn + "()"
+		return fn
 	}
 	ts, ok := kotlinTypeSrc(r.full)
 	if !ok {
 		gr.unsupported("kc can't name %s", r.full)
 		return ""
 	}
-	inner := x
 	t := r.full
 	var layers []mWrap
 	for range r.wrap {
 		layers = append(layers, gr.m.wrapperOf(t))
 		t = t.A.List[len(t.A.List)-1].T
 	}
-	for i := len(layers) - 1; i >= 0; i-- {
-		inner = wrapSrc(layers[i], inner, gr.innerType(r.full, i))
+	inner, shared := gr.wrapShared(bindingID(b)+"|"+wrapsKey(r.vwrap), x, layers, func(i int) string { return gr.innerType(r.full, i) })
+	if shared {
+		gr.wrappers[key] = inner
+		return inner
 	}
 	gr.nfun++
 	fn := gr.name('w', gr.nfun)
-	gr.wrappers[key] = fn
+	gr.wrappers[key] = fn + "()"
 	gr.fields = append(gr.fields, fmt.Sprintf("private fun %s(): %s = %s", fn, ts, inner))
 	return fn + "()"
+}
+
+// bindingID is a string that is the same for the same binding, which
+// elements of a multibinding of one key aren't.
+func bindingID(b *mBinding) string {
+	if b.multi != nil {
+		return fmt.Sprintf("multi %p", b.multi)
+	}
+	return fmt.Sprintf("binding %p", b)
+}
+
+// wrapShared returns value x of a binding, whose id with its map's
+// values' wrappers is base, wrapped by layers, outermost first, where
+// typeOf(i) is the type the i-th wraps, and whether it is a field all
+// requests share: its providers, but not a Lazy or what wraps one.
+func (gr *mGraph) wrapShared(base, x string, layers []mWrap, typeOf func(i int) string) (string, bool) {
+	inner, shared, pkey := x, true, base
+	for i := len(layers) - 1; i >= 0; i-- {
+		w, it := layers[i], typeOf(i)
+		if shared && w.k == 'f' {
+			// Metro's Provider is a () -> T, which shares its field.
+			if cls := gr.c.u.ext.class(mProvider); cls != nil {
+				w = mWrap{k: 'p', cls: cls, sam: "invoke"}
+			}
+		}
+		if !shared || w.k != 'p' {
+			shared = false
+			inner = wrapSrc(layers[i], inner, it)
+			continue
+		}
+		pkey += "|" + wrapsKey([]mWrap{w})
+		if field, ok := gr.wrappers[pkey]; ok {
+			inner = field
+			continue
+		}
+		gr.nfun++
+		field := gr.name('p', gr.nfun)
+		gr.wrappers[pkey] = field
+		gr.fields = append(gr.fields, fmt.Sprintf("private val %s: %s = %s", field, wrapTypeSrc(w, it), wrapSrc(w, inner, it)))
+		inner = field
+	}
+	return inner, shared
 }
 
 // innerType returns the type that the i-th wrapper of t wraps.
@@ -2561,6 +2630,12 @@ func (gr *mGraph) multiFun(mu *mMulti, vwrap []mWrap) string {
 		if len(entries) > 0 {
 			body = fmt.Sprintf("kotlin.collections.mapOf<%s, %s>(%s)", kt, vt, strings.Join(entries, ", "))
 		}
+		if len(vwrap) > 0 && !slices.ContainsFunc(vwrap, func(w mWrap) bool { return w.k == 'l' }) {
+			// A map of providers is one map, as Metro's.
+			field := gr.name('v', gr.nfun)
+			gr.fields = append(gr.fields, fmt.Sprintf("private val %s: kotlin.collections.Map<%s, %s> = %s", field, kt, vt, body))
+			body = field
+		}
 		gr.fields = append(gr.fields, fmt.Sprintf("private fun %s(): kotlin.collections.Map<%s, %s> = %s", fn, kt, vt, body))
 		return fn
 	}
@@ -2612,12 +2687,15 @@ func (gr *mGraph) elemExpr(b *mBinding, vwrap []mWrap, v types.Type) string {
 	if fn == "" {
 		return ""
 	}
-	x := fn + "()"
-	vt, _ := kotlinTypeSrc(v)
-	for i := len(vwrap) - 1; i >= 0; i-- {
-		x = wrapSrc(vwrap[i], x, vt)
-		vt = wrapTypeSrc(vwrap[i], vt)
+	if b.owner != nil && b.owner != gr {
+		return b.owner.elemExpr(b, vwrap, v)
 	}
+	vt, _ := kotlinTypeSrc(v)
+	inner := []string{vt}
+	for i := len(vwrap) - 1; i > 0; i-- {
+		inner = append([]string{wrapTypeSrc(vwrap[i], inner[0])}, inner...)
+	}
+	x, _ := gr.wrapShared(bindingID(b)+"|", fn+"()", vwrap, func(i int) string { return inner[i] })
 	return x
 }
 

@@ -608,15 +608,13 @@ a `NoSuchMethodError`.
 [Metro in kc](metro.md) describes what `kc` implements of Metro 1.6.0.
 Its output differs from Metro's in these:
 
-- Metro's graphs hand out one `Provider` of a binding, Metro's or another framework's, to all that request it; `kc`'s make one at each request, so two requests get providers that aren't the same object (`===`).
 - `kc` implements a custom `Provider` or `Lazy` type in its graph's and factories' code, so its output needs none of Metro's `interop-*` runtime jars, and it calls the constructors and `@Provides` functions of class-path Dagger declarations, Java ones included, where Metro requires the factories that Dagger's processor generates.
 - With `generate-contribution-providers`, `kc` doesn't hide the holder with `@Deprecated(HIDDEN)` or mark it `@IROnlyFactories`, so the program can name it; the hash that Metro appends to a function's name for its qualifier or map key, which varies between builds, is a stable hash in `kc`'s; `kc` doesn't shorten long names; a class that a superclass of the class path injects members of takes a `MembersInjector` of the class where Metro passes the members' values; and `kc` reports no `NON_EXPOSED_IMPL_TYPE` warning.
 
 Not supported, and reported as such:
 
 - the options that Metro 1.6.0 marks experimental, `enable-top-level-function-injection`, `enable-suspend-providers`, `interop-include-hilt-annotations` and `enable-circuit-codegen`, with other values than their defaults; `kc` implements Metro's other options that change its output, and ignores those that only tune Metro's own code generation, reports or diagnostics;
-- graphs and contributed interfaces with type parameters, on which Metro 1.6.0 itself fails;
-- calls of `createDynamicGraph` and `createDynamicGraphFactory` with a generic binding container, `C<Int>()`.
+- graphs and contributed interfaces with type parameters, on which Metro 1.6.0 itself fails.
 
 A module that `kc` compiled without `generate-factories=true` has no
 factories, so a graph of another module that needs one of its private constructors or `@Provides` reports a `[Metro/MissingBinding]`, and one that injects its private members reports that it can't.

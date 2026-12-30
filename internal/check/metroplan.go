@@ -1692,7 +1692,10 @@ func (m *metroAnalysis) graphCalls(c *Checker) {
 		sites = append(sites, site{x, scope})
 		if isDynamicCreate(callName(x)) {
 			typed = typed || len(x.TypeArgs) == 0 || slices.ContainsFunc(x.Args, func(arg syntax.Expr) bool {
-				return m.namedContainer(c, arg, scope, locals) == nil
+				// A generic container's type arguments, too, only the
+				// types give.
+				k := m.namedContainer(c, arg, scope, locals)
+				return k == nil || len(k.TypeParams) > 0
 			})
 		}
 	})
@@ -1826,6 +1829,7 @@ func (m *metroAnalysis) dynamicGraph(c *Checker, x *syntax.Call, scope, g *types
 	}
 	var containers []*types.ClassSym
 	var names []string
+	generic := map[*types.ClassSym]types.Type{}
 	for _, arg := range x.Args {
 		k := m.namedContainer(c, arg, scope, locals)
 		if t := arg.Type(); k == nil && t.K == types.Class && !t.N {
@@ -1841,12 +1845,27 @@ func (m *metroAnalysis) dynamicGraph(c *Checker, x *syntax.Call, scope, g *types
 			m.errorf(c, rootPos(e), "", "`%s` only accepts concrete, non-local binding container types as arguments. '%s' is not a binding container.", callName(x), k.DisplayName())
 			return ""
 		}
-		if k == nil || len(k.TypeParams) > 0 {
+		name := ""
+		if k != nil && len(k.TypeParams) > 0 {
+			// A generic container, of the type arguments that the
+			// argument's type, which metroTypes found, gives.
+			t := arg.Type()
+			src, ok := kotlinTypeSrc(t)
+			if _, seen := generic[k]; seen || t.K != types.Class || t.N || t.C != k || t.A == nil || t.HasParams() || !ok {
+				k = nil
+			} else {
+				generic[k], name = t, src
+			}
+		}
+		if k == nil {
 			m.unsupported(c, x.P, "kc can't tell the binding container that an argument of %s is", qualifiedName(x.Fun))
 			return ""
 		}
+		if name == "" {
+			name = k.Name
+		}
 		containers = append(containers, k)
-		names = append(names, k.Name)
+		names = append(names, name)
 	}
 	h := fnv.New32a()
 	fmt.Fprintf(h, "%s|%s", graph.Name, strings.Join(names, ","))
@@ -1864,6 +1883,7 @@ func (m *metroAnalysis) dynamicGraph(c *Checker, x *syntax.Call, scope, g *types
 		gr := m.newGraph(gc, graph, x.P, nil)
 		gr.c, gr.pos = c, x.P // its errors are the call's
 		gr.impl, gr.dynamic = name, containers
+		maps.Copy(gr.containerTypes, generic)
 		if !gr.setup(a, rGraphFactory, "@DependencyGraph.Factory") {
 			return ""
 		}
@@ -1881,7 +1901,7 @@ func (m *metroAnalysis) dynamicGraph(c *Checker, x *syntax.Call, scope, g *types
 		if factory {
 			var ps, as []string
 			for i, k := range containers {
-				ps = append(ps, fmt.Sprintf("private val `$d%d`: %s", i, metroClassName(k)))
+				ps = append(ps, fmt.Sprintf("private val `$d%d`: %s", i, gr.containerSrc(k)))
 				as = append(as, fmt.Sprintf("`$d%d`", i))
 			}
 			params, args := createParams(gr.create)
