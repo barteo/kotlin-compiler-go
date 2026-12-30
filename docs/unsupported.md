@@ -82,11 +82,6 @@ own tests.
   warnings at all with an error.
 
   These are reported only in part:
-  - The null checks, such as `UNNECESSARY_SAFE_CALL`,
-    `SENSELESS_COMPARISON` and `USELESS_ELVIS`, not of a type `kc`
-    couldn't resolve, nor of a lambda's parameter or result of a Java
-    collection type that an annotation or null-marked code makes not
-    null: `J.list().let { it ?: x }`, `run { J.list() } ?: x`.
   - The warnings of the nullability that Java annotations give at the
     `warn` level (JSR-305's nicknames and defaults, androidx's
     `RecentlyNonNull` and `RecentlyNullable`, Chromium's annotations,
@@ -123,11 +118,12 @@ own tests.
     also of a lambda's parameter that a Java SAM type's annotated type
     argument types, and of a value of a type parameter captured with
     such a bound.
-  - Type checks and casts, such as `USELESS_IS_CHECK`, `USELESS_CAST`,
-    `CAST_NEVER_SUCCEEDS` and `UNCHECKED_CAST`, not where a type `kc`
-    couldn't resolve is involved, nor `UNCHECKED_CAST` of a value of a
-    generic type smart cast to a primitive or a `String`, `x as
-    Comparable<Any>` of an `x: Comparable<Int>` that is an `Int`.
+  - The null checks, such as `UNNECESSARY_SAFE_CALL` and
+    `USELESS_ELVIS`, and type checks and casts, such as
+    `USELESS_IS_CHECK`, `USELESS_CAST` and `UNCHECKED_CAST`, not where a
+    type `kc` couldn't resolve is involved, nor `UNCHECKED_CAST` of a
+    value of a generic type smart cast to a primitive or a `String`,
+    `x as Comparable<Any>` of an `x: Comparable<Int>` that is an `Int`.
   - `EQUALITY_NOT_APPLICABLE_WARNING` not of a nullable enum's value
     compared with one smart cast to a nullable final class,
     `if (b is String?) a == b` for an `a: E?`.
