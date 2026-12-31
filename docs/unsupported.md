@@ -72,21 +72,10 @@ own tests.
     `RecentlyNonNull` and `RecentlyNullable`, Chromium's annotations,
     jSpecify's with `-Xjspecify-annotations=warn`, and those that
     `-Xjsr305` and `-Xnullability-annotations` set to `warn`): not of a
-    declaration whose type argument or function type doesn't take the
-    value (`val l: Lazy<String> = lazy { j.nullable() }`), of an
-    argument for a type parameter with a generic bound (`maxOf`), or of
-    `toString()` called on such a value, and no
-    `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS` of inferred type
-    arguments (`sorted()` of a `List<@Nullable String>`). The
-    nullability isn't carried through a generic class's constructor
-    (`Pair(x, 1)`), a spread argument, a type parameter that a lambda
-    both takes and returns (`fold`) or that another's bound gives
-    (`ifEmpty`), or builder inference (`buildList`). A receiver in
-    parentheses is reported at its first token inside them, not at the
-    `(`. A Java override's strict nullability
-    is merged with that of the methods it overrides only by the top of
-    its types, as is `WRONG_TYPE_FOR_JAVA_OVERRIDE` judged of a Kotlin
-    override.
+    callable reference (`val f: () -> String = J::nullable`). A Java
+    override's strict nullability is merged with that of the methods it
+    overrides only by the top of its types, as is
+    `WRONG_TYPE_FOR_JAVA_OVERRIDE` judged of a Kotlin override.
   - The warnings of Java collections' mutability annotations at the
     `warn` level only of a call of a mutable collection's member on a
     value they make read-only
