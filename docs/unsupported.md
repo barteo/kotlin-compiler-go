@@ -71,23 +71,12 @@ own tests.
     `warn` level (JSR-305's nicknames and defaults, androidx's
     `RecentlyNonNull` and `RecentlyNullable`, Chromium's annotations,
     jSpecify's with `-Xjspecify-annotations=warn`, and those that
-    `-Xjsr305` and `-Xnullability-annotations` set to `warn`): not of a
-    callable reference (`val f: () -> String = J::nullable`). A Java
+    `-Xjsr305` and `-Xnullability-annotations` set to `warn`): a Java
     override's strict nullability is merged with that of the methods it
-    overrides only by the top of its types, as is
-    `WRONG_TYPE_FOR_JAVA_OVERRIDE` judged of a Kotlin override.
+    overrides only by the top of its types.
   - The warnings of Java collections' mutability annotations at the
-    `warn` level only of a call of a mutable collection's member on a
-    value they make read-only
-    (`RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`), of such
-    a value passed or assigned where a mutable one is expected, or
-    extended by a mutable collection's extension that has no read-only
-    overload (`TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`), and of a
-    Kotlin override that returns a read-only collection where the
-    method returns a mutable one (`WRONG_TYPE_FOR_JAVA_OVERRIDE`), each
-    also of a lambda's parameter that a Java SAM type's annotated type
-    argument types, and of a value of a type parameter captured with
-    such a bound.
+    `warn` level: not of a value whose type a generic call infers from
+    one they annotate, `run { J.unmodifiable() }.add(x)`.
   - The null checks, such as `UNNECESSARY_SAFE_CALL` and
     `USELESS_ELVIS`, and type checks and casts, such as
     `USELESS_IS_CHECK`, `USELESS_CAST` and `UNCHECKED_CAST`, not where a
@@ -124,26 +113,23 @@ own tests.
     `return`, with Unit.
   - `LEAKED_IN_PLACE_LAMBDA` and `WRONG_INVOCATION_KIND` not of a
     parameter that is the receiver of an extension function's call,
-    nor the invocation kind where its calls are in a loop that jumps, a
-    lambda that jumps, or a `when` without `else` that isn't
-    exhaustive, or in a function that never returns normally but by a
-    last `throw` or `TODO()` without using the parameter.
+    nor the invocation kind where a lambda jumps out of itself but by
+    `return@label`, or in a function that never returns normally but
+    by a last `throw` or `TODO()` without using the parameter.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that
     always jumps, in the right operand of `true ||` and `false &&` and
-    in the body of `while (false)`, not the dead code of a class's
-    initialization order, and once for each statement, where its dead
-    code starts, as `kotlinc`'s command line prints it;
+    in the body of `while (false)`, and once for each statement, where
+    its dead code starts, as `kotlinc`'s command line prints it;
     `ASSIGNED_VALUE_IS_NEVER_READ` and
     `VARIABLE_INITIALIZER_IS_REDUNDANT` only where no statement that
     may read the value comes before it is overwritten or out of scope,
-    through `if`, `when`, `try` and loops, and through a `break` or
-    `continue` only where it is a statement of its own (not in an `if`
-    or a `when`, nor after the value is written in the same statement),
-    a catch taken as entered after any statement of the `try`, and, for
-    a variable that a lambda not passed to an inline function, a local
-    function or a local class reads, only before the first of them and
-    outside loops, and in a lambda that only assigns it only where
-    nothing reads it after the lambda; a lambda passed to an inline
+    through `if`, `when`, `try`, loops and their `break` and `continue`
+    (not out of a lambda), a catch taken as entered after any statement
+    of the `try`, and, for a variable that a lambda not passed to an
+    inline function, a local function or a local class reads, only
+    before the first of them and not in a loop around it, and in a
+    lambda that only assigns it only where nothing reads it after the
+    lambda; a lambda passed to an inline
     function, not for a `crossinline` parameter, runs where it is
     passed, as in `kotlinc`'s graph, its value going on in the rest of
     that statement, left to right, then after it, and to the lambda's

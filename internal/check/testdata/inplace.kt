@@ -310,3 +310,217 @@ fun safeLoop(f: () -> Unit) {
     contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }
     for (i in 0..2) f?.invoke() // UNNECESSARY_SAFE_CALL
 }
+
+// A when without else that isn't exhaustive may run no branch.
+fun whenNoElse(n: Int, f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    when (n) { 1 -> f() }
+}
+fun whenNoElseMostOnce(n: Int, f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }
+    when (n) { 1 -> f(); 2 -> f() }
+}
+fun whenNoElseThen(n: Int, f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    when (n) { 1 -> f() }
+    f()
+}
+fun whenBoolean(b: Boolean, f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    when (b) { true -> f(); false -> f() }
+}
+fun whenReturns(n: Int, f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    when (n) { 1 -> return; 2 -> f() }
+}
+
+// return@label from a lambda called in place.
+fun returnAtRun(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    run { if (cond()) return@run; f() }
+}
+fun returnAtRunMostOnce(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }
+    run { if (cond()) return@run; f() }
+}
+fun returnAtRunCalls(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    run { if (cond()) { f(); return@run }; f() }
+}
+fun returnAtRunThen(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    run { if (cond()) { f(); return@run }; f() }
+    f()
+}
+fun returnAtForEach(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    listOf(1).forEach { if (cond()) return@forEach; f() }
+}
+fun returnAtOuter(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    run outer@{ listOf(1).forEach { if (cond()) return@outer }; f() }
+}
+fun returnAtFromLoop(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    run { for (i in 0..2) { if (cond()) return@run } }
+    f()
+}
+fun returnAtFinally(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    run { try { if (cond()) return@run } finally { f() } }
+}
+fun returnAtValue(f: () -> Int): Int {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    return run { if (cond()) return@run f(); f() }
+}
+fun returnAtInLoop(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    for (i in 0..3) { run { if (cond()) return@run; f() } }
+}
+
+// Loops that break, continue or return.
+fun breakAfter(xs: List<Int>, f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    for (x in xs) { if (x > 0) { f(); break } }
+}
+fun breakAfterMostOnce(xs: List<Int>, f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }
+    for (x in xs) { if (x > 0) { f(); break } }
+}
+fun breakBefore(xs: List<Int>, f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) } // WRONG_INVOCATION_KIND
+    for (x in xs) { if (x > 0) break; f() }
+}
+fun returnInLoop(n: Int, f: () -> Int): Int {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    for (i in 0 until n) { if (i == 2) return f() }
+    return f()
+}
+fun continueThenReturn(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    for (i in 0..3) { if (i == 1) continue; f(); return }
+}
+fun continueThenReturnMostOnce(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }
+    for (i in 0..3) { if (i == 1) continue; f(); return }
+}
+fun elvisContinue(x: String?, f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    for (i in 0..3) { val y = x ?: continue; f(); return }
+}
+fun whenContinue(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    for (i in 0..3) {
+        when { cond() -> continue; else -> { f(); return } }
+    }
+    f()
+}
+fun breakOuter(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    outer@ for (i in 0..3) { for (j in 0..3) { if (cond()) { f(); break@outer } } }
+}
+fun breakOuterMostOnce(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }
+    outer@ for (i in 0..3) { for (j in 0..3) { if (cond()) { f(); break@outer } } }
+}
+fun innerContinue(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    for (i in 0..3) { for (j in 0..3) { if (cond()) continue }; f(); break }
+}
+fun whileBreak(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }
+    var i = 0
+    while (i < 3) { i++; if (i == 2) { f(); break } }
+}
+fun breakFinally(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    for (i in 0..3) { try { if (cond()) break } finally { f() } }
+}
+
+// while (true) leaves only by its jumps, but where nothing else leaves
+// it, kotlinc counts its condition's false branch: it may not run.
+fun whileTrueBreak(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    while (true) { f(); break }
+}
+fun whileTrueContinue(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    while (true) { if (cond()) continue; f(); break }
+}
+fun whileTrueReturn(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    while (true) { if (cond()) { f(); return } }
+}
+fun whileTrueReturnThen(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    while (true) { if (cond()) { f(); return } }
+    f()
+}
+fun returnThenWhileTrue(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    f()
+    while (true) { if (cond()) return }
+}
+fun doWhileFalse(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    do { f() } while (false)
+}
+fun doWhileFalseContinue(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    do { if (cond()) continue; f() } while (false)
+}
+fun whileFalse(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    while (false) { f() }
+}
+fun doWhileTrueOnce(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    do { f() } while (true)
+}
+fun doWhileTrueBreak(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    do { f(); if (cond()) break } while (true)
+}
+
+// A catch block starts where its try block starts or ends, not where it
+// throws or returns.
+class Boom : Exception()
+fun retry(f: () -> Int): Int {
+    contract { callsInPlace(f, InvocationKind.AT_LEAST_ONCE) }
+    var n = 0
+    while (true) {
+        try { return f() } catch (e: Boom) { if (++n > 3) throw e }
+    }
+}
+fun retryOnce(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    while (true) {
+        try { f(); return } catch (e: Exception) { }
+    }
+}
+fun catchAfterReturn(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    try { f(); cond(); return } catch (e: Exception) { }
+    f()
+}
+fun catchAfterThrow(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) }
+    try { f(); f(); throw Boom() } catch (e: Boom) { }
+}
+fun catchAfterEnd(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_MOST_ONCE) } // WRONG_INVOCATION_KIND
+    try { f(); f(); if (cond()) return } catch (e: Exception) { }
+}
+fun catchNested(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) }
+    try { try { f(); return } catch (e: Boom) { throw e } } catch (e: Exception) { }
+    f()
+}
+fun catchInLoop(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.EXACTLY_ONCE) } // WRONG_INVOCATION_KIND
+    for (i in 0..3) { try { f(); break } catch (e: Exception) { } }
+}
+fun catchContinue(f: () -> Unit) {
+    contract { callsInPlace(f, InvocationKind.AT_LEAST_ONCE) } // WRONG_INVOCATION_KIND
+    for (i in 0..3) { try { f(); continue } catch (e: Exception) { } }
+}

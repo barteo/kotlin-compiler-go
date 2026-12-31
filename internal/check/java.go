@@ -921,6 +921,7 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 		var flexible bool
 		as, flexible = t.withStrict(as, paramWarnAnnotations(m, j, off, pt), t.paramScopes(m, j, off, scopes), "PARAMETER", pt)
 		p.Merged = p.Merged || pt.P && (flexible || j-off >= 0 && paramWhen(m, j-off) == "UNKNOWN")
+		p.WarnMut = warnMutOf(as, pt)
 		e := enhance(as, withMutability(as, pt))
 		if u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, decl, array, false, marked, t.paramScopes(m, j, off, scopes)); u.active() {
 			u.topKind = nullKindOf(as)
