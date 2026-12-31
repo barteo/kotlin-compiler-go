@@ -779,6 +779,10 @@ type warnNotes struct {
 	// arguments Java annotations kotlinc only warns by make nullable, as
 	// a lambda's result infers them (noteWarnVar).
 	warnTypes map[*types.VarSym]types.Type
+	// warnSubsts are the substitutions, for warnings, of the calls that
+	// warnSubstOf has worked out, with and without their lambdas'
+	// results, which a chain of calls asks for again for each call on it.
+	warnSubsts map[warnSubstKey]types.Subst
 	// callTypeArgs are the explicit type arguments of the calls that
 	// have them, as written, for the warnings of warn_javaflow.go.
 	callTypeArgs map[*syntax.Call][]types.Type
