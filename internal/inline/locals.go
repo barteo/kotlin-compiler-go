@@ -282,7 +282,14 @@ func (b *Body) findRefLocals() *RefLocals {
 			if !pop(pops) {
 				return nil
 			}
-			if pushes > 0 {
+			switch r, ok := b.Reified[i]; {
+			case pushes == 0:
+			case ok && r.Kind == TypeOf && op == cf.ACONST_NULL:
+				// A placeholder the copy replaces with typeOf<T>()'s KType.
+				push(cf.ObjectType("kotlin/reflect/KType"))
+			case ok && op == cf.ACONST_NULL:
+				push(cf.ObjectType("java/lang/Object"))
+			default:
 				push(pushedType(in, pushes, arr))
 			}
 		}
@@ -338,6 +345,14 @@ func (b *Body) findRefLocals() *RefLocals {
 	}
 	for k, d := range r.Vars {
 		r.Vars[k] = id(d)
+	}
+	// A load the verifier types null loads a value of its web's type:
+	// the web's other values reach it only through a placeholder, as
+	// typeOf<T>()'s aconst_null, which the frames after it type null.
+	for i, w := range r.Load {
+		if r.LoadTypes[i].Tag() == cf.VNull && r.Types[w].Tag() == cf.VObject {
+			r.LoadTypes[i] = r.Types[w]
+		}
 	}
 	for _, defs := range r.before {
 		for s, d := range defs {
