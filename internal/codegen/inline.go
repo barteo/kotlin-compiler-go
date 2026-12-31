@@ -19,11 +19,17 @@ import (
 // code being generated. The arguments are evaluated as for a call, then
 // stored in new locals; the body's instructions follow, with:
 //
-//   - its locals mapped to new locals, one per slot and kind of value. A
-//     reference local is declared Object, and each load is followed by a
-//     cast to the type the body's code has there: the type last stored, or
-//     the type its stack map frame gives. Bodies reuse slots for values of
-//     unrelated types, which locals of one declared type couldn't hold.
+//   - its locals mapped to new locals, one per slot and kind of value, and
+//     for references one per web of the slot's values (see
+//     inline.RefLocals), declared with the type the body's code gives all
+//     of them, so that, as in kotlinc's copy, loads need no cast. Bodies
+//     reuse slots for values of unrelated types, which locals of one
+//     declared type couldn't hold. A web whose values the body types
+//     differently, and a slot the copy keeps otherwise (a typed
+//     parameter, a web of a boxed primitive, the continuation), has a
+//     local declared Object, and each load is followed by a cast to the
+//     type the body's code has there: the type last stored, or the type
+//     its stack map frame gives.
 //   - a label with the frame of each of the body's stack map frames, below
 //     which are the values that were on the stack before the call.
 //   - its exception handlers, with their ranges mapped to the copy. Their
@@ -67,13 +73,48 @@ func (g *gen) invokeFun(x *syntax.Call, f *types.FunSym, mask argMask) {
 		return
 	}
 	if mask.any() {
-		// name$default takes the masks and a marker after the arguments.
-		g.pushMask(mask, types.DefaultBits(f))
+		// name$default takes the masks and a marker after the arguments,
+		// but for a copy that folds their tests (see inline.Fold).
+		g.copyMasks, g.copyMaskInts = mask, types.MaskInts(types.DefaultBits(f))
+		g.copyFolded = foldsMasks(b, defaultMasks(b, mask, g.copyMaskInts))
+		if !g.copyFolded {
+			g.pushMask(mask, types.DefaultBits(f))
+		}
 	}
 	g.inline(b, x)
 	if f.Suspend {
 		g.inlinedSuspend(x)
 	}
+}
+
+// defaultMasks returns the masks of a call's omitted arguments, mask, by
+// the slots of the parameters of the name$default body b that take them,
+// its last n before the marker; nil if there are none.
+func defaultMasks(b *inline.Body, mask argMask, n int) map[int]int32 {
+	if mask == nil || n <= 0 || n >= len(b.Params) {
+		return nil
+	}
+	masks := map[int]int32{}
+	for k := range n {
+		masks[b.Params[len(b.Params)-1-n+k].Slot] = mask.word(k)
+	}
+	return masks
+}
+
+// foldsMasks reports whether a copy of the name$default body b folds all
+// the tests of masks, as kotlinc's inliner does, so that it needs neither
+// the masks nor the marker, which it never reads otherwise.
+func foldsMasks(b *inline.Body, masks map[int]int32) bool {
+	f := b.Folded(masks)
+	if f == nil {
+		return false
+	}
+	for slot := range masks {
+		if b.LoadsUnassigned(f, slot) {
+			return false
+		}
+	}
+	return !b.LoadsUnassigned(f, b.Params[len(b.Params)-1].Slot)
 }
 
 // inlineBody returns the body that a call of f copies, or nil if it calls
@@ -122,6 +163,7 @@ type inlineLambda struct {
 type localKey struct {
 	slot int
 	kind byte // I, J, F, D or A
+	web  int  // A: the web of the slot's values (see inline.RefLocals); -1: all of them
 }
 
 // inliner copies one body into the code being generated.
@@ -142,9 +184,11 @@ type inliner struct {
 	point  *suspendPoint
 	gaps   *tryCtx
 	finals map[int]int // the depths of the finally blocks copied, by theirs in the body
-	pos    map[int]int // where the copy of each instruction starts, by offset in the body
-	prefix []cf.VType  // the stack below the body's values
-	start  []int       // the locals that hold a value where the body starts
+	// copying is set while a finally block is copied (see copyFinally).
+	copying bool
+	pos     map[int]int // where the copy of each instruction starts, by offset in the body
+	prefix  []cf.VType  // the stack below the body's values
+	start   []int       // the locals that hold a value where the body starts
 	// callerLocals is the number of the caller's locals, allocated before
 	// the body's: frames may add those that an inlined lambda assigns.
 	callerLocals int
@@ -182,8 +226,21 @@ type inliner struct {
 
 	// cont is the local that holds the caller's continuation, the body's
 	// last parameter, and contParam the parameter's slot in the body; -1
-	// if the call isn't of a suspend function.
+	// if the call isn't of a suspend function. suspend is set on the body
+	// of a suspend member's twin (see regenSuspendMethod), which no call
+	// copies.
 	cont, contParam int
+	suspend         bool
+
+	// masks are the constant masks of the call's omitted arguments, by
+	// the slot of the name$default body's parameter that takes them; nil
+	// if the call omits none. fold is the body folded under them, and
+	// unassigned the slots of the parameters whose locals the copy
+	// doesn't store at its start, which frames before their stores leave
+	// out.
+	masks      map[int]int32
+	fold       *inline.Fold
+	unassigned map[int]bool
 
 	// The webs that the copy keeps as primitives (see webs): webSlots are
 	// the body's locals that hold them, webParams the parameters whose
@@ -195,6 +252,13 @@ type inliner struct {
 	// webStack are the frames' values of webs kept as primitives, by
 	// offset and index in the frame's stack.
 	webStack map[[2]int]string
+
+	// refWebs are the webs of the body's reference locals, which get
+	// locals of their own, of their types (see refLocal); nil if the copy
+	// keeps one local of Object for each slot. slotWide are the slots it
+	// keeps so all the same: see wholeSlot.
+	refWebs  *inline.RefLocals
+	slotWide map[int]bool
 }
 
 // nullable reports whether a marked operation's type is nullable: the
@@ -270,6 +334,20 @@ func (in *inliner) instantiate(t *inline.Template) bool {
 		}
 	}
 	reifiable := t.Reifiable(reified)
+	if t.Twins != nil {
+		// A class regenerated from its suspend members' twins, whose
+		// markers it can't keep: the checker saw no type argument that is
+		// a reified type parameter.
+		if reifiable {
+			panic("a template regenerated from its twins keeps reified operations")
+		}
+		in.regenClass(&regenUse{r: t.Twins, name: name, ctor: in.desc(t.Twins.Ctor), made: true}, sigs)
+		if in.renamed == nil {
+			in.renamed = map[string]string{}
+		}
+		in.renamed[t.Name] = name
+		return false
+	}
 	copies, err := t.Instantiate(name, reified, sigs, names, in.renamed)
 	if err != nil && reifiable {
 		// A class whose markers kc can't keep: a copy erased, which the
@@ -311,6 +389,8 @@ func (g *gen) inline(b *inline.Body, x *syntax.Call) {
 // regenMethod).
 func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) {
 	c := g.code
+	callMasks, maskInts, folded := g.copyMasks, g.copyMaskInts, g.copyFolded
+	g.copyMasks, g.copyMaskInts, g.copyFolded = nil, 0, false
 	if !c.Reachable() {
 		return // the call is never reached
 	}
@@ -339,13 +419,37 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 		lambdas: map[int]*syntax.Lambda{}, invokes: map[int]*syntax.Lambda{}, skip: map[int]bool{}, typed: map[int]bool{},
 		unboxedArgs: map[int][]string{}, unboxedRet: map[int]string{},
 		callerLocals: c.MaxLocals(), cont: -1, contParam: -1}
+	// name$default's parameters end with the masks and the marker.
+	in.masks = defaultMasks(b, callMasks, maskInts)
+	in.fold = b.Folded(in.masks)
+	// The parameters whose arguments aren't on the stack: the masks and
+	// the marker of a copy that folds their tests.
+	absent := 0
+	if folded && in.fold != nil {
+		absent = maskInts + 1
+	}
 	in.inlineLambdas()
 	if preset != nil {
 		preset(in)
 	}
 	in.webs()
+	in.refWebs = b.RefLocals()
+	in.slotWide = map[int]bool{}
 	for i := len(b.Params) - 1; i >= 0; i-- {
 		p := b.Params[i]
+		if i >= len(b.Params)-absent {
+			in.unstored(p.Slot)
+			continue
+		}
+		if in.fold != nil && !b.LoadsUnassigned(in.fold, p.Slot) && c.RemovePlaceholder() {
+			// An omitted argument whose default value the copy stores
+			// before any read, as kotlinc's: its placeholder is taken back.
+			in.unstored(p.Slot)
+			if kind(p.Desc) == 'A' {
+				in.typedLocal(p.Slot, p.Desc)
+			}
+			continue
+		}
 		if in.lambdas[i] != nil {
 			if p.Field == "" {
 				c.Op(cf.POP) // the placeholder of an inlined lambda
@@ -363,10 +467,19 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 			continue
 		}
 		k := kind(p.Desc)
+		isCont := (x != nil && x.Sym.Suspend || in.suspend) && i == len(b.Params)-1 && p.Desc == types.ContinuationDesc
+		if k == 'A' && isCont {
+			in.slotWide[p.Slot] = true // the caller's continuation, which stays in one local
+		}
 		if k == 'A' {
 			t := c.StackTop()
 			in.refs[p.Slot] = t
-			if t.Tag() == cf.VObject && !b.Stores(p.Slot) {
+			stores := b.Stores(p.Slot)
+			if in.fold != nil {
+				stores = b.StoresReached(in.fold, p.Slot)
+			}
+			switch {
+			case t.Tag() == cf.VObject && !stores:
 				// A parameter the body doesn't reassign keeps its
 				// argument's type, so loads need no cast: kotlinc's
 				// inliner follows a lambda only through plain loads.
@@ -374,13 +487,19 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 				if d[0] != '[' {
 					d = "L" + d + ";"
 				}
-				l := c.AllocLocal(d)
-				in.locals[localKey{p.Slot, k}] = l
-				in.typed[p.Slot] = true
+				in.typedLocal(p.Slot, d)
+			case in.fold != nil && stores && i < len(b.Params)-maskInts-1 && p.Desc != "Ljava/lang/Object;":
+				// A parameter with a default value that the folded body
+				// stores: of its declared type, as a frame has it.
+				in.typedLocal(p.Slot, p.Desc)
 			}
 		}
+		if k == 'A' && !in.wholeSlot(p.Slot) {
+			c.Local(cf.ASTORE, in.refLocal(in.refWebs.Param[p.Slot], p.Slot))
+			continue
+		}
 		c.Local(storeOpOf(kindDesc[k]), in.local(p.Slot, k))
-		if x != nil && x.Sym.Suspend && i == len(b.Params)-1 && p.Desc == types.ContinuationDesc {
+		if isCont {
 			// The caller's continuation, which its resume points restore.
 			g.continuationAlias(in.local(p.Slot, k))
 			in.cont, in.contParam = in.local(p.Slot, k), p.Slot
@@ -430,26 +549,54 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 	}
 }
 
+// copyLocal is how a local of a copy is at a suspension point: dead, a
+// temporary whose value isn't read again, or holding null.
+type copyLocal byte
+
+const (
+	copyDeadLocal copyLocal = iota + 1
+	copyNullLocal
+)
+
 // deadAfter returns the copy's temporaries, the locals of the body
-// without a name, that are dead after its instruction i, or hold null
-// there: a suspension point there, or in a lambda that it invokes,
-// doesn't save them, but restores them as zero, as kotlinc's state
-// machine spills only live temporaries, and restores null for those that
-// hold it.
-func (in *inliner) deadAfter(i int) map[int]bool {
+// without a name, that are dead after its instruction i, and its locals
+// that hold null there: a suspension point there, or in a lambda that it
+// invokes, doesn't save them, but restores them as zero, as kotlinc's
+// state machine spills only live temporaries, and restores null for the
+// locals that hold it, named ones too, as the arguments of omitted
+// parameters whose default value is null, where the masks of the call's
+// omitted arguments, which kotlinc's inliner folds, decide it.
+func (in *inliner) deadAfter(i int) map[int]copyLocal {
 	if sm := in.g.sm; sm == nil || sm.cls == "" {
 		return nil
 	}
-	var dead map[int]bool
+	var dead map[int]copyLocal
 	for key, l := range in.locals {
-		if name, _ := in.c.Named(l); name != "" || l == in.cont ||
-			in.b.LiveAfter(i, key.slot) && !(key.kind == 'A' && in.b.NullAfter(i, key.slot)) {
+		if l == in.cont {
+			continue
+		}
+		var how copyLocal
+		name, _ := in.c.Named(l)
+		if key.web >= 0 {
+			// A web whose value the slot no longer holds: the body
+			// overwrote it.
+			if w, ok := in.refWebs.WebAfter(i, key.slot); !ok || w != key.web {
+				how = copyDeadLocal
+			}
+		}
+		switch {
+		case how != 0:
+		case key.kind == 'A' && in.b.NullAfterMasked(i, key.slot, in.masks):
+			how = copyNullLocal
+		case name == "" && !in.b.LiveAfter(i, key.slot):
+			how = copyDeadLocal
+		default:
 			continue
 		}
 		if dead == nil {
-			dead = map[int]bool{}
+			dead = map[int]copyLocal{}
 		}
-		dead[l] = true
+		dead[l] = how
 	}
 	return dead
 }
@@ -744,10 +891,107 @@ func vkind(t cf.VType) byte {
 	return 'A'
 }
 
+// unstored records that the copy doesn't store the local of parameter
+// slot where it starts.
+func (in *inliner) unstored(slot int) {
+	if in.unassigned == nil {
+		in.unassigned = map[int]bool{}
+	}
+	in.unassigned[slot] = true
+}
+
+// typedLocal allocates the local of reference parameter slot with type
+// d, whose loads need no cast.
+func (in *inliner) typedLocal(slot int, d string) {
+	in.locals[localKey{slot, 'A', -1}] = in.c.AllocLocal(d)
+	in.typed[slot] = true
+}
+
+// wholeSlot reports whether the copy keeps the body's references in slot
+// in one local, of Object or of a typed parameter's type, rather than one
+// for each web of its values: if the body's webs aren't known, for a
+// typed parameter, a web of a boxed primitive and the continuation.
+func (in *inliner) wholeSlot(slot int) bool {
+	return in.refWebs == nil || in.typed[slot] || in.webSlots[slot] != "" || in.slotWide[slot]
+}
+
+// refLocal returns the local that holds web w of the body's references
+// in slot, allocating it on first use, declared with the web's type
+// (see inline.RefLocals); Object where its values' types differ or it
+// may hold an object of a class that the copy creates in place of the
+// body's.
+func (in *inliner) refLocal(w, slot int) int {
+	key := localKey{slot, 'A', w}
+	if l, ok := in.locals[key]; ok {
+		return l
+	}
+	l := in.c.AllocLocal(in.webDesc(w))
+	in.locals[key] = l
+	return l
+}
+
+// webDesc returns the descriptor of the local of web w: see refLocal.
+func (in *inliner) webDesc(w int) string {
+	t := in.refWebs.Types[w]
+	if t.Tag() != cf.VObject || t.Class() == "" {
+		return "Ljava/lang/Object;"
+	}
+	cls := strings.TrimLeft(t.Class(), "[")
+	if strings.HasPrefix(cls, "L") && strings.HasSuffix(cls, ";") {
+		cls = cls[1 : len(cls)-1]
+	}
+	if in.createsClass(cls) {
+		return "Ljava/lang/Object;"
+	}
+	if d := t.Class(); d[0] == '[' {
+		return d
+	}
+	return "L" + t.Class() + ";"
+}
+
+// createsClass reports whether the body creates objects of class cls
+// that the copy creates copies of, or another class's: its templates and
+// the classes it regenerates.
+func (in *inliner) createsClass(cls string) bool {
+	b := in.b
+	for _, m := range []map[int]*inline.Template{b.Templates, b.Copies} {
+		for _, t := range m {
+			if t.Name == cls {
+				return true
+			}
+		}
+	}
+	for _, r := range b.Regens {
+		if r.Name == cls {
+			return true
+		}
+	}
+	return in.renamed[cls] != ""
+}
+
+// hasLoadWeb reports whether the body's aload i loads a web's value.
+func (in *inliner) hasLoadWeb(i int) bool {
+	_, ok := in.refWebs.Load[i]
+	return ok
+}
+
+// frameLocal returns the local that holds the body's reference in slot
+// at the frame at offset off.
+func (in *inliner) frameLocal(off, slot int) int {
+	if in.wholeSlot(slot) {
+		return in.local(slot, 'A')
+	}
+	if w, ok := in.refWebs.Frame[[2]int{off, slot}]; ok {
+		return in.refLocal(w, slot)
+	}
+	return in.local(slot, 'A')
+}
+
 // local returns the local that holds the body's slot for values of a
-// kind, allocating it on first use.
+// kind, allocating it on first use: for references, all of them, of
+// Object (see wholeSlot).
 func (in *inliner) local(slot int, k byte) int {
-	key := localKey{slot, k}
+	key := localKey{slot, k, -1}
 	l, ok := in.locals[key]
 	if !ok {
 		d := kindDesc[k]
@@ -796,7 +1040,14 @@ func (in *inliner) label(off int) *cf.Label {
 	}
 	assigned := slices.Clone(in.start)
 	for slot, t := range f.Locals {
-		if t.Tag() != cf.VTop && !in.lambdaSlot(slot) {
+		if in.unassigned[slot] && !in.fold.Assigned(in.b.Index[off], slot) {
+			continue // a parameter the copy hasn't stored yet
+		}
+		switch {
+		case t.Tag() == cf.VTop || in.lambdaSlot(slot):
+		case vkind(t) == 'A':
+			assigned = append(assigned, in.frameLocal(off, slot))
+		default:
 			assigned = append(assigned, in.local(slot, vkind(t)))
 		}
 	}
@@ -850,7 +1101,47 @@ func (in *inliner) nameLocal(v cf.LocalVar) {
 	if !strings.HasPrefix(name, "$i$f$") {
 		name += "$iv"
 	}
-	in.c.NameLocal(in.local(v.Slot, kind(v.Desc)), name)
+	l, ok := in.varLocal(v)
+	if !ok {
+		return
+	}
+	// As kotlinc's copy, with the body's type for a reference, which a
+	// parameter's local may know more of.
+	if d := in.c.LocalDesc(l); kind(v.Desc) == 'A' && d != "" && (d[0] == 'L' || d[0] == '[') {
+		in.c.NameLocalAs(l, name, in.desc(v.Desc))
+		return
+	}
+	in.c.NameLocal(l, name)
+}
+
+// varLocal returns the local of the copy that holds local variable v of
+// the body, if it has one.
+func (in *inliner) varLocal(v cf.LocalVar) (int, bool) {
+	k := kind(v.Desc)
+	if k != 'A' || in.wholeSlot(v.Slot) {
+		return in.local(v.Slot, k), true
+	}
+	w, ok := in.refWebs.Vars[[2]int{v.Start, v.Slot}]
+	if !ok {
+		return 0, false // the body's code never gives it a reference
+	}
+	return in.refLocal(w, v.Slot), true
+}
+
+// endLocal returns the local of local variable v of the body, if the copy
+// has allocated it.
+func (in *inliner) endLocal(v cf.LocalVar) (int, bool) {
+	k := kind(v.Desc)
+	key := localKey{v.Slot, k, -1}
+	if k == 'A' && !in.wholeSlot(v.Slot) {
+		w, ok := in.refWebs.Vars[[2]int{v.Start, v.Slot}]
+		if !ok {
+			return 0, false
+		}
+		key.web = w
+	}
+	l, ok := in.locals[key]
+	return l, ok
 }
 
 // mapLine returns the class's line for a line of the body, as kotlinc's
@@ -882,13 +1173,20 @@ func (in *inliner) copy() {
 	b, c := in.b, in.c
 	lines, starts, ends := in.debugInfo()
 	depth := in.g.finallyDepth
+	fold := in.fold
 	for i := range b.Insns {
 		ins := &b.Insns[i]
-		if b.Frames[ins.Off] != nil {
+		if fold != nil && !fold.Reached[i] {
+			// Code that the call's arguments don't reach, as a passed
+			// argument's default value.
+			in.pos[ins.Off] = c.Pos()
+			continue
+		}
+		if b.Frames[ins.Off] != nil && (fold == nil || fold.Targeted[i]) {
 			in.place(ins.Off)
 		}
 		for _, v := range ends[ins.Off] {
-			if l, ok := in.locals[localKey{v.Slot, kind(v.Desc)}]; ok {
+			if l, ok := in.endLocal(v); ok {
 				c.EndLocal(l)
 			}
 		}
@@ -924,6 +1222,19 @@ func (in *inliner) copy() {
 		if m, ok := b.Finals[i]; ok {
 			in.finallyMark(m)
 		}
+		if fold != nil {
+			if jumps, ok := fold.Tests[i]; ok {
+				// A folded test of a mask's bit: a jump, if code that's
+				// reached is between it and its target.
+				if jumps && !fold.Elided[i] {
+					c.Jump(cf.GOTO, in.label(ins.Target))
+				}
+				continue
+			}
+			if fold.Skip[i] {
+				continue
+			}
+		}
 		if !b.Drop[i] && !in.skip[i] {
 			in.insn(i)
 		}
@@ -931,6 +1242,9 @@ func (in *inliner) copy() {
 	in.g.finallyDepth = depth
 	in.pos[len(b.Code)] = c.Pos()
 	for _, h := range b.Handlers {
+		if fold != nil && !fold.Reached[b.Index[h.Handler]] {
+			continue
+		}
 		class := h.Catch
 		if r, ok := b.CatchReified(h); ok && !strings.HasPrefix(in.reified[r.Param], "?") {
 			class = in.reified[r.Param] // catch (e: E) catches E's type argument
@@ -1165,6 +1479,30 @@ func (in *inliner) insn(i int) {
 		c.Local(loadOpOf(in.webSlots[ins.Local]), in.local(ins.Local, 'A'))
 	case op == cf.ASTORE && in.webSlots[ins.Local] != "":
 		c.Local(storeOpOf(in.webSlots[ins.Local]), in.local(ins.Local, 'A'))
+	case op == cf.ALOAD && !in.wholeSlot(ins.Local) && in.refWebs.LoadTypes[i].Tag() == cf.VNull:
+		c.Op(cf.ACONST_NULL) // the verifier knows it is null
+	case op == cf.ALOAD && !in.wholeSlot(ins.Local) && in.hasLoadWeb(i):
+		bt := in.refWebs.LoadTypes[i]
+		l := in.refLocal(in.refWebs.Load[i], ins.Local)
+		c.Local(cf.ALOAD, l)
+		if bt.Tag() == cf.VObject && bt.Class() != "" && bt.Class() != "java/lang/Object" && in.c.LocalDesc(l) != refDesc(bt.Class()) && !nullChecked(b.Insns, i) {
+			// A value of a type of its own in a web of others.
+			c.Checkcast(in.cls(bt.Class()))
+		}
+	case op == cf.ASTORE && !in.wholeSlot(ins.Local):
+		t := c.StackTop()
+		if t.Tag() == cf.VUninit {
+			panic("inlined code stores an object under construction")
+		}
+		w, ok := in.refWebs.Store[i]
+		if !ok {
+			panic("inlined code stores a value that isn't a reference in a reference local")
+		}
+		l := in.refLocal(w, ins.Local)
+		if d := in.c.LocalDesc(l); d != "Ljava/lang/Object;" && t.Tag() == cf.VObject && t.Class() == "java/lang/Object" {
+			c.Checkcast(className(d)) // a value the copy knows less of than the body
+		}
+		c.Local(cf.ASTORE, l)
 	case op == cf.ALOAD:
 		t, ok := in.refs[ins.Local]
 		if ok && t.Tag() == cf.VNull {
@@ -1181,6 +1519,13 @@ func (in *inliner) insn(i int) {
 		t := c.StackTop()
 		if t.Tag() == cf.VUninit {
 			panic("inlined code stores an object under construction")
+		}
+		if in.typed[ins.Local] && t.Tag() == cf.VObject && t.Class() == "java/lang/Object" {
+			// A value the body's frames take as the parameter's type.
+			if d := in.c.LocalDesc(in.local(ins.Local, 'A')); d != "Ljava/lang/Object;" {
+				c.Checkcast(className(d))
+				t = c.StackTop()
+			}
 		}
 		in.refs[ins.Local] = t
 		c.Local(cf.ASTORE, in.local(ins.Local, 'A'))
@@ -1223,16 +1568,29 @@ func (in *inliner) insn(i int) {
 	case cf.INVOKEVIRTUAL <= op && op <= cf.INVOKEINTERFACE:
 		in.invoke(i)
 	case op == cf.INVOKEDYNAMIC:
-		// String concatenation (see inline.Analyze): the same call site,
-		// with the bootstrap method in this class.
+		// String concatenation and lambdas (see inline.Analyze): the same
+		// call site, with the bootstrap method in this class, and a
+		// lambda's method, if the body's class's private one, this
+		// class's copy of it.
 		bsm, p := ins.Bootstrap, &in.g.cls.Pool
-		ref := p.Method(bsm.Owner, bsm.Name, bsm.Desc)
-		if bsm.Iface {
-			ref = p.InterfaceMethod(bsm.Owner, bsm.Name, bsm.Desc)
+		handle := func(h *cf.Handle) uint16 {
+			owner, desc := in.cls(h.Owner), in.desc(h.Desc)
+			if h.Iface {
+				return p.MethodHandle(h.Kind, p.InterfaceMethod(owner, h.Name, desc))
+			}
+			return p.MethodHandle(h.Kind, p.Method(owner, h.Name, desc))
 		}
 		args := []uint16{}
-		for _, a := range bsm.Args {
+		for k, a := range bsm.Args {
 			switch a.Kind {
+			case cf.ConstMethodType:
+				args = append(args, p.MethodType(in.desc(a.Str)))
+			case cf.ConstMethodHandle:
+				if l := b.Lambdas[i]; l != nil && k == 1 {
+					args = append(args, in.copyLambdaMethod(l, a.Handle))
+					break
+				}
+				args = append(args, handle(a.Handle))
 			case cf.ConstInt:
 				args = append(args, p.Int(int32(a.Int)))
 			case cf.ConstFloat:
@@ -1246,10 +1604,10 @@ func (in *inliner) insn(i int) {
 			case cf.ConstClass:
 				args = append(args, p.Class(in.cls(a.Str)))
 			default:
-				panic("invokedynamic with a method handle or method type argument") // see inline.Analyze
+				panic("invokedynamic with a dynamic constant argument") // see inline.Analyze
 			}
 		}
-		c.InvokeDynamic(p.Bootstrap(p.MethodHandle(bsm.Kind, ref), args...), ins.Name, in.desc(ins.Desc))
+		c.InvokeDynamic(p.Bootstrap(handle(&bsm.Handle), args...), ins.Name, in.desc(ins.Desc))
 	case op == cf.NEW:
 		c.New(in.cls(ins.Class))
 	case op == cf.NEWARRAY:
@@ -1296,9 +1654,10 @@ func (in *inliner) lambdaSlot(slot int) bool {
 }
 
 // toEnd jumps from the return at index i to the end of the copy, unless
-// the return is the body's last instruction: the end follows it.
+// the return is the body's last instruction: the end follows it, but for
+// a return in a copy of a finally block.
 func (in *inliner) toEnd(i int) {
-	if i < len(in.b.Insns)-1 {
+	if i < len(in.b.Insns)-1 || in.copying {
 		in.c.Jump(cf.GOTO, in.end)
 	}
 }
@@ -1368,16 +1727,30 @@ func (in *inliner) copyFinally(f inline.Finally) {
 	if !c.Reachable() {
 		return // after a finally block inside it that throws
 	}
+	if f.Exits && c.Depth() > len(in.prefix) {
+		// A block that returns or jumps out of the body's loop takes the
+		// stack its exits' labels have: the values above the body's are
+		// those of the jump out of the lambda, which drops them anyway.
+		c.PopTo(len(in.prefix))
+	}
 	start := c.Pos()
-	saved, savedLabels, savedFinals := maps.Clone(in.refs), in.labels, in.finals
-	in.finals = nil
+	exits := map[int]*cf.Label{} // the body's labels that the block jumps to
+	for k := f.Start; k < f.End; k++ {
+		for _, t := range inline.Targets(&in.b.Insns[k]) {
+			if j := in.b.Index[t]; j < f.Start || j >= f.End {
+				exits[t] = in.label(t)
+			}
+		}
+	}
+	saved, savedLabels, savedFinals, savedCopying := maps.Clone(in.refs), in.labels, in.finals, in.copying
+	in.finals, in.copying = nil, true
 	clear(in.refs)
 	for slot, t := range in.b.Frames[f.Frame].Locals {
 		if t.Tag() == cf.VObject || t.Tag() == cf.VNull {
 			in.refs[slot] = t
 		}
 	}
-	in.labels = map[int]*cf.Label{}
+	in.labels = exits
 	for k := f.Start; k < f.End; k++ {
 		off := in.b.Insns[k].Off
 		fr := in.b.Frames[off]
@@ -1419,7 +1792,7 @@ func (in *inliner) copyFinally(f inline.Finally) {
 			in.insn(k)
 		}
 	}
-	in.refs, in.labels, in.finals = saved, savedLabels, savedFinals
+	in.refs, in.labels, in.finals, in.copying = saved, savedLabels, savedFinals, savedCopying
 	in.gaps.gaps = append(in.gaps.gaps, [2]int{start, c.Pos()})
 }
 
@@ -1501,38 +1874,23 @@ func (g *gen) inlineLambdaAs(l *syntax.Lambda, prims []string, ret string) {
 	if l.Composable {
 		composer, flags = g.composeInvoke(l)
 	}
+	// Each argument, from the last, on the top of the stack, is converted
+	// to its parameter's type there and stored in the parameter's local,
+	// as kotlinc's copy does: a primitive that the body leaves unboxed as
+	// it is.
 	params := l.ParamSyms()
-	args := make([]int, len(params))
-	for k := len(args) - 1; k >= 0; k-- {
-		if k < len(prims) && prims[k] != "" {
-			// The primitive the parameter takes, stored there directly.
-			p := params[k]
-			args[k] = -1
-			g.setSlot(p, c.AllocLocal(desc(p.Type)))
-			g.named(p)
-			c.Local(storeOp(p.Type), g.slot(p))
+	for k := len(params) - 1; k >= 0; k-- {
+		p := params[k]
+		if size(p.Type) == 0 {
+			c.Op(cf.POP) // a Unit parameter, which takes no local
 			continue
 		}
-		args[k] = c.AllocLocal("Ljava/lang/Object;")
-		c.Local(cf.ASTORE, args[k])
-	}
-	for k, p := range params {
-		if size(p.Type) == 0 || args[k] < 0 {
-			continue
+		if k >= len(prims) || prims[k] == "" {
+			g.castErased(types.AnyType.Nullable(), p.Type)
 		}
-		c.Local(cf.ALOAD, args[k])
-		g.castErased(types.AnyType.Nullable(), p.Type)
 		g.setSlot(p, c.AllocLocal(desc(p.Type)))
 		g.named(p)
 		c.Local(storeOp(p.Type), g.slot(p))
-	}
-	// The arguments are in the parameters' locals now: a suspension
-	// point in the lambda doesn't save them, as kotlinc's copy, which
-	// stores them there directly, has no others.
-	for _, a := range args {
-		if a >= 0 {
-			c.Retire(a)
-		}
 	}
 	// The lambda is the caller's code: its calls of inline functions
 	// are mapped for their own lines.
@@ -1616,4 +1974,48 @@ func (g *gen) inlineReturn(x *syntax.Jump) {
 	}
 	g.inlineResult(ctx)
 	c.Jump(cf.GOTO, ctx.end)
+}
+
+// copyLambdaMethod makes this class's copy of l, the private static
+// method h of a library inline function's class that a lambda's call site
+// in its body implements the lambda with, and returns its method handle:
+// a private static synthetic method, named as the class's own lambdas'
+// methods are, that copies l's body.
+func (in *inliner) copyLambdaMethod(l *inline.Body, h *cf.Handle) uint16 {
+	g := in.g
+	key := g.cls.Name + "." + g.prefix
+	name := g.prefix + "$" + strconv.Itoa(g.shared.count[key])
+	g.shared.count[key]++
+	desc := in.desc(h.Desc)
+	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: name,
+		lam: &lambdaCtx{slots: map[*types.VarSym]int{}}, noLines: g.noLines, lines: g.lines.inLambda(),
+		lambdaReified: g.reifiedSubst(), libLine: g.libLine, libFn: g.libFn, reified: in.reified, reifiedTypes: g.reifiedTypes}
+	access := uint16(cf.AccPrivate | cf.AccStatic | cf.AccFinal | cf.AccSynthetic)
+	if g.inInterface() {
+		access &^= cf.AccFinal
+	}
+	lg.code = g.cls.NewMethod(access, name, desc)
+	code := lg.code
+	ds := cf.DescParams(desc)
+	slots := make([]int, len(ds))
+	for k, d := range ds {
+		slots[k] = code.AllocLocal(d)
+	}
+	for k, d := range ds {
+		code.Local(loadOpOf(d), slots[k])
+	}
+	lg.inlineWith(l, nil, nil)
+	if code.Reachable() {
+		if ret := cf.RetDesc(desc); ret == "V" {
+			code.Op(cf.RETURN)
+		} else {
+			code.Op(cf.KindOf(ret).Return)
+		}
+	}
+	lg.check()
+	p := &g.cls.Pool
+	if g.inInterface() {
+		return p.MethodHandle(cf.RefInvokeStatic, p.InterfaceMethod(g.cls.Name, name, desc))
+	}
+	return p.MethodHandle(cf.RefInvokeStatic, p.Method(g.cls.Name, name, desc))
 }

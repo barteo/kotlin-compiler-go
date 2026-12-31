@@ -165,7 +165,7 @@ func membersTypeAnnotations(c, outer, impls *cf.Class, decls []syntax.Decl) {
 		switch d := d.(type) {
 		case *syntax.FunDecl:
 			f := d.Sym
-			if f == nil || f.Suspend || f.Composable {
+			if f == nil || f.Composable {
 				continue
 			}
 			if m, ok := c.FindMethod(f.JVM(), funDesc(f)); ok {
@@ -182,8 +182,12 @@ func membersTypeAnnotations(c, outer, impls *cf.Class, decls []syntax.Decl) {
 				}
 			}
 		case *syntax.PropDecl:
-			if d.Sym != nil && d.DelegateOf == nil && d.Recv == nil && len(d.Sym.Contexts) == 0 && d.Type != nil {
-				propTypeAnnotations(c, outer, impls, d.Sym, d.Type)
+			if d.Sym != nil && d.DelegateOf == nil && len(d.Sym.Contexts) == 0 && d.Type != nil {
+				if d.Recv != nil {
+					extPropTypeAnnotations(c, d)
+				} else {
+					propTypeAnnotations(c, outer, impls, d.Sym, d.Type)
+				}
 			}
 		}
 	}
@@ -196,23 +200,42 @@ func ctorTypeAnnotations(c *cf.Class, cd *syntax.ClassDecl) {
 	cls := cd.Sym
 	// An inner class's constructor's generic signature leaves out the
 	// outer instance it takes first; one without isn't annotated.
-	if cls.Ctor == nil || !cd.HasPrimary || cls.Local || cls.Anonymous || cls.Entries != nil || cls.Value || cd.EnumEntry ||
+	if cls.Ctor == nil || !cd.HasPrimary || cls.Local || cls.Anonymous || cd.EnumEntry ||
 		len(cls.Ctor.Params) != len(cd.CtorParams) {
 		return
 	}
+	// An enum's constructor's generic signature leaves out the name and
+	// the ordinal it takes first; a constructor that a value class's
+	// parameters mangle takes a DefaultConstructorMarker last.
 	ctorParams := func(sig string, add func(cf.TypeAnnotation, bool)) {
 		p := sigParser{s: sig}
 		p.typeParams()
 		params, _ := p.method()
-		if !p.ok() || len(params) != len(cd.CtorParams) {
+		if !p.ok() || len(params) < len(cd.CtorParams) || len(params) > len(cd.CtorParams)+1 {
 			return
 		}
 		for i, cp := range cd.CtorParams {
 			paramTypeAnnotations(add, cf.TypeAnnotation{Target: cf.TargetParam, Index: i}, cp.Type, params[i], cp.Param.Vararg)
 		}
 	}
-	if m, ok := c.FindMethod("<init>", ctorDesc(cd)); ok {
+	d := ctorDesc(cd)
+	if m, ok := c.FindMethod("<init>", d); ok {
 		m.AnnotateTypes(ctorParams)
+	}
+	if m, ok := c.FindMethod("<init>", d[:len(d)-2]+"Lkotlin/jvm/internal/DefaultConstructorMarker;)V"); ok {
+		m.AnnotateTypes(ctorParams)
+	}
+	if cls.Value && len(cd.CtorParams) == 1 {
+		// Its value's static constructor and box, and unbox-impl.
+		u := desc(cls.Underlying.Type)
+		for _, f := range [][2]string{{"constructor-impl", "(" + u + ")" + u}, {"box-impl", "(" + u + ")L" + cls.Name + ";"}} {
+			if m, ok := c.FindMethod(f[0], f[1]); ok {
+				m.AnnotateTypes(ctorParams)
+			}
+		}
+		if m, ok := c.FindMethod("unbox-impl", "()"+u); ok {
+			m.AnnotateTypes(returnTypeAnnotations(cd.CtorParams[0].Type))
+		}
 	}
 	if !cd.Data {
 		return
@@ -245,15 +268,34 @@ func returnTypeAnnotations(ref *syntax.TypeRef) cf.TypeAnnotator {
 // function fd's method, which takes from parameters before fd's: a
 // DefaultImpls method takes the interface's instance first.
 func funTypeAnnotations(add func(cf.TypeAnnotation, bool), fd *syntax.FunDecl, sig string, from int) {
+	funTypeAnnotationsGap(add, fd, sig, from, 0, 0)
+}
+
+// funTypeAnnotationsGap is funTypeAnnotations for a method that also
+// takes gap parameters of its own after the first at of fd's: a local
+// function's captures, after its context parameters and receiver.
+func funTypeAnnotationsGap(add func(cf.TypeAnnotation, bool), fd *syntax.FunDecl, sig string, from, at, gap int) {
 	p := sigParser{s: sig}
 	tps := p.typeParams()
 	params, ret := p.method()
-	if !p.ok() || len(params) < from {
+	if !p.ok() || len(params) < from+at+gap {
 		return
 	}
 	params = params[from:]
-	boundTypeAnnotations(add, cf.TargetTypeParamBound, fd.TypeParams, tps)
-	if fd.Ret != nil {
+	index := func(i int) int { return from + i }
+	if gap > 0 {
+		params = append(slices.Clip(params[:at]), params[at+gap:]...)
+		index = func(i int) int {
+			if i >= at {
+				return from + i + gap
+			}
+			return from + i
+		}
+	}
+	if len(tps) == len(fd.TypeParams) {
+		boundTypeAnnotations(add, cf.TargetTypeParamBound, fd.TypeParams, tps)
+	}
+	if fd.Ret != nil && !fd.Sym.Suspend {
 		walkTypeAnnotations(add, cf.TypeAnnotation{Target: cf.TargetReturn}, fd.Ret, ret)
 	}
 	var refs []*syntax.TypeRef
@@ -271,11 +313,51 @@ func funTypeAnnotations(add func(cf.TypeAnnotation, bool), fd *syntax.FunDecl, s
 	for _, q := range fd.Params {
 		refs, vararg = append(refs, q.Type), append(vararg, q.Vararg)
 	}
+	if fd.Sym.Suspend && len(params) == len(refs)+1 {
+		// Its continuation, a Continuation<? super R> of its result's
+		// type, whose annotations kotlinc writes there.
+		if k := params[len(refs)]; fd.Ret != nil && len(k.args) == 1 && k.args[0].wild == '-' {
+			walkTypeAnnotations(add, cf.TypeAnnotation{Target: cf.TargetParam, Index: index(len(refs)),
+				Path: []cf.PathStep{{Kind: cf.PathTypeArg}, {Kind: cf.PathWildcard}}}, fd.Ret, k.args[0].t)
+		}
+		params = params[:len(refs)]
+	}
 	if len(refs) != len(params) {
 		return // with parameters of its own: a Composer, a DefaultImpls' $this
 	}
 	for i, ref := range refs {
-		paramTypeAnnotations(add, cf.TypeAnnotation{Target: cf.TargetParam, Index: from + i}, ref, params[i], vararg[i])
+		paramTypeAnnotations(add, cf.TypeAnnotation{Target: cf.TargetParam, Index: index(i)}, ref, params[i], vararg[i])
+	}
+}
+
+// extPropTypeAnnotations adds the type annotations of the receiver and
+// the type of extension property d, declared in c, to its accessors
+// there, which take the receiver first.
+func extPropTypeAnnotations(c *cf.Class, d *syntax.PropDecl) {
+	p := d.Sym
+	params := func(n int, f func(params []*sigType, ret *sigType, add func(cf.TypeAnnotation, bool))) cf.TypeAnnotator {
+		return func(sig string, add func(cf.TypeAnnotation, bool)) {
+			sp := sigParser{s: sig}
+			sp.typeParams()
+			if params, ret := sp.method(); sp.ok() && len(params) == n {
+				walkTypeAnnotations(add, cf.TypeAnnotation{Target: cf.TargetParam}, d.Recv, params[0])
+				f(params, ret, add)
+			}
+		}
+	}
+	if g := p.Getter; g != nil && !g.Composable {
+		if m, ok := c.FindMethod(g.JVM(), funDesc(g)); ok {
+			m.AnnotateTypes(params(1, func(_ []*sigType, ret *sigType, add func(cf.TypeAnnotation, bool)) {
+				walkTypeAnnotations(add, cf.TypeAnnotation{Target: cf.TargetReturn}, d.Type, ret)
+			}))
+		}
+	}
+	if s := p.Setter; s != nil && p.Mutable && !s.Composable {
+		if m, ok := c.FindMethod(s.JVM(), funDesc(s)); ok {
+			m.AnnotateTypes(params(2, func(params []*sigType, _ *sigType, add func(cf.TypeAnnotation, bool)) {
+				walkTypeAnnotations(add, cf.TypeAnnotation{Target: cf.TargetParam, Index: 1}, d.Type, params[1])
+			}))
+		}
 	}
 }
 

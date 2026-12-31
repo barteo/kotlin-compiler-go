@@ -2,9 +2,11 @@ package check
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -144,7 +146,13 @@ type mParam struct {
 	field string // the field's type, a Provider
 	value string // what passes the field's value as the declared type
 	anns  string // the parameter's qualifier, as Kotlin
-	wrap  byte   // how the declared type wraps the field's: 0, p, l or q (Provider<Lazy<T>>)
+	// wrap is how the declared type wraps the field's: 0, p, l, q
+	// (Provider<Lazy<T>>), j (another framework's Provider, which is the
+	// field's own type) or o (another framework's Lazy, of the field's
+	// Provider, as other is).
+	wrap  byte
+	other mWrap
+	inner string // the type that the field's Provider gives
 	// assisted is set on an assisted parameter of an assisted-injected
 	// class: its @Assisted annotation, as Kotlin. Its value is the
 	// factory's invoke's argument, and it has no field.
@@ -174,7 +182,10 @@ type mDefaultSite struct {
 // factoryParam returns the factory parameter of a declared parameter
 // named name of type t, or false if kc can't write it: Metro gives a
 // Provider<T> for T, and for a Provider<T>, () -> T or Lazy<T>
-// parameter, whose value its field converts to.
+// parameter, whose value its field converts to. Another framework's
+// Provider, as javax.inject.Provider<T>, is its own field, which Metro's
+// factory passes as it is, and another framework's Lazy, as
+// dagger.Lazy<T>, a Provider<T> that it converts.
 func (m *metroAnalysis) factoryParam(name string, t types.Type, as []*mAnn) (mParam, bool) {
 	ts, ok := kotlinTypeSrc(t)
 	if !ok {
@@ -219,6 +230,7 @@ func (m *metroAnalysis) factoryParam(name string, t types.Type, as []*mAnn) (mPa
 		return mParam{}, false
 	}
 	p.field = mProviderSrc + "<" + is + ">"
+	p.inner = is
 	switch {
 	case w.k == 0:
 		p.value = x + "()"
@@ -231,8 +243,14 @@ func (m *metroAnalysis) factoryParam(name string, t types.Type, as []*mAnn) (mPa
 	case w.cls.Name == "kotlin/Lazy":
 		p.value = mDoubleCheckSrc + ".lazy(" + x + ")"
 		p.wrap = 'l'
+	case w.k == 'p':
+		p.field = ts
+		p.value = x
+		p.wrap = 'j'
 	default:
-		return mParam{}, false // another framework's
+		p.wrap = 'o'
+		p.other = w
+		p.value = p.valueFrom(name)
 	}
 	return p, true
 }
@@ -248,6 +266,10 @@ func (p mParam) valueFrom(field string) string {
 		return x
 	case 'l':
 		return mDoubleCheckSrc + ".lazy(" + x + ")"
+	case 'j':
+		return x
+	case 'o':
+		return wrapSrc(p.other, x+"()", p.inner)
 	}
 	return x + "()"
 }
@@ -362,35 +384,170 @@ func (m *metroAnalysis) contributedInterface(d *syntax.ClassDecl) {
 // function's name, its parameters and how it sets them.
 type mInjected struct {
 	via    string // the injector class, as Kotlin, if not the class's own
+	hidden bool   // via is Metro's, of the class path, which Metro hides
 	fn     string
 	params []mParam
 	set    func(x string, args []string) string
 }
 
+// call writes the call of the injector's static function that injects
+// the member, from the companion object of the class's own injector, or
+// of via's.
+func (in mInjected) call(args []string) string {
+	x := "Companion." + in.fn + "(" + strings.Join(args, ", ") + ")"
+	if in.via == "" {
+		return x
+	}
+	x = in.via + "." + x
+	if in.hidden {
+		x = hiddenCall(x)
+	}
+	return x
+}
+
 // membersInjector writes a class's MetroMembersInjector, if it has
-// injected members, and returns them. kc writes none for a class whose
-// superclasses have injected members.
+// injected members, and returns them, its superclasses' first, as
+// Metro's.
 func (m *metroAnalysis) membersInjector(c *Checker, d *syntax.ClassDecl) []mInjected {
 	cls := d.Sym
 	if cls.Interface || cls.Object {
 		return nil
 	}
-	out, ok := m.injectedMembers(c, d)
+	out, ok := m.injectedMembers(c, d, nil)
 	if !ok || len(out) == 0 {
 		return nil
 	}
+	supers, ok := m.superMembers(cls)
+	if !ok {
+		return nil
+	}
+	return m.writeMembersInjector(cls, supers, out)
+}
+
+// superMembers returns the members that the superclasses of a class
+// inject, through their members injectors, from the topmost superclass
+// down, or false if kc can't inject them: a superclass with injected
+// members of the program has its members in the order it declares
+// them, as Metro's injectors take them, and one of the class path those
+// of the static functions of the members injector that Metro, or kc,
+// wrote for it, in their names' order, as Metro reads them from its
+// metadata. The members of a generic superclass have the types that the
+// class's supertypes give them, as Metro's.
+func (m *metroAnalysis) superMembers(cls *types.ClassSym) ([]mInjected, bool) {
+	var with []*types.ClassSym
 	for s := cls.Super; s != nil && s.Name != "java/lang/Object"; s = s.Super {
+		s.Ensure() // a class of the class path, whose superclass it reads
 		if m.hasInjectedMembers(s) {
-			return nil
+			with = append(with, s)
 		}
 	}
-	return m.writeMembersInjector(cls, out)
+	var out []mInjected
+	for _, s := range slices.Backward(with) {
+		sub := m.memberSubst(cls.This(), s)
+		if len(s.TypeParams) > 0 && sub == nil {
+			return nil, false
+		}
+		via := metroClassName(s) + "." + mInjectorName
+		if !isSource(s) {
+			own, ok := m.classPathInjected(s, sub)
+			if !ok {
+				return nil, false
+			}
+			for i := range own {
+				own[i].via = via
+				own[i].hidden = true
+			}
+			out = append(out, own...)
+			continue
+		}
+		sd, ok := s.Decl.(*syntax.ClassDecl)
+		if !ok || s.Private || s.Inner || s.Outer != nil && s.Outer.Local || m.checkerOf[s] == nil {
+			return nil, false
+		}
+		own, ok := m.injectedMembers(m.checkerOf[s], sd, sub)
+		if !ok {
+			return nil, false
+		}
+		for i := range own {
+			own[i].via = via
+		}
+		out = append(out, own...)
+	}
+	return out, true
+}
+
+// classPathInjected returns the members that class s of the class path
+// injects, by the static functions of its MetroMembersInjector, sorted
+// by name: injectX(instance: S, ...), which take the members' values, or
+// false if it has none, with the types that sub, of s's type parameters,
+// gives them.
+func (m *metroAnalysis) classPathInjected(s *types.ClassSym, sub types.Subst) ([]mInjected, bool) {
+	icls := m.class(s.Name + "$" + mInjectorName)
+	if icls == nil {
+		return nil, false
+	}
+	icls.Ensure()
+	comp := m.class(icls.Name + "$Companion")
+	if comp == nil {
+		return nil, false
+	}
+	comp.Ensure()
+	cf := m.classfile(comp.Name)
+	var out []mInjected
+	for _, name := range slices.Sorted(maps.Keys(comp.Methods)) {
+		if !strings.HasPrefix(name, "inject") || name == "injectMembers" {
+			continue
+		}
+		_, f := m.factoryStatic(icls, name)
+		if f == nil || len(f.Params) < 2 || f.Params[0].Type.K != types.Class || f.Params[0].Type.C != s {
+			return nil, false
+		}
+		fsub := sub
+		if inst := f.Params[0].Type; len(s.TypeParams) > 0 {
+			// The function's own type parameters, <T> of
+			// injectX(instance: S<T>, x: T), stand for the class's.
+			if inst.A == nil || inst.A.Len() != len(s.TypeParams) {
+				return nil, false
+			}
+			fsub = types.Subst{}
+			for i, p := range s.TypeParams {
+				a := inst.A.Get(i)
+				if a.T.K != types.TypeParam {
+					return nil, false
+				}
+				fsub[a.T.Param()] = types.Arg{T: sub.ApplyExact(types.ParamType(p))}
+			}
+		}
+		var pas [][]classfile.Annotation
+		if cf != nil {
+			for _, am := range cf.Methods {
+				if am.Name == name {
+					pas = am.Params
+				}
+			}
+		}
+		var ps []mParam
+		for i, v := range f.Params[1:] {
+			var as []*mAnn
+			if i+1 < len(pas) {
+				as = convertAll(pas[i+1])
+			}
+			p, ok := m.factoryParam(v.Name, fsub.ApplyExact(v.Type), as)
+			if !ok {
+				return nil, false
+			}
+			ps = append(ps, p)
+		}
+		out = append(out, mInjected{fn: name, params: ps})
+	}
+	return out, len(out) > 0
 }
 
 // injectedMembers returns the members that a class of the program
 // declares that are injected, or false if kc can't write a members
-// injector for one.
-func (m *metroAnalysis) injectedMembers(c *Checker, d *syntax.ClassDecl) ([]mInjected, bool) {
+// injector for one; with the types that sub, of the class's type
+// parameters, gives them.
+func (m *metroAnalysis) injectedMembers(c *Checker, d *syntax.ClassDecl, sub types.Subst) ([]mInjected, bool) {
 	cls := d.Sym
 	var out []mInjected
 	for _, md := range d.Members {
@@ -413,7 +570,7 @@ func (m *metroAnalysis) injectedMembers(c *Checker, d *syntax.ClassDecl) ([]mInj
 			if md.Sym == nil {
 				return nil, false
 			}
-			p, ok := m.factoryParam(md.Name, md.Sym.Type, as)
+			p, ok := m.factoryParam(md.Name, sub.ApplyExact(md.Sym.Type), as)
 			if !ok {
 				return nil, false
 			}
@@ -427,7 +584,7 @@ func (m *metroAnalysis) injectedMembers(c *Checker, d *syntax.ClassDecl) ([]mInj
 			}
 			var ps []mParam
 			for i, v := range md.Sym.Params {
-				p, ok := m.factoryParam(v.Name, v.Type, c.fromSource(md.Params[i].Annotations, cls))
+				p, ok := m.factoryParam(v.Name, sub.ApplyExact(v.Type), c.fromSource(md.Params[i].Annotations, cls))
 				if !ok {
 					return nil, false
 				}
@@ -443,12 +600,15 @@ func (m *metroAnalysis) injectedMembers(c *Checker, d *syntax.ClassDecl) ([]mInj
 }
 
 // writeMembersInjector writes the MetroMembersInjector of a class whose
-// injected members are out, and returns them.
-func (m *metroAnalysis) writeMembersInjector(cls *types.ClassSym, out []mInjected) []mInjected {
+// injected members are own, after its superclasses', supers, and returns
+// them all. Its companion object declares the static functions of its
+// own.
+func (m *metroAnalysis) writeMembersInjector(cls *types.ClassSym, supers, own []mInjected) []mInjected {
 	tdecl, targs, ok := classTypeParams(cls)
 	if !ok {
 		return nil
 	}
+	out := append(slices.Clone(supers), own...)
 	self := metroClassName(cls) + targs
 	var all []mParam
 	for _, in := range out {
@@ -471,14 +631,14 @@ func (m *metroAnalysis) writeMembersInjector(cls *types.ClassSym, out []mInjecte
 		for _, p := range in.params {
 			args = append(args, p.value)
 		}
-		fmt.Fprintf(&b, "Companion.%s(%s)\n", in.fn, strings.Join(args, ", "))
+		b.WriteString(in.call(args) + "\n")
 	}
 	b.WriteString("}\ncompanion object {\n")
 	fmt.Fprintf(&b, "@kotlin.jvm.JvmStatic fun %s create(%s): %s<%s> = %s%s(%s)\n", tdecl,
 		params(all, func(p mParam) string { return p.anns + backtick(p.name) + ": " + p.field }), mMembersInjSrc, self, mInjectorName, targs,
 		params(all, func(p mParam) string { return backtick(p.name) }))
 	var fns []string
-	for _, in := range out {
+	for _, in := range out[len(supers):] {
 		var args []string
 		for _, p := range in.params {
 			args = append(args, backtick(p.name))
@@ -645,11 +805,10 @@ func (m *metroAnalysis) injectedFactory(c *Checker, d *syntax.ClassDecl, injecte
 				args = append(args, val(k))
 				k++
 			}
-			via := mInjectorName
-			if in.via != "" {
-				via = in.via
+			if in.via == "" {
+				in.via = mInjectorName
 			}
-			invoke += fmt.Sprintf("%s.Companion.%s(%s)\n", via, in.fn, strings.Join(args, ", "))
+			invoke += in.call(args) + "\n"
 		}
 		invoke += "return `$instance`\n}\n"
 	}
@@ -727,7 +886,7 @@ func (m *metroAnalysis) providerFactories(d *syntax.ClassDecl) {
 		}
 		container = false
 	}
-	if len(owner.TypeParams) > 0 {
+	if owner != cls && len(owner.TypeParams) > 0 {
 		return
 	}
 	mark := func() {
@@ -742,7 +901,10 @@ func (m *metroAnalysis) providerFactories(d *syntax.ClassDecl) {
 		mark()
 	}
 	for _, mm := range m.declared(cls) {
-		if m.findRole(mm.anns, rProvides) == nil || mm.abstract || mm.recv != nil || len(mm.typeParams) > 0 || mm.suspend ||
+		// A provider named create or invoke has a static function of its
+		// name that differs from the factory's own only by its result,
+		// which Kotlin can't declare; Metro rejects declarationMirror.
+		if m.findRole(mm.anns, rProvides) == nil || mm.abstract || mm.suspend ||
 			mm.name == "create" || mm.name == "invoke" || mm.name == "declarationMirror" {
 			continue
 		}
@@ -763,8 +925,41 @@ func (m *metroAnalysis) providerFactories(d *syntax.ClassDecl) {
 }
 
 // providerFactory writes the factory of @Provides mm of class k, and
-// returns it with its ProviderFactoryProto.
+// returns it with its ProviderFactoryProto. As Metro's, the factory of an
+// extension takes its receiver as a dependency, which Metro names
+// <this> and kc _this_, as Metro's field, before the container; the
+// static function that calls it takes the container first. The factory
+// of a generic class's provider, or of a generic provider, which Metro
+// reads with enable-derived-bindings, has their type parameters.
 func (m *metroAnalysis) providerFactory(k *types.ClassSym, mm *mMember) ([]byte, string, bool) {
+	if len(k.TypeParams) > 0 && (len(mm.typeParams) > 0 || k.Object || mm.static) || mm.recv != nil && mm.static {
+		return nil, "", false
+	}
+	if pd, ok := mm.decl.(*syntax.PropDecl); ok && pd.Visibility == syntax.Private && mm.recv != nil {
+		return nil, "", false // whose mirror Metro writes as a property
+	}
+	tdecl, targs, ok := classTypeParams(k)
+	if !ok {
+		return nil, "", false
+	}
+	if len(mm.typeParams) > 0 {
+		if tdecl, ok = typeParamsSrc(mm.typeParams); !ok {
+			return nil, "", false
+		}
+		var as []string
+		for _, tp := range mm.typeParams {
+			as = append(as, tp.Name)
+		}
+		targs = "<" + strings.Join(as, ", ") + ">"
+	}
+	var rps []mParam // the receiver's
+	if mm.recv != nil {
+		rp, ok := m.factoryParam("_this_", *mm.recv, mm.recvAnns)
+		if !ok {
+			return nil, "", false
+		}
+		rps = append(rps, rp)
+	}
 	var ps []mParam
 	for i, v := range mm.params {
 		var as []*mAnn
@@ -804,6 +999,9 @@ func (m *metroAnalysis) providerFactory(k *types.ClassSym, mm *mMember) ([]byte,
 	if instance {
 		taken = append(taken, "instance")
 	}
+	if len(rps) > 0 {
+		taken = append(taken, rps[0].name)
+	}
 	uniqueNames(ps, taken...)
 	defRecv := ""
 	switch {
@@ -831,16 +1029,32 @@ func (m *metroAnalysis) providerFactory(k *types.ClassSym, mm *mMember) ([]byte,
 			m.withDefaults(k.Name, ps, found.Params, mDefaultSite{kind: 'f', name: mm.name, n: len(mm.params)})
 		}
 	}
-	all := ps
+	// all are the static function's parameters, and fields the
+	// factory's, in their orders.
+	var all, fields []mParam
+	fields = append(fields, rps...)
 	if instance {
-		all = append([]mParam{{name: "instance", typ: metroClassName(k), field: metroClassName(k), value: "instance"}}, ps...)
+		self := metroClassName(k) + targs
+		all = append(all, mParam{name: "instance", typ: self, field: self, value: "instance"})
+		fields = append(fields, all[0])
 	}
-	call := recv + "." + backtick(mm.name)
+	all = append(append(all, rps...), ps...)
+	fields = append(fields, ps...)
+	target := recv
 	if instance {
-		call = "instance." + backtick(mm.name)
+		target = "instance"
+	}
+	call := backtick(mm.name)
+	if len(mm.typeParams) > 0 {
+		call += targs
 	}
 	if !mm.prop {
 		call += "(" + params(ps, func(p mParam) string { return backtick(p.name) }) + ")"
+	}
+	if len(rps) > 0 {
+		call = "kotlin.with(" + target + ") { `_this_`." + call + " }"
+	} else {
+		call = target + "." + call
 	}
 	prop := ""
 	if mm.prop {
@@ -852,10 +1066,10 @@ func (m *metroAnalysis) providerFactory(k *types.ClassSym, mm *mMember) ([]byte,
 		b.WriteString(", isCompanionBlockMember = true")
 	}
 	b.WriteString(")\n")
-	helper := fmt.Sprintf("@kotlin.jvm.JvmStatic fun %s(%s): %s = %s\n", backtick(mm.name),
+	helper := fmt.Sprintf("@kotlin.jvm.JvmStatic fun %s%s(%s): %s = %s\n", tdecl, backtick(mm.name),
 		params(all, func(p mParam) string { return p.anns + backtick(p.name) + ": " + p.typ + p.defaultSrc(defRecv) }), ret, call)
-	mirror := fmt.Sprintf("%s fun declarationMirror(%s): %s = %s\n", strings.Join(anns, " "),
-		params(ps, func(p mParam) string { return p.anns + backtick(p.name) + ": " + p.typ + p.mirrorDefault() }), ret, mNeverCalled)
+	mirror := fmt.Sprintf("%s fun %sdeclarationMirror(%s): %s = %s\n", strings.Join(anns, " "), tdecl,
+		params(append(slices.Clone(rps), ps...), func(p mParam) string { return p.anns + backtick(p.name) + ": " + p.typ + p.mirrorDefault() }), ret, mNeverCalled)
 	if pd, ok := mm.decl.(*syntax.PropDecl); ok && pd.Visibility == syntax.Private && m.privateProviderProps && len(ps) == 0 {
 		// As Metro with enable-private-provider-properties: the mirror
 		// of a private property is a property, whose getter carries the
@@ -866,17 +1080,17 @@ func (m *metroAnalysis) providerFactory(k *types.ClassSym, mm *mMember) ([]byte,
 		}
 		mirror = fmt.Sprintf("%s val declarationMirror: %s get() = %s\n", strings.Join(get, " "), ret, mNeverCalled)
 	}
-	invoke := fmt.Sprintf("final override fun invoke(): %s = %s(%s)\n", ret, backtick(mm.name), params(all, func(p mParam) string { return p.value }))
-	object := len(all) == 0
+	invoke := fmt.Sprintf("final override fun invoke(): %s = %s%s(%s)\n", ret, backtick(mm.name), targs, params(all, func(p mParam) string { return p.value }))
+	object := len(fields) == 0 && targs == ""
 	if object {
 		fmt.Fprintf(&b, "object %s : %s<%s> {\n%s@kotlin.jvm.JvmStatic fun create(): %s = this\n%s%s}", name, mFactory, ret, invoke, name, helper, mirror)
 	} else {
-		fmt.Fprintf(&b, "class %s private constructor(%s) : %s<%s> {\n%s%scompanion object {\n", name,
-			params(all, func(p mParam) string { return "private val " + backtick(p.name) + ": " + p.field }), mFactory, ret,
-			strings.Replace(invoke, "= "+backtick(mm.name)+"(", "= Companion."+backtick(mm.name)+"(", 1), mirror)
-		fmt.Fprintf(&b, "@kotlin.jvm.JvmStatic fun create(%s): %s = %s(%s)\n%s}\n}",
-			factoryCreateParams(all, defRecv), name, name,
-			params(all, func(p mParam) string { return backtick(p.name) }), helper)
+		fmt.Fprintf(&b, "class %s%s private constructor(%s) : %s<%s> {\n%s%scompanion object {\n", name, tdecl,
+			params(fields, func(p mParam) string { return "private val " + backtick(p.name) + ": " + p.field }), mFactory, ret,
+			strings.Replace(invoke, "= "+backtick(mm.name)+targs+"(", "= Companion."+backtick(mm.name)+targs+"(", 1), mirror)
+		fmt.Fprintf(&b, "@kotlin.jvm.JvmStatic fun %screate(%s): %s%s = %s%s(%s)\n%s}\n}", tdecl,
+			factoryCreateParams(fields, defRecv), name, targs, name, targs,
+			params(fields, func(p mParam) string { return backtick(p.name) }), helper)
 	}
 	var e pbuf
 	e.str(1, metroClassID(k)+"."+name)
@@ -956,8 +1170,12 @@ func (p mParam) providerDefaultSrc(recv string, before []mParam) string {
 		return true
 	})
 	var b strings.Builder
-	inner := p.field[len(mProviderSrc)+1 : len(p.field)-1]
-	fmt.Fprintf(&b, " = dev.zacsweers.metro.provider<%s> { ", inner)
+	if p.wrap == 'j' {
+		// The field is the declared type.
+		fmt.Fprintf(&b, " = kotlin.run { ")
+	} else {
+		fmt.Fprintf(&b, " = dev.zacsweers.metro.provider<%s> { ", p.inner)
+	}
 	for _, q := range before {
 		if used[q.name] {
 			fmt.Fprintf(&b, "val %s = %s; ", backtick(q.name), q.value)
@@ -971,6 +1189,11 @@ func (p mParam) providerDefaultSrc(recv string, before []mParam) string {
 		x = "(" + x + ").value"
 	case 'q':
 		x = "(" + x + ")().value"
+	case 'o':
+		x = "(" + x + ")." + backtick(p.other.sam)
+		if !p.other.samProp {
+			x += "()"
+		}
 	}
 	b.WriteString(x + " }")
 	return b.String()
@@ -1084,33 +1307,10 @@ func factoryCreateParams(ps []mParam, recv string) string {
 
 // superInjections returns the members that the superclasses of a class
 // without injected members of its own inject, which its factory injects
-// with their members injectors, or false if kc can't: only one
-// superclass, of the program, whose own superclasses inject none.
+// with their members injectors, or false if kc can't (see superMembers).
 func (m *metroAnalysis) superInjections(c *Checker, d *syntax.ClassDecl) ([]mInjected, bool) {
-	cls := d.Sym
-	if own, ok := m.injectedMembers(c, d); !ok || len(own) > 0 {
+	if own, ok := m.injectedMembers(c, d, nil); !ok || len(own) > 0 {
 		return nil, !ok
 	}
-	var with []*types.ClassSym
-	for s := cls.Super; s != nil && s.Name != "java/lang/Object"; s = s.Super {
-		if m.hasInjectedMembers(s) {
-			with = append(with, s)
-		}
-	}
-	if len(with) == 0 {
-		return nil, true
-	}
-	s := with[0]
-	sd, ok := s.Decl.(*syntax.ClassDecl)
-	if len(with) > 1 || !isSource(s) || !ok || len(s.TypeParams) > 0 || m.checkerOf[s] == nil {
-		return nil, false
-	}
-	out, ok := m.injectedMembers(m.checkerOf[s], sd)
-	if !ok {
-		return nil, false
-	}
-	for i := range out {
-		out[i].via = metroClassName(s) + "." + mInjectorName
-	}
-	return out, true
+	return m.superMembers(d.Sym)
 }

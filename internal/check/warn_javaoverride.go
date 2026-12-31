@@ -43,7 +43,9 @@ func (c *Checker) javaOverrideWarning(fd *syntax.FunDecl, over []*types.FunSym) 
 		if slices.ContainsFunc(over, func(h *types.FunSym) bool { return h.Owner != g.Owner && h.Owner.IsSubclassOf(g.Owner) }) {
 			continue
 		}
-		if wrongJavaOverride(f, g) {
+		// With the nullability for warnings it inherits from those it
+		// overrides.
+		if wrongJavaOverride(f, c.enhancedOverrides(g.Owner, []*types.FunSym{g})[0]) {
 			c.warnf(modPos(fd.Written, "override", fd.P), "WRONG_TYPE_FOR_JAVA_OVERRIDE", "override '%s' has incorrect nullability/mutability in its signature compared to the overridden declaration in '%s'", f.Name, g.Owner.DisplayName())
 			return
 		}

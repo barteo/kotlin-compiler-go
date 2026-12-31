@@ -58,7 +58,7 @@ func TestNullAssertions(t *testing.T) {
 			a.NoParam = slices.Contains(flags, "-Xno-param-assertions")
 			a.NoCall = slices.Contains(flags, "-Xno-call-assertions")
 			a.NoReceiver = slices.Contains(flags, "-Xno-receiver-assertions")
-			compareChecks(t, nullAssertionsSrc, flags, a, describe, nil)
+			compareChecks(t, nullAssertionsSrc, flags, Options{Assertions: a}, describe, nil)
 		})
 	}
 }
@@ -79,6 +79,13 @@ class K {
 object O { fun o(x: Int) { assert(x > 0) } }
 fun lam() = { x: Int -> assert(x > 0) }
 fun local(x: Int) { class L { fun l() { assert(x > 0) } }; L().l() }
+fun anon(x: Int) = object { fun a() { assert(x > 0) } }.a()
+val anonProp = object { fun a(x: Int) { assert(x > 0) } }
+fun susp() = suspend { x: Int -> assert(x > 0) }
+inline fun inl(x: Int) { assert(x > 0) }
+class UsesInl { fun u(x: Int) = inl(x) }
+object UsesInlO { fun u(x: Int) = inl(x) }
+interface I { fun d(x: Int) { assert(x > 0) } }
 `
 
 // TestAssertionsMode compiles assertSrc with kotlinc and kc with each
@@ -104,15 +111,23 @@ func TestAssertionsMode(t *testing.T) {
 	}
 	for _, mode := range []string{codegen.AssertLegacy, codegen.AssertJVM, codegen.AssertAlwaysEnable, codegen.AssertAlwaysDisable} {
 		t.Run(mode, func(t *testing.T) {
-			compareChecks(t, assertSrc, []string{"-Xassertions=" + mode}, codegen.Assertions{Mode: mode}, describe, nil)
+			compareChecks(t, assertSrc, []string{"-Xassertions=" + mode}, Options{Assertions: codegen.Assertions{Mode: mode}}, describe, nil)
+		})
+	}
+	// An interface's assertions read its DefaultImpls class's field in
+	// each -jvm-default mode.
+	for _, jd := range []string{"disable", "enable", "no-compatibility"} {
+		t.Run(codegen.AssertJVM+"/"+jd, func(t *testing.T) {
+			opts := Options{Assertions: codegen.Assertions{Mode: codegen.AssertJVM}, NoJVMDefault: jd == "disable", JVMDefaultCompat: jd == "enable"}
+			compareChecks(t, assertSrc, []string{"-Xassertions=jvm", "-jvm-default=" + jd}, opts, describe, nil)
 		})
 	}
 }
 
 // compareChecks compiles src, as A.kt, with kotlinc and its flags and
-// with kc and assertions, and reports the methods that describe
+// with kc and opts, and reports the methods that describe
 // describes otherwise, by class and name, but those of skip.
-func compareChecks(t *testing.T, src string, flags []string, assertions codegen.Assertions, describe func(string, classfile.Insn) string, skip map[string]bool) {
+func compareChecks(t *testing.T, src string, flags []string, opts Options, describe func(string, classfile.Insn) string, skip map[string]bool) {
 	t.Helper()
 	lib := stdlib()
 	if lib == "" {
@@ -131,7 +146,8 @@ func compareChecks(t *testing.T, src string, flags []string, assertions codegen.
 	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc: %v\n%s", err, out)
 	}
-	if err := Compile([]string{path}, Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: kcOut, Assertions: assertions}); err != nil {
+	opts.Jobs, opts.ClassPath, opts.OutDir = runtime.NumCPU(), []string{lib}, kcOut
+	if err := Compile([]string{path}, opts); err != nil {
 		t.Fatalf("compile: %v", err)
 	}
 	fields := func(data []byte) string {

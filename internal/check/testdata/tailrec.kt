@@ -121,3 +121,33 @@ class DefaultArgumentOverride : DefaultArgumentBase() {
         }
     }
 }
+
+// Calls of a member on another instance, through a lambda's receiver
+// too, aren't tail calls; an extension's on any receiver are.
+class RecvA {
+    tailrec fun f(o: RecvA, n: Int): Int = if (n == 0) 0 else o.f(o, n - 1) // NO_TAIL_CALLS_FOUND NON_TAIL_RECURSIVE_CALL
+    tailrec fun h(n: Int): Int = if (n == 0) 0 else this.h(n - 1)
+    tailrec fun m(n: Int): Int { // NO_TAIL_CALLS_FOUND
+        if (n == 0) return 0
+        return RecvA().m(n - 1) // NON_TAIL_RECURSIVE_CALL
+    }
+    tailrec fun p(o: RecvA?, n: Int): Int = if (n == 0) 0 else o!!.p(o, n - 1) // NO_TAIL_CALLS_FOUND NON_TAIL_RECURSIVE_CALL
+    tailrec fun q(o: RecvA?, n: Int): Int = if (n == 0) 0 else o?.q(o, n - 1) ?: 0 // NO_TAIL_CALLS_FOUND NON_TAIL_RECURSIVE_CALL
+    tailrec fun r(n: Int): Int = if (n == 0) 0 else with(RecvA()) { r(n - 1) } // NO_TAIL_CALLS_FOUND NON_TAIL_RECURSIVE_CALL
+    tailrec fun s(n: Int): Int = if (n == 0) 0 else RecvA().run { this.s(n - 1) } // NO_TAIL_CALLS_FOUND NON_TAIL_RECURSIVE_CALL
+    tailrec fun v(n: Int, a: RecvA = this): Int = if (n == 0) 0 else a.v(n - 1) // NO_TAIL_CALLS_FOUND NON_TAIL_RECURSIVE_CALL
+    inner class I {
+        tailrec fun k(n: Int): Int = if (n == 0) 0 else this@RecvA.I().k(n - 1) // NO_TAIL_CALLS_FOUND NON_TAIL_RECURSIVE_CALL
+    }
+}
+object RecvO {
+    tailrec fun f(n: Int): Int = if (n == 0) 0 else RecvO.f(n - 1)
+}
+class RecvC {
+    companion object {
+        tailrec fun f(n: Int): Int = if (n == 0) 0 else RecvC.f(n - 1)
+    }
+}
+tailrec fun Int.recvE(n: Int): Int = if (n == 0) 0 else (this + 1).recvE(n - 1)
+tailrec fun String.recvF(n: Int): Int = if (n == 0) 0 else with("x") { recvF(n - 1) } // NO_TAIL_CALLS_FOUND NON_TAIL_RECURSIVE_CALL
+tailrec fun <T> T.recvG(n: Int): Int = if (n == 0) 0 else listOf(this).recvG(n - 1)

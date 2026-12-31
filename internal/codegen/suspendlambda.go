@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -39,11 +40,12 @@ const (
 func (g *gen) suspendLambda(x *syntax.Lambda) {
 	// A copy of the inline function that declares x creates an object of
 	// the class the function's file generates, unless the copy has type
-	// arguments for reified type parameters, when the class is its own,
-	// or gave x one already.
+	// arguments for reified type parameters, or x captures a lambda that
+	// the copy copies into it (see copyLambdas), when the class is its
+	// own, or gave x one already.
 	gen := true
 	if s := g.copyDeclaring(x); s != nil && g.ownClass != x {
-		if gen = len(s.reified) > 0; gen {
+		if gen = len(s.reified) > 0 || g.shared.copiedSuspend[x]; gen {
 			defer g.nameCopy(x, s)()
 		}
 	}
@@ -103,7 +105,7 @@ func (g *gen) nameCopy(x *syntax.Lambda, s *srcInline) func() {
 	key := lambdaCopy{x, s}
 	name := g.shared.lambdaCopies[key]
 	if name == "" {
-		base := g.cls.Name + "$" + g.code.Name() + "$$inlined$" + s.d.Name
+		base := g.cls.Name + "$" + g.copyMethod() + "$$inlined$" + s.d.Name
 		for name == "" || g.file.Named[name] {
 			g.shared.count[base]++
 			name = base + "$" + strconv.Itoa(g.shared.count[base])
@@ -154,6 +156,7 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 		iface, method, desc = samIface(x), x.SAM.JVM(), samMethodDesc(x.SAM)
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
+	c.SourceFile = filepath.Base(g.file.Path) // for the methods' lines: see mapLine
 	c.Interfaces = []string{iface}
 	if ref {
 		c.Interfaces = append(c.Interfaces, "kotlin/coroutines/jvm/internal/SuspendFunction")
@@ -521,6 +524,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 		access = cf.AccPublic // as lambdaClass's
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
+	c.SourceFile = filepath.Base(g.file.Path) // for the methods' lines: see mapLine
 	arity := len(params) + 1
 	c.Interfaces = []string{types.KotlinFunctionPackage + "Function" + strconv.Itoa(arity)}
 	spread := arity > types.MaxArity // FunctionN, whose invoke takes an array
@@ -549,6 +553,11 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	}
 	sm := &stateMachine{name: "invokeSuspend", cls: name, lambda: true, cont: 0, completion: -1, line: x.P.Line, skip: map[int]bool{}}
 	var reified bool
+	// Its assertions read its own $assertionsDisabled, as kotlinc's:
+	// see assertionsClinit.
+	if g.needsAssertField(c, func(f func(any) bool) { syntax.Inspect(x.Body, f) }) {
+		g.markAssertField(name)
+	}
 	g.suspendLambdaBody(c, x, ps, sm, "invokeSuspend", &reified)
 	if g.publicInline && capturesCrossinline(x) {
 		// As kotlinc's, for its inliner, which copies the class with the
@@ -754,6 +763,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	code.Op(cf.ARETURN)
 	finishCode(code)
 
+	g.assertionsClinit(c)
 	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), x.P.Line, g.inlineXI(kmeta.WriteLambda(g.lambdaMeta(x)), kmeta.XIInlineLambda))
 	c.InnerClasses[len(c.InnerClasses)-1].Access |= access
 	g.cls.InnerClasses[len(g.cls.InnerClasses)-1].Access |= access

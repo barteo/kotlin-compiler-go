@@ -376,9 +376,9 @@ expect annotation class B(val s: String) {
 	}
 }
 
-// TestHiddenActual checks that an actual function deprecated with level
-// HIDDEN, whose expect function isn't, is visible to common code, which
-// calls the expect function in K2, and not to the platform's.
+// TestHiddenActual checks that an actual function or property deprecated
+// with level HIDDEN, whose expect one isn't, is visible to common code,
+// which calls the expect one in K2, and not to the platform's.
 func TestHiddenActual(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -386,18 +386,25 @@ func TestHiddenActual(t *testing.T) {
 	}
 	tmp := t.TempDir()
 	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
-	os.WriteFile(c, []byte("expect fun warn(): String\nexpect fun error(): String\nexpect fun hidden(): String\nfun common() = warn() + error() + hidden()\n"), 0o644)
+	os.WriteFile(c, []byte("expect fun warn(): String\nexpect fun error(): String\nexpect fun hidden(): String\nexpect val p: String\nexpect var q: String\n"+
+		"fun common(): String { q = \"\"; return warn() + error() + hidden() + p + q }\n"), 0o644)
 	actuals := `@Deprecated("", level = DeprecationLevel.WARNING)
 actual fun warn(): String = "O"
 @Deprecated("", level = DeprecationLevel.ERROR)
 actual fun error(): String = "K"
 @Deprecated("", level = DeprecationLevel.HIDDEN)
 actual fun hidden(): String = ""
+@Deprecated("", level = DeprecationLevel.HIDDEN)
+actual val p: String = ""
+@Deprecated("", level = DeprecationLevel.HIDDEN)
+actual var q: String = ""
 `
 	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
 	for _, tc := range []struct{ platform, want string }{
 		{actuals + "fun box() = common()\n", ""},
-		{actuals + "fun box() = hidden()\n", "platform.kt:7:13: unresolved reference: hidden"},
+		{actuals + "fun box() = hidden()\n", "platform.kt:11:13: unresolved reference: hidden"},
+		{actuals + "fun box() = p\n", "platform.kt:11:13: unresolved reference: p"},
+		{actuals + "fun box(): String { q = \"\"; return \"\" }\n", "platform.kt:11:21: unresolved reference: q"},
 	} {
 		os.WriteFile(p, []byte(tc.platform), 0o644)
 		var warns []*syntax.Error
@@ -496,31 +503,31 @@ func TestExpectGetOfCharSequence(t *testing.T) {
 	}
 }
 
-// TestExpectObjectAliasJvmField checks that an actual typealias for a
-// class-path object has the object's @JvmField properties, static fields
-// of its class, for the expect object's properties, as Ktor's
-// `actual typealias Charsets = kotlin.text.Charsets` does, and still
-// lacks one it doesn't declare.
-func TestExpectObjectAliasJvmField(t *testing.T) {
+// TestExpectObjectOfLibraryFields checks that an expect object's
+// properties match those of a library object that an actual typealias
+// names when they are static fields, @JvmField or const, as ktor-io's
+// Charsets = kotlin.text.Charsets, and that one the object lacks doesn't.
+func TestExpectObjectOfLibraryFields(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
 	}
 	tmp := t.TempDir()
-	for _, tc := range []struct{ prop, want string }{
-		{"UTF_8", ""},
-		{"UTF_9", "platform.kt:1:8: actual typealias 'Charsets' has no corresponding members for expected class members"},
+	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(p, []byte("actual typealias Charsets = kotlin.text.Charsets\nactual typealias Typo = kotlin.text.Typography\n"), 0o644)
+	for _, tc := range []struct{ common, want string }{
+		{"expect object Charsets {\n    val UTF_8: java.nio.charset.Charset\n}\nexpect object Typo {\n    val quote: Char\n}\n", ""},
+		{"expect object Charsets\nexpect object Typo {\n    val quote: Char\n    val nope: Char\n}\n",
+			"platform.kt:2:8: actual typealias 'Typo' has no corresponding members"},
 	} {
-		c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
-		os.WriteFile(c, []byte("import java.nio.charset.Charset\nexpect object Charsets {\n    val "+tc.prop+": Charset\n    val UTF_32: Charset\n}\n"), 0o644)
-		os.WriteFile(p, []byte("actual typealias Charsets = kotlin.text.Charsets\n"), 0o644)
+		os.WriteFile(c, []byte(tc.common), 0o644)
 		fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
 		err := Compile([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs})
 		switch {
 		case tc.want == "" && err != nil:
-			t.Errorf("%s: compile: %v", tc.prop, err)
+			t.Errorf("common:\n%s\ncompile: %v", tc.common, err)
 		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
-			t.Errorf("%s: error %v, want %q", tc.prop, err, tc.want)
+			t.Errorf("common:\n%s\nerror %v, want %q", tc.common, err, tc.want)
 		}
 	}
 }

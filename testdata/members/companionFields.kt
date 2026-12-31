@@ -98,3 +98,49 @@ annotation class WithAnnotationCompanion {
         var count: Int = 0
     }
 }
+
+// A companion's properties named as the class's: the class holds the
+// companion's fields, and renames its own private ones with $1, as
+// kotlinc's RenameFieldsLowering; a public field keeps its name, and the
+// companion's private one of the name is renamed instead.
+class Clash(val a: Int) {
+    var b = "x"
+    val d = 1
+    val e = 2
+    val f = 3
+    val g: Int get() = 9
+    lateinit var late: String
+    val lazyOne by lazy { "o" }
+    val other = 0
+
+    companion object {
+        val a = "ca"
+        var b = 5
+        private val d = 4
+        @JvmField val e = 6
+        const val f = 7
+        val g = 8
+        private var late = 1
+        val lazyOne by lazy { 2 }
+        lateinit var other: String
+        fun use() = d + late
+    }
+
+    fun all() = "$a $b ${Companion.a} ${Companion.b} $d $e $f $g ${use()} $lazyOne ${Companion.lazyOne} $other"
+}
+
+data class DataClash(val x: Int, val y: String) {
+    companion object {
+        val x = "cx"
+    }
+}
+
+// An enum entry's public field keeps its name: the companion's field of
+// the name is renamed.
+enum class EntryClash {
+    X, Y;
+
+    companion object {
+        val X = 1
+    }
+}

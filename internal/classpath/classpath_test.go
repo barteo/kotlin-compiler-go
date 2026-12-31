@@ -401,13 +401,19 @@ func TestIndexes(t *testing.T) {
 	defer p.Close()
 	p.Warm()
 
-	names := map[string]bool{}
+	// Len counts the indexed classes, those of the JDK's modules outside
+	// the module graph, which the others don't see, too.
+	names, indexed := map[string]bool{}, map[string]bool{}
 	jdkOnly.eachName(func(n string) { names[n] = true })
+	for n := range jdkOnly.jdk {
+		indexed[n] = true
+	}
 	for _, n := range own {
 		names[n] = true
+		indexed[n] = true
 	}
-	if p.Len() != len(names) {
-		t.Errorf("Len() = %d, want %d", p.Len(), len(names))
+	if p.Len() != len(indexed) {
+		t.Errorf("Len() = %d, want %d", p.Len(), len(indexed))
 	}
 	if !p.Duplicated("java/lang/Runnable") || p.Duplicated("java/lang/Mine") || p.Duplicated("java/lang/String") {
 		t.Error("Duplicated is wrong")

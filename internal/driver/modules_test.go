@@ -212,4 +212,34 @@ fun main() {
 			}
 		})
 	}
+
+	// The output directory on the class path, as an incremental build
+	// has it, is the named module's: its classes of an earlier build are
+	// read without JAVA_MODULE_DOES_NOT_READ_UNNAMED_MODULE.
+	t.Run("output directory", func(t *testing.T) {
+		src := write("out/main.kt", "fun main() {\n    println(p1.U.f())\n}\n")
+		info := write("out/module-info.java", "module main { requires kotlin.stdlib; }\n")
+		err := Compile([]string{src, info}, Options{OutDir: unnamed, Jobs: 1, ClassPath: []string{lib, unnamed}})
+		if err != nil {
+			t.Errorf("unexpected error: %v", err)
+		}
+	})
+
+	// A module path entry whose module an earlier one has is ignored,
+	// with kotlinc's warning.
+	t.Run("duplicate module", func(t *testing.T) {
+		modA2 := compileJava("a2", nil,
+			write("a2/module-info.java", "module modA { exports a; }\n"),
+			write("a2/a/A.java", "package a; public class A {}\n"))
+		src := write("dup/main.kt", "fun main() {\n    println(a.A.g())\n}\n")
+		warnings, err := CompileWarnings([]string{src}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib},
+			ModulePath: []string{modA, modA2}, AddModules: []string{"modA"}})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		want := modA2 + ": warning: the root is ignored because a module with the same name 'modA' has been found earlier on the module path at: " + modA
+		if len(warnings) != 1 || warnings[0].Error() != want {
+			t.Errorf("warnings %v, want %q", warnings, want)
+		}
+	})
 }

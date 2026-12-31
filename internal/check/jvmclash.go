@@ -832,8 +832,9 @@ func (c *Checker) sameContainer(ms []jvmMember) {
 
 // copiedFieldClashes reports the fields of class d's companion object
 // that kotlinc copies into d's class under a name that clashes: it renames
-// the field of a companion property named as one of d's with $1, which a
-// field of the companion may already have.
+// the field of a property of d named as one of the companion's with $1,
+// which a field of the companion may already have, but never a public or
+// protected field (VarSym.PublicField), so two of those of a name clash.
 func (c *Checker) copiedFieldClashes(d *syntax.ClassDecl) {
 	cls := d.Sym
 	if cls.Companion == nil || cls.Interface {
@@ -863,6 +864,17 @@ func (c *Checker) copiedFieldClashes(d *syntax.ClassDecl) {
 	list, inComp := fields(comp.Members)
 	for _, pd := range list {
 		o := outer[pd.Name]
+		if o != nil && o.Sym.PublicField() && pd.Sym.PublicField() && pd.Sym.StaticField() && pd.Sym.ConstOwner() == cls {
+			if od, ok := types.Desc(types.FieldType(o.Sym)); ok {
+				if pdd, ok := types.Desc(types.FieldType(pd.Sym)); ok && od == pdd {
+					sig := pd.Name + od
+					// At each declaration's start, as the backend reports it.
+					c.errorf(o.Start(o.P), "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following declarations have the same JVM signature (%s)", sig)
+					c.errorf(pd.Start(pd.P), "CONFLICTING_JVM_DECLARATIONS", "platform declaration clash: the following declarations have the same JVM signature (%s)", sig)
+					continue
+				}
+			}
+		}
 		q := inComp[pd.Name+"$1"]
 		if o == nil || q == nil {
 			continue

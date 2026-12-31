@@ -321,7 +321,9 @@ func moduleDeps(path string, outs map[string]string, def []string) []string {
 
 // flagOptions sets the options for kotlinc's flags -jvm-default (enable
 // without it, kotlinc's default),
-// -Xdebug, -Xmulti-platform, -java-parameters, -Xjvm-expose-boxed, -jvm-target <version>, -Xstring-concat=<mode>,
+// -Xdebug, -Xmulti-platform, -java-parameters, -Xjvm-expose-boxed, -Xlambdas=class,
+// -Xsam-conversions=class, -jvm-target <version>, -Xstring-concat=<mode>,
+// -Xassertions=<mode>,
 // -api-version <version>, -Xjsr305=<level>, -Xjspecify-annotations=<level>,
 // -Xnullability-annotations=<@fq:level>, -opt-in=<marker>,
 // -Xname-based-destructuring=<mode>, -Xexplicit-context-arguments,
@@ -337,12 +339,16 @@ func flagOptions(opts *Options, flags []string) {
 	opts.JvmExposeBoxed = slices.Contains(flags, "-Xjvm-expose-boxed")
 	opts.AllowKotlinPackage = slices.Contains(flags, "-Xallow-kotlin-package")
 	opts.LambdasClass = slices.Contains(flags, "-Xlambdas=class")
+	opts.SAMClass = slices.Contains(flags, "-Xsam-conversions=class")
 	if i := slices.Index(flags, "-jvm-target"); i >= 0 && i+1 < len(flags) {
 		opts.JVMTarget = flags[i+1]
 	}
 	for _, f := range flags {
 		if v, ok := strings.CutPrefix(f, "-Xstring-concat="); ok {
 			opts.StringConcat = v
+		}
+		if v, ok := strings.CutPrefix(f, "-Xassertions="); ok {
+			opts.Assertions.Mode = v
 		}
 	}
 	if i := slices.Index(flags, "-api-version"); i >= 0 && i+1 < len(flags) {
@@ -667,7 +673,7 @@ inline fun <reified T> isA(): suspend (Any) -> Boolean = { it is T }
 		return outputFiles(t, out)
 	}
 	want := compile(1)
-	for _, name := range []string{"repro/LibKt$trans$1.class", "repro/LibKt$isA$1.class"} {
+	for _, name := range []string{"repro/LibKt$trans$1$1.class", "repro/LibKt$isA$1.class"} {
 		if c := want[name]; !strings.Contains(c, "Lib.kt") || strings.Contains(c, "Use") {
 			t.Errorf("%s isn't the class of the function's file", name)
 		}
@@ -1584,6 +1590,58 @@ func TestLambdaInvoke(t *testing.T) {
 	}
 }
 
+// TestLocalClassNames compiles testdata/classnames/ with kotlinc and kc,
+// with the default invokedynamic lambdas and with -Xlambdas=class
+// -Xsam-conversions=class, and checks that both write the same classes:
+// those of object expressions, local classes, lambdas and references are
+// named as kotlinc numbers them.
+func TestLocalClassNames(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	kotlinc, err := exec.LookPath("kotlinc")
+	if err != nil {
+		t.Skip("kotlinc not found on PATH")
+	}
+	srcs := sources(t, "../../testdata/classnames")
+	classes := func(dir string) []string {
+		var out []string
+		for f := range outputFiles(t, dir) {
+			if strings.HasSuffix(f, ".class") {
+				out = append(out, f)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	for _, flags := range [][]string{nil, {"-Xlambdas=class", "-Xsam-conversions=class"}} {
+		t.Run(strings.Join(append([]string{"default"}, flags...), " "), func(t *testing.T) {
+			kc, ref := t.TempDir(), t.TempDir()
+			opts := Options{OutDir: kc, Jobs: 1, ClassPath: []string{lib}}
+			flagOptions(&opts, flags)
+			if err := Compile(srcs, opts); err != nil {
+				t.Fatal(err)
+			}
+			args := append(slices.Clone(flags), "-nowarn", "-cp", lib, "-d", ref)
+			if out, err := compileKotlinc(t, kotlinc, nil, append(args, srcs...)...); err != nil {
+				t.Fatalf("kotlinc: %v\n%s", err, out)
+			}
+			want, got := classes(ref), classes(kc)
+			for _, c := range want {
+				if !slices.Contains(got, c) {
+					t.Errorf("only kotlinc writes %s", c)
+				}
+			}
+			for _, c := range got {
+				if !slices.Contains(want, c) {
+					t.Errorf("kotlinc writes no %s", c)
+				}
+			}
+		})
+	}
+}
+
 // TestMembers compiles testdata/members/ with kotlinc and kc, both with
 // -jvm-default=disable, -jvm-default=enable and -jvm-default=no-compatibility, and
 // compares the members of the classes both write: see compareMembers.
@@ -2013,29 +2071,16 @@ func TestParcelize(t *testing.T) {
 	}
 
 	// A class that kc doesn't write as the plugin does is left to kotlinc:
-	// one with a property of a type that the plugin writes with writeValue
-	// but isn't annotated @RawValue, as a value class that isn't
-	// Parcelable, for which kotlinc reports an error; or with a type
-	// parameter whose bound is a collection, which kotlinc fails to
-	// compile; or with a custom Parceler that kotlinc rejects, or a
-	// companion one of another class; or with a @DataClass type whose
-	// constructor the class can't see, or that is another module's data
-	// class, which kotlinc fails to compile.
+	// one with a type parameter whose bound is a collection, or with a
+	// companion Parceler of another class, which kotlinc fails to
+	// compile or compiles; or with a @DataClass type of another module.
+	// The plugin's errors are checked by TestParcelizeErrorNames.
 	for _, decl := range []string{
-		"class A(val x: V) : Parcelable\n\n@JvmInline\nvalue class V(val n: Int)",
-		"class A(val x: @kotlinx.parcelize.DataClass D) : Parcelable\n\ndata class D private constructor(val n: Int)",
-		"class A(val x: Any) : Parcelable",
-		"class A(val x: List<Any>) : Parcelable",
-		"class A(val x: Map<String, Iterable<Int>>) : Parcelable",
 		"class A(val x: List<@kotlinx.parcelize.DataClass Pair<Int, Int>>) : Parcelable",
-		"class A<T>(val x: T) : Parcelable",
 		"class A<L : List<String>>(val x: L) : Parcelable",
 		"class A<T, L : Map<String, T>>(val x: @kotlinx.parcelize.RawValue L) : Parcelable",
 		"class A(val x: Int) : Parcelable {\n    companion object : kotlinx.parcelize.Parceler<String> {\n" +
 			"        override fun create(parcel: Parcel) = \"\"\n        override fun String.write(parcel: Parcel, flags: Int) {}\n    }\n}",
-		"class A(val x: @kotlinx.parcelize.WriteWith<P> String) : Parcelable",
-		"class A(val x: @kotlinx.parcelize.WriteWith<Q> Int) : Parcelable",
-		"@kotlinx.parcelize.TypeParceler<Int, P>()\n@kotlinx.parcelize.TypeParceler<Int, P>()\nclass A(val x: Int) : Parcelable",
 	} {
 		t.Run("unsupported "+decl, func(t *testing.T) {
 			src := filepath.Join(t.TempDir(), "a.kt")
@@ -2046,8 +2091,7 @@ func TestParcelize(t *testing.T) {
 				"abstract class Q : kotlinx.parcelize.Parceler<Int>\n\n"+
 				"@Parcelize\n"+decl+"\n"), 0o644)
 			err := Compile([]string{src}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp, Parcelize: true})
-			var se *syntax.Error
-			if !errors.As(err, &se) || se.Feature != "parcelize" {
+			if !hasFeature(err, "parcelize") {
 				t.Errorf("got %v, want a parcelize error", err)
 			}
 		})
@@ -2061,10 +2105,20 @@ func TestParcelize(t *testing.T) {
 			"@Parcelize\nclass A(val x: Int, y: Int) : Parcelable\n"), 0o644)
 		err := Compile([]string{src}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp, Parcelize: true})
 		var se *syntax.Error
-		if !errors.As(err, &se) || se.Feature != "" || !strings.Contains(err.Error(), "'Parcelable' constructor parameter should be 'val' or 'var'") {
+		if !errors.As(err, &se) || se.Feature != "" || !strings.Contains(err.Error(), "'Parcelable' constructor parameter must be 'val' or 'var'") {
 			t.Errorf("got %v, want the val or var error", err)
 		}
 	})
+}
+
+// hasFeature reports whether err, or one of the errors it joins, is an
+// error about feature, which kc doesn't support.
+func hasFeature(err error, feature string) bool {
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		return slices.ContainsFunc(j.Unwrap(), func(e error) bool { return hasFeature(e, feature) })
+	}
+	var se *syntax.Error
+	return errors.As(err, &se) && se.Feature == feature
 }
 
 // TestJavaSources compiles testdata/javasrc/, a module of Kotlin and Java
@@ -2092,7 +2146,7 @@ func TestJavaSources(t *testing.T) {
 	}
 	javas := javaSources(t, dir)
 	out := t.TempDir()
-	if err := Compile(append(sources(t, dir), javas...), Options{OutDir: out, Jobs: runtime.NumCPU(), ClassPath: []string{lib}}); err != nil {
+	if err := Compile(append(sources(t, dir), javas...), Options{OutDir: out, Jobs: runtime.NumCPU(), ClassPath: []string{lib}, JavaTypes: true}); err != nil { // as kc
 		t.Fatalf("compile: %v", err)
 	}
 	cp := strings.Join([]string{out, lib}, string(os.PathListSeparator))
@@ -2412,7 +2466,7 @@ func TestMetro(t *testing.T) {
 		"generic contributed interface": {src: "@ContributesTo(AppScope::class) interface C<T>\n@DependencyGraph(AppScope::class) interface G", feature: true},
 		"provides in a generic supertype": {src: "interface M<T> { @Provides fun l(x: T): List<T> = listOf(x) }\n@DependencyGraph interface G : M<String> { val l: List<String>\n@Provides fun s(): String = \"\" }",
 			msg: "[Metro/MissingBinding]"},
-		"dynamic graph type of a parameter": {src: "@DependencyGraph interface G\n@BindingContainer object C\nfun use(g: G) {}\nfun g() = use(createDynamicGraph(C))", feature: true},
+		"dynamic graph of a type parameter's container": {src: "@DependencyGraph interface G\n@BindingContainer class C<T>\nfun <T> g(c: C<T>) = createDynamicGraph<G>(c)", feature: true},
 		"dynamic graph of a non-container": {src: "@DependencyGraph interface G\nclass C\nfun g() = createDynamicGraph<G>(C())",
 			msg: "5:33: `createDynamicGraph` only accepts concrete, non-local binding container types as arguments. 'C' is not a binding container."},
 		"member of its own type": {src: "@Inject class S { @Inject lateinit var s: S }\n@DependencyGraph interface G { val s: S }",
@@ -3398,6 +3452,41 @@ func TestCompose(t *testing.T) {
 		}
 	})
 
+	// kotlinx.serialization's properties of composable function types,
+	// written polymorphically as the interfaces the Compose plugin gives
+	// them, Function2 of a @Composable () -> Unit, or by the serializers
+	// they name, as kotlinc writes them.
+	t.Run("serialization", func(t *testing.T) {
+		serial := serializationJars()
+		if serial == nil {
+			t.Skip("kotlinx.serialization 1.9.0 not found in Gradle's cache: set KC_SERIALIZATION_CP to its core and JSON jars")
+		}
+		file := filepath.Join(t.TempDir(), "serial.kt")
+		os.WriteFile(file, []byte(composeSerialization), 0o644)
+		refOut, kcOut := t.TempDir(), t.TempDir()
+		args := kotlincArgs(path(append(slices.Clone(runtimeJars), serial...)...), refOut, file)
+		args = slices.Insert(args, 0, "-Xplugin="+filepath.Join(filepath.Dir(lib), "kotlinx-serialization-compiler-plugin.jar"))
+		if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
+			t.Fatalf("kotlinc: %v\n%s", err, out)
+		}
+		opts := Options{OutDir: kcOut, Jobs: 1, ClassPath: append(slices.Clone(cp), serial...), Compose: true, Serialization: true}
+		if err := Compile([]string{file}, opts); err != nil {
+			t.Fatalf("compile: %v", err)
+		}
+		run := func(out string) string {
+			cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", path(append([]string{out, rt, lib}, serial...)...), "SerialKt")
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			if err := cmd.Run(); err != nil {
+				t.Fatalf("java SerialKt: %v\n%s", err, stderr.String())
+			}
+			return stdout.String()
+		}
+		if want, got := run(refOut), run(kcOut); got != want {
+			t.Errorf("output mismatch\n%s", diff(want, got))
+		}
+	})
+
 	// What kc doesn't compile as the plugin does is left to kotlinc.
 	for name, src := range map[string]string{
 		"wide lambda":      "val f: @Composable (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> }",
@@ -3513,6 +3602,48 @@ const composableB = "@androidx.compose.runtime.Composable fun B(n: Int) {}\n"
 // samP declares a fun interface whose method is composable, P, for
 // TestCompose's errors.
 const samP = "fun interface P { @androidx.compose.runtime.Composable fun p(x: Int): String }\n"
+
+// composeSerialization is TestCompose's program of serializable classes
+// with properties of composable function types.
+const composeSerialization = `import androidx.compose.runtime.Composable
+import kotlinx.serialization.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.descriptors.*
+import kotlinx.serialization.encoding.*
+
+object ContentSerializer : KSerializer<@Composable () -> Unit> {
+    override val descriptor = PrimitiveSerialDescriptor("Content", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: @Composable () -> Unit) = encoder.encodeString("content")
+    override fun deserialize(decoder: Decoder): @Composable () -> Unit { decoder.decodeString(); return {} }
+}
+
+@Serializable
+class A(val f: @Composable () -> Unit, val g: (@Composable (Int) -> String)? = null)
+
+@Serializable
+class B(
+    val name: String,
+    @Serializable(with = ContentSerializer::class) val content: @Composable () -> Unit,
+    @Contextual val other: (@Composable (Int, Long) -> Unit)? = null,
+    @Transient val t: @Composable () -> Unit = {},
+)
+
+fun describe(d: SerialDescriptor) {
+    for (i in 0 until d.elementsCount) {
+        val e = d.getElementDescriptor(i)
+        println(d.getElementName(i) + ": " + e.serialName + " " + e.isNullable)
+    }
+}
+
+fun main() {
+    describe(A.serializer().descriptor)
+    describe(B.serializer().descriptor)
+    val s = Json.encodeToString(B.serializer(), B("x", {}))
+    println(s)
+    val b = Json.decodeFromString(B.serializer(), s)
+    println(b.name + " " + (b.other == null))
+}
+`
 
 // composeShape returns the members of a class in dir as javap shows them,
 // that TestCompose compares with kotlinc's: the methods' and fields' names
@@ -3680,7 +3811,7 @@ func TestLocalClassAnnotations(t *testing.T) {
 		{"StdlibLocalClassAnnotationsKt$mixed$P", []string{"La/Mark;", "La/Named;"}, nil},
 		{"StdlibLocalClassAnnotationsKt$none$N", nil, nil},
 		{"Holder$member$InMember", []string{"La/Named;"}, nil},
-		{"Holder$InLambda", []string{"La/Mark;"}, nil},
+		{"Holder$inLambda$1$InLambda", []string{"La/Mark;"}, nil},
 	} {
 		data, err := os.ReadFile(filepath.Join(out, "a", tc.class+".class"))
 		if err != nil {
@@ -3937,7 +4068,8 @@ var warningComment = regexp.MustCompile(`// WARNING ([A-Z_]+)$`)
 // sources giving the warnings of the nullability annotations expected on
 // their lines, and no errors. It also judges WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA
 // and REDUNDANT_ELSE_IN_WHEN, which Java's platform types, enums and
-// sealed classes give a when.
+// sealed classes give a when, and the null checks of values annotations
+// make not null.
 func TestJavaNullabilityWarnings(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -3994,7 +4126,7 @@ func TestJavaNullabilityWarnings(t *testing.T) {
 			}
 			got := map[string]bool{}
 			for _, w := range ws {
-				if strings.HasSuffix(w.Name, "_BASED_ON_JAVA_ANNOTATIONS") || strings.HasPrefix(w.Name, "UNNECESSARY_") || w.Name == "WRONG_TYPE_FOR_JAVA_OVERRIDE" || w.Name == "WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA" || w.Name == "REDUNDANT_ELSE_IN_WHEN" {
+				if strings.HasSuffix(w.Name, "_BASED_ON_JAVA_ANNOTATIONS") || strings.HasPrefix(w.Name, "UNNECESSARY_") || strings.HasPrefix(w.Name, "SENSELESS_") || w.Name == "USELESS_ELVIS" || w.Name == "WRONG_TYPE_FOR_JAVA_OVERRIDE" || w.Name == "WHEN_SUBJECT_CAN_BE_NULL_IN_JAVA" || w.Name == "REDUNDANT_ELSE_IN_WHEN" {
 					got[fmt.Sprintf("%s:%d:%s", filepath.Base(w.File), w.Pos.Line, w.Name)] = true
 				}
 			}

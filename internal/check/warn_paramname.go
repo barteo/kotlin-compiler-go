@@ -291,3 +291,78 @@ func (c *Checker) ambiguousParamName(x *syntax.Call, cands []callee, name string
 	}
 	return found
 }
+
+// equalsParamNameWarnings reports DIFFERENT_NAMES_FOR_THE_SAME_PARAMETER_IN_SUPERTYPES
+// of equals for class d, as kotlinc: each supertype d declares brings
+// its most specific equals, Any's, of a parameter named other, if it
+// doesn't override it, and a class that doesn't override equals itself
+// inherits them all. interface I { override fun equals(o: Any?): Boolean }
+// is reported in class C : I, Runnable, not in class C : I.
+func (c *Checker) equalsParamNameWarnings(d *syntax.ClassDecl) {
+	cls := d.Sym
+	if cls == nil || d.Data || d.Value || d.Inline || d.Enum || d.EnumEntry {
+		return
+	}
+	isEquals := func(g *types.FunSym) bool {
+		return !g.Static && !g.Ext && len(g.Params) == 1 && len(g.Contexts) == 0 && g.Params[0].Type.K == types.Any
+	}
+	if slices.ContainsFunc(cls.Methods["equals"], isEquals) {
+		return
+	}
+	// The equals of each supertype, nil for Any's.
+	var eqs []*types.FunSym
+	for _, st := range d.Supers {
+		if st.T.K == types.Any || c.writtenAny[st] {
+			eqs = append(eqs, nil)
+			continue
+		}
+		if st.T.K != types.Class || st.Delegate != nil {
+			return
+		}
+		var found []*types.FunSym
+		st.T.C.Supertypes(func(s *types.ClassSym) bool {
+			if s.Name != "java/lang/Object" && s.Name != "kotlin/Any" {
+				for _, g := range s.Methods["equals"] {
+					if isEquals(g) && !slices.Contains(found, g) {
+						found = append(found, g)
+					}
+				}
+			}
+			return true
+		})
+		found = slices.DeleteFunc(found, func(g *types.FunSym) bool {
+			return slices.ContainsFunc(found, func(h *types.FunSym) bool { return h.Owner != g.Owner && h.Owner.IsSubclassOf(g.Owner) })
+		})
+		switch {
+		case len(found) > 1:
+			return // reported of the supertype
+		case len(found) == 1 && !stableParamNames(found[0]):
+			return
+		case len(found) == 1:
+			eqs = append(eqs, found[0])
+		default:
+			eqs = append(eqs, nil)
+		}
+	}
+	name := func(g *types.FunSym) string {
+		if g == nil {
+			return "other"
+		}
+		return g.Params[0].Name
+	}
+	owner := func(g *types.FunSym) string {
+		if g == nil {
+			return "kotlin.Any"
+		}
+		return g.Owner.DisplayName()
+	}
+	for i, g := range eqs {
+		for _, h := range eqs[i+1:] {
+			if a, b := name(g), name(h); g != h && a != b {
+				c.warnf(d.P, "DIFFERENT_NAMES_FOR_THE_SAME_PARAMETER_IN_SUPERTYPES", "Names '%s' and '%s' of parameter #0 conflict in the following members of supertypes: 'fun equals(%s: Any?): Boolean' defined in '%s', 'fun equals(%s: Any?): Boolean' defined in '%s'. This may cause problems when calling this function with named arguments.",
+					a, b, a, owner(g), b, owner(h))
+				return
+			}
+		}
+	}
+}

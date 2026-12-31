@@ -11,19 +11,25 @@ import (
 // noteRedundantElse records, for localWarnings, whether the else branch
 // of when x, whose subject is of type st and whose other branches cover
 // cov, is redundant: kotlinc's REDUNDANT_ELSE_IN_WHEN, of a when that
-// is exhaustive without it. Its subject's type is a Boolean, an enum,
-// or a sealed class of the program or of Kotlin: kc stays silent of
-// other whens kotlinc finds exhaustive, as one with is Any of an Any or
-// a subject of a type parameter's type. A platform type is covered only
-// with null, as kotlinc has it.
+// is exhaustive without it. A platform type is covered only with null,
+// as kotlinc has it.
 func (c *Checker) noteRedundantElse(x *syntax.When, st types.Type, cov *coverage, hasElse, covered bool) {
-	redundant := hasElse && covered && x.Subject != nil && enumerable(st) && !hasInvalid(st, 0)
-	if hasElse && covered && x.Subject != nil && !redundant && !st.P && st.K != types.TypeVar && !st.HasVars() && !hasInvalid(st, 0) {
-		// A branch that is an is check of a type the subject is of
-		// covers it all: is Any of an Int, is Any? of anything.
-		redundant = slices.ContainsFunc(cov.types, func(t types.Type) bool {
-			return t.K != types.Invalid && !t.P && !hasInvalid(t, 0) && c.subtype(st, t)
-		})
+	redundant := hasElse && covered && x.Subject != nil && (enumerable(st) || singleton(st)) && !hasInvalid(st, 0)
+	if hasElse && covered && x.Subject != nil && !redundant && st.K != types.TypeVar && !st.HasVars() && !hasInvalid(st, 0) {
+		// An is check of a type the subject is of covers it all, with
+		// null if it may be null: is Any of an Int, is Int and null of
+		// an Int?, is Any? of anything; null alone covers a Nothing?.
+		redundant = !slices.ContainsFunc(cov.types, func(t types.Type) bool {
+			return t.K == types.Invalid || t.P || hasInvalid(t, 0)
+		}) && (st.K != types.Nothing || st.N && cov.null)
+		if redundant && (st.P || st.F) {
+			// A Java collection is the read-only one, which is Map<*, *>
+			// but not MutableMap<*, *>.
+			up, _ := readOnlyView(st)
+			up.N = up.N || up.P
+			up.P, up.F = false, false
+			redundant = c.covers(up, cov)
+		}
 		if c.redundantElses == nil {
 			c.redundantElses = map[*syntax.When]bool{}
 		}
@@ -50,6 +56,13 @@ func (c *Checker) noteRedundantElse(x *syntax.When, st types.Type, cov *coverage
 		c.redundantElses = map[*syntax.When]bool{}
 	}
 	c.redundantElses[x] = redundant
+}
+
+// singleton reports whether t, nullable or not, is Unit or an object's
+// type, whose one value a when's branch can cover.
+func singleton(t types.Type) bool {
+	t = t.NonNull()
+	return t.K == types.Unit || t.K == types.Class && t.C != nil && t.C.Object && t.A == nil
 }
 
 // redundantElseWarning reports the else branch of when x if

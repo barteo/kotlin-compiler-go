@@ -480,6 +480,16 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 			}
 			l.deadLabel(s, outer...)
 			return s
+		case psi.KindFUN:
+			// A labeled local function, L@ fun f() { ... }, whose body
+			// can return@L, as return@f: as the parser, one with a name
+			// and no modifiers.
+			if has(x, psi.KindIDENTIFIER) && !has(x, psi.KindMODIFIER_LIST) {
+				lf := l.localFun(x, syntax.Modifiers{})
+				syntax.Relabel(lf.Decl, l.label(n))
+				l.deadLabel(lf, outer...)
+				return record(l, lf, x)
+			}
 		}
 	case psi.KindFOR:
 		f := &syntax.For{P: l.pos(n)}

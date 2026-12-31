@@ -628,6 +628,14 @@ func (c *Checker) membersTake(t types.Type, name string, x *syntax.Call, ts []ty
 	if len(fs) == 0 {
 		return true // a built-in, or an inner class's constructor
 	}
+	return len(c.membersTaking(t, fs, x, ts)) > 0
+}
+
+// membersTaking returns, of member functions fs of a receiver of type t,
+// the parameter types, seen through t, of those that may take call x's
+// arguments of types ts, one list for each, in the arguments' order.
+func (c *Checker) membersTaking(t types.Type, fs []*types.FunSym, x *syntax.Call, ts []types.Type) [][]types.Type {
+	var out [][]types.Type
 	for _, f := range fs {
 		amap, ok := mapArgs(f, x)
 		if !ok || f.Unsupported || !c.mayTake(f, x) {
@@ -636,8 +644,10 @@ func (c *Checker) membersTake(t types.Type, name string, x *syntax.Call, ts []ty
 		cl := callee{f: f, amap: amap, names: x.Names}
 		sub := c.memberSubst(t.Flex(), f.Owner)
 		fits := true
+		ps := make([]types.Type, len(ts))
 		for i, at := range ts {
 			p := sub.Apply(cl.argType(i, x.Args))
+			ps[i] = p
 			if at.K == types.Invalid || p.K == types.Invalid || p.HasParams() || p.HasVars() || at.HasVars() {
 				continue
 			}
@@ -650,10 +660,74 @@ func (c *Checker) membersTake(t types.Type, name string, x *syntax.Call, ts []ty
 			}
 		}
 		if fits {
-			return true
+			out = append(out, ps)
 		}
 	}
-	return false
+	return out
+}
+
+// specificBound returns, of the components of an intersection that have
+// member functions that take call x's arguments, first b and then others,
+// the one whose member is more specific than those of all the others,
+// as K2 chooses among the members of an intersection type: B's f(String)
+// over A's f(Any) for x.f("") of an A & B, whichever x is cast to first.
+func (c *Checker) specificBound(b types.Type, others []types.Type, name string, x *syntax.Call, ts []types.Type) (types.Type, bool) {
+	taking := func(t types.Type) [][]types.Type {
+		cls := c.classOf(t.Flex())
+		if cls == nil || types.MayBeNull(t.Flex()) {
+			return nil
+		}
+		return c.membersTaking(t, c.accessible(cls, c.javaMethods(cls, name)), x, ts)
+	}
+	proper := func(ps []types.Type) bool {
+		for _, p := range ps {
+			if p.K == types.Invalid || p.HasParams() || p.HasVars() {
+				return false
+			}
+		}
+		return true
+	}
+	asSpecific := func(ps, qs []types.Type) bool {
+		for i := range ps {
+			if !c.subtype(ps[i], qs[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	// beats reports whether a member of params ps is more specific than
+	// every member of qss, and not as specific the other way.
+	beats := func(ps []types.Type, qss [][]types.Type) bool {
+		for _, qs := range qss {
+			if !proper(qs) || !asSpecific(ps, qs) || asSpecific(qs, ps) {
+				return false
+			}
+		}
+		return true
+	}
+	bs := taking(b)
+	if len(bs) == 0 || len(ts) == 0 {
+		return types.Type{}, false
+	}
+	for _, o := range others {
+		os := taking(o)
+		for _, ps := range os {
+			if !proper(ps) || !beats(ps, bs) {
+				continue
+			}
+			wins := true
+			for _, o2 := range others {
+				if o2 != o && len(taking(o2)) > 0 && !beats(ps, taking(o2)) {
+					wins = false
+					break
+				}
+			}
+			if wins {
+				return o, true
+			}
+		}
+	}
+	return types.Type{}, false
 }
 
 // extensionsTake reports whether an extension function named name of a
@@ -960,7 +1034,7 @@ func (c *Checker) hasFunProp(t types.Type, name string, x *syntax.Call) bool {
 	if cls == nil {
 		return false
 	}
-	if cls.External {
+	if cls.External && !c.kotlinPropOfJava(cls, name) {
 		// A library's: transformEach(ctx, values) in an object
 		// expression in an extension of clikt's OptionWithValues.
 		if len(c.javaMethods(cls, name)) > 0 || !c.hasProp(cls, name) {
@@ -975,7 +1049,9 @@ func (c *Checker) hasFunProp(t types.Type, name string, x *syntax.Call) bool {
 		return false
 	}
 	ensureVar(p)
-	return c.invokableWith(p.Type, x)
+	// Of the receiver's type: value() of a C : G<(Int) -> String>(), for
+	// G's val value: T.
+	return c.invokableWith(c.memberSubst(t, p.Owner).Apply(p.Type), x)
 }
 
 // invokableWith reports whether a value of type t may be invoked with a
@@ -999,6 +1075,10 @@ func (c *Checker) invokableWith(t types.Type, x *syntax.Call) bool {
 // would defer its errors, as in append(run(listOf("a"))). If it has
 // errors, it goes back to f(args) (id), and onReceiver reports false.
 func (c *Checker) onReceiver(x *syntax.Call, id *syntax.Ident, want types.Type, sink *system) (types.Type, bool) {
+	if hasLambda(x.Args) && c.recvGivesWayToTop(x, id.Name) {
+		x.Fun = id
+		return types.InvalidType, false
+	}
 	if hasLambda(x.Args) || !c.anyMayTake(c.topFuns(id.Name), x) && !c.anyMayTake(c.kotlinFuns(id.Name, false), x) {
 		return c.call(x, want, sink), true
 	}
@@ -1010,6 +1090,39 @@ func (c *Checker) onReceiver(x *syntax.Call, id *syntax.Ident, want types.Type, 
 		return types.InvalidType, false
 	}
 	return c.call(x, want, sink), true
+}
+
+// recvGivesWayToTop reports whether the generic members of the implicit
+// receiver that call x, rewritten by recvCall, is on can't take its
+// arguments once their type variables are inferred with the types its
+// lambdas declare for their parameters (see inferTakes), and top-level
+// functions of the name can: as K2's tower, foo { x: String -> } in
+// with(r) { } is a top-level fun <T> foo(f: (T) -> Unit), not r's
+// fun <T : Number> foo(f: (T) -> Unit).
+func (c *Checker) recvGivesWayToTop(x *syntax.Call, name string) bool {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || !declaresLambdaTypes(x) || len(c.stubs) > 0 {
+		return false
+	}
+	th, ok := m.X.(*syntax.This)
+	if !ok || th.Recv == nil {
+		return false
+	}
+	t := c.scope.narrowed(th.Recv)
+	cls := c.classOf(t.NonNull())
+	if cls == nil {
+		return false
+	}
+	ms := c.accessible(cls, c.javaMethods(cls, name))
+	if !slices.ContainsFunc(ms, func(f *types.FunSym) bool { return len(f.TypeParams) > 0 }) {
+		return false
+	}
+	tops := c.visible(c.topFunsFor(name, x), x)
+	if !c.anyMayTake(tops, x) {
+		return false
+	}
+	ts := c.argTypes(x)
+	return !c.inferTakes(c.memberCallees(ms, t), x, ts) && c.inferTakes(methodCallees(tops, nil), x, ts)
 }
 
 // thisExtension reports whether the enclosing class's this has an
@@ -1207,7 +1320,7 @@ func (c *Checker) takeTypes(fs []*types.FunSym, x *syntax.Call, ts []types.Type)
 }
 
 // peekClass returns the class of the value of a call of a top-level
-// function, without checking it, if every function the name may call
+// function or a method of this, without checking it, if every function the name may call
 // returns that class: listOf(m) is a List, whatever its element type, so
 // it can't be a Module; listOf(::A, ::B) of callable references too, so
 // RuleSet(id, listOf(::A)) is a companion's invoke(id, List), not the
@@ -1225,15 +1338,20 @@ func (c *Checker) peekClass(a syntax.Expr) *types.ClassSym {
 	if _, _, ok := c.scope.lookup(fn.Name); ok || c.topVar(fn.Name) != nil || c.imports[fn.Name] != nil || c.pkg.Classes[fn.Name] != nil {
 		return nil
 	}
-	if c.cls != nil && len(c.javaMethods(c.cls, fn.Name)) > 0 {
-		return nil // a member of this is called
+	var fs []*types.FunSym
+	if c.cls != nil {
+		fs = c.javaMethods(c.cls, fn.Name) // a member of this is called
 	}
 	for _, r := range c.recvs {
 		if cls := c.classOf(c.scope.narrowed(r.sym).NonNull()); cls == nil || len(c.javaMethods(cls, fn.Name)) > 0 {
 			return nil // a member of an implicit receiver may be called
 		}
 	}
-	fs := c.topFuns(fn.Name)
+	if len(fs) == 0 {
+		fs = c.topFuns(fn.Name)
+	} else if len(c.topFuns(fn.Name)) > 0 {
+		return nil // or a top-level function, which the arguments decide
+	}
 	if len(fs) == 0 {
 		fs = c.kotlinFuns(fn.Name, false)
 	}
@@ -1246,6 +1364,91 @@ func (c *Checker) peekClass(a syntax.Expr) *types.ClassSym {
 		cls = f.Ret.C
 	}
 	return cls
+}
+
+// lambdaCallClasses returns the classes of the values of call x's
+// arguments whose types ts, argTypes', leave out as they are calls with
+// lambdas on a receiver, and nil for the others: a List for
+// list.filter { }. It returns nil if there are none.
+func (c *Checker) lambdaCallClasses(x *syntax.Call, ts []types.Type) []*types.ClassSym {
+	var cs []*types.ClassSym
+	for i, a := range x.Args {
+		if ts[i].K != types.Invalid {
+			continue
+		}
+		if t := c.peekMemberCall(a); t.K == types.Class {
+			if cs == nil {
+				cs = make([]*types.ClassSym, len(x.Args))
+			}
+			cs[i] = t.C
+		}
+	}
+	return cs
+}
+
+// peekMemberCall returns the type that a call r.f(args) with lambdas has,
+// without checking the lambdas, if every member and extension f of r that
+// may take the arguments returns the same class: list.filter { } and
+// list.filter { }.map { } are Lists. Its type arguments aren't inferred.
+func (c *Checker) peekMemberCall(a syntax.Expr) types.Type {
+	x, ok := a.(*syntax.Call)
+	if !ok || !hasLambda(x.Args) {
+		return types.InvalidType
+	}
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || m.Safe || c.classRef(m.X) != nil {
+		return types.InvalidType
+	}
+	rt := c.argTypes(&syntax.Call{Args: []syntax.Expr{m.X}})[0]
+	if rt.K == types.Invalid {
+		rt = c.peekMemberCall(m.X)
+	}
+	rt = rt.Flex()
+	if rt.K != types.Class || rt.N {
+		return types.InvalidType
+	}
+	fs := slices.Clone(c.accessible(rt.C, c.javaMethods(rt.C, m.Name)))
+	for _, cl := range c.extCallees(m.Name, rt) {
+		fs = append(fs, cl.f)
+	}
+	r := types.InvalidType
+	for _, f := range fs {
+		if !c.mayTake(f, x) {
+			continue
+		}
+		ensureFun(f)
+		if !f.Resolved || f.Ret.K != types.Class || f.Ret.IsFunc() || r.K != types.Invalid && f.Ret.C != r.C {
+			return types.InvalidType
+		}
+		r = f.Ret
+	}
+	return r
+}
+
+// takeClasses reports whether one of fs takes call x's arguments by the
+// classes cs of their values, where they are known.
+func takeClasses(fs []*types.FunSym, x *syntax.Call, cs []*types.ClassSym) bool {
+	return slices.ContainsFunc(fs, func(f *types.FunSym) bool {
+		amap, ok := mapArgs(f, x)
+		if !ok || f.Unsupported {
+			return false
+		}
+		cl := callee{f: f, amap: amap, names: x.Names}
+		for i, cls := range cs {
+			if cls == nil {
+				continue
+			}
+			switch p := cl.argType(i, x.Args).Flex().NonNull(); {
+			case p.IsPrimitive() || p == types.StringType:
+				return false
+			case p.K == types.Class && !p.IsFunc() && !cls.IsSubclassOf(p.C):
+				if ro, ok := readOnlyView(p); !ok || !cls.IsSubclassOf(ro.C) {
+					return false
+				}
+			}
+		}
+		return true
+	})
 }
 
 // peekType returns the type of a simple argument without checking it:
@@ -1721,7 +1924,9 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 	if _, t, ok := c.scope.lookup(name); ok {
 		return t, t.Flex().IsExtFunc()
 	}
-	prop := func(p *types.VarSym) (types.Type, bool) {
+	// The property's type is of rt, its receiver's: value of a C :
+	// G<String.(Int) -> Int>, for G's val value: T.
+	prop := func(p *types.VarSym, rt types.Type) (types.Type, bool) {
 		d, _ := p.Decl.(*syntax.PropDecl)
 		if p.InProgress {
 			// Being inferred, as aliases in val aliases =
@@ -1735,13 +1940,19 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 		}
 		if d != nil && d.Field != nil && d.Field.Sym != nil && d.Field.Sym.InProgress {
 			// So is its delegate: val enabled by lazy { checker.enabled() }.
+			// From elsewhere, as fun f() = 42.f() for val f by lazy { f() },
+			// the order matters too.
+			if d.Type == nil && c.inferring != any(p) && c.inferring != any(d.Field.Sym) {
+				c.orderDependent = p
+			}
 			return types.InvalidType, false
 		}
 		ensureVar(p)
 		if p.RanIntoCycle && d != nil && d.Type == nil && d.Field == nil {
 			c.orderDependent = p
 		}
-		return p.Type, p.Type.Flex().IsExtFunc()
+		t := c.memberSubst(rt, p.Owner).Apply(p.Type)
+		return t, t.Flex().IsExtFunc()
 	}
 	// The implicit receivers of lambdas and extensions come first: 5.foo()
 	// in with(a) { ... } calls a's foo: Int.() -> Int.
@@ -1751,7 +1962,7 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 		}
 		if cls := c.classOf(c.recvs[i].sym.Type); cls != nil && !cls.External {
 			if p := c.userProp(cls, name); p != nil {
-				return prop(p)
+				return prop(p, c.recvs[i].sym.Type)
 			}
 		}
 	}
@@ -1764,7 +1975,7 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 	}
 	if cls := c.ownCls(); cls != nil {
 		if p := c.userProp(cls, name); p != nil {
-			return prop(p)
+			return prop(p, cls.This())
 		}
 	}
 	for i := len(c.recvs) - 1; i >= 0; i-- {
@@ -1773,7 +1984,7 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 		}
 		if cls := c.classOf(c.recvs[i].sym.Type); cls != nil && !cls.External {
 			if p := c.userProp(cls, name); p != nil {
-				return prop(p)
+				return prop(p, c.recvs[i].sym.Type)
 			}
 		}
 	}
@@ -1782,6 +1993,23 @@ func (c *Checker) extFuncVar(name string, recv syntax.Expr) (types.Type, bool) {
 		return v.Type, v.Type.Flex().IsExtFunc() // a top-level one: clikt's conversion
 	}
 	return types.InvalidType, false
+}
+
+// memberExtFor reports whether class cls has a member extension function
+// that x.f(), fn, may call, which K2 takes before the invoke of a property
+// f of cls: its receiver's type takes x's, or x's isn't known yet.
+func (c *Checker) memberExtFor(cls *types.ClassSym, fn *syntax.Member) bool {
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		for _, f := range s.ExtMethods[fn.Name] {
+			ensureFun(f)
+			if t := fn.X.Type(); t.K == types.Invalid || f.Recv.K == types.Invalid || f.Recv.HasParams() || c.subtype(t, f.Recv) {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // extRefLocal reports whether name is a local val holding an unbound
@@ -1839,16 +2067,19 @@ func (c *Checker) extRefValue(f syntax.Expr) bool {
 // and another, the other.
 func (c *Checker) callBound(t types.Type, x *syntax.Call, name string) types.Type {
 	has := func(cls *types.ClassSym) bool {
-		return len(c.javaMethods(cls, name)) > 0 || !cls.External && c.userProp(cls, name) != nil
+		// A CharSequence's get is its JVM charAt (see charSequenceGet):
+		// x[0] of an A & CharSequence.
+		return len(c.javaMethods(cls, name)) > 0 || !cls.External && c.userProp(cls, name) != nil || name == "get" && c.isCharSequence(cls)
 	}
 	b := c.boundWith(t, has)
 	if b == t || x.Names != nil {
 		return b
 	}
-	if t.IsIntersection() && len(x.Args) > 0 {
-		// An intersection's members are those of all its components, of
-		// which a call picks one that takes its arguments: x.add(1) for
-		// an x of StringSet & ArrayList (raw) is the raw list's.
+	if len(x.Args) > 0 {
+		// An intersection's members are those of all its components, as
+		// a type parameter's are those of all its bounds, of which a call
+		// picks one that takes its arguments: x.add(1) for an x of
+		// StringSet & ArrayList (raw) is the raw list's.
 		var others []types.Type
 		for _, o := range t.Param().Bounds {
 			if o = o.NonNull(); o != b {
@@ -1865,6 +2096,8 @@ func (c *Checker) callBound(t types.Type, x *syntax.Call, name string) types.Typ
 						return o
 					}
 				}
+			} else if o, ok := c.specificBound(b, others, name, x, ts); ok {
+				return o
 			}
 		}
 	}
@@ -1961,6 +2194,42 @@ func conventionOperator(f *types.FunSym) bool {
 	return f.Operator || f.Owner != nil && isJavaClass(f.Owner)
 }
 
+// declaredParamsTake reports whether candidate cd, applicable to call x,
+// stays within its variables' bounds, without an empty intersection of
+// their upper constraints, once the parameter types its lambdas declare
+// constrain them, as K2 adds them to the candidate's system as it
+// resolves the call: foo { x: String -> } of an inner fun <T : Number>
+// foo(f: (T) -> Unit) gives way to an outer fun <T> foo(f: (T) -> Unit).
+func (c *Checker) declaredParamsTake(cd *candidate, x *syntax.Call) bool {
+	with := *cd
+	with.sys = cd.sys.clone()
+	added := false
+	for i, a := range x.Args {
+		if l, ok := a.(*syntax.Lambda); ok && declaresTypes(l) {
+			if !c.declaredParamsIn(with.sys, l, with.sys.apply(cd.params[i]), true) {
+				return false
+			}
+			added = true
+		}
+	}
+	return !added || c.withinBounds(&with) && !c.emptyUppers(&with)
+}
+
+// declaresTypes reports whether lambda l, not a reference, declares the
+// type of a parameter: { x: String -> }, or an anonymous function's.
+func declaresTypes(l *syntax.Lambda) bool {
+	return l.Ref == nil && l.Arrow && slices.ContainsFunc(l.Params, func(p *syntax.LambdaParam) bool { return p.Type != nil })
+}
+
+// declaresLambdaTypes reports whether a lambda among call x's arguments
+// declares the type of a parameter (see declaresTypes).
+func declaresLambdaTypes(x *syntax.Call) bool {
+	return slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
+		l, ok := a.(*syntax.Lambda)
+		return ok && declaresTypes(l)
+	})
+}
+
 // inferTakes reports whether one of cands may take call x's arguments,
 // of types ts as argTypes returns them, once its type variables are
 // inferred from them. As in K2, a generic candidate whose constraints
@@ -2005,7 +2274,7 @@ func (c *Checker) inferTakes(cands []callee, x *syntax.Call, ts []types.Type) bo
 			for j := range x.Args {
 				cd.params[j] = cd.sub.ApplyParam(cl.argType(j, x.Args))
 			}
-			if ok := c.applicable([]*candidate{cd}, x, ts, nil, false); len(ok) > 0 && !c.emptyUppers(ok[0]) {
+			if ok := c.applicable([]*candidate{cd}, x, ts, nil, false); len(ok) > 0 && !c.emptyUppers(ok[0]) && c.declaredParamsTake(ok[0], x) {
 				takes = true
 				return
 			}

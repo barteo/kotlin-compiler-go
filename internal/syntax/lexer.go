@@ -19,7 +19,7 @@ type lexer struct {
 	stack  []byte // open brackets: '(', '[', '{'
 	errs   []*Error
 	toks   []Token
-	inExpr bool // lexing a ${...} template expression: newlines never matter
+	inExpr bool // lexing a ${...} template expression: newlines matter only in braces
 	// glued are the errors for literals written against an identifier, a
 	// number or a keyword, which kotlinc reports after parsing.
 	glued []*Error
@@ -118,13 +118,13 @@ func (lx *lexer) emit(k Kind, p Pos, text string) {
 }
 
 func (lx *lexer) newlinesSignificant() bool {
-	if lx.inExpr {
-		return false
+	if n := len(lx.stack); n > 0 {
+		// In a template too, a lambda's statements are its lines:
+		// "${run { a()
+		//          b() }}".
+		return lx.stack[n-1] == '{'
 	}
-	if n := len(lx.stack); n > 0 && lx.stack[n-1] != '{' {
-		return false
-	}
-	return true
+	return !lx.inExpr
 }
 
 // skipSpace skips blanks and comments and reports whether a newline was seen.

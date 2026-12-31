@@ -348,7 +348,18 @@ parts:
   and returns the lambda's own types, which the call site's instantiated
   type boxes, and takes `this` among the captures where the body first
   uses it (`Lambda.ThisAt`); an object's lambdas read its instance
-  rather than capture it. Without the standard library, function types
+  rather than capture it. A reference's method is named after its
+  function (`main$foo`). A lambda, reference or function value converted
+  to an interface that extends `java.io.Serializable` is an
+  `altMetafactory` call site with `FLAG_SERIALIZABLE`, and the class that
+  holds it gets `kotlinc`'s (and `javac`'s) `$deserializeLambda$`, which
+  looks the site up by its method's name and signature and makes the
+  object again from the captured values (`codegen/serialsam.go`).
+  With `-Xlambdas=class`, `-Xsam-conversions=class` or
+  `@JvmSerializableLambda`, a lambda or reference is a class of its own
+  instead (`codegen/lambdaclass.go`), whose method for a generic
+  interface takes the instantiated types and has an erased bridge.
+  Without the standard library, function types
   are `kc/jvm/functions/FunctionN` interfaces written to the output
   directory.
 - **Value classes** (`internal/types/value.go`, `codegen/value.go`) are
@@ -432,11 +443,13 @@ are already renamed per copy (`nameObjects`), so they get those as
 fields. A gen for that nested code inherits the copies around it
 (`gen.copied`), and an invoke of the parameter there generates the
 lambda's body, reading the caller's variables from the captures and its
-`this` from `this$0`. Where that can't work (a local function or class
-uses the parameter, a nested suspend or composable lambda or an object
-with classes of its own invokes it, or the lambda uses a value class's
-`this`), the copy makes the lambda an object in a local first, as for a
-parameter that isn't inlinable. Reified type
+`this` from `this$0`. A copy made in such nested code keeps the copies
+around it (`srcInline.copies`), so a lambda it copies into its own nested
+code in turn finds them. Where that can't work (a local function or class
+uses the parameter, a nested composable lambda or an object with classes
+of its own invokes it, or the lambda uses a value class's `this`), the
+copy makes the lambda an object in a local first, as for a parameter
+that isn't inlinable. Reified type
 arguments (`syntax.Call.Reified`) are substituted in the copy. The
 function's own method, which other modules copy, marks reified operations
 with `Intrinsics.reifiedOperationMarker`, as `kotlinc` does. A copy with
@@ -447,8 +460,10 @@ with them those of the object expressions in their members
 A suspend lambda in the body has a class of its own, which only the
 function's file generates: every copy, in any file, creates objects of
 it, so it is public unless the function is private. A copy with reified
-type arguments has them in the lambda's code, so it generates a class of
-its own instead, `Caller$method$$inlined$f$N` (`nameCopy`). The files of
+type arguments has them in the lambda's code, and one that copies a
+crossinline lambda into it has the lambda's (`copiedSuspend`), so it
+generates a class of its own instead, `Caller$method$$inlined$f$N`
+(`nameCopy`). The files of
 a program are generated in parallel, and each class must come from one of
 them: if two wrote a class of the same name, the last would count, and
 the output would depend on scheduling (`TestParallelInlineLambdas`).
@@ -481,11 +496,38 @@ that reads the captures from the fields, as a lambda class's methods do.
 Copying a body (`codegen/inline.go`):
 
 - **Locals.** Each slot gets a new local per kind of value, since bodies
-  reuse slots. Reference locals are `Object`, cast after each load,
-  keeping the assembler's one-type-per-local rule.
+  reuse slots. A reference slot gets one per web of its values
+  (`inline.RefLocals`): the stores and parameters, and the body's frames
+  they reach, joined where two meet at a frame, found in one pass as the
+  JVM's type checker reads the body, each frame giving the types where
+  it is. A web's local is declared with the type the body gives all its
+  values, so that, as in `kotlinc`'s copy, which keeps the slots, its
+  loads need no cast, keeping the assembler's one-type-per-local rule;
+  `Object`, cast after each load, where they differ or the copy creates
+  another class's objects in place of the body's (a template's). A
+  reference parameter the body doesn't store is of its argument's type.
+  The local variable table gives the body's types, as `kotlinc`'s does,
+  and a suspension point saves only the web its slot holds there. An
+  inlined lambda's arguments are cast on the stack and stored in its
+  parameters' locals, from the last.
+- **Defaults.** A call that omits arguments copies the `name$default`
+  body with its masks known (`inline.Body.Folded`): each mask test the
+  call's masks decide becomes a `goto` or nothing, the code it skips
+  isn't copied, and, if no reached code loads them, the masks, the
+  marker and the omitted arguments' placeholders aren't passed, nor
+  stored in locals (`classfile.Code.RemovePlaceholder`). As with
+  `kotlinc`, a parameter's `checkNotNullParameter` that follows every
+  store to the parameter goes.
 - **Frames.** Each of the body's frames becomes a label with that frame,
   the caller's values below the body's on the stack.
 - **Handlers** are copied with mapped ranges.
+- **Call sites** of `StringConcatFactory` and `LambdaMetafactory` are
+  copied, but a lambda whose method is a private static one of the
+  body's class, which the caller can't call, gets a private copy of the
+  method in the caller's class, named as its own lambdas' (`Body.Lambdas`,
+  `inliner.copyLambdaMethod`). `kotlinc` copies the call site as it is,
+  which fails with `IllegalAccessError`. `kotlinc` 2.x never writes one
+  in an inline function, only other compilers do.
 - **Reified operations** that markers flag use the call's type argument.
   An object using the type parameters (`filterIsInstance`'s
   `{ it is R }`) is a template class (`inline.Template`) that each copy
@@ -498,7 +540,13 @@ Copying a body (`codegen/inline.go`):
   As `kotlinc`'s reifier, a check against a nullable type argument
   (`is String?`) is true for null, and a cast to a non-null one
   (`as String`) throws for null: in a template, both are written in the
-  bytes of the marker and the operation.
+  bytes of the marker and the operation. A template whose suspend member
+  lacks reified operations of its `name$$forInline` twin, which
+  `kotlinc` leaves out of the member (`f() as? T` of a crossinline
+  lambda's result), has a `Template.Twins`, a `Regen` without lambdas:
+  the copy is regenerated as above, each such member a state machine of
+  its own whose body is the twin's, copied as an inline suspend
+  function's without the continuation the twin creates.
 
 An inlined lambda's body is generated at each invoke, with no capture
 boundary; `return@label` jumps to its end, and a plain `return`, `break`
@@ -705,4 +753,4 @@ With `-compose`, `-serialization`, `-parcelize` and `-metro`, `kc` compiles as `
   one
   that a `@TypeParceler` or `@WriteWith` names a `Parceler` for with it; or
   a class's `Parceler` companion object, which writes the class itself.
-- **Metro** (`check/metro.go`, `metroplan.go`, `metrograph.go`, `metroannot.go`): what a dependency graph returns depends on the resolved types of every binding, so a module that uses Metro is checked twice. `PlanMetro` first resolves the program's signatures and annotations, and the bindings of each `@DependencyGraph`, and writes what Metro adds as Kotlin: a graph's `Impl` class, whose private functions call `@Inject` constructors and `@Provides` members directly and hold scoped values in `kotlin.Lazy`, its companion object, which `createGraph` and `createGraphFactory` calls become, an inner class for each `@GraphExtension` it creates, which uses its parent's bindings and scopes, a contributing class's nested `MetroContributionTo...` interface of `@Binds` functions, and its hint in package `metro.hints`. Before that, `MetroPrePlan` (`metroassistedgen.go`, `metrocontribprov.go`) adds the declarations that Metro generates and the program may name, the assisted factories of `generate-assisted-factories` and the contribution holders of `generate-contribution-providers`, and the files are parsed again with them; `metroInsert` adds the plan's top-level declarations to their files as it adds classes' members. The files, parsed again, are then checked and compiled with those members added. A graph finds the class path's contributions as Metro's does, by their hints and nested contribution interfaces, so it merges modules compiled by `kotlinc` with Metro and modules compiled by `kc`. With `kc`'s option `generate-factories=true`, `metrofactory.go` also writes Metro's factory classes, members injectors and provider factories as nested Kotlin classes, and Metro's metadata, which `syntax.ClassDecl.PluginData` carries to the class's Kotlin metadata, so that a graph that `kotlinc` compiles can use the module (see [metro-factories.md](metro-factories.md)); without it, such a graph can't. Bindings' types from a graph's generic supertypes, assisted factories, injected members and `@Includes` containers are substituted with the type arguments, as `Checker.memberSubst` gives them. Metro's annotation and wrapper roles are sets of classes, `mRoles`, to which the javax, Jakarta, Dagger, Anvil, Guice, kotlin-inject and kotlin-inject-anvil interop options and the `custom-*` options add; a custom `Provider` or `Lazy` request becomes an object expression implementing the type's single abstract no-argument member, a lazy one memoized with `kotlin.lazy`. Graph type parameters and the options that Metro marks experimental are not supported, and say so.
+- **Metro** (`check/metro.go`, `metroplan.go`, `metrograph.go`, `metroannot.go`): what a dependency graph returns depends on the resolved types of every binding, so a module that uses Metro is checked twice. `PlanMetro` first resolves the program's signatures and annotations, and the bindings of each `@DependencyGraph`, and writes what Metro adds as Kotlin: a graph's `Impl` class, whose private functions call `@Inject` constructors and `@Provides` members directly and hold scoped values in `kotlin.Lazy`, its companion object, which `createGraph` and `createGraphFactory` calls become, an inner class for each `@GraphExtension` it creates, which uses its parent's bindings and scopes, a contributing class's nested `MetroContributionTo...` interface of `@Binds` functions, and its hint in package `metro.hints`. Before that, `MetroPrePlan` (`metroassistedgen.go`, `metrocontribprov.go`) adds the declarations that Metro generates and the program may name, the assisted factories of `generate-assisted-factories` and the contribution holders of `generate-contribution-providers`, and the files are parsed again with them; `metroInsert` adds the plan's top-level declarations to their files as it adds classes' members. The files, parsed again, are then checked and compiled with those members added. A graph finds the class path's contributions as Metro's does, by their hints and nested contribution interfaces, so it merges modules compiled by `kotlinc` with Metro and modules compiled by `kc`. With `kc`'s option `generate-factories=true`, `metrofactory.go` also writes Metro's factory classes, members injectors and provider factories as nested Kotlin classes, and Metro's metadata, which `syntax.ClassDecl.PluginData` carries to the class's Kotlin metadata, so that a graph that `kotlinc` compiles can use the module (see [metro-factories.md](metro-factories.md)); without it, such a graph can't. Bindings' types from a graph's generic supertypes, assisted factories, injected members and `@Includes` containers are substituted with the type arguments, as `Checker.memberSubst` gives them. Metro's annotation and wrapper roles are sets of classes, `mRoles`, to which the javax, Jakarta, Dagger, Anvil, Guice, kotlin-inject and kotlin-inject-anvil interop options and the `custom-*` options add; a custom `Provider` or `Lazy` request becomes an object expression implementing the type's single abstract no-argument member, a lazy one memoized with `kotlin.lazy`. Graph type parameters and the options that Metro marks experimental are not supported, and say so. [metro.md](metro.md) lists what `-metro` implements.

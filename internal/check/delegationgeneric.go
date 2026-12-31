@@ -2,7 +2,6 @@ package check
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -68,27 +67,9 @@ func javaNonGenericImpl(cls *types.ClassSym, g *types.FunSym) *types.FunSym {
 // renderDefinedIn renders f as kotlinc's SYMBOL_WITH_CONTAINING_DECLARATION
 // does, roughly: 'fun foo(): T' defined in 'I'.
 func renderDefinedIn(f *types.FunSym) string {
-	var b strings.Builder
-	b.WriteString("fun ")
-	if len(f.TypeParams) > 0 {
-		names := make([]string, len(f.TypeParams))
-		for i, tp := range f.TypeParams {
-			names[i] = tp.Name
-		}
-		fmt.Fprintf(&b, "<%s> ", strings.Join(names, ", "))
-	}
-	b.WriteString(f.Name)
-	b.WriteString("(")
-	for i, p := range f.Params {
-		if i > 0 {
-			b.WriteString(", ")
-		}
-		fmt.Fprintf(&b, "%s: %s", p.Name, p.Type)
-	}
-	fmt.Fprintf(&b, "): %s", f.Ret)
 	owner := ""
 	if f.Owner != nil {
 		owner = f.Owner.DisplayName()
 	}
-	return fmt.Sprintf("'%s' defined in '%s'", b.String(), owner)
+	return fmt.Sprintf("'%s' defined in '%s'", renderFun(f), owner)
 }

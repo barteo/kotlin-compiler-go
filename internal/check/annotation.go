@@ -403,34 +403,15 @@ func (c *Checker) javaAnnotationCtor(cls *types.ClassSym) *types.FunSym {
 }
 
 // annotationResolve resolves instantiation x of annotation class cls,
-// whose constructor is f, and reports the omitted arguments of a class
-// path annotation whose defaults kc can't create.
+// whose constructor is f, and gives it the elements of the class path's
+// annotations that the defaults of its omitted arguments hold. A default
+// that kc doesn't know, as one of the program's Java sources that names a
+// class it doesn't find, codegen reads with reflection.
 func (c *Checker) annotationResolve(x *syntax.Call, cls *types.ClassSym, f *types.FunSym, tparams []*types.TypeParamSym, p syntax.Pos, want types.Type, sink *system) types.Type {
-	params := f.Params
 	x.Ctor = cls
 	t := c.resolve(x, []callee{{f: f, tparams: tparams}}, want, sink)
 	if x.Sym == f && cls.External {
-		x.Elements = c.annotationElements(cls, params)
-		passed := make([]bool, len(params))
-		for i := range x.Args {
-			j := i
-			if x.ArgMap != nil {
-				j = x.ArgMap[i]
-			}
-			if j >= 0 && j < len(passed) {
-				passed[j] = true
-			}
-		}
-		for j, q := range params {
-			if !passed[j] && q.Default && !x.Elements.Known(cls.AnnotationDefaults[q.Name], q.Type) {
-				if v := cls.AnnotationDefaults[q.Name]; v != nil && v.Tag == 0 {
-					c.unsupported(p, "Java source annotation default", "omitting arguments of an annotation of the program's Java sources is not supported: pass %s", q.Name)
-				} else {
-					c.unsupported(p, "library annotation default", "omitting arguments of a library's annotation class is not supported")
-				}
-				break
-			}
-		}
+		x.Elements = c.annotationElements(cls, f.Params)
 	}
 	return t
 }
@@ -450,6 +431,8 @@ func (c *Checker) javaAnnotationDefault(x *syntax.Call, cls *types.ClassSym, wan
 // instances the default values of external annotation class cls, whose
 // parameters are params, hold, and those of the default values of the
 // annotations in them, whose classes codegen writes for all their uses.
+// Of a default value that kc doesn't know, which codegen reads with
+// reflection, they are those of the annotations its type can hold.
 func (c *Checker) annotationElements(cls *types.ClassSym, params []*types.VarSym) types.Elements {
 	if !cls.External {
 		return nil
@@ -464,8 +447,36 @@ func (c *Checker) annotationElements(cls *types.ClassSym, params []*types.VarSym
 			}
 		}
 	}
+	typed := map[*types.ClassSym]bool{}
+	var byType func(t types.Type)
+	byType = func(t types.Type) {
+		if t.IsArray() {
+			t = types.VarargElem(t)
+		}
+		if t.K != types.Class || t.C == nil || t.C.Java != nil || typed[t.C] || !isAnnotationClass(t.C) {
+			return
+		}
+		typed[t.C] = true
+		params := t.C.AnnotationParams
+		if !t.C.KotlinAnnotation() {
+			params = c.javaAnnotationCtor(t.C).Params
+			if out == nil {
+				out = types.Elements{}
+			}
+			out[t.C] = params
+		}
+		for _, p := range params {
+			byType(p.Type)
+		}
+		if !seen[t.C] {
+			seen[t.C] = true
+			defaults(t.C, params)
+		}
+	}
 	value = func(v *classfile.ElementValue, t types.Type) {
 		switch {
+		case v.Tag == 0:
+			byType(t)
 		case v.Tag == '[':
 			for i := range v.Elems {
 				value(&v.Elems[i], types.VarargElem(t))

@@ -27,22 +27,14 @@ import (
 
 // tvar is an inference variable and its bounds.
 type tvar struct {
-	v     *types.TypeParamSym
-	pos   syntax.Pos
-	lower []types.Type
-	upper []types.Type
-	lits  []*syntax.IntLit // integer literals passed for the variable: Int, or Long if needed
-	// built is set on a builder's variable once its lambda's run has
-	// inferred it (see stubInference): K2 keeps it a variable of the
-	// call's system until that completes, so the bounds it is in aren't
-	// proper for fixing another variable before a later lambda (see
-	// fixRelated).
-	built bool
-	// builtLow is set on a variable in the result type of a lambda that
-	// ends with such a builder's call, R of first = { buildList { } }
-	// for a () -> List<R>: K2 keeps it open for the call's later
-	// lambdas, which it checks in the shared system (see openLambdas).
-	builtLow bool
+	v   *types.TypeParamSym
+	pos syntax.Pos
+	// namePos is where the name of the call the variable is of is, when
+	// it isn't at pos, the call's parenthesis.
+	namePos syntax.Pos
+	lower   []types.Type
+	upper   []types.Type
+	lits    []*syntax.IntLit // integer literals passed for the variable: Int, or Long if needed
 	// args are the arguments passed for a parameter of the variable's
 	// type itself, as e of fun <E : B> f(e: E): one whose type isn't
 	// within the bound is K2's ARGUMENT_TYPE_MISMATCH.
@@ -67,24 +59,6 @@ type tvar struct {
 	// for T of contains(element: T): in K2 the argument's type is
 	// captured, which is never what the call infers (see onlyInputOK).
 	inCapt []types.Type
-	fixed  bool
-	// star is set when the variable stands for a captured star
-	// projection, as T in KClass<T>.java for a KClass<*>: without other
-	// bounds, it is its declared bound.
-	star bool
-	// starArg is set when star is for a star projection of an argument's
-	// type, which is then known whatever variables the variable is equal
-	// to; not for the parameters of a delegate's operators.
-	starArg bool
-	// selfStarArg is set when the variable is the capture of a star
-	// projection of an argument's type, not within a type argument, for a
-	// type parameter with a self type for its bound: B of Box<*> for
-	// Box<B : Parent<B>>, whose value kc approximates (see captured).
-	selfStarArg bool
-	// proj is set when it stands for a captured out or in projection, as
-	// T in Array<T> for an Array<out Enum<*>>: the capture is within T's
-	// bounds, even where its approximation isn't.
-	proj bool
 	// call is the call whose type parameter the variable stands for, and
 	// viaFix is set once it is constrained by a type another variable is
 	// fixed to: of an argument's call, such a variable out of its bound
@@ -96,13 +70,6 @@ type tvar struct {
 	// another variable.
 	ownLower   bool
 	outerBound types.Type
-	// captBound is set if the variable's bound is a captured type, of out
-	// X or *, only Nothing is a subtype of.
-	captBound bool
-	// captRec is set with captBound where the class's type parameter
-	// that is captured has a bound over itself, B : Foo<B> of a Foo<*>:
-	// K2 then finds the member unusable, MEMBER_PROJECTED_OUT.
-	captRec bool
 	// capt is the projection the variable is equal to, as T of Array<T>
 	// is the capture of an Array<out Int>'s argument: the variable is
 	// fixed to it, which Subst approximates as Kotlin does, out Int in
@@ -173,6 +140,54 @@ type tvar struct {
 	// setOf(null)) is a HashSet<Nothing?> where a Set<String> is expected,
 	// though java.util.HashSet(setOf(null)) isn't.
 	strictFlex bool
+	// The flags that follow are here too, away from what they are about,
+	// to keep a tvar within 640 bytes: see TestSizes.
+	//
+	// built is set on a builder's variable once its lambda's run has
+	// inferred it (see stubInference): K2 keeps it a variable of the
+	// call's system until that completes, so the bounds it is in aren't
+	// proper for fixing another variable before a later lambda (see
+	// fixRelated).
+	built bool
+	// builtLow is set on a variable in the result type of a lambda that
+	// ends with such a builder's call, R of first = { buildList { } }
+	// for a () -> List<R>: K2 keeps it open for the call's later
+	// lambdas, which it checks in the shared system (see openLambdas).
+	builtLow bool
+	fixed    bool
+	// star is set when the variable stands for a captured star
+	// projection, as T in KClass<T>.java for a KClass<*>: without other
+	// bounds, it is its declared bound.
+	star bool
+	// starArg is set when star is for a star projection of an argument's
+	// type, which is then known whatever variables the variable is equal
+	// to; not for the parameters of a delegate's operators.
+	starArg bool
+	// selfStarArg is set when the variable is the capture of a star
+	// projection of an argument's type, not within a type argument, for a
+	// type parameter with a self type for its bound: B of Box<*> for
+	// Box<B : Parent<B>>, whose value kc approximates (see captured).
+	selfStarArg bool
+	// proj is set when it stands for a captured out or in projection, as
+	// T in Array<T> for an Array<out Enum<*>>: the capture is within T's
+	// bounds, even where its approximation isn't.
+	proj bool
+	// captBound is set if the variable's bound is a captured type, of out
+	// X or *, only Nothing is a subtype of.
+	captBound bool
+	// captRec is set with captBound where the class's type parameter
+	// that is captured has a bound over itself, B : Foo<B> of a Foo<*>:
+	// K2 then finds the member unusable, MEMBER_PROJECTED_OUT.
+	captRec bool
+	// selectUp is set when the variable is the type of a branch of an if
+	// or a when whose result's variable is its upper bound too, which it
+	// can be inferred with (see selectBound).
+	selectUp bool
+	// uninferred is set when the variable was fixed without a value, as
+	// its call's error: a bound that is it says nothing of another
+	// variable, which can't be inferred either, as K of id(materialize())
+	// (see fix).
+	uninferred bool
 	// boundUp are the upper bounds that come from another variable's
 	// declared bound, which, as K2's DeclaredUpperBoundConstraintPosition,
 	// don't make the variable ready to fix.
@@ -189,15 +204,10 @@ type tvar struct {
 	// T>> assertThat(T) gives T <: MyComparable!, which then rejects the
 	// candidate.
 	inflexUp []types.Type
-	// selectUp is set when the variable is the type of a branch of an if
-	// or a when whose result's variable is its upper bound too, which it
-	// can be inferred with (see selectBound).
-	selectUp bool
-	// uninferred is set when the variable was fixed without a value, as
-	// its call's error: a bound that is it says nothing of another
-	// variable, which can't be inferred either, as K of id(materialize())
-	// (see fix).
-	uninferred bool
+	// strict are the bounds from the type expected of the call where it
+	// isn't an argument, which K2 adds only if compatible (see
+	// strictWants), behind a pointer as few variables have them.
+	strict *strictWants
 	// tailLow are the variables that a lambda's result variable has as
 	// lower bounds from the last expression of its body, checked before
 	// the variable's expected type was known: T of materializeNumber() in
@@ -247,6 +257,71 @@ type tvar struct {
 	strictArg []types.Type
 }
 
+// strictWants are a variable's bounds from the type expected of its call
+// (see tvar.strict).
+type strictWants struct {
+	// want are the upper bounds added from the type expected of the
+	// call where it isn't an argument, as a declaration's: K2 adds that
+	// constraint only if it is compatible, with a nullable lower bound
+	// from the variable's flexible type, Foo? <: V!, kept as it is unless
+	// the constraint is an equality, so val s: Set<String> =
+	// java.util.HashSet(setOf(null)) is a mismatch, where
+	// takeSet(java.util.HashSet(setOf(null))) and val b: JavaBox<String> =
+	// JavaBox(s) aren't. The variable is fixed without them then (see
+	// fix).
+	want []types.Type
+	// low are the lower bounds added from it, which with
+	// want make equality constraints, V = Foo of a JavaBox<Foo>
+	// expected, which Foo? <: V? holds with.
+	low []types.Type
+}
+
+// strictWants returns the variable's strictWants, which it then has.
+func (tv *tvar) strictWants() *strictWants {
+	if tv.strict == nil {
+		tv.strict = &strictWants{}
+	}
+	return tv.strict
+}
+
+// strictWant returns strict.want, or nil.
+func (tv *tvar) strictWant() []types.Type {
+	if tv.strict == nil {
+		return nil
+	}
+	return tv.strict.want
+}
+
+// strictWantLow returns strict.low, or nil.
+func (tv *tvar) strictWantLow() []types.Type {
+	if tv.strict == nil {
+		return nil
+	}
+	return tv.strict.low
+}
+
+// namedAt sets where the name of the call whose type parameters' variables
+// sub has is, for the errors kotlinc reports there (see tvar.namePos).
+func (s *system) namedAt(sub types.Subst, p syntax.Pos) {
+	for _, a := range sub {
+		if a.T.IsParam() {
+			if tv := s.byVar[a.T.Param()]; tv != nil && tv.namePos.Line == 0 {
+				tv.namePos = p
+			}
+		}
+	}
+}
+
+// namedPos returns where K2 reports that tv's value isn't one of the
+// input types (TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR): at the callee's
+// name, if known, else at pos.
+func (tv *tvar) namedPos() syntax.Pos {
+	if tv.namePos.Line > 0 {
+		return tv.namePos
+	}
+	return tv.pos
+}
+
 // inferError is an error of inference, which kotlinc names name.
 type inferError struct {
 	pos  syntax.Pos
@@ -265,10 +340,6 @@ type system struct {
 	vals     types.Subst // fixed variables
 	fixups   []func(*system)
 	errs     []inferError
-	// inCaptMismatch is set where the capture of an argument's call's
-	// in K is below a proper out X, which K2 reports at the call (see
-	// subArgs), not at the argument.
-	inCaptMismatch bool
 	// lambdas are lambda arguments not checked yet. A generic call that is
 	// an argument of another call leaves those whose parameter types are
 	// still unknown to the outer call.
@@ -300,6 +371,21 @@ type system struct {
 	// error: a builder's, whose lambda isn't inferred, as K2 fixes them
 	// (see lambdaResult.nothingTail).
 	nothingFix bool
+	// The three flags that follow are here, with the flags above, to
+	// keep a system within 448 bytes: see TestSizes.
+	//
+	// inCaptMismatch is set where the capture of an argument's call's
+	// in K is below a proper out X, which K2 reports at the call (see
+	// subArgs), not at the argument.
+	inCaptMismatch bool
+	// pcla is set on a builder's run's trial system (see stubRun.fixAll),
+	// which tells a variable out of its bound by UPPER_BOUND_VIOLATED.
+	pcla bool
+	// wholeForks is set where a fork's branch is taken only if the whole
+	// system then holds (see solves): in a builder's run, whose forks K2
+	// resolves once its lambda is analyzed. Elsewhere the first branch
+	// that its own constraints allow is.
+	wholeForks bool
 	depth      int
 	// nest counts the type arguments that sub is inside of: only a top-level
 	// argument's projection is captured.
@@ -312,6 +398,9 @@ type system struct {
 	// expecting is set while the type expected of the call is added (see
 	// tvar.wantUp).
 	expecting int
+	// wantStrict is set while the type expected of a call that isn't an
+	// argument is added (see tvar.strictWant).
+	wantStrict int
 	// typeArgs is set while an argument is constrained by a parameter's
 	// type that explicit type arguments give (see tvar.typeArgUp).
 	typeArgs int
@@ -326,9 +415,6 @@ type system struct {
 	// argOf is set on the system of a call that is an argument whose
 	// parameter's type is the type expected of it.
 	argOf syntax.Expr
-	// pcla is set on a builder's run's trial system (see stubRun.fixAll),
-	// which tells a variable out of its bound by UPPER_BOUND_VIOLATED.
-	pcla bool
 	// argCall is the call, an argument, whose expected type is added
 	// while expecting is set and it is (see tvar.argCall).
 	argCall syntax.Expr
@@ -342,11 +428,6 @@ type system struct {
 	strictArgs int
 	// forks are the fork points not resolved yet (see fork).
 	forks []fork
-	// wholeForks is set where a fork's branch is taken only if the whole
-	// system then holds (see solves): in a builder's run, whose forks K2
-	// resolves once its lambda is analyzed. Elsewhere the first branch
-	// that its own constraints allow is.
-	wholeForks bool
 	// dep is the builder's run whose variables the call's receiver,
 	// arguments or expected type mention (see dependentRun): finish then
 	// completes it as K2's postponed call.
@@ -479,6 +560,9 @@ func (s *system) clone() *system {
 		c.typeArgUp = slices.Clip(tv.typeArgUp)
 		c.flexLower = slices.Clip(tv.flexLower)
 		c.inflexUp = slices.Clip(tv.inflexUp)
+		if tv.strict != nil {
+			c.strict = &strictWants{want: slices.Clip(tv.strict.want), low: slices.Clip(tv.strict.low)}
+		}
 		c.argUp, c.argTopUp = slices.Clip(tv.argUp), slices.Clip(tv.argTopUp)
 		c.strictArg = slices.Clip(tv.strictArg)
 		c.inCapt = slices.Clone(tv.inCapt)
@@ -603,7 +687,9 @@ func (s *system) apply(t types.Type) types.Type {
 	if !t.HasVars() {
 		return t
 	}
-	return s.vals.Apply(t)
+	// A T? whose T is Unit is a Unit?, as the last expression of the lambda
+	// of run { withTimeoutOrNull(1) { f() } } is.
+	return s.c.nullableUnit(t, s.vals.Apply(t))
 }
 
 // proper reports whether t mentions no unfixed variable.
@@ -1030,6 +1116,10 @@ func (s *system) unfixedVar(t types.Type) *tvar {
 }
 
 func (s *system) addLower(tv *tvar, t types.Type) {
+	if s.wantStrict > 0 {
+		sw := tv.strictWants()
+		sw.low = append(sw.low, t)
+	}
 	if s.fixing != nil && s.fixing != tv {
 		tv.viaFix = true
 	} else {
@@ -1177,6 +1267,10 @@ func (s *system) addUpper(tv *tvar, t types.Type) {
 		}
 	}
 	tv.upper = append(tv.upper, t)
+	if s.wantStrict > 0 {
+		sw := tv.strictWants()
+		sw.want = append(sw.want, t)
+	}
 	if s.declaring > 0 {
 		tv.declUp = append(tv.declUp, t)
 	}
@@ -1572,6 +1666,26 @@ func (s *system) fix(tv *tvar) {
 		// Continuation<T> gives failure's Result<R> R <: T.
 		uppers = upperStubs
 	}
+	notTaken := func(f types.Type) bool {
+		return f.N && !f.HasVars() && slices.ContainsFunc(tv.strictWant(), func(u types.Type) bool {
+			u = s.apply(u)
+			// Not of an equality constraint (see tvar.strictWantLow).
+			return !u.HasVars() && !c.subtype(f, u) && !slices.ContainsFunc(tv.strictWantLow(), func(l types.Type) bool { return c.sameType(s.apply(l), u) })
+		})
+	}
+	wantDropped := false
+	if len(tv.strictWant()) > 0 && (tv.flexNull && notTaken(types.NullType) || slices.ContainsFunc(tv.flexLower, func(f types.Type) bool {
+		return notTaken(types.ApproxFlexNothing(s.apply(f)))
+	})) {
+		// A nullable lower bound from the variable's flexible type, or a
+		// null, that the type expected of the call doesn't take: K2 doesn't add that
+		// constraint, which isn't compatible (see tvar.strictWant), and
+		// the call's type is the mismatch.
+		wantDropped = true
+		uppers = slices.DeleteFunc(uppers, func(u types.Type) bool {
+			return slices.ContainsFunc(tv.strictWant(), func(w types.Type) bool { return c.sameType(s.apply(w), u) })
+		})
+	}
 	if len(uppers) > 0 && len(tv.lits) == 0 && len(lowers) == 1 && lowers[0].K == types.Null {
 		// As K2, Nothing? from a null alone yields to an upper bound:
 		// bar(null, r) ?: x with T String? for an expected String?.
@@ -1710,7 +1824,8 @@ func (s *system) fix(tv *tvar) {
 				// Nor does the variable's declared bound, which null
 				// breaks instead: T : Any of kj(JavaBox(null)), whose T
 				// can't be inferred.
-				if slices.Contains(tv.typeArgUp, u) || slices.Contains(tv.strictArg, u) || slices.Contains(tv.boundUp, u) {
+				if slices.Contains(tv.typeArgUp, u) || slices.Contains(tv.strictArg, u) || slices.Contains(tv.boundUp, u) ||
+					wantDropped && slices.Contains(tv.strictWant(), u) {
 					return false
 				}
 				u = s.apply(u)
@@ -1837,10 +1952,12 @@ func (s *system) fix(tv *tvar) {
 		}
 	}
 	// A variable with only upper constraints is their intersection with
-	// its declared bounds, as K2 infers it. kc has no intersection types:
-	// it takes a bound below the constraints, and otherwise keeps them,
-	// empty or not: S of fun <S : Out<B>> for Foo<in S> and a Foo<K> of
-	// K : Out<L> is K & Out<B>.
+	// its declared bounds, as K2 infers it: a bound below the constraints
+	// is the value, and one that isn't is intersected with them, empty or
+	// not. A bound or constraint that isn't intersectable, a generic type
+	// of the code's type parameters (S of fun <S : Out<B>> for Foo<in S>
+	// and a Foo<K> of K : Out<L>, K2's K & Out<B>), leaves the
+	// constraints' type.
 	upperOnly := len(lowers) == 0 && len(tv.lits) == 0 && len(uppers) > 0
 	suspendLowers := false
 	if sus, ok := s.suspendLambdaLowers(tv, lowers, uppers); ok {
@@ -1871,8 +1988,14 @@ func (s *system) fix(tv *tvar) {
 				// Reported as out of the bound, below.
 			default:
 				// K2 infers the intersection, of which kotlinc only warns
-				// if it is empty, as T of fun <T : Foo> foo(): T? for a
-				// Bar? is Foo & Bar; kc keeps the constraints'.
+				// if it is empty (see noteEmptyIntersection): T of fun
+				// <T : Foo> foo(): T? for a Bar? is a Foo & Bar, the
+				// bound first, whose members a lambda taking a T sees.
+				if intersectableOrParam(b) && intersectableOrParam(val) {
+					if r := c.intersect([]types.Type{b, val}); r.K != types.Invalid {
+						val = r
+					}
+				}
 				inBounds[i] = true
 			}
 		}
@@ -1920,7 +2043,7 @@ func (s *system) fix(tv *tvar) {
 		val = types.InvalidType
 	}
 	if !s.onlyInputOK(tv, val) {
-		s.errs = append(s.errs, inferError{tv.pos, "TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "type inference failed. The value of the type parameter '" + tv.v.Name +
+		s.errs = append(s.errs, inferError{tv.namedPos(), "TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "type inference failed. The value of the type parameter '" + tv.v.Name +
 			"' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly."})
 	}
 	tv.fixed = true
@@ -2524,9 +2647,10 @@ func (s *system) equalityWins(tv *tvar, val types.Type, lowers, uppers []types.T
 // flexArgWins returns, for val, a nullable value of tv from its lower
 // bounds, its non-null form as a platform type where every nullable lower
 // bound comes from an argument passed for tv's flexible type, Foo? <: V!,
-// and an argument's parameter type gives a platform upper bound, V! <: Foo
-// giving V <: Foo!: as K2, kl(J.listOf(s)) for a String? s and
-// kl(l: List<String>) holds with a List<String!>, but not where a
+// and an argument's parameter type gives an upper bound, V! <: Foo giving
+// V <: Foo!, or a constructor's type V <: Foo: as K2, kl(J.listOf(s)) for
+// a String? s and kl(l: List<String>) holds with a List<String!>, and
+// takeSet(java.util.HashSet(l)) for a List<String?> l, but not where a
 // declaration's type is expected, val l: List<String> = J.listOf(s).
 func (s *system) flexArgWins(tv *tvar, val types.Type, lowers, uppers []types.Type) types.Type {
 	if !val.N || val.P || val.K == types.Null || len(tv.flexLower) == 0 || len(tv.lits) > 0 {
@@ -2539,9 +2663,17 @@ func (s *system) flexArgWins(tv *tvar, val types.Type, lowers, uppers []types.Ty
 			return val
 		}
 	}
+	// A constructor's class type parameter's, of a constructor called as
+	// an argument, takes a bound that isn't platform: not a generic
+	// method's own (mappingWithWrongNullability.kt).
+	origin := tv.v
+	if origin.Origin != nil {
+		origin = origin.Origin
+	}
+	_, ctorParam := origin.Owner.(*types.ClassSym)
 	if !slices.ContainsFunc(tv.argUp, func(u types.Type) bool {
 		u = s.apply(u)
-		return u.P && !u.HasVars() && s.c.subtype(val.NonNull(), u.Flex())
+		return (u.P || ctorParam) && !u.HasVars() && s.c.subtype(val.NonNull(), u.Flex())
 	}) {
 		return val
 	}

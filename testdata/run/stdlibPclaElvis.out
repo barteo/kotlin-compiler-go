@@ -1,0 +1,9 @@
+consume 1
+consumeN 1
+1
+0
+
+1
+e
+consumeN 3
+[[a], [2.5], [c], [], [e], [3]]

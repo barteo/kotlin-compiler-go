@@ -148,6 +148,7 @@ func TestParseErrors(t *testing.T) {
 		{"fun f() {}\nimport a.B", "2:1", "imports must come before declarations"},
 		{"import a.*.b", "1:11", "expected newline or ';'"},
 		{"import a.B as", "1:14", "expected identifier"},
+		{"fun (Int.() -> Int).f() = 1.this", "1:29", "the expression cannot be a selector (occur after a dot)"},
 		{"fun ((@receiver:A Int) -> Unit).f() {}", "1:7", "this annotation is not applicable to target 'type usage' and use-site target '@receiver'"},
 		{"val s = \"abc", "1:9", "unterminated string literal"},
 		{"fun f() { try { } }", "1:11", "'try' must have at least one 'catch' or 'finally' block"},
@@ -1024,6 +1025,117 @@ func TestExtensionDecls(t *testing.T) {
 			if d.Recv != nil {
 				t.Errorf("%s: unexpected receiver %+v", src, d.Recv)
 			}
+		}
+	}
+}
+
+// TestThisWithReceiver checks that r.this(args) and r?.this@l(args), in
+// an extension of a function type with a receiver, are calls of this with
+// receiver r, as r.(this)(args).
+func TestThisWithReceiver(t *testing.T) {
+	for _, tt := range []struct {
+		src, label string
+		args       int
+		safe       bool
+	}{
+		{"fun (Int.() -> Int).f() = 1.this()", "", 1, false},
+		{"fun (Int.(Int) -> Int).f() = 2.this(3)", "", 2, false},
+		{"fun (Int.() -> Int).f(x: Int?) = x?.this@f()", "f", 1, true},
+		{"fun (Int.() -> Int).f() = 1\n    .this()", "", 1, false},
+	} {
+		t.Run(tt.src, func(t *testing.T) {
+			f, errs := Parse("t.kt", tt.src)
+			if len(errs) > 0 {
+				t.Fatal(errs[0])
+			}
+			c, ok := f.Decls[0].(*FunDecl).ExprBody.(*Call)
+			if !ok {
+				t.Fatalf("not a call: %#v", f.Decls[0].(*FunDecl).ExprBody)
+			}
+			this, ok := c.Fun.(*This)
+			if !ok || this.Label != tt.label || !c.Recv || len(c.Args) != tt.args || c.Safe != tt.safe {
+				t.Errorf("got %#v of %#v", c, c.Fun)
+			}
+		})
+	}
+}
+
+// TestLocalExtensionDecls checks that a statement starting with fun is a
+// local function when a receiver follows it, annotated or in
+// parentheses, and an anonymous function when its parameters do.
+func TestLocalExtensionDecls(t *testing.T) {
+	locals := []struct {
+		src, name, recv string
+		nullable        bool
+	}{
+		{"fun @TA String.f(x: @TA String): @TA String = x", "f", "String", false},
+		{"fun @TA String?.f() = 1", "f", "String", true},
+		{"fun @Named(\"n\") String.f() = 1", "f", "String", false},
+		{"fun @receiver:RA String.f() = 1", "f", "String", false},
+		{"fun @A @B String.f() = 1", "f", "String", false},
+		{"fun @a.TA<Int> String.f() = 1", "f", "String", false},
+		{"infix fun @TA String.f(o: String) = o", "f", "String", false},
+		{"L@ fun @TA Int.f(): Int { return@L 0 }", "f", "Int", false},
+		{"fun (String).f() = 1", "f", "String", false},
+		{"fun (String)?.f() = 1", "f", "String", true},
+		{"fun (Int.() -> Int).f() = 1", "f", "", false},
+	}
+	for _, tt := range locals {
+		t.Run(tt.src, func(t *testing.T) {
+			f, errs := Parse("t.kt", "fun outer() {\n"+tt.src+"\n}")
+			if len(errs) > 0 {
+				t.Fatal(errs[0])
+			}
+			lf, ok := f.Decls[0].(*FunDecl).Body.Stmts[0].(*LocalFun)
+			if !ok {
+				t.Fatalf("not a local function: %#v", f.Decls[0].(*FunDecl).Body.Stmts[0])
+			}
+			d := lf.Decl
+			if d.Name != tt.name || d.Recv == nil || d.Recv.Name != tt.recv || d.Recv.Nullable != tt.nullable {
+				t.Errorf("got name %q receiver %+v", d.Name, d.Recv)
+			}
+		})
+	}
+	anons := []struct{ src, recv string }{
+		{"fun @TA String.(n: Int) = n", "String"},
+		{"fun (String).(): Int = length", "String"},
+		{"fun (x: Int) = x", ""},
+		{"fun (x: Int): Int { return x }", ""},
+	}
+	for _, tt := range anons {
+		t.Run(tt.src, func(t *testing.T) {
+			f, errs := Parse("t.kt", "fun outer() {\n"+tt.src+"\n}")
+			if len(errs) > 0 {
+				t.Fatal(errs[0])
+			}
+			s, ok := f.Decls[0].(*FunDecl).Body.Stmts[0].(*ExprStmt)
+			if !ok {
+				t.Fatalf("not an expression: %#v", f.Decls[0].(*FunDecl).Body.Stmts[0])
+			}
+			var l *Lambda
+			Inspect(s.X, func(n any) bool {
+				if x, ok := n.(*Lambda); ok && x.Anon && l == nil {
+					l = x
+				}
+				return true
+			})
+			if l == nil {
+				t.Fatalf("no anonymous function in %#v", s.X)
+			}
+			if got := ""; l.AnonRecv != nil {
+				got = l.AnonRecv.Name
+				if got != tt.recv {
+					t.Errorf("receiver %q, want %q", got, tt.recv)
+				}
+			} else if tt.recv != "" {
+				t.Errorf("no receiver, want %q", tt.recv)
+			}
+		})
+	}
+	// Unfinished ones, which the lookahead must not read past the end.
+	for _, src := range []string{"fun f() {\n  fun (", "fun f() {\n  fun @A(", "fun f() {\n  fun @A", "fun f() {\n  val g = fun String"} {
+		if _, errs := Parse("t.kt", src); len(errs) == 0 {
+			t.Errorf("%q: no error", src)
 		}
 	}
 }

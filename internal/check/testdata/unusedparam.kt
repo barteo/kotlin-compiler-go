@@ -41,3 +41,14 @@ class C(val f: (Int) -> Unit = { u -> }) // UNUSED_ANONYMOUS_PARAMETER
 data class P(val a: Int, val b: Int)
 fun g(h: (P) -> Any) {}
 fun t() { g { (a, b) -> a + b } }
+// Another variable of the name in the body isn't the parameter.
+fun useOne(f: (Int) -> Unit) = f(1)
+fun useTwo(f: (Int, Int) -> Unit) = f(1, 2)
+fun shadowed() {
+    useOne { x -> val x = 2; println(x) } // UNUSED_ANONYMOUS_PARAMETER
+    useTwo { x, y -> val y = 3; println(x + y) } // UNUSED_ANONYMOUS_PARAMETER
+    useOne { x -> fun x(): Int { return 1 }; println(x()) } // UNUSED_ANONYMOUS_PARAMETER
+    useOne { x -> listOf(1).forEach { x -> println(x) } } // UNUSED_ANONYMOUS_PARAMETER
+    useOne { x -> run { println(x) } }
+    useOne { x -> val y = { x }; println(y) }
+}

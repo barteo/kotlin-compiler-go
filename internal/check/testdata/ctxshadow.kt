@@ -47,3 +47,14 @@ fun f() {
     fun l2() {}
     context(c: X) fun l2() {} // CONTEXTUAL_OVERLOAD_SHADOWED
 }
+// As kotlinc, up to sixteen pairs of context parameters to compare.
+interface CA; interface CB; interface CC; interface CD; interface CE
+interface CAA : CA
+context(a: CA, b: CB, c: CC, d: CD)
+fun cap4(x: Int) {}
+context(d: CD, c: CC, b: CB, a: CAA)
+fun cap4(x: Int) {} // CONTEXTUAL_OVERLOAD_SHADOWED
+context(a: CA, b: CB, c: CC, d: CD, e: CE)
+fun cap5(x: Int) {}
+context(e: CE, d: CD, c: CC, b: CB, a: CAA)
+fun cap5(x: Int) {}

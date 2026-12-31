@@ -902,7 +902,7 @@ func (c *Checker) paramIntersection(cur, t types.Type) (types.Type, bool) {
 	case b.K == types.String, types.IsPrimitiveKind(b.K):
 	case b.K == types.Class:
 		b.C.Ensure()
-		if b.C.Func || b.HasVars() {
+		if b.HasVars() {
 			return types.InvalidType, false
 		}
 	default:
@@ -961,12 +961,17 @@ func intersectableCast(t types.Type) bool {
 // B, and after a as UByte, a String a is a UByte & String.
 func (c *Checker) narrowedIntersection(cur, t types.Type) (types.Type, bool) {
 	a, b := cur.Flex().NonNull(), t.NonNull()
-	if a.IsIntersection() && (b.K == types.Class && intersectableCast(b) && !b.C.Func || finalBuiltin(b)) && !c.subtype(b, a) {
+	if a.IsIntersection() && (b.K == types.Class && intersectableCast(b) || finalBuiltin(b)) && !c.subtype(b, a) {
 		// A further smart cast of an intersection adds to it: b of a
 		// class B that is an A and a C is a C & A & B. Each component
-		// must be intersectable with the target.
+		// must be intersectable with the target, but a type
+		// parameter's, which stays: x of T is a String & T after x is
+		// String, and a String & A & T after x is A, as K2 has it.
 		ensureClass(b)
 		for _, u := range a.Param().Bounds {
+			if u.K == types.TypeParam && !u.IsIntersection() {
+				continue
+			}
 			if !(u.K == types.Class && intersectableCast(u) || finalBuiltin(u)) {
 				return types.InvalidType, false
 			}
@@ -974,7 +979,7 @@ func (c *Checker) narrowedIntersection(cur, t types.Type) (types.Type, bool) {
 				continue
 			}
 			ensureClass(u)
-			if !isInterface(u) && !isInterface(b) && !c.subtype(b, u) {
+			if !isInterface(u) && !isInterface(b) && !c.subtype(b, u) && !c.disjointClasses(u, b) {
 				return types.InvalidType, false
 			}
 		}
@@ -985,7 +990,7 @@ func (c *Checker) narrowedIntersection(cur, t types.Type) (types.Type, bool) {
 		return i, true
 	}
 	classLike := func(t types.Type) bool {
-		return t.K == types.Class && intersectableCast(t) && !t.C.Func || finalBuiltin(t)
+		return t.K == types.Class && intersectableCast(t) || finalBuiltin(t)
 	}
 	if !classLike(a) || !classLike(b) || c.subtype(b, a) {
 		return types.InvalidType, false
@@ -1106,6 +1111,7 @@ func (c *Checker) thisMethods(name string) bool {
 // exhaustiveness.
 type coverage struct {
 	null, isTrue, isFalse bool
+	unit                  bool              // the object Unit
 	entries               map[string]bool   // enum entries
 	classes               []*types.ClassSym // is checks, and objects compared with
 	// owned are the enum entries by their enum, for an enum below a
@@ -1138,6 +1144,7 @@ func (cv *coverage) add(x syntax.Expr) {
 			cv.add(x.Member) // an imported entry
 			return
 		}
+		cv.unit = cv.unit || x.Unit
 		if x.Object != nil {
 			cv.classes = append(cv.classes, x.Object)
 		}
@@ -1148,6 +1155,7 @@ func (cv *coverage) add(x syntax.Expr) {
 	case *syntax.Member:
 		if x.Object != nil {
 			cv.classes = append(cv.classes, x.Object)
+			cv.unit = cv.unit || x.Object.Name == "kotlin/Unit"
 		}
 		if x.Field != nil {
 			cv.entry(x.Field.Name)
@@ -1179,6 +1187,7 @@ func (cv *coverage) entry(name string) {
 // merge adds what o covers.
 func (cv *coverage) merge(o *coverage) {
 	cv.null = cv.null || o.null
+	cv.unit = cv.unit || o.unit
 	cv.isTrue = cv.isTrue || o.isTrue
 	cv.isFalse = cv.isFalse || o.isFalse
 	for e := range o.entries {
@@ -1196,7 +1205,7 @@ func (cv *coverage) merge(o *coverage) {
 
 // empty reports whether cv covers nothing.
 func (cv *coverage) empty() bool {
-	return !cv.null && !cv.isTrue && !cv.isFalse && len(cv.entries) == 0 && len(cv.classes) == 0 && len(cv.types) == 0 && len(cv.not) == 0
+	return !cv.null && !cv.unit && !cv.isTrue && !cv.isFalse && len(cv.entries) == 0 && len(cv.classes) == 0 && len(cv.types) == 0 && len(cv.not) == 0
 }
 
 // covers reports whether the branches cover every value of a subject of
@@ -1227,6 +1236,8 @@ func (c *Checker) covers(t types.Type, cv *coverage) bool {
 	switch {
 	case t.K == types.Bool:
 		return cv.isTrue && cv.isFalse
+	case t.K == types.Unit || t.K == types.Class && t.C.Name == "kotlin/Unit":
+		return cv.unit // Unit? is the class's type
 	case t.IsIntersection():
 		// A subject smart cast to A & B is covered as an A or a B: as a
 		// sealed I1 after require(x is I2).

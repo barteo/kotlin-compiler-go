@@ -323,7 +323,19 @@ func (c *Checker) binaryLogic(x *syntax.Binary) types.Type {
 		c.scope.narrows = whenFalse
 	}
 	base := len(c.scope.narrows)
+	// The right side of true || y and false && y never runs: its breaks
+	// and continues don't leave a loop in kotlinc's graph, where while
+	// (true) { true || break } never ends.
+	l, dead := unchecked(x.X).(*syntax.BoolLit)
+	dead = dead && l.Val == (x.Op == syntax.OR) && len(c.loops) > 0
+	var exits []loopExit
+	if dead {
+		exits = c.loopExits()
+	}
 	yt := c.value(x.Y, types.BoolType)
+	if dead {
+		c.restoreLoopExits(exits)
+	}
 	added := slices.Clone(c.scope.narrows[min(base, len(c.scope.narrows)):])
 	c.pop()
 	// The right side may not run: what it assigns, as an in-place
@@ -405,10 +417,24 @@ func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
 	nn, nonNull := len(c.scope.narrows), c.notNullOf(x.X) // the right side's casts may not run
 	c.noteMaybeNull(x, xt)
 	var yt types.Type
-	if lt := xt.Flex().NonNull(); intLitExpr(x.Y) && (lt == types.LongType || lt == types.ShortType || lt == types.ByteType) {
+	if lt := xt.Flex().NonNull(); intLitExpr(x.Y) && (lt == types.IntType || lt == types.LongType || lt == types.ShortType || lt == types.ByteType) {
 		// An integer literal is of the left side's type: l ?: 0 is
-		// a Long for a Long? l, whatever is expected.
+		// a Long for a Long? l, and an Int for an Int?, whatever is
+		// expected.
 		yt = c.value(x.Y, lt)
+	} else if want.K == types.Invalid && sink != nil && xt.HasVars() && isCallArg(x.Y) && c.clArg(x.Y) == nil {
+		// As K2's synthetic call elvis(x: K?, y: K), whose variables
+		// are the call's the elvis is an argument of: the right side's
+		// call infers its variables in sink too, below the left side's
+		// type or a supertype of it, the elvis's type. T and its T of
+		// nul() ?: emptySet() are inferred by take(Iterable<Int>).
+		c.sink = sink
+		yt = c.value(x.Y, noWant)
+		c.mayNotRun(nn, nonNull)
+		if st, ok := c.sinkJoin(sink, yt, xt.NonNull()); ok {
+			return st
+		}
+		return c.elvisType(x, xt, yt)
 	} else if want.K == types.Invalid && xt.K != types.Invalid {
 		// The right side expects the left's type, unless it can't be
 		// one: as kotlinc's K is a supertype of both, ktor's
@@ -444,7 +470,14 @@ func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
 		// elvis nullable, as in a ?: b.let { it.firstOrNull() }.
 		saved := c.operator
 		c.operator = x
-		if lit := c.clArg(x.Y); lit != nil && yw.Has(func(t types.Type) bool { return t.K == types.Invalid }) {
+		if c.stub(yw) != nil && c.clArg(x.Y) == nil {
+			// A builder's variable, not yet fixed, which K2's K of
+			// elvis(x: K?, y: K) is only above: the right side
+			// expects nothing of it, and doesn't constrain it. T of
+			// find { } ?: Pair(1, 2) in build { yield("") } stays
+			// a String.
+			yt = c.value(x.Y, noWant)
+		} else if lit := c.clArg(x.Y); lit != nil && yw.Has(func(t types.Type) bool { return t.K == types.Invalid }) {
 			// A collection literal of the class of a left side whose
 			// call can't infer its variables: [] of
 			// myNullableList() ?: [] can't infer its own either.
@@ -456,8 +489,68 @@ func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
 		c.operator = saved
 	} else {
 		yt = c.elvisRight(x.Y, want, xt, false)
+		if t, ok := c.stubJoinBelow(xt.NonNull(), yt, want); ok {
+			c.mayNotRun(nn, nonNull)
+			return t
+		}
 	}
 	c.mayNotRun(nn, nonNull)
+	return c.elvisType(x, xt, yt)
+}
+
+// stubJoinBelow is stubJoin for an elvis whose type is expected to be
+// want: as K2's elvis(x: K?, y: K), K is below want, and a builder's
+// variable on the left, which is only below K, takes want as its bound,
+// not the right side's type. T of consume(get() ?: 1) in build { },
+// for a consume(x: Any?), is Any?, which yield("") then takes.
+func (c *Checker) stubJoinBelow(a, b, want types.Type) (types.Type, bool) {
+	if want.K == types.Invalid || b.K == types.Invalid || want.HasVars() || !c.hasStub(a) || b.HasVars() {
+		return types.InvalidType, false
+	}
+	s := newSystem(c)
+	p := &types.TypeParamSym{Name: "K"}
+	k := s.fresh([]*types.TypeParamSym{p}, nil, syntax.Pos{})[p].T
+	s.sub(a, k)
+	s.sub(b, k)
+	s.sub(k, want)
+	s.sub(want, k)
+	r := c.joinRun(s)
+	if !s.ok || r == nil {
+		return types.InvalidType, false
+	}
+	r.join(s)
+	return k, true
+}
+
+// sinkJoin constrains yt, a type of sink's variables, below t, or the
+// first generic supertype of t it fits below, which it returns.
+func (c *Checker) sinkJoin(sink *system, yt, t types.Type) (types.Type, bool) {
+	seen := map[*types.ClassSym]bool{}
+	queue := []types.Type{t}
+	for len(queue) > 0 && len(seen) < 32 {
+		st := queue[0]
+		queue = queue[1:]
+		if st.K == types.Class {
+			if seen[st.C] {
+				continue
+			}
+			seen[st.C] = true
+		}
+		trial := sink.clone()
+		if trial.sub(yt, st); trial.ok {
+			*sink = *trial
+			return st, true
+		}
+		if st.K == types.Class {
+			queue = append(queue, c.directSupers(st)...)
+		}
+	}
+	return types.InvalidType, false
+}
+
+// elvisType returns the type of x, the join of its left side's type xt
+// without null and its right side's yt.
+func (c *Checker) elvisType(x *syntax.Binary, xt, yt types.Type) types.Type {
 	t, ok := c.join(xt.NonNull(), yt)
 	// As K2's call ELVIS(x: K?, y: K), whose K an error type
 	// doesn't bound where the other side's is another (see
@@ -791,12 +884,14 @@ func (c *Checker) binaryOperator(x *syntax.Binary, want types.Type) types.Type {
 		// An operand's branches have their own types: n - (if (s) 0 else
 		// pos) subtracts an Int from a Long.
 		yWant = noWant
+	default:
+		if x.Op == syntax.PLUS && xt.NonNull() == types.StringType {
+			// String.plus takes an Any?: a lambda's result in it is no
+			// String for the one on the left, s + f { list.map { } }.
+			yWant = types.AnyType.Nullable()
+		}
 	}
-	cl := false
-	if c.clArg(x.Y) != nil && x.Op == syntax.PLUS && xt.NonNull() == types.StringType {
-		// A collection literal is String.plus's Any? argument.
-		yWant, cl = types.AnyType.Nullable(), true
-	}
+	cl := c.clArg(x.Y) != nil && x.Op == syntax.PLUS && xt.NonNull() == types.StringType
 	yt := c.fixedStub(c.value(x.Y, yWant)).Flex() // 1 + get(0), as get(0) + 1
 	x.Y, yt = builtinBound(x.Y, yt)
 	if cl && xt == types.StringType && c.clUnresolvedAt(x.Y) {

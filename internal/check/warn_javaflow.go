@@ -248,7 +248,12 @@ func (c *Checker) warnTypeOfExpr(e syntax.Expr) *types.Type {
 			return x.Sym.WarnRetType
 		}
 		if x.Sym != nil && !x.Invoke && x.Value == nil && x.Sym.Ret.K == types.TypeParam && !x.Sym.Ret.N {
-			return c.warnTypeOfArgRet(x)
+			if t := c.warnTypeOfArgRet(x); t != nil {
+				return t
+			}
+		}
+		if x.Sym != nil && !x.Invoke && x.Value == nil {
+			return c.warnTypeOfGeneric(x)
 		}
 	case *syntax.Index:
 		if x.Call != nil {
@@ -262,6 +267,15 @@ func (c *Checker) warnTypeOfExpr(e syntax.Expr) *types.Type {
 	case *syntax.Member:
 		if x.Field != nil && !x.Safe && x.T.P {
 			return x.Field.WarnElems
+		}
+		if t := c.warnTypeOfMember(x); t != nil && t.K == types.Class && x.T.K == types.Class && t.C == x.T.C {
+			return t
+		}
+	case *syntax.This:
+		if x.Recv != nil {
+			if t, ok := c.warnTypes[x.Recv]; ok {
+				return &t
+			}
 		}
 	case *syntax.Ident:
 		if x.Member != nil {

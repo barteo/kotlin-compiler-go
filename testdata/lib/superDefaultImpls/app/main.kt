@@ -1,6 +1,8 @@
 // An interface with JVM default methods inherits the library's bodies,
 // and has no default methods for them: super calls through it call the
 // library's DefaultImpls class's, as kotlinc's.
+import lib.Format
+import lib.Scale
 import lib.Shape
 
 interface Fancy : Shape {
@@ -27,7 +29,20 @@ class Quiet : Fancy {
         get() = super.name + "?"
 }
 
+class Px : Format {
+    override fun format(n: Int, unit: String) = "$n$unit"
+}
+
+class Triple : Scale {
+    override fun scale(n: Int, by: Int) = n * by * 3
+}
+
 fun main() {
     Loud().twice()
     Quiet().twice()
+    val f: Format = Px()
+    println(f.format() + " " + f.format(1) + " " + f.format(unit = "em"))
+    val s: Scale = Triple()
+    println(s.scale(1) + s.scale(1, 1))
+    println(s.describe())
 }

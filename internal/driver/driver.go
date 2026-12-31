@@ -450,9 +450,10 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	type cpResult struct {
 		cp     *classpath.Path
 		lib    *check.Library
-		warmed func() // waits for cp's indexes: see classpath.Path.Warm
-		done   func() // called once the compile is done with cp
-		shared bool   // cp and lib's classes are opts.Libraries': see Libraries
+		warmed func()          // waits for cp's indexes: see classpath.Path.Warm
+		done   func()          // called once the compile is done with cp
+		shared bool            // cp and lib's classes are opts.Libraries': see Libraries
+		warns  []*syntax.Error // the module graph's warnings
 		err    error
 	}
 	cpDone := make(chan cpResult, 1)
@@ -473,7 +474,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 			r.cp, r.lib, r.done, r.shared, r.err = opts.Libraries.get(opts)
 		} else {
 			if mods != nil {
-				r.cp, r.err = openModularClassPath(opts, mods)
+				r.cp, r.warns, r.err = openModularClassPath(opts, mods)
 			} else {
 				r.cp, r.err = openClassPath(opts)
 			}
@@ -579,6 +580,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	}
 	phase("parse")
 	r := openCP()
+	*warnings = append(*warnings, r.warns...)
 	if r.err != nil && broken {
 		return errors.Join(early...) // as without the class path
 	}
@@ -588,7 +590,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	cp := r.cp
 	java.cp = cp
 	if len(javaPaths) > 0 {
-		java.kotlin = kotlinClasses(files)
+		java.kotlin, java.aliases = kotlinClasses(files), kotlinAliases(files)
 	}
 	if opts.Timing != nil && r.shared {
 		fmt.Fprintf(opts.Timing, "%-8s 0s (%d classes, indexed by an earlier compile; waited %v after parse)\n", "index",
@@ -662,6 +664,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	optional := check.OptionalExpects(files)
 	check.DropExpects(files)
 	codegen.HostCompanionStatics(files)
+	codegen.RenameFields(files)
 	codegen.LowerHeldParams(files)
 	if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {
 		return err
@@ -914,13 +917,22 @@ func AddJavaSources(cp *classpath.Path, files []*javasrc.File) *JavaSources {
 // SetKotlin sets the module's Kotlin sources.
 func (j *JavaSources) SetKotlin(files []*syntax.File) {
 	j.outside.kotlin = kotlinClasses(files)
+	j.outside.aliases = kotlinAliases(files)
 }
 
 // javaOutside looks up the classes the Java sources name that aren't
 // theirs: the class path's, and the program's Kotlin classes.
 type javaOutside struct {
-	cp     *classpath.Path
-	kotlin map[string]*kotlinClass // by internal name
+	cp      *classpath.Path
+	kotlin  map[string]*kotlinClass // by internal name
+	aliases map[string]*kotlinAlias // the top-level typealiases, by internal name
+}
+
+// kotlinAlias is a typealias of the program's Kotlin sources, which the
+// Java sources see expanded in the supertypes of its Kotlin classes.
+type kotlinAlias struct {
+	decl *syntax.TypeAliasDecl
+	file *syntax.File
 }
 
 // kotlinClass is a class of the program's Kotlin sources, as the Java
@@ -937,24 +949,29 @@ func (o *javaOutside) Has(name string) bool {
 
 func (o *javaOutside) Supers(name string) ([]string, bool) {
 	if k := o.kotlin[name]; k != nil {
-		// Its supertypes by the names written, which Java sources need
-		// for the member types it inherits: KotlinInner3 in a Java
-		// subclass of a Kotlin class whose superclass declares it. A
-		// supertype with type arguments only where SuperSigs gives its
-		// signature: the inner classes inherited through it, as
-		// SuperClass<String>'s NestedInSuperClass, take their outer
-		// class's type arguments from it; else they stay unresolved.
+		// Its supertypes by the names written, or the classes the
+		// typealiases written expand to, which Java sources need for the
+		// member types it inherits: KotlinInner3 in a Java subclass of a
+		// Kotlin class whose superclass declares it, whatever the
+		// supertype's type arguments. The inner classes inherited through
+		// a supertype with type arguments, as SuperClass<String>'s
+		// NestedInSuperClass, take their outer class's type arguments
+		// from its signature, where SuperSigs gives it.
 		var supers []string
 		for _, st := range k.decl.Supers {
 			if st.Type == nil || st.Type.Name == "" {
 				continue
 			}
-			if len(st.Type.Args) > 0 {
-				if _, ok := o.typeSig(k, st.Type); !ok {
-					continue
+			n := o.kotlinType(k, st.Type.Name)
+			if n == "" && o.alias(k, st.Type.Name) != nil {
+				if sig, ok := o.typeSig(k, st.Type); ok && strings.HasPrefix(sig, "L") {
+					n = strings.TrimSuffix(sig[1:], ";")
+					if i := strings.IndexByte(n, '<'); i >= 0 {
+						n = n[:i]
+					}
 				}
 			}
-			if n := o.kotlinType(k, st.Type.Name); n != "" {
+			if n != "" {
 				supers = append(supers, n)
 			}
 		}
@@ -1018,28 +1035,101 @@ var javaOfKotlin = map[string]string{
 	"Map": "java/util/Map", "MutableMap": "java/util/Map",
 }
 
+// kotlinMapped are the Java classes of the built-in Kotlin types that Java
+// sees by other names, by their Kotlin internal names: kotlin/Int is
+// java/lang/Integer, kotlin/collections/List java/util/List.
+var kotlinMapped = func() map[string]string {
+	m := map[string]string{"kotlin/Nothing": "java/lang/Void"}
+	for n, j := range javaOfKotlin {
+		m["kotlin/"+n] = j
+		m["kotlin/collections/"+n] = j
+	}
+	return m
+}()
+
+// primitiveArrays are the descriptors of Kotlin's primitive arrays.
+var primitiveArrays = map[string]string{
+	"IntArray": "[I", "LongArray": "[J", "ShortArray": "[S", "ByteArray": "[B",
+	"CharArray": "[C", "BooleanArray": "[Z", "FloatArray": "[F", "DoubleArray": "[D",
+}
+
+// defaultImported are the packages Kotlin imports by default on the JVM,
+// whose classes a supertype's type arguments name by their simple names.
+var defaultImported = []string{
+	"kotlin/", "kotlin/annotation/", "kotlin/collections/", "kotlin/comparisons/", "kotlin/io/",
+	"kotlin/ranges/", "kotlin/sequences/", "kotlin/text/", "kotlin/jvm/",
+}
+
 // typeSig returns the generic signature of a type written in Kotlin class
 // k's supertypes, with its type arguments, as Java sees it: a class of
 // the program or the class path, a built-in type named by its simple
-// name, or k's type parameter. Not a function type, a nested class's
-// type with its outer class's arguments, or a name it doesn't resolve.
+// name, k's type parameter, an array, a function type, suspend or with a
+// receiver too, or a typealias of the program, expanded. Not a nested
+// class's type with its outer class's arguments, a composable or context
+// function type, or a name it doesn't resolve.
 func (o *javaOutside) typeSig(k *kotlinClass, t *syntax.TypeRef) (string, bool) {
-	if t == nil || t.Name == "" {
+	return o.sig(k, t, nil, 0)
+}
+
+// sig is typeSig in the expansion of a typealias, whose type parameters
+// env gives the signatures of (nil outside one).
+func (o *javaOutside) sig(k *kotlinClass, t *syntax.TypeRef, env map[string]string, depth int) (string, bool) {
+	if t == nil || depth > 16 || t.Outer != nil {
 		return "", false
 	}
+	if t.Name == "" {
+		return o.funcSig(k, t, env, depth)
+	}
 	if len(t.Args) == 0 && !strings.Contains(t.Name, ".") {
-		for _, tp := range k.decl.TypeParams {
-			if tp.Name == t.Name {
-				return "T" + tp.Name + ";", true
+		if env != nil {
+			if s, ok := env[t.Name]; ok {
+				return s, true
+			}
+		} else {
+			for _, tp := range k.decl.TypeParams {
+				if tp.Name == t.Name {
+					return "T" + tp.Name + ";", true
+				}
 			}
 		}
 	}
 	n := o.kotlinType(k, t.Name)
 	if n == "" {
+		if a := o.alias(k, t.Name); a != nil {
+			return o.aliasSig(k, a, t, env, depth)
+		}
+		if d := primitiveArrays[t.Name]; d != "" && len(t.Args) == 0 {
+			return d, true
+		}
+		if t.Name == "Array" && len(t.Args) == 1 {
+			a := t.Args[0]
+			if a.Variance == types.Star {
+				return "[Ljava/lang/Object;", true
+			}
+			e, ok := o.sig(k, a.Type, env, depth+1)
+			if !ok {
+				return "", false
+			}
+			return "[" + e, true
+		}
 		n = javaOfKotlin[t.Name]
+		if n == "" && t.Name == "Nothing" {
+			n = "java/lang/Void"
+		}
 	}
-	if n == "" || strings.HasPrefix(n, "kotlin/") {
-		return "", false // a Kotlin type Java sees by another name
+	if n == "" && !strings.Contains(t.Name, ".") {
+		for _, p := range defaultImported {
+			if o.cp.Has(p + t.Name) {
+				n = p + t.Name
+				break
+			}
+		}
+	}
+	if j, ok := kotlinMapped[n]; ok {
+		n = j // a Kotlin type Java sees by another name
+	}
+	if n == "" {
+		return "", false
 	}
 	var b strings.Builder
 	b.WriteString("L" + n)
@@ -1056,7 +1146,7 @@ func (o *javaOutside) typeSig(k *kotlinClass, t *syntax.TypeRef) (string, bool) 
 			case types.In:
 				b.WriteByte('-')
 			}
-			s, ok := o.typeSig(k, a.Type)
+			s, ok := o.sig(k, a.Type, env, depth+1)
 			if !ok {
 				return "", false
 			}
@@ -1066,6 +1156,118 @@ func (o *javaOutside) typeSig(k *kotlinClass, t *syntax.TypeRef) (string, bool) 
 	}
 	b.WriteByte(';')
 	return b.String(), true
+}
+
+// funcSig is sig of a function type, as Java sees it: (A) -> R is
+// Function1<A, R>, R.(A) -> T Function2<R, A, T>, and suspend (A) -> R
+// Function2<A, Continuation<R>, Object>.
+func (o *javaOutside) funcSig(k *kotlinClass, t *syntax.TypeRef, env map[string]string, depth int) (string, bool) {
+	if t.Ret == nil || t.Composable || len(t.Contexts) > 0 {
+		return "", false
+	}
+	var params []*syntax.TypeRef
+	if t.Recv != nil {
+		params = append(params, t.Recv)
+	}
+	params = append(params, t.Params...)
+	ret, ok := o.sig(k, t.Ret, env, depth+1)
+	if !ok {
+		return "", false
+	}
+	var args []string
+	for _, p := range params {
+		s, ok := o.sig(k, p, env, depth+1)
+		if !ok {
+			return "", false
+		}
+		args = append(args, s)
+	}
+	if t.Suspend {
+		args = append(args, "Lkotlin/coroutines/Continuation<"+ret+">;")
+		ret = "Ljava/lang/Object;"
+	}
+	if len(args) > 22 {
+		return "", false
+	}
+	return fmt.Sprintf("Lkotlin/jvm/functions/Function%d<%s%s>;", len(args), strings.Join(args, ""), ret), true
+}
+
+// aliasSig is sig of t, a use of typealias a, expanded with t's type
+// arguments.
+func (o *javaOutside) aliasSig(k *kotlinClass, a *kotlinAlias, t *syntax.TypeRef, env map[string]string, depth int) (string, bool) {
+	if len(t.Args) != len(a.decl.TypeParams) {
+		return "", false
+	}
+	sub := map[string]string{}
+	for i, tp := range a.decl.TypeParams {
+		arg := t.Args[i]
+		if arg.Variance != types.Inv {
+			return "", false
+		}
+		s, ok := o.sig(k, arg.Type, env, depth+1)
+		if !ok {
+			return "", false
+		}
+		sub[tp.Name] = s
+	}
+	return o.sig(&kotlinClass{decl: &syntax.ClassDecl{}, file: a.file}, a.decl.Type, sub, depth+1)
+}
+
+// alias returns the program's typealias that a type written in Kotlin
+// class k's supertypes names, by its simple or qualified name, or nil.
+func (o *javaOutside) alias(k *kotlinClass, written string) *kotlinAlias {
+	if len(o.aliases) == 0 {
+		return nil
+	}
+	if strings.Contains(written, ".") {
+		return o.aliases[strings.ReplaceAll(written, ".", "/")]
+	}
+	f := k.file
+	for _, imp := range f.Imports {
+		if imp.Star {
+			continue
+		}
+		name := imp.Alias
+		if name == "" {
+			name = imp.Path[strings.LastIndex(imp.Path, ".")+1:]
+		}
+		if name == written {
+			return o.aliases[strings.ReplaceAll(imp.Path, ".", "/")]
+		}
+	}
+	pkg := ""
+	if f.Package != "" {
+		pkg = strings.ReplaceAll(f.Package, ".", "/") + "/"
+	}
+	if a := o.aliases[pkg+written]; a != nil {
+		return a
+	}
+	for _, imp := range f.Imports {
+		if imp.Star {
+			if a := o.aliases[strings.ReplaceAll(imp.Path, ".", "/")+"/"+written]; a != nil {
+				return a
+			}
+		}
+	}
+	return nil
+}
+
+// kotlinAliases returns the program's top-level typealiases by internal
+// name.
+func kotlinAliases(files []*syntax.File) map[string]*kotlinAlias {
+	m := map[string]*kotlinAlias{}
+	for _, f := range files {
+		prefix := ""
+		if f.Package != "" {
+			prefix = strings.ReplaceAll(f.Package, ".", "/") + "/"
+		}
+		for _, d := range f.Decls {
+			if d, ok := d.(*syntax.TypeAliasDecl); ok {
+				m[prefix+d.Name] = &kotlinAlias{decl: d, file: f}
+			}
+		}
+	}
+	return m
 }
 
 // exists reports whether a class of the program or the class path has an
@@ -1170,7 +1372,18 @@ func (o *javaOutside) Constant(class, field string) (any, string) {
 // annotation class of the class path, or "" if it has none of the name or
 // is one of the program's Kotlin classes.
 func (o *javaOutside) Element(class, name string) string {
-	if o.kotlin[class] != nil {
+	if k := o.kotlin[class]; k != nil {
+		// An annotation class of the program's Kotlin code: its primary
+		// constructor's parameter of the name, whose type is erased as
+		// its class file's method has it.
+		if !k.decl.Annotation {
+			return ""
+		}
+		for _, p := range k.decl.CtorParams {
+			if p.Name == name {
+				return o.elementDesc(k, p.Type)
+			}
+		}
 		return ""
 	}
 	info, err := o.cp.Load(class)
@@ -1183,6 +1396,47 @@ func (o *javaOutside) Element(class, name string) string {
 		}
 	}
 	return ""
+}
+
+// annotationPrimitives are the descriptors of the built-in types an
+// annotation's element has as Java primitives.
+var annotationPrimitives = map[string]string{
+	"Int": "I", "Long": "J", "Short": "S", "Byte": "B", "Char": "C", "Boolean": "Z", "Float": "F", "Double": "D",
+}
+
+// elementDesc returns the descriptor of the method of an annotation
+// class's element of type t, written in Kotlin class k: a primitive, a
+// String, a Class of a KClass, an enum, an annotation, or an array of
+// them; "" if it doesn't resolve t.
+func (o *javaOutside) elementDesc(k *kotlinClass, t *syntax.TypeRef) string {
+	if t == nil || t.Name == "" || t.Outer != nil {
+		return ""
+	}
+	if d := annotationPrimitives[t.Name]; d != "" && len(t.Args) == 0 {
+		return d
+	}
+	if d := primitiveArrays[t.Name]; d != "" && len(t.Args) == 0 {
+		return d
+	}
+	switch t.Name {
+	case "Array", "kotlin.Array":
+		if len(t.Args) == 1 && t.Args[0].Variance != types.Star {
+			if e := o.elementDesc(k, t.Args[0].Type); e != "" {
+				return "[" + e
+			}
+		}
+		return ""
+	case "KClass", "kotlin.reflect.KClass":
+		return "Ljava/lang/Class;"
+	}
+	sig, ok := o.typeSig(k, t)
+	if !ok {
+		return ""
+	}
+	if i := strings.IndexByte(sig, '<'); i >= 0 {
+		sig = sig[:i] + ";"
+	}
+	return sig
 }
 
 // kotlinClasses returns the program's classes by internal name, nested

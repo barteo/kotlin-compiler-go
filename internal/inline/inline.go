@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 )
@@ -39,6 +40,12 @@ type Body struct {
 	// Calls are the private methods of the same class that instructions
 	// call, by instruction index. They are inlined in place of the call.
 	Calls map[int]*Body
+	// Lambdas are the private static methods of the same class that
+	// lambdas' call sites, invokedynamic calls of LambdaMetafactory,
+	// implement their interface with, by instruction index. As the class
+	// that a copy is in can't call them, the copy makes a method of its
+	// own of each, of its body.
+	Lambdas map[int]*Body
 	// FrameParams gives, for each frame, the parameter that each value on
 	// its stack is (-1: none).
 	FrameParams map[int][]int
@@ -85,11 +92,21 @@ type Body struct {
 	anon map[int]string
 	// liveOut are the locals live after each instruction (see LiveAfter).
 	liveOut [][]uint64
-	// nullOut are the locals that hold null after each (see NullAfter).
-	nullOut [][]uint64
+	// nullOut are the locals that hold null after each (see NullAfter),
+	// and nullMasked those with the masks of omitted arguments, by the
+	// masks (see NullAfterMasked).
+	nullOut    [][]uint64
+	maskedMu   sync.Mutex
+	nullMasked map[string][][]uint64
+	// folds are the body folded under the masks of omitted arguments, by
+	// the masks (see Folded).
+	folds map[string]*Fold
 	// Webs are the values that only carry a boxed primitive, which a copy
 	// may keep as the primitive (see Web).
 	Webs []*Web
+	// refLocals are the webs of its reference locals (see RefLocals).
+	refOnce   sync.Once
+	refLocals *RefLocals
 }
 
 // FinallyMark is a marker of the start or the end of a copy of a finally
@@ -305,9 +322,17 @@ type intoUse struct {
 // locals there. Handlers are the body's exception handlers that lie
 // wholly in the block, ranges and targets, which its copy has too:
 // stdlib 2.0's use closes in a try of its own.
+//
+// A block that never completes normally, which throws, returns or jumps
+// out of a loop, has no finallyEnd: it is the copy that the try's range
+// ends at, as kotlinc's inliner finds it, up to where the next range of
+// the handler starts. Exits are the instructions of such a block that
+// leave it, a return or a branch to the body's code after the try, which
+// its copy takes too.
 type Finally struct {
 	Start, End, Frame int
 	Handlers          []cf.Handler
+	Exits             bool
 }
 
 // Finallies returns the finally blocks that a jump from the instruction
@@ -323,6 +348,9 @@ func (b *Body) Finallies(off int) ([]Finally, bool) {
 		}
 		seen[h.Handler] = true
 		f, ok := b.finallyAt(h.Handler)
+		if !ok {
+			f, ok = b.abruptFinally(h)
+		}
 		if !ok {
 			return nil, false
 		}
@@ -366,6 +394,83 @@ func (b *Body) finallyAt(off int) (Finally, bool) {
 		}
 	}
 	return Finally{}, false
+}
+
+// abruptFinally finds the finally block of handler h that may not
+// complete normally, as kotlinc's inliner does: the copy that starts where
+// h's range ends, after the InlineMarker.finallyStart call there, and ends
+// at its finallyEnd, or, if it never completes normally, at the start of
+// the handler's next range, which its last instruction, a throw, a return
+// or a goto, doesn't fall through to. Its branches out of it go to frames
+// whose stack is empty, as a loop's after the try.
+func (b *Body) abruptFinally(h cf.Handler) (Finally, bool) {
+	s, ok := b.Index[h.End]
+	if !ok || s+1 >= len(b.Insns) {
+		return Finally{}, false
+	}
+	m, ok := b.Finals[s+1]
+	if !ok || !m.Start || !b.Drop[s] {
+		return Finally{}, false
+	}
+	end := -1
+	for _, n := range b.Handlers {
+		if n.Handler == h.Handler && n.Start >= h.End {
+			if k, ok := b.Index[n.Start]; ok && (end < 0 || k < end) {
+				end = k
+			}
+		}
+	}
+	start, marked, next := s+2, false, end >= 0
+	if !next {
+		end = len(b.Insns)
+	}
+	for k := start; k < end; k++ {
+		if fm, ok := b.Finals[k]; ok && !fm.Start && fm.Depth == m.Depth {
+			end, marked = k, true
+			break
+		}
+	}
+	if !marked && !next || end <= start {
+		return Finally{}, false
+	}
+	switch last := b.Insns[end-1].Op; {
+	case marked, last == cf.ATHROW, last == cf.GOTO, last >= cf.IRETURN && last <= cf.RETURN:
+	default:
+		return Finally{}, false
+	}
+	f := Finally{Start: start, End: end, Frame: h.Handler}
+	inside := func(off int) bool {
+		k, ok := b.Index[off]
+		return ok && start <= k && k < end
+	}
+	for k := start; k < end; k++ {
+		in := &b.Insns[k]
+		switch {
+		case in.Op == cf.JSR, in.Op == cf.RET, in.Op == cf.GOTO_W, in.Op == cf.JSR_W:
+			return Finally{}, false
+		case in.Op >= cf.IRETURN && in.Op <= cf.RETURN:
+			f.Exits = true
+		}
+		for _, t := range targets(in) {
+			if inside(t) {
+				continue
+			}
+			if fr := b.Frames[t]; fr == nil || len(fr.Stack) > 0 {
+				return Finally{}, false
+			}
+			f.Exits = true
+		}
+	}
+	if !b.innerHandlers(&f) {
+		return Finally{}, false
+	}
+	// Nothing else jumps into the block.
+	for k := range b.Insns {
+		if in := &b.Insns[k]; (k < start || k >= end) && slices.ContainsFunc(targets(in), inside) {
+			return Finally{}, false
+		}
+	}
+	return f, true
 }
 
 // innerHandlers sets the handlers of finally block f, those whose
@@ -415,6 +520,9 @@ func (b *Body) closed(from int, f Finally) bool {
 	}
 	return true
 }
+
+// Targets returns the offsets that instruction in may jump to.
+func Targets(in *cf.Insn) []int { return targets(in) }
 
 // targets returns the offsets that instruction in may jump to.
 func targets(in *cf.Insn) []int {
@@ -478,6 +586,8 @@ func (b *Body) anonymousObjects() {
 	for i, in := range b.Insns {
 		name := ""
 		switch {
+		case b.Drop[i]:
+			continue
 		case in.Op == cf.NEW:
 			name = in.Class
 		case in.Op == cf.GETSTATIC && in.Name == "INSTANCE" && in.Desc == "L"+in.Owner+";":
@@ -677,10 +787,9 @@ func analyzeWith(m *cf.Method, read func(name, desc string) (*cf.Method, error),
 		b.Index[in.Off] = i
 		// The copy makes a call site of its own, with the bootstrap
 		// method's static arguments, which string concatenation's are:
-		// constants. A lambda's (LambdaMetafactory) refers to a private
-		// method of the body's class.
-		if in.Op == cf.INVOKEDYNAMIC && (in.Bootstrap.Owner != "java/lang/invoke/StringConcatFactory" ||
-			slices.ContainsFunc(in.Bootstrap.Args, func(c cf.Const) bool { return c.Kind == cf.ConstOther })) {
+		// constants, and a lambda's method types and the method handle
+		// of its method (see lambdas).
+		if in.Op == cf.INVOKEDYNAMIC && !concatSite(in.Bootstrap) && !LambdaSite(in.Bootstrap) {
 			return nil, fail("its body uses invokedynamic")
 		}
 	}
@@ -744,6 +853,9 @@ func analyzeWith(m *cf.Method, read func(name, desc string) (*cf.Method, error),
 		}
 	}
 	if err := b.calls(read, depth); err != nil {
+		return nil, err
+	}
+	if err := b.lambdas(read, depth); err != nil {
 		return nil, err
 	}
 	if err := b.markers(); err != nil {
@@ -939,6 +1051,72 @@ func (b *Body) calls(read func(name, desc string) (*cf.Method, error), depth int
 	return nil
 }
 
+// concatSite reports whether bsm is string concatenation's, with
+// constants for its static arguments.
+func concatSite(bsm *cf.Bootstrap) bool {
+	return bsm.Owner == "java/lang/invoke/StringConcatFactory" && !slices.ContainsFunc(bsm.Args, func(c cf.Const) bool {
+		return c.Kind == cf.ConstOther || c.Kind == cf.ConstMethodHandle || c.Kind == cf.ConstMethodType
+	})
+}
+
+// LambdaSite reports whether bsm makes a lambda: LambdaMetafactory's
+// metafactory, or its altMetafactory but for a serializable lambda, whose
+// class deserializes it, with the interface method's type, the method
+// handle of the lambda's method and the instantiated method type, and for
+// altMetafactory its flags, marker interfaces and bridges.
+func LambdaSite(bsm *cf.Bootstrap) bool {
+	a := bsm.Args
+	if bsm.Owner != "java/lang/invoke/LambdaMetafactory" || bsm.Kind != cf.RefInvokeStatic || len(a) < 3 ||
+		a[0].Kind != cf.ConstMethodType || a[1].Kind != cf.ConstMethodHandle || a[2].Kind != cf.ConstMethodType {
+		return false
+	}
+	switch bsm.Name {
+	case "metafactory":
+		return len(a) == 3
+	case "altMetafactory":
+		if len(a) < 4 || a[3].Kind != cf.ConstInt || a[3].Int&1 != 0 { // FLAG_SERIALIZABLE
+			return false
+		}
+		return !slices.ContainsFunc(a[4:], func(c cf.Const) bool {
+			return c.Kind != cf.ConstInt && c.Kind != cf.ConstClass && c.Kind != cf.ConstMethodType
+		})
+	}
+	return false
+}
+
+// lambdas finds the lambdas' call sites whose methods are private methods
+// of the same class (see Body.Lambdas).
+func (b *Body) lambdas(read func(name, desc string) (*cf.Method, error), depth int) error {
+	for i, in := range b.Insns {
+		if in.Op != cf.INVOKEDYNAMIC || !LambdaSite(in.Bootstrap) {
+			continue
+		}
+		h := in.Bootstrap.Args[1].Handle
+		if h.Owner != b.Class {
+			continue
+		}
+		m, err := read(h.Name, h.Desc)
+		if err != nil {
+			return fail("its lambda's method %s%s can't be read: %v", h.Name, h.Desc, err)
+		}
+		if m.Access&cf.AccPublic != 0 {
+			continue
+		}
+		if h.Kind != cf.RefInvokeStatic || m.Access&cf.AccStatic == 0 || depth >= maxDepth {
+			return fail("its lambda's method %s is a private instance method", h.Name)
+		}
+		c, err := analyze(m, read, depth+1)
+		if err != nil {
+			return err
+		}
+		if b.Lambdas == nil {
+			b.Lambdas = map[int]*Body{}
+		}
+		b.Lambdas[i] = c
+	}
+	return nil
+}
+
 // markers marks the calls of kotlin.jvm.internal.InlineMarker and the
 // reified operation markers of Intrinsics, which kotlinc's inliner reads
 // and removes, and the constants they take. A reified operation marker's
@@ -990,6 +1168,24 @@ func (b *Body) markers() error {
 				}
 				b.Suspends[i] = k
 			}
+			if k := constInt(&b.Insns[i-1]); in.Name == "mark" && in.Desc == "(I)V" && k == BeforeFakeContinuation {
+				// The creation of the continuation of a suspend member's
+				// twin, which tells kotlinc's inliner its class, and its
+				// pop: a copy is a state machine with one of its own.
+				j := i + 1
+				for j < len(b.Insns) && !(b.Insns[j].Op == cf.INVOKESTATIC && b.Insns[j].Owner == in.Owner && b.Insns[j].Name == "mark") {
+					j++
+				}
+				if j+1 >= len(b.Insns) || constInt(&b.Insns[j-1]) != AfterFakeContinuation || b.Insns[j+1].Op != cf.POP {
+					return fail("its continuation's creation isn't as kotlinc writes it")
+				}
+				for k := i + 1; k <= j+1; k++ {
+					if b.Frames[b.Insns[k].Off] != nil {
+						return fail("its continuation's creation isn't as kotlinc writes it")
+					}
+					b.Drop[k] = true
+				}
+			}
 			if k := constInt(&b.Insns[i-1]); in.Name == "mark" && in.Desc == "(I)V" && k == FakeContinuation &&
 				i+1 < len(b.Insns) && b.Insns[i+1].Op == cf.ACONST_NULL {
 				if b.Fakes == nil {
@@ -1034,16 +1230,24 @@ func (b *Body) markers() error {
 // A check is a load of the parameter, a string constant (its name) and a
 // call of Intrinsics.checkNotNullParameter.
 func (b *Body) nullChecks() {
-	params := map[int]bool{}
+	// A parameter qualifies if the body stores it only before its check:
+	// a name$default body's default value, which is Kotlin code's too.
+	lastStore := map[int]int{}
 	for _, p := range b.Params {
 		if p.Desc[0] == 'L' || p.Desc[0] == '[' {
-			params[p.Slot] = !b.stores(p.Slot)
+			lastStore[p.Slot] = -1
+		}
+	}
+	for i, in := range b.Insns {
+		if _, ok := lastStore[in.Local]; ok && (cf.ISTORE <= in.Op && in.Op <= cf.ASTORE || in.Op == cf.IINC) {
+			lastStore[in.Local] = i
 		}
 	}
 	for i := 2; i < len(b.Insns); i++ {
 		in, name, load := &b.Insns[i], &b.Insns[i-1], &b.Insns[i-2]
+		last, param := lastStore[load.Local]
 		if in.Op == cf.INVOKESTATIC && in.Owner == "kotlin/jvm/internal/Intrinsics" && in.Name == "checkNotNullParameter" &&
-			name.Op == cf.LDC && name.Const == cf.ConstString && load.Op == cf.ALOAD && params[load.Local] &&
+			name.Op == cf.LDC && name.Const == cf.ConstString && load.Op == cf.ALOAD && param && last < i-2 &&
 			b.Frames[name.Off] == nil && b.Frames[in.Off] == nil {
 			b.Drop[i], b.Drop[i-1], b.Drop[i-2] = true, true, true
 		}
@@ -1191,12 +1395,15 @@ func (b *Body) flow(escaped map[int]string) error {
 		switch op := in.Op; {
 		case b.Drop[i]:
 			// A marker's call or constant, or enumValues' placeholder
-			// anewarray, which takes the length and leaves the array.
+			// anewarray, which takes the length and leaves the array, or
+			// the creation of a twin's continuation, whose dup leaves two.
 			pops, pushes := in.Effect()
 			if err := pop(pops); err != nil {
 				return err
 			}
-			if pushes > 0 {
+			if op == cf.DUP {
+				st = append(st, val{size: 1, param: -1}, val{size: 1, param: -1})
+			} else if pushes > 0 {
 				st = append(st, val{size: int8(pushes), param: -1})
 			}
 		case op == cf.ALOAD:

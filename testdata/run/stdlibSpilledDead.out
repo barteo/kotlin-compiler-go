@@ -1,0 +1,39 @@
+straight 1: gone
+straight, after: gone
+straight, at the end: gone
+used: kept
+used, later: kept
+2
+used, at the end: gone
+branch: kept
+more: kept
+3
+branches, at the end: gone
+branch: kept
+no more: gone
+branches, at the end: gone
+caught: kept
+in try: kept
+failed 5
+in catch: gone
+caught, at the end: gone
+6
+loop 0: gone
+loop 1: gone
+used in loop 0: kept
+7
+used in loop 1: kept
+7
+loop, at the end: gone
+8
+assigned, before: kept
+assigned: kept
+16
+assigned, at the end: gone
+9
+scoped: gone
+scoped, at the end: gone
+10
+lambda: gone
+lambda, at the end: gone
+Success(kotlin.Unit)

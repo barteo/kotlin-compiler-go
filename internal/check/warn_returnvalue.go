@@ -629,8 +629,10 @@ func (c *Checker) rvRefTarget(l *syntax.Lambda) (cl rvCallee, ret types.Type, fo
 					ret = types.ClassType(call.Ctor)
 				}
 			}
-			if ret.K == types.Invalid {
-				ret = call.Type() // a built-in's
+			if ret.K == types.Invalid || ret.K == types.TypeParam {
+				// A built-in's, or a generic one's as the call has it:
+				// invoke of () -> Unit returns Unit, not R.
+				ret = call.Type()
 			}
 			return false
 		}

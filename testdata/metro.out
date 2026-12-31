@@ -66,5 +66,24 @@ fake
 fake
 fake x
 real
+fake held
+fake
+fake passed
+fake
+fake inferred
+fake result
+fake
+fake
+real
+fake
+boxed
+typed
+fake fixed
 [drill, hammer, handle]
 [drill]
+[true, true, true, true]
+[true, true, true, true]
+[false, false, false]
+[true, true, true]
+[false, true]
+[true, true, true]

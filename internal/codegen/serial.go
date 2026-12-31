@@ -165,7 +165,7 @@ func (g *gen) serialCtor(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 	set := func(decl any, p *types.VarSym, def syntax.Expr) {
 		// A Unit property's field holds the kotlin.Unit object.
 		ft := types.FieldType(p)
-		put := func() { g.code.FieldInsn(cf.PUTFIELD, cls.Name, p.Name, desc(ft)) }
+		put := func() { g.code.FieldInsn(cf.PUTFIELD, cls.Name, p.FieldName(), desc(ft)) }
 		i, ok := elems[decl]
 		if !ok {
 			g.code.Local(cf.ALOAD, 0)
@@ -233,8 +233,9 @@ func (g *gen) serialCtor(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 		if st.Delegate != nil && strings.HasPrefix(st.Field, "$$delegate_") {
 			g.prefix = "_init_$lambda"
 			g.code.Local(cf.ALOAD, 0)
-			g.exprAs(st.Delegate, st.T)
-			g.code.FieldInsn(cf.PUTFIELD, cls.Name, st.Field, desc(st.T))
+			t := delegateType(st)
+			g.exprAs(st.Delegate, t)
+			g.code.FieldInsn(cf.PUTFIELD, cls.Name, st.Field, desc(t))
 		}
 	}
 	g.line(cd.P)

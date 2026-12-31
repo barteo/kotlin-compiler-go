@@ -101,6 +101,10 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 // imports.
 func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, sink *system) types.Type {
 	name := fn.Name
+	if c.ownPropPastLocals(name, x) {
+		retarget(x, classThis(fn.P), name, fn.P)
+		return c.call(x, want, sink)
+	}
 	if show := c.hideUnfitLocals(name, x); show != nil {
 		defer show()
 	}
@@ -137,7 +141,7 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		// Or to a method of this class: a constructor parameter
 		// log, with an invoke operator, and fun log() in an init block.
 	}
-	if fs, depth := c.scope.findFunsFor(name, func(fs []*types.FunSym) bool { return c.anyMayTake(fs, x) }); len(fs) > 0 && (c.anyMayTake(fs, x) || !c.invokableProp(name) && !c.anyMayTake(c.topFuns(name), x)) && !c.localGivesWay(fs, name, x) && !(x.FromRef && c.refPastLocals(fs, name)) {
+	if fs, depth := c.scope.findFunsFor(name, func(fs []*types.FunSym) bool { return c.anyMayTake(fs, x) }); len(fs) > 0 && (c.anyMayTake(fs, x) || !c.invokableProp(name) && !c.anyMayTake(c.topFuns(name), x)) && !c.localGivesWay(fs, name, x) && !c.memberPastLocals(fs, name, x) && !(x.FromRef && c.refPastLocals(fs, name)) {
 		// Local functions that can't take the arguments give way to
 		// top-level ones that can, as each level in Kotlin.
 		plain := slices.DeleteFunc(slices.Clone(fs), func(f *types.FunSym) bool { return f.Ext })
@@ -407,6 +411,14 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 	return c.unresolvedCall(x, fn, name, isVar, want, sink)
 }
 
+// memberPastLocals reports whether none of local functions fs, called name,
+// can take call x, and a method of this class or of an object in scope can,
+// as each level of scope is tried in turn in Kotlin: fun off(a: A) = off(a,
+// 1) in a method of a class with a fun off(a: A, n: Int).
+func (c *Checker) memberPastLocals(fs []*types.FunSym, name string, x *syntax.Call) bool {
+	return !c.anyMayTake(fs, x) && (c.ownCls() != nil && c.anyMayTake(c.accessible(c.cls, c.javaMethods(c.cls, name)), x) || c.objectTaking(name, x) != nil)
+}
+
 // callInClass resolves f() in a class's code, if it can: to a method of
 // this class, also inherited, an extension of this, a static method of a
 // class the code is in, or a function of an object in scope.
@@ -522,9 +534,13 @@ func (c *Checker) callInClass(x *syntax.Call, fn *syntax.Ident, name string, wan
 	if obj := c.objectExtension(name, x); obj != nil {
 		// An extension of an object in scope, the companion of a
 		// superclass too: foo() is A.Companion.foo(), for a
-		// fun A.Companion.foo().
+		// fun A.Companion.foo(). One that the arguments don't fit gives
+		// way to a top-level function: runCatching(f) of an f: () -> T is
+		// not Companion.runCatching(f), whose f has a receiver.
 		retarget(x, implicitObject(obj, fn.P), name, fn.P)
-		return c.call(x, want, sink), true
+		if t, ok := c.onReceiver(x, fn, want, sink); ok {
+			return t, true
+		}
 	}
 	if obj := c.objectInner(name); obj != nil && !c.thisMethods(name) {
 		// An inner class's constructor of an object in scope:
@@ -700,7 +716,8 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		if fs := nonExt(pkg.Funs[fn.Name]); len(fs) > 0 && (c.hiddenQualifiedAlias(fn) || !c.ctorsTakeOnly(c.classRef(fn), fs, x)) {
 			return c.resolve(x, methodCallees(fs, nil), want, sink)
 		}
-	} else if fs := c.libraryPackageFuns(fn); len(fs) > 0 && !c.ctorsTakeOnly(c.classRef(fn), fs, x) {
+	}
+	if fs := c.libraryPackageFuns(fn); len(fs) > 0 && (pkg == nil || len(nonExt(pkg.Funs[fn.Name])) == 0) && !c.ctorsTakeOnly(c.classRef(fn), fs, x) {
 		t := c.resolve(x, methodCallees(fs, nil), want, sink) // kotlin.runCatching { }
 		if x.Sym != nil {
 			// kotlin.collections.mutableListOf(), a constructor, as
@@ -708,7 +725,7 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 			x.Builtin = x.Sym.Builtin
 		}
 		return t
-	} else if c.kotlinIntrinsic(fn) {
+	} else if pkg == nil && c.kotlinIntrinsic(fn) {
 		// kotlin.arrayOf(x), which arrayCall checks by its simple name.
 		id := &syntax.Ident{Name: fn.Name}
 		id.P = fn.P
@@ -790,7 +807,7 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		return c.call(x, want, sink)
 	}
 	ft, ok := c.extFuncVar(fn.Name, fn.X)
-	if p := c.orderDependent; p != nil && p.Owner != nil {
+	if p := c.orderDependent; p != nil && p.Owner != nil && !c.memberExtFor(p.Owner, fn) {
 		c.warnf(fn.P, "IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT",
 			"the resolution result depends on the declaration order. This can lead to false-positive errors in the IDE. Specify the type of '%s' defined in '%s' explicitly", p.Name, p.Owner.DisplayName())
 	}
@@ -854,6 +871,11 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 			}
 		}
 		unsafeOperatorName(x, fn.Name, c.errs[named:])
+		if isDynamic(rt) && !anyMember[fn.Name] {
+			// As K2's dynamic scope, which has a member of every name
+			// that takes any arguments: d.f(x) checks x alone.
+			return c.dynamicMemberCall(x, fn)
+		}
 		if rt.K == types.Invalid {
 			// Whatever the receiver's own errors, as an ambiguity's
 			// (callReceiver leaves the call to errorRecvExt).
@@ -1075,7 +1097,7 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 	switch {
 	case nullExts != nil:
 		t = c.resolve(x, nullExts, want, sink)
-	case cls != nil && !cls.External:
+	case cls != nil && (!cls.External || c.kotlinPropOfJava(cls, fn.Name)):
 		if x.Operator && c.objectOperator(fn.X, cls, fn.Name) {
 			c.errorf(x.P, "NOT_FUNCTION_AS_OPERATOR", "object '%s' cannot be used as operator", fn.Name)
 			c.args(x, nil)
@@ -1445,6 +1467,15 @@ func (c *Checker) importShadowed(name string, x *syntax.Call) []*types.FunSym {
 		}
 	}
 	return fs
+}
+
+// kotlinPropOfJava reports whether Java class cls inherits a property
+// named name from one of the program's Kotlin classes, J().f(x) of a Java
+// J extends K for a K with a val f: (Int) -> String, which a call invokes
+// as on K.
+func (c *Checker) kotlinPropOfJava(cls *types.ClassSym, name string) bool {
+	p := c.userProp(cls, name)
+	return p != nil && p.Owner != nil && !p.Owner.External
 }
 
 // invokeFits reports whether a property's value may be invoked with a

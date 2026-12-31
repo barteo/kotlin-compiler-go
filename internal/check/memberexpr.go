@@ -238,6 +238,9 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 		c.fixedRecvs[fn.X] = true
 	}
 	if t.K == types.Invalid {
+		if call != nil && isDynamic(t) && !anyMember[fn.Name] {
+			return t, nil, false // a dynamic call, see callMember
+		}
 		if (reportedError(t) || fn.Written && c.recursiveRecv(nerrs, fn.X)) && !anyMember[fn.Name] { // K2 finds Any's members
 			if call != nil && reportedError(t) && len(c.errorRecvExts(fn.Name, call, t)) > 0 {
 				return t, nil, false // see errorRecvExt
@@ -796,11 +799,18 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 		}
 		if t.K == types.Class && t.A != nil && len(t.A.List) == 1 {
 			// T of the extension property KClass<T>.java.
-			if a := t.A.List[0].T; a.K == types.Class && boxedPlatform[a.C.Name] {
+			a := t.A.List[0].T
+			k, ok := "", false
+			if a.K == types.Class && boxedPlatform[a.C.Name] {
+				k, ok = platformMapped[a.C.Name], true
+			} else if cls, lk, lok := c.platformLit(cl); lok && cls == c.platformClassOf(a) {
+				k, ok = lk, true // java.lang.String::class.java
+			}
+			if ok {
 				if c.platformArgs == nil {
 					c.platformArgs = map[any]string{}
 				}
-				c.platformArgs[x] = platformMapped[a.C.Name]
+				c.platformArgs[x] = k
 			}
 		}
 		return t
@@ -828,8 +838,9 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 			return objectValue(x, obj) // a.b.Obj, Outer.Companion, kotlin.random.Random
 		}
 	}
-	if pkg := c.packageRef(x.X); pkg != nil {
-		// A top-level property by its qualified name: a.b.x.
+	if pkg := c.packageRef(x.X); pkg != nil && (pkg.Vars[x.Name] != nil || c.libraryPackageVar(x) == nil) {
+		// A top-level property by its qualified name: a.b.x. One of a
+		// library's part of the package is below.
 		v, ok := pkg.Vars[x.Name]
 		if !ok {
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
@@ -909,6 +920,9 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 	xv := c.smartStub(x.X, c.value(c.standalone(x.X), noWant))
 	c.dotRecv = nil
 	xt := c.recvStub(x.X, c.declaredIfNull(x.X, xv))
+	if isDynamic(xt) {
+		return dynamicType // a member of the dynamic scope, as a call's
+	}
 	if xt.K == types.Invalid {
 		if reportedError(xt) || x.Written && c.recursiveRecv(nerrs, x.X) {
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
@@ -1247,6 +1261,14 @@ func (c *Checker) intersectionProp(xt, rt types.Type, p *types.VarSym, t types.T
 		}
 		ts = append(ts, u)
 	}
+	return c.intersectResults(ts)
+}
+
+// intersectResults returns the intersection of ts, the types a member has
+// through each instance of its class in an intersection, ts[0] the one it
+// was resolved through, or ts[0] if there is no other.
+func (c *Checker) intersectResults(ts []types.Type) types.Type {
+	t := ts[0]
 	if len(ts) == 1 || t.HasVars() {
 		return t
 	}

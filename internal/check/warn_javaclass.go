@@ -45,13 +45,26 @@ func (c *Checker) javaClassOnCompanion(x *syntax.Member) {
 				class = strings.TrimSuffix(strings.TrimPrefix(k, "kotlin/"), ".Companion")
 			}
 		}
-		if name != class {
+		if name != class && !c.aliasOfBuiltin(name, class) {
 			return
 		}
+		class = name
 	default:
 		return
 	}
 	c.warnf(x.P, "JAVA_CLASS_ON_COMPANION", "the resulting type of this 'javaClass' call is '%s' and not 'Class<%s>'; use '::class.java' to avoid confusion", x.Type(), class)
+}
+
+// aliasOfBuiltin reports whether name is a typealias of the built-in
+// class kotlin.<class>, MyInt of typealias MyInt = Int, whose companion
+// Int's is.
+func (c *Checker) aliasOfBuiltin(name, class string) bool {
+	a := c.lookupAlias(name)
+	if a == nil {
+		return false
+	}
+	c.resolveAlias(a)
+	return !a.Type.N && a.Type.String() == class
 }
 
 // javaClassRef reports kotlinc's JAVA_CLASS_PROPERTY_REFERENCE_WARNING

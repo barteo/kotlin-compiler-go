@@ -1,0 +1,40 @@
+giStr: synthetic=true super=Object ifs=[GI] [run(Object):Object] []
+giInt: synthetic=true super=Object ifs=[GI] [run(Object):Object] []
+giNull: synthetic=true super=Object ifs=[GI] [run(Object):Object] []
+giList: synthetic=true super=Object ifs=[GI] [run(Object):Object] []
+pStr: synthetic=true super=Object ifs=[P] [test(Object):boolean] []
+uStr: synthetic=true super=Object ifs=[U] [use(Object):void] []
+two: synthetic=true super=Object ifs=[Two] [go(Object, Object):Object] []
+supplier: synthetic=true super=Object ifs=[Supplier] [get():Object] []
+comparator: synthetic=true super=Object ifs=[Comparator] [compare(Object, Object):int] []
+predicate: synthetic=true super=Object ifs=[Predicate] [test(Object):boolean] []
+consumer: synthetic=true super=Object ifs=[Consumer] [accept(Object):void] []
+giRef: synthetic=true super=Object ifs=[GI, FunctionAdapter] [run(Object):Object bridge, run(String):String] [INSTANCE]
+giIntRef: synthetic=true super=Object ifs=[GI, FunctionAdapter] [run(Object):Object bridge, run(int):Integer] [INSTANCE]
+pRef: synthetic=true super=Object ifs=[P, FunctionAdapter] [test(Object):boolean bridge, test(String):boolean] [INSTANCE]
+uRef: synthetic=true super=Object ifs=[U, FunctionAdapter] [use(Object):void bridge, use(String):void] [INSTANCE]
+giBound: synthetic=true super=Object ifs=[GI, FunctionAdapter] [run(CharSequence):String, run(Object):Object bridge] [$tmp0]
+opRef: synthetic=true super=Object ifs=[IntUnaryOperator] [applyAsInt(int):int] []
+opBound: synthetic=true super=Object ifs=[IntUnaryOperator] [applyAsInt(int):int] [arg$1]
+fnCtor: synthetic=true super=Object ifs=[Function] [apply(Object):Object] []
+supBound: synthetic=true super=Object ifs=[Supplier] [get():Object] [arg$1]
+predRef: synthetic=true super=Object ifs=[Predicate] [test(Object):boolean] []
+consRef: synthetic=true super=Object ifs=[Consumer] [accept(Object):void] []
+ax
+8
+[k, l]
+true
+u v
+a1
+1
+1
+r!
+10
+pb
+psb
+2
+6
+box
+Q
+used w
+ClassCastException

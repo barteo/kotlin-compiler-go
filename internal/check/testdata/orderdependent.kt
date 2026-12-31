@@ -38,3 +38,42 @@ class Typed {
 }
 
 fun Int.g5(): String = ""
+
+// A delegated property is inferred through its delegate: not from it,
+// val q by lazy { "a".q() }, but from elsewhere.
+fun Int.dl(): String = ""
+fun String.dq(): Int = 1
+class Del<T>(val v: T) { operator fun getValue(t: Any?, p: kotlin.reflect.KProperty<*>): T = v }
+
+class Lazy1 {
+    val dl by lazy { dl() }
+    fun dl() = 42.dl() // IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT
+}
+
+class Lazy2 {
+    val dl by Del(dl())
+    fun dl() = 42.dl() // IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT
+}
+
+class Lazy3 {
+    val dl: String by lazy { dl() }
+    fun dl() = 42.dl()
+}
+
+class Lazy4 {
+    val dq by lazy { "a".dq() }
+}
+
+// A member extension of the class that x.f() may call is taken before
+// the property's invoke.
+class MemberExt {
+    val me = me()
+    fun me() = "z".me()
+    private fun String.me(): Int = 2
+}
+
+open class MemberExtBase { fun String.mu(): Int = 2 }
+class MemberExtSub : MemberExtBase() {
+    val mu = mu()
+    fun mu() = "z".mu()
+}

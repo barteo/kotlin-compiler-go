@@ -166,8 +166,15 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		}
 		if cls.Retention != types.NoRetention {
 			applied = append(applied, appliedAnnotation{a, cls})
+			n := len(c.errs)
 			c.annotationTarget(a, cls, site)
-			c.repeated(a, cls, site, seen)
+			// One that doesn't apply where it is written isn't checked
+			// for repeating, as kotlinc has it.
+			if !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+				return e.Name == "WRONG_ANNOTATION_TARGET" || e.Name == "WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET"
+			}) {
+				c.repeated(a, cls, site, seen)
+			}
 			c.jvmAnnotation(a, cls, site)
 			c.compilerRequiredLiteralArgs(a, cls)
 			c.javaPositionalArgs(a, cls, func() bool { return c.annotationAliased(a, cls, owner, site, local) })
@@ -290,9 +297,11 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			if vrec != nil {
 				vrec.AnnotationValues(c.file, a, values)
 			}
-			if ok && !source && (site == lambdaSite || site.kind == siteClass) {
+			if ok && !source && (site == lambdaSite || site.kind == siteClass || site.kind == siteTypeParam) {
 				// A @JvmSerializableLambda's class keeps it on invoke,
-				// and a local class's file those written before it.
+				// a local class's file those written before it, and a
+				// local function's method or local class those of its
+				// type parameters.
 				a.Class, a.Values = cls, values
 			}
 			if optIn && ok {
@@ -369,7 +378,7 @@ var javaCounterparts = []struct {
 // javaElementTypes are the other entries of ElementType, and the names an
 // entry is written with.
 var javaElementTypes = map[string]bool{"PACKAGE": true, "MODULE": true, "RECORD_COMPONENT": true,
-	"ElementType": true, "java": true, "lang": true, "annotation": true, "value": true}
+	"ElementType": true, "java": true, "lang": true, "annotation": true, "value": true, "arrayOf": true}
 
 // incompatibleTargets warns of annotation a, Java's @Target of an
 // annotation class with Kotlin's targets kotlin, that lacks the
@@ -377,21 +386,32 @@ var javaElementTypes = map[string]bool{"PACKAGE": true, "MODULE": true, "RECORD_
 // arguments are read as written: with a name that is no entry, nothing is
 // reported.
 func (c *Checker) incompatibleTargets(a *syntax.Annotation, kotlin types.Targets) {
+	// Names imported under another: import ...ElementType.METHOD as M.
+	aliases := map[string]string{}
+	for _, imp := range c.file.Imports {
+		if imp.Alias != "" && (imp.Path == "java.lang.annotation.ElementType" || strings.HasPrefix(imp.Path, "java.lang.annotation.ElementType.")) {
+			aliases[imp.Alias] = imp.Path[strings.LastIndexByte(imp.Path, '.')+1:]
+		}
+	}
 	java := map[string]bool{}
 	for _, arg := range a.Args {
 		for _, t := range arg.Toks {
 			if t.Kind != syntax.IDENT {
 				continue
 			}
-			if !javaElementTypes[t.Text] && !slices.ContainsFunc(javaCounterparts, func(p struct {
+			name := t.Text
+			if n, ok := aliases[name]; ok {
+				name = n
+			}
+			if !javaElementTypes[name] && !slices.ContainsFunc(javaCounterparts, func(p struct {
 				kotlin types.Targets
 				java   string
 			}) bool {
-				return p.java == t.Text
+				return p.java == name
 			}) {
 				return
 			}
-			java[t.Text] = true
+			java[name] = true
 		}
 	}
 	var missing []string
@@ -1486,8 +1506,8 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		c.typeParamAnnotations(d.TypeParams, owner)
 		c.signatureTypeAnnotations(owner, d.Recv, d.Type)
 		params(d.Contexts)
-		fun(d.Getter, annotSite{siteUnchecked, types.TargetGetter, "getter", false, false, false, false})
-		fun(d.Setter, annotSite{siteUnchecked, types.TargetSetter, "setter", false, false, false, false})
+		fun(d.Getter, annotSite{kind: siteUnchecked, targets: types.TargetGetter, name: "getter"})
+		fun(d.Setter, annotSite{kind: siteUnchecked, targets: types.TargetSetter, name: "setter"})
 		c.repeatedSetparam(d)
 	case *syntax.TypeAliasDecl:
 		c.noAllTarget(d.Annotations, "elements other than properties")
@@ -1542,7 +1562,7 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		if !c.done[localHeader{d}] {
 			c.annotTParams = nil // as before: the header's
 			c.typeParamAnnotations(d.TypeParams, cls)
-			superSite := typeSite
+			superSite := typeBoundSite // not checked for repeats, as by kotlinc
 			superSite.outerThis = cls.Inner
 			c.annotNested = cls
 			for _, s := range d.Supers {
@@ -1893,19 +1913,25 @@ func (c *Checker) repeatedSetparam(d *syntax.PropDecl) {
 
 // dslMarkerTarget warns, as kotlinc does, of annotation a of class cls on
 // site if cls is a DSL marker and site isn't a class, a typealias or a
-// type, where the marker has no effect (DSL_MARKER_APPLIED_TO_WRONG_TARGET).
-// kc leaves alone the annotations of expressions, among which kotlinc
-// warns of a lambda's.
+// type, where the marker has no effect (DSL_MARKER_APPLIED_TO_WRONG_TARGET):
+// of the expressions, only on a lambda, an anonymous function to kotlinc.
 func (c *Checker) dslMarkerTarget(a *syntax.Annotation, cls *types.ClassSym, site annotSite) {
+	lambda := site == lambdaSite
 	switch site.kind {
-	case siteUnchecked, siteClass, siteTypealias, siteType, siteExpr, siteInit:
+	case siteUnchecked, siteClass, siteTypealias, siteType, siteInit:
 		return
+	case siteExpr:
+		if !lambda {
+			return
+		}
 	}
 	if !isDslMarker(cls) && !declaredDslMarker(cls) {
 		return
 	}
 	target := site.name
 	switch {
+	case lambda:
+		target = "anonymous function"
 	case a.Accessor && a.Target == "set", a.Target == "set":
 		target = "setter"
 	case a.Accessor, a.Target == "get":

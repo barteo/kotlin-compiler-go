@@ -114,6 +114,9 @@ func (c *Checker) ownProp(x *syntax.Ident) bool {
 // objectExpr checks an object expression. Its type is its class's.
 func (c *Checker) objectExpr(x *syntax.ObjectExpr) types.Type {
 	d := x.Decl
+	if c.u.parcelize && c.parcelizeIn(c.file.Annotated[x]) {
+		c.markParcelLocal(d)
+	}
 	for _, m := range d.Members {
 		if sc, ok := m.(*syntax.SecondaryCtor); ok {
 			c.errorf(sc.P, "CONSTRUCTOR_IN_OBJECT", "constructors are not allowed for objects")
@@ -128,7 +131,7 @@ func (c *Checker) objectExpr(x *syntax.ObjectExpr) types.Type {
 		c.resolveBounds(x.TypeParams)
 		c.tparams = saved
 	}
-	sym := c.anonClass(d, "object expression", func() string { return c.anonName() }, func(sym *types.ClassSym, _ *syntax.Lambda) {
+	sym := c.anonClass(d, "object expression", func() string { return c.anonName(d) }, func(sym *types.ClassSym, _ *syntax.Lambda) {
 		sym.Anonymous, sym.Final = true, true
 		// It sees the type parameters around it, as an inner class sees
 		// its outer class's: 1.self().calc() is an Int for a
@@ -151,10 +154,16 @@ func (c *Checker) localClass(s *syntax.LocalClass) {
 	c.localAnnotationClass(d)
 	c.localAnnotations(s.Annotations, classSite(d))
 	d.StmtAnnotations = s.Annotations
+	if c.u.parcelize && c.parcelizeIn(s.Annotations) {
+		// The plugin declares its members, which its checks report it
+		// can't write.
+		c.markParcelLocal(d)
+		c.addParcelMembers(d, d.Name, false)
+	}
 	c.localHeaderAnnotations(d)
 	depth := len(c.lambdas)
 	scope := c.scope
-	c.anonClass(d, "local class", func() string { return c.localName(d.Name) }, func(sym *types.ClassSym, frame *syntax.Lambda) {
+	c.anonClass(d, "local class", func() string { return c.localName(d) }, func(sym *types.ClassSym, frame *syntax.Lambda) {
 		sym.Local = true
 		c.localClassParams(sym)
 		scope.classes = append(scope.classes, sym)
@@ -491,9 +500,12 @@ func (c *Checker) leaveHeader() func() {
 	return func() { c.state = saved }
 }
 
-// localName names a local class as kotlinc does: after the class or the
-// facade, and the function, it is in.
-func (c *Checker) localName(simple string) string {
+// localName names local class d as kotlinc does: after the class or the
+// facade, and the function or lambda, it is in (see syntax.LocalNames).
+func (c *Checker) localName(d *syntax.ClassDecl) string {
+	if name, ok := c.kotlincName(d); ok {
+		return name
+	}
 	defer c.leaveHeader()()
 	name := c.outerName()
 	if c.lambdaClass != "" {
@@ -501,7 +513,30 @@ func (c *Checker) localName(simple string) string {
 	} else if fn := c.fnPart(); fn != "" {
 		name += "$" + fn
 	}
-	return name + "$" + simple
+	return name + "$" + d.Name
+}
+
+// kotlincName returns the name kotlinc gives the class of node, a
+// lambda, an object expression's or local class's declaration, or a
+// suspend function, for its continuation, if the file declares it, or a
+// lambda that kotlinc makes too, as a suspend conversion's (see
+// syntax.LocalNamer), and records it among the file's names.
+func (c *Checker) kotlincName(node any) (string, bool) {
+	if c.file.LocalNames == nil {
+		c.file.LocalNames = syntax.NewLocalNamer(c.file)
+	}
+	name, ok := c.file.LocalNames.Name(node)
+	if l, isLambda := node.(*syntax.Lambda); !ok && isLambda && c.adapters[l] {
+		name, ok = c.file.LocalNames.Insert(l, l.P)
+	}
+	if !ok {
+		return "", false
+	}
+	if c.file.Named == nil {
+		c.file.Named = map[string]bool{}
+	}
+	c.file.Named[name] = true
+	return name, true
 }
 
 // outerName returns the class that local and anonymous classes are named
@@ -536,10 +571,15 @@ func (c *Checker) fnPart() string {
 	return ""
 }
 
-// anonName names an object expression's class as kotlinc does: after the
-// class or the facade, the function, and the variable or property, it is
-// in, and numbered from 1.
-func (c *Checker) anonName() string {
+// anonName names the class of node, as kotlinc does (see kotlincName):
+// an object expression's, a lambda's or a continuation's. One the file
+// doesn't declare, as a suspend main's entry, is named after the class or
+// the facade, the function, and the variable or property, it is in, and
+// numbered from 1 after the names kotlinc gives the file's others.
+func (c *Checker) anonName(node any) string {
+	if name, ok := c.kotlincName(node); ok {
+		return name
+	}
 	defer c.leaveHeader()()
 	name := c.outerName()
 	if c.lambdaClass != "" {
@@ -555,13 +595,35 @@ func (c *Checker) anonName() string {
 		c.anonCount = map[string]int{}
 	}
 	base := name
-	c.anonCount[base]++
-	name += "$" + strconv.Itoa(c.anonCount[base])
+	for {
+		c.anonCount[base]++
+		name = base + "$" + strconv.Itoa(c.anonCount[base])
+		if !c.file.Named[name] && !c.kotlincNamed(name) {
+			break
+		}
+	}
 	if c.file.Named == nil {
 		c.file.Named = map[string]bool{}
 	}
 	c.file.Named[name] = true
 	return name
+}
+
+// kotlincNamed reports whether kotlinc gives one of the file's classes
+// name (see kotlincName).
+func (c *Checker) kotlincNamed(name string) bool {
+	set, ok := c.kotlincNames[c.file]
+	if !ok {
+		set = map[string]bool{}
+		for _, n := range c.file.LocalNames.Names() {
+			set[n] = true
+		}
+		if c.kotlincNames == nil {
+			c.kotlincNames = map[*syntax.File]map[string]bool{}
+		}
+		c.kotlincNames[c.file] = set
+	}
+	return set[name]
 }
 
 // approx returns the type that a declaration whose value is an object

@@ -2807,9 +2807,18 @@ func (c *Checker) serialSerializerOf(t types.Type, scope serialScope, ctx *seria
 	// The plugin's standard serializers, of the classes it names: others,
 	// such as MutableCollection and MutableMap.MutableEntry, are
 	// interfaces, written polymorphically (below).
-	case "kotlin/collections/List", "kotlin/collections/MutableList", "kotlin/collections/Collection",
-		"java/util/List", "java/util/ArrayList", "java/util/Collection":
+	case "kotlin/collections/List", "kotlin/collections/MutableList", "java/util/List", "java/util/ArrayList":
 		return of("ArrayListSerializer", 1)
+	case "kotlin/collections/Collection", "java/util/Collection":
+		// The plugin's ArrayListSerializer writes any collection, which
+		// its code passes as the List it serializes: a serializer of
+		// the property's type, Collection<E>, as kc's code is checked.
+		s := of("ArrayListSerializer", 1)
+		typ, ok := kotlinTypeOf(t.NonNull(), true)
+		if s == "" || !ok {
+			return ""
+		}
+		return "(" + s + " as kotlinx.serialization.KSerializer<" + typ + ">)"
 	case "kotlin/collections/Set", "kotlin/collections/MutableSet", "java/util/Set", "java/util/LinkedHashSet":
 		return of("LinkedHashSetSerializer", 1)
 	case "java/util/HashSet":
@@ -2983,12 +2992,10 @@ func serialClassLiteral(t types.Type, boxed bool) string {
 // types.MaxArity. It is cast to a KClass of t, which the serializers made
 // of it then serialize: to the checker, a suspend function isn't the
 // FunctionN+1 it is on the JVM, nor an Array<() -> Unit> an
-// Array<Function0<*>>. It returns "" for a composable function type,
-// whose interface the Compose plugin gives more parameters.
+// Array<Function0<*>>. A composable function type's is the interface
+// the Compose plugin gives it, which takes the Composer and the change
+// flags too, as kotlinc's: Function2 of a @Composable () -> Unit.
 func serialFuncClassLiteral(t types.Type) string {
-	if t.IsComposableFunc() {
-		return ""
-	}
 	typ, ok := kotlinTypeOf(t.NonNull(), true)
 	if !ok {
 		return ""
@@ -2996,6 +3003,9 @@ func serialFuncClassLiteral(t types.Type) string {
 	n := t.A.Len() - 1
 	if t.IsSuspendFunc() {
 		n++
+	}
+	if t.IsComposableFunc() {
+		n += 1 + types.ChangedInts(n+1)
 	}
 	cls := "FunctionN"
 	if n <= types.MaxArity {

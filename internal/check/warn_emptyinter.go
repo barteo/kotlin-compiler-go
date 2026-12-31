@@ -54,7 +54,8 @@ func (c *Checker) noteEmptyIntersection(x *syntax.Call, tps []*types.TypeParamSy
 		if s.onlyUpper(tv) {
 			// Fixed from its upper constraints alone, a variable is the
 			// intersection of them with its declared bounds, as in K2:
-			// kc's fixing leaves out the bounds its value isn't below.
+			// those kc's fixing couldn't intersect its value with, which
+			// it isn't below, are listed too.
 			var bounds []types.Type
 			for _, b := range tp.Bounds {
 				if b = s.final(sub.Apply(b)); b.K != types.Invalid && !b.HasVars() && !c.subtype(t, b) && !slices.Contains(comps, b) {

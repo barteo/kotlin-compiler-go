@@ -651,10 +651,11 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 			}
 			return l.callOn(member(callee), l.typeArgsOf(sel), sel)
 		default:
-			if errorSafe || callee.NumericKind() != psi.KindPARENTHESIZED && (safe || !l.recovering) {
+			if k := callee.NumericKind(); errorSafe || k != psi.KindPARENTHESIZED && k != psi.KindTHIS_EXPRESSION && (safe || !l.recovering) {
 				break
 			}
-			// r.(f)(args) is (f)(r, args), as are r.if (c) f else g() and
+			// r.(f)(args) is (f)(r, args), as are r.this(args), of a
+			// function type with a receiver, r.if (c) f else g() and
 			// r.{ }(), whose lambda takes no receiver. r?.(f)(args) is
 			// one only if r isn't null (see syntax.Call.Safe).
 			c := l.callOn(l.expr(callee), nil, sel)

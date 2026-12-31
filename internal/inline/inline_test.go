@@ -98,6 +98,8 @@ func TestStdlibBodies(t *testing.T) {
 	funcs := inlineFunctions(t, cp)
 	classes := map[string][]byte{}
 	var total, private, reified, ok, okPrivate, okReified, lambdas, inlinable, regen int
+	var webs, typedWebs int
+	var noWebs []string
 	why := map[string][]string{}
 	var regenNames, notRegen []string
 	for _, f := range funcs {
@@ -138,6 +140,16 @@ func TestStdlibBodies(t *testing.T) {
 		if err := b.LoadTemplates(cp.Bytes); err != nil {
 			t.Fatalf("%s.%s%s: %v", f.class, f.sig.Name, f.sig.Desc, err)
 		}
+		if r := b.RefLocals(); r == nil {
+			noWebs = append(noWebs, f.name)
+		} else {
+			webs += len(r.Types)
+			for _, ty := range r.Types {
+				if ty.Tag() != cf.VTop {
+					typedWebs++
+				}
+			}
+		}
 		for _, p := range b.Params {
 			if p.Arity >= 0 {
 				lambdas++
@@ -156,6 +168,10 @@ func TestStdlibBodies(t *testing.T) {
 	t.Logf("%d function-typed parameters go into classes that copies regenerate (%v); %d into ones they don't (%v)",
 		regen, first(slices.Compact(slices.Sorted(slices.Values(regenNames))), 40), len(notRegen), first(slices.Compact(slices.Sorted(slices.Values(notRegen))), 40))
 	t.Logf("%d inline functions in the default imports, %d of them inline-only, %d reified", total, private, reified)
+	t.Logf("%d webs of reference locals, %d of one type", webs, typedWebs)
+	if len(noWebs) > 0 {
+		t.Errorf("no webs of reference locals in %d bodies: %v", len(noWebs), first(noWebs, 20))
+	}
 	t.Logf("%d bodies can be inlined (%d inline-only, %d reified); %d of their %d function-typed parameters are inlinable",
 		ok, okPrivate, okReified, inlinable, lambdas)
 	var reasons []string

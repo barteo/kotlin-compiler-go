@@ -540,6 +540,7 @@ func (g *gen) continuationClass(sm *stateMachine) {
 		access = cf.AccPublic
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper, sm.cls, continuationImpl)
+	c.SourceFile = filepath.Base(g.file.Path) // for the methods' lines: see mapLine
 	for _, f := range sm.fields {
 		c.AddField(0, f, fieldDesc(f))
 	}
@@ -630,6 +631,11 @@ func (g *gen) localClass(c *cf.Class, owner *cf.Class, method, desc string, line
 	owner.InnerClasses = append(owner.InnerClasses, e)
 	c.Enclosing = &cf.EnclosingMethod{Class: owner.Name, Name: method, Desc: desc}
 	c.SourceFile = filepath.Base(g.file.Path)
+	if l := g.lines; l != nil {
+		// A class of a copy's code: the line is the copy's, which the
+		// class's SMAP maps.
+		line = (&gen{file: g.file, cls: c}).mapLine(l.file, line, l.call)
+	}
 	c.Line = line
 	g.annotateMeta(c, meta)
 	g.shared.classes[c.Name] = c
@@ -1052,7 +1058,7 @@ func (g *gen) saveLocals(p *suspendPoint) {
 		}
 		d := c.LocalDesc(slot)
 		name, inScope := c.Named(slot)
-		if name != "" && !inScope || name == "" && (c.Retired(slot) || g.deadInCopy(slot)) || strings.HasPrefix(name, "$i$") {
+		if name != "" && !inScope || name == "" && (c.Retired(slot) || g.deadInCopy(slot)) || g.nullInCopy(slot) || strings.HasPrefix(name, "$i$") {
 			// Its value isn't used again: it is zero when the code
 			// resumes. So are the markers of inlined code, which
 			// kotlinc doesn't save.
@@ -1077,8 +1083,10 @@ func (g *gen) saveLocals(p *suspendPoint) {
 		counts[k]++
 		sm.useField(s.field)
 		c.Local(cf.ALOAD, sm.cont)
-		c.Local(loadOpOf(s.desc), s.slot)
-		if k == 'L' && s.name != "" && g.shared.opts.Spilling {
+		if k != 'L' || s.name == "" || !g.shared.opts.Spilling {
+			c.Local(loadOpOf(s.desc), s.slot)
+		} else {
+			c.LocalToSave(s.slot)
 			p.nullOuts = append(p.nullOuts, savedLocal{slot: s.slot, pos: c.Pos()})
 			c.Invoke(cf.INVOKESTATIC, "kotlin/coroutines/jvm/internal/SpillingKt", "nullOutSpilledVariable", "(Ljava/lang/Object;)Ljava/lang/Object;")
 		}
@@ -1183,7 +1191,18 @@ func (g *gen) resolveClears(sm *stateMachine) {
 // function's copy that is dead where the code being generated is.
 func (g *gen) deadInCopy(slot int) bool {
 	for _, d := range g.copyDead {
-		if d[slot] {
+		if d[slot] != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// nullInCopy reports whether a local of a library inline function's copy
+// holds null where the code being generated is (see deadAfter).
+func (g *gen) nullInCopy(slot int) bool {
+	for _, d := range g.copyDead {
+		if d[slot] == copyNullLocal {
 			return true
 		}
 	}

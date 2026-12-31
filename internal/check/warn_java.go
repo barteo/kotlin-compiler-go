@@ -44,10 +44,13 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 	switch e := e.(type) {
 	case *syntax.Call:
 		if e.Sym != nil && !e.Invoke && e.Value == nil {
-			if w := warnOfRet(e.Sym); w != types.WarnNone || e.Sym.Ret.K != types.TypeParam {
+			if w := e.Sym.WarnRet; w != types.WarnNone || e.Sym.Ret.K != types.TypeParam {
 				return w
 			}
-			return c.warnOfArgRet(e)
+			if w := c.warnOfArgRet(e); w != types.WarnNone {
+				return w
+			}
+			return c.warnOfGenericRet(e)
 		}
 	case *syntax.Member:
 		switch {
@@ -55,16 +58,22 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 		case e.Field != nil:
 			return c.warnOfVar(e.Field)
 		case e.Getter != nil:
-			return warnOfRet(e.Getter)
+			if w := e.Getter.WarnRet; w != types.WarnNone {
+				return w
+			}
+			return c.warnOfMemberType(e)
 		case e.Prop != nil:
-			return c.warnOfVar(e.Prop)
+			if w := c.warnOfVar(e.Prop); w != types.WarnNone {
+				return w
+			}
+			return c.warnOfMemberType(e)
 		}
 	case *syntax.Ident:
 		switch {
 		case e.Member != nil:
 			return c.warnOfExpr(e.Member)
 		case e.Getter != nil:
-			return warnOfRet(e.Getter)
+			return e.Getter.WarnRet
 		case e.Sym != nil:
 			return c.warnOfVar(e.Sym)
 		}
@@ -77,6 +86,20 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 		if e.Call != nil {
 			return c.warnOfExpr(e.Call)
 		}
+	}
+	return types.WarnNone
+}
+
+// warnOfMemberType returns the nullability, for warnings, of read m of a
+// generic class's property of its type parameter's type, by the type for
+// warnings of its receiver (warnTypeOfMember): nullable for the value of
+// a Map.Entry<String, String?>.
+func (c *Checker) warnOfMemberType(m *syntax.Member) types.WarnNull {
+	if !m.T.P {
+		return types.WarnNone
+	}
+	if t := c.warnTypeOfMember(m); t != nil && t.N && !t.P {
+		return types.WarnNullable
 	}
 	return types.WarnNone
 }
@@ -332,24 +355,10 @@ func rawReceiver(t types.Type) bool {
 // field's, or that of the initializer of a val or a property of the
 // file without a declared type (noteWarnVar).
 func (c *Checker) warnOfVar(v *types.VarSym) types.WarnNull {
-	switch {
-	case v.WarnNull != types.WarnNone:
+	if v.WarnNull != types.WarnNone {
 		return v.WarnNull
-	case v.NotNullColl:
-		return types.WarnNotNull
 	}
 	return c.warnVars[v]
-}
-
-// warnOfRet returns the nullability, for warnings, of the result of Java
-// method f: that annotations kotlinc only warns by give it, or not null
-// for a Java collection that an annotation makes not null, which stays
-// a platform type (see types.FunSym.NotNullRet).
-func warnOfRet(f *types.FunSym) types.WarnNull {
-	if f.WarnRet == types.WarnNone && f.NotNullRet {
-		return types.WarnNotNull
-	}
-	return f.WarnRet
 }
 
 // noteWarnVar records the nullability, for warnings, of the value of
@@ -500,7 +509,7 @@ var nonNullBuiltins = map[types.Builtin]bool{
 	types.StrSubstring: true, types.ToInt: true, types.ToLong: true, types.ToDouble: true, types.ToChar: true,
 	types.ToFloat: true, types.ToByte: true, types.ToShort: true, types.StrGet: true, types.StrToCharArray: true,
 	types.CharCode: true, types.CharMethod: true, types.EntryKey: true, types.EntryValue: true, types.Bitwise: true,
-	types.OperatorFun: true, types.ArrayGet: true, types.ArraySet: true, types.ArraySize: true, types.ArrayClone: true,
+	types.OperatorFun: true, types.StrPlus: true, types.ArrayGet: true, types.ArraySet: true, types.ArraySize: true, types.ArrayClone: true,
 	types.MapSet: true,
 }
 
@@ -539,6 +548,9 @@ func (c *Checker) javaNullWarnings(n any, callees map[*syntax.Member]bool) {
 		c.javaNullFunWarnings(n.Decl)
 	case *syntax.VarStmt:
 		c.noteWarnVar(n.Sym, n.Type, n.Init)
+		if n.Delegate != nil {
+			c.delegateWarnType(n)
+		}
 		if n.Type != nil && n.Sym != nil && n.Delegate == nil {
 			c.declMismatchWarning(n.Init, types.WarnNone, n.Sym.Type)
 		}
@@ -551,23 +563,21 @@ func (c *Checker) javaNullWarnings(n any, callees map[*syntax.Member]bool) {
 	case *syntax.Call:
 		c.callNullWarnings(n)
 	case *syntax.Member:
-		if !callees[n] && !n.Safe && n.X != nil && n.Static == nil {
-			switch {
-			case n.Builtin != types.NotBuiltin:
-				// A builtin property of a String, a Char or an array.
-				if nonNullBuiltins[n.Builtin] {
-					c.receiverWarning(n.X)
-				}
-			case n.Getter != nil:
-				if takesNonNullReceiver(n.Getter) {
-					c.receiverWarning(n.X)
-				}
-			case n.Prop != nil && n.Prop.Kind == types.Prop && n.Prop.Owner != nil:
-				if d, ok := n.Prop.Decl.(*syntax.PropDecl); !ok || d.Recv == nil {
-					c.receiverWarning(n.X)
-				}
+		if !callees[n] && n.X != nil {
+			c.memberNullWarning(n, syntax.StartPos(n.X))
+		}
+	case *syntax.Ident:
+		// A property read through an implicit receiver, length in
+		// with(j) { length }, which kotlinc reports at the name.
+		if m := n.Member; m != nil && n.Call == nil {
+			if this, ok := m.X.(*syntax.This); ok && this.Implicit {
+				c.memberNullWarning(m, syntax.StartPos(n))
 			}
 		}
+	case *syntax.Destructure:
+		c.destructureNullWarnings(n)
+	case *syntax.Lambda:
+		c.lambdaResultWarning(n)
 	case *syntax.Index:
 		if n.Call == nil || callTakesNonNull(n.Call) {
 			c.receiverWarning(n.X)
@@ -588,12 +598,110 @@ func (c *Checker) javaNullWarnings(n any, callees map[*syntax.Member]bool) {
 	case *syntax.While:
 		c.typeMismatchWarning(n.Cond, types.WarnNone, types.BoolType)
 	case *syntax.Jump:
-		if n.Kind == syntax.THROW {
+		switch {
+		case n.Kind == syntax.THROW:
 			c.typeMismatchWarning(n.X, types.WarnNone, n.X.Type().NonNull())
+		case n.Kind == syntax.RETURN && n.X != nil:
+			c.returnNullWarning(n)
 		}
 	case *syntax.For:
 		if n.Iter == nil || takesNonNullReceiver(n.Iter) {
 			c.receiverWarning(n.Range)
+		}
+		c.noteLoopWarnType(n)
+	}
+}
+
+// memberNullWarning warns of the receiver of m, a read of a property
+// that can't take null, if it is nullable by Java annotations, at p.
+func (c *Checker) memberNullWarning(m *syntax.Member, p syntax.Pos) {
+	if m.Safe || m.X == nil || m.Static != nil {
+		return
+	}
+	switch {
+	case m.Builtin != types.NotBuiltin:
+		// A builtin property of a String, a Char or an array.
+		if !nonNullBuiltins[m.Builtin] {
+			return
+		}
+	case m.Getter != nil:
+		if !takesNonNullReceiver(m.Getter) {
+			return
+		}
+	case m.Prop != nil && m.Prop.Kind == types.Prop && m.Prop.Owner != nil:
+		if d, ok := m.Prop.Decl.(*syntax.PropDecl); ok && d.Recv != nil {
+			return
+		}
+	default:
+		return
+	}
+	if c.nullableForWarning(m.X) {
+		c.receiverWarningAt(m.X, p)
+	}
+}
+
+// returnNullWarning warns of the value of return x, if it may be null by
+// Java annotations where the function or the lambda it leaves returns a
+// type null isn't of. Only the value itself is judged, as kotlinc's
+// enhanced type for warnings doesn't reach past an if or a when.
+func (c *Checker) returnNullWarning(x *syntax.Jump) {
+	switch {
+	case x.Lambda != nil:
+		c.lambdaValueWarning(x.Lambda, x.X)
+	case x.Target != nil && x.Target.Sym != nil:
+		c.declMismatchWarning(x.X, types.WarnNone, x.Target.Sym.Ret)
+	}
+}
+
+// lambdaResultWarning warns of the value lambda l ends with, as of a
+// return from it: that of an anonymous function with an expression body,
+// or a lambda's last expression.
+func (c *Checker) lambdaResultWarning(l *syntax.Lambda) {
+	if l.Ref != nil || l.Anon && !l.AnonExpr {
+		return
+	}
+	if x := lastExpr(l.Body); x != nil {
+		if j, ok := unchecked(x).(*syntax.Jump); !ok || j.Kind != syntax.RETURN {
+			c.lambdaValueWarning(l, x)
+		}
+	}
+}
+
+// lambdaValueWarning warns of x, a value lambda l returns, if it may be
+// null by Java annotations where l's function type returns a type null
+// isn't of: not Unit, which its value is coerced to.
+func (c *Checker) lambdaValueWarning(l *syntax.Lambda, x syntax.Expr) {
+	if r := l.Ret; r.K != types.Unit && r.K != types.Nothing {
+		c.typeMismatchWarning(x, types.WarnNone, r)
+	}
+}
+
+// destructureNullWarnings warns of the value d destructures, if it is
+// nullable by Java annotations, at each entry whose componentN() can't
+// take null, as kotlinc reports the calls there. The calls themselves,
+// whose receiver is d's temporary, aren't judged again
+// (callNullWarnings).
+func (c *Checker) destructureNullWarnings(d *syntax.Destructure) {
+	if d.Form.NameBased() || len(d.Stmts) == 0 || !c.nullableForWarning(d.Init) {
+		return
+	}
+	stmts, skipped := d.Stmts[1:], d.Skipped
+	for i := range d.Names {
+		var vs *syntax.VarStmt
+		if d.Form.Unnamed(d.Names, i) {
+			if len(skipped) == 0 {
+				continue
+			}
+			vs, skipped = skipped[0], skipped[1:]
+		} else {
+			if len(stmts) == 0 {
+				return
+			}
+			vs, stmts = stmts[0], stmts[1:]
+		}
+		call, ok := vs.Init.(*syntax.Call)
+		if ok && takesNonNullReceiver(call.Sym) && i < len(d.NamesP) {
+			c.receiverWarningAt(d.Init, d.NamesP[i])
 		}
 	}
 }
@@ -622,11 +730,14 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 		return
 	}
 	c.noteLambdaWarns(x, f)
+	c.noteLambdaWarnTypes(x, f)
 	c.noteSAMWarnMuts(x, f)
 	c.contextWarnings(x, f)
 	c.concurrentMapWarnings(x, f)
 	if m, ok := x.Fun.(*syntax.Member); ok && !m.Safe && m.X != nil && m.Static == nil && takesNonNullReceiver(f) {
-		if this, ok := m.X.(*syntax.This); ok && this.Implicit {
+		if c.componentCalls[x] {
+			// destructureNullWarnings'.
+		} else if this, ok := m.X.(*syntax.This); ok && this.Implicit {
 			// An implicit receiver, which kotlinc reports the call of.
 			if c.nullableForWarning(this) {
 				c.receiverWarningAt(this, syntax.StartPos(x))
@@ -705,6 +816,11 @@ func (c *Checker) binaryNullWarnings(x *syntax.Binary) {
 		}
 		return
 	}
+	if x.Op == syntax.PLUS && x.X.Type().K == types.String {
+		// String's plus, s + v.
+		c.receiverWarning(x.X)
+		return
+	}
 	switch x.Op {
 	case syntax.PLUS, syntax.MINUS, syntax.STAR, syntax.SLASH, syntax.PERCENT, syntax.LT, syntax.GT, syntax.LE, syntax.GE:
 		if x.OpType.IsPrimitive() && x.X.Type().NonNull().IsPrimitive() && x.Y.Type().NonNull().IsPrimitive() {
@@ -763,6 +879,10 @@ func (c *Checker) javaNullDeclWarnings(decls []syntax.Decl) {
 				c.delegateWarnings(d)
 			}
 			c.javaNullFunWarnings(d.Getter)
+			if g := d.Getter; g != nil && !g.Generated && g.ExprBody != nil && g.Ret == nil && d.Type != nil && d.Sym != nil {
+				// get() = e of a property of a declared type.
+				c.declMismatchWarning(g.ExprBody, types.WarnNone, d.Sym.Type)
+			}
 		case *syntax.FunDecl:
 			c.javaNullFunWarnings(d)
 		case *syntax.ClassDecl:

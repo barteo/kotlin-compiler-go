@@ -198,6 +198,14 @@ func (o *optPass) collect(decls []syntax.Decl) {
 	for _, d := range decls {
 		switch d := d.(type) {
 		case *syntax.ClassDecl:
+			o.markSince(d.Annotations)
+		case *syntax.PropDecl:
+			o.markSince(d.Annotations)
+		case *syntax.TypeAliasDecl:
+			o.markSince(d.Annotations)
+		}
+		switch d := d.(type) {
+		case *syntax.ClassDecl:
 			if d.Sym != nil && d.Annotation {
 				o.annClasses[d.Name] = append(o.annClasses[d.Name], d.Sym)
 			}
@@ -214,6 +222,22 @@ func (o *optPass) collect(decls []syntax.Decl) {
 			if d.Sym != nil {
 				o.aliases[d.Name] = append(o.aliases[d.Name], d.Sym)
 			}
+		}
+	}
+}
+
+// markSince marks the @SinceKotlin among annotations as of a program's
+// class, property or typealias whose literal version is later than the
+// API version, which hides it (see syntax.Annotation.SinceHidden). As for
+// functions (see sinceKotlinHidden), @SinceKotlin(CONST) hides nothing.
+func (o *optPass) markSince(as []syntax.Annotation) {
+	for i := range as {
+		a := &as[i]
+		if a.Target != "" || !a.Is("SinceKotlin") {
+			continue
+		}
+		if v, ok := a.Str("version"); ok && classfile.LaterThan(v, o.u.ext.apiVersion()) {
+			a.SinceHidden = v
 		}
 	}
 }
@@ -655,6 +679,13 @@ func deprecation(as []syntax.Annotation, targets ...string) depr {
 	if out.level != "" {
 		out = sinceKotlinLevel(out, as)
 	}
+	for i := range as {
+		if v := as[i].SinceHidden; v != "" && out.level != "HIDDEN" {
+			// A program's declaration of a later API version than the
+			// compile's (see optPass.markSince).
+			out = depr{level: "HIDDEN", since: v}
+		}
+	}
 	return out
 }
 
@@ -759,7 +790,7 @@ func (w *optWalker) pop()                        { w.scope = w.scope[:len(w.scop
 
 func (w *optWalker) errorf(p syntax.Pos, name, format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
-	k := optErrKey{w.c.file.Path, p.Line, msg}
+	k := optErrKey{w.c.file.Path, p.Line, fmt.Sprintf("%d:%s", p.Col, msg)}
 	if w.seen[k] {
 		return
 	}
@@ -840,6 +871,16 @@ func (w *optWalker) deprecatedUse(p syntax.Pos, name string, d depr) {
 	} else {
 		w.warnf(p, "DEPRECATION", "'%s' is deprecated", name)
 	}
+}
+
+// commonDepr is deprecation d of property v, without its level HIDDEN
+// in common code where v is an actual property hidden whose expect
+// property isn't, which common code reads (unhideActuals).
+func (w *optWalker) commonDepr(v *types.VarSym, d depr) depr {
+	if pd, ok := v.Decl.(*syntax.PropDecl); ok && w.c.inCommon && w.c.u.hiddenActualProps[pd] {
+		return notHidden(d)
+	}
+	return d
 }
 
 // deprecatedPropUse is deprecatedUse of a property, which, deprecated
@@ -934,7 +975,7 @@ func (w *optWalker) classLitDeprecation(n *syntax.ClassLit) {
 		return
 	}
 	cls := n.Class.C
-	if d := classDepr(cls); d.since != "" && cls.External {
+	if d := classDepr(cls); d.since != "" {
 		// A class of a later API version (API_NOT_AVAILABLE).
 		w.deprecatedUse(id.P, cls.DisplayName(), d)
 		return
@@ -2405,9 +2446,9 @@ func (w *optWalker) variable(v *types.VarSym, p syntax.Pos, write bool) {
 		// A property, or an accessor, deprecated with level HIDDEN can't
 		// be read or assigned: K2 reports the name unresolved.
 		if !write {
-			w.deprecatedPropUse(p, v.Name, w.propReadDeprecation(v, w.refReads[p]))
+			w.deprecatedPropUse(p, v.Name, w.commonDepr(v, w.propReadDeprecation(v, w.refReads[p])))
 		} else {
-			w.deprecatedPropUse(p, v.Name, w.propWriteDeprecation(v))
+			w.deprecatedPropUse(p, v.Name, w.commonDepr(v, w.propWriteDeprecation(v)))
 		}
 	case types.Local, types.Param:
 		if !write {

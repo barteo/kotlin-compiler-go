@@ -15,11 +15,12 @@ import (
 // property whose value's invoke operator wins over an extension
 // function. As kotlinc, it judges the receiver's class's members as its
 // own declarations give them, and its supertypes' as it inherits them,
-// not by the receiver's type arguments. It stays silent where kc may not
-// know the members as kotlinc does: those of Java classes and of
-// Kotlin's built-in types, but Any's, the operators of the numbers and
-// Char, and the size of collections, maps and arrays and the length of
-// strings, and private and protected ones.
+// not by the receiver's type arguments. A Java method has no stable
+// parameter names, so only one without parameters shadows an extension;
+// a Java field shadows an extension property, and a getter, whose
+// synthetic property isn't a member, doesn't. The built-in types'
+// members are Kotlin's (builtinMembers), and those of the Java classes
+// Kotlin maps to its own are the Kotlin classes' (mappedProps).
 
 // shadowWarnings reports the extensions declared in the file, in its
 // classes and, through localWarnings, in its functions that members
@@ -100,18 +101,20 @@ func (c *Checker) shadowable(m *syntax.Modifiers, recv types.Type) bool {
 }
 
 // shadowClass returns the class whose members kc judges for receiver
-// type recv: one of the program's or a Kotlin one of the class path, but
-// not one that is a Java class on the JVM, or nil.
+// type recv, or nil.
 func shadowClass(recv types.Type) *types.ClassSym {
 	cls := recv.C
 	if recv.K != types.Class || cls == nil {
 		return nil
 	}
 	cls.Ensure()
-	if cls.External && !cls.FromKotlin || cls.Java != nil {
-		return nil
-	}
 	return cls
+}
+
+// isJavaShadowClass reports whether cls is a Java class, of the class
+// path or of the program's Java sources.
+func isJavaShadowClass(cls *types.ClassSym) bool {
+	return cls.External && !cls.FromKotlin || cls.Java != nil
 }
 
 // ownType returns cls's type with its own type parameters as arguments,
@@ -152,7 +155,12 @@ func (c *Checker) shadowingProp(recv types.Type, name string) (shadowProp, bool)
 					found.typ = types.IntType
 				}
 			}
-		case s.External && !s.FromKotlin || s.Java != nil:
+		case isJavaShadowClass(s):
+			if mappedProps[s.Name][name] {
+				found, ok = shadowProp{typ: types.InvalidType, owner: s}, true
+			} else if f := s.JavaFields[name]; f != nil && !f.Protected {
+				found, ok = shadowProp{typ: f.Type, owner: s}, true
+			}
 		case s.External:
 			if p := s.KProps[name]; p != nil && p.Getter != nil && !p.Getter.Ext && !p.Getter.Hidden && !p.Getter.Protected && p.Getter.Module == "" {
 				found, ok = shadowProp{typ: p.Getter.Ret, owner: s}, true
@@ -190,8 +198,21 @@ func everywhereProp(p *types.VarSym) bool {
 func (c *Checker) extFunShadowed(d *syntax.FunDecl) {
 	e := d.Sym
 	ensureFun(e)
-	if c.anyMemberShadows(e) || builtinOperatorShadows(e) {
+	if c.anyMemberShadows(e) || c.builtinMemberShadows(e) || c.numberConversionShadows(e) {
 		c.warnf(d.P, "EXTENSION_SHADOWED_BY_MEMBER", "extension is shadowed by a member: %s", d.Name)
+		return
+	}
+	if e.Recv == types.StringType {
+		// String's Java methods are hidden but those it inherits from
+		// CharSequence, as its default chars() and isEmpty().
+		if cs := c.u.ext.class("java/lang/CharSequence"); cs != nil {
+			for _, m := range c.javaShadowingFuns(cs, ownType(cs), d.Name) {
+				if c.funShadows(m.f, m.subst, e) {
+					c.warnf(d.P, "EXTENSION_SHADOWED_BY_MEMBER", "extension is shadowed by a member: %s", d.Name)
+					return
+				}
+			}
+		}
 		return
 	}
 	cls := shadowClass(e.Recv)
@@ -205,12 +226,18 @@ func (c *Checker) extFunShadowed(d *syntax.FunDecl) {
 			return
 		}
 	}
+	for _, m := range c.javaShadowingFuns(cls, this, d.Name) {
+		if c.funShadows(m.f, m.subst, e) {
+			c.warnf(d.P, "EXTENSION_SHADOWED_BY_MEMBER", "extension is shadowed by a member: %s", d.Name)
+			return
+		}
+	}
 	p, ok := c.shadowingProp(e.Recv, d.Name)
 	if !ok || p.ctx {
 		return
 	}
 	pc := shadowClass(c.memberSubst(this, p.owner).Apply(p.typ))
-	if pc == nil {
+	if pc == nil || isJavaShadowClass(pc) {
 		return
 	}
 	for _, m := range c.inheritedFuns(pc, ownType(pc), "invoke") {
@@ -248,11 +275,25 @@ func (c *Checker) inheritedFuns(cls *types.ClassSym, this types.Type, name strin
 			if s.External && f.Module != "" {
 				continue // internal to another module
 			}
+			if len(f.Params) > 0 && c.javaOverrides(cls, this, f) {
+				continue // the Java override's parameter names aren't stable
+			}
 			out = append(out, memberFun{f, c.memberSubst(this, s)})
 		}
 		return true
 	})
 	return out
+}
+
+// javaOverrides reports whether a Java class among cls, whose type is
+// this, and its supertypes overrides Kotlin member function f.
+func (c *Checker) javaOverrides(cls *types.ClassSym, this types.Type, f *types.FunSym) bool {
+	for _, g := range c.javaMethods(cls, f.Name) {
+		if o := g.Owner; o != nil && o != f.Owner && isJavaShadowClass(o) && f.Owner != nil && o.IsSubclassOf(f.Owner) && c.sameParams(this, g, f) {
+			return true
+		}
+	}
+	return false
 }
 
 // anyMemberShadows reports whether one of Any's members, which every
@@ -285,31 +326,217 @@ func (c *Checker) builtinPropShadows(recv types.Type, name string) bool {
 	return false
 }
 
-// builtinOperatorShadows reports whether one of the operator functions
-// of the numbers and Char, which take a number or a Char named other,
-// shadows extension function e: Int.rem(other: Int).
-func builtinOperatorShadows(e *types.FunSym) bool {
-	n, ok := types.OperatorFuns[e.Name]
-	if !ok || len(e.Params) != n || len(e.TypeParams) > 0 || e.Infix || len(e.Contexts) > 0 {
+// mappedProps are the member properties of the Kotlin classes that Java
+// classes map to, by the Java class: a Java subclass has them too, as an
+// ArrayList's size or an exception's message.
+var mappedProps = map[string]map[string]bool{
+	"java/lang/Throwable":    {"message": true, "cause": true},
+	"java/lang/CharSequence": {"length": true},
+	"java/util/Collection":   {"size": true},
+	"java/util/Map":          {"size": true, "keys": true, "values": true, "entries": true},
+	"java/util/Map$Entry":    {"key": true, "value": true},
+}
+
+// mappedAccessors are the Java methods of the classes Kotlin maps to its
+// own that are the Kotlin classes' properties, or another function, and
+// no members of their name, in those classes and their subclasses.
+var mappedAccessors = map[string][]string{
+	"java/lang/Throwable":    {"getMessage", "getCause"},
+	"java/lang/CharSequence": {"length", "charAt"},
+	"java/lang/Enum":         {"name", "ordinal"},
+	"java/util/Collection":   {"size"},
+	"java/util/Map":          {"size", "keySet", "values", "entrySet"},
+	"java/util/Map$Entry":    {"getKey", "getValue"},
+}
+
+// mappedAccessor reports whether name is one of mappedAccessors' methods
+// of a class cls is or extends.
+func (c *Checker) mappedAccessor(cls *types.ClassSym, name string) bool {
+	for m, names := range mappedAccessors {
+		if slices.Contains(names, name) && c.isSubclassOfJava(cls, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// javaShadowingFuns returns the member functions name of cls, whose type
+// is this, that Java classes declare and that shadow extensions, as
+// javaMethods gives them, an override hiding those it overrides: those
+// visible everywhere without parameters, as a Java method's parameter
+// names aren't stable, and those of a Java class Kotlin maps to its own,
+// whose parameters have the Kotlin class's names (List.get(index)).
+func (c *Checker) javaShadowingFuns(cls *types.ClassSym, this types.Type, name string) []memberFun {
+	if c.mappedAccessor(cls, name) {
+		return nil
+	}
+	var out []memberFun
+	for _, f := range c.javaMethods(cls, name) {
+		o := f.Owner
+		if o == nil || !isJavaShadowClass(o) || f.Static || f.Ext || f.Hidden || f.Unsupported || f.Protected || f.Private || f.PackagePrivate {
+			continue
+		}
+		if len(f.Params) > 0 && !stableParamNames(f) {
+			continue
+		}
+		out = append(out, memberFun{f, c.memberSubst(this, o)})
+	}
+	return out
+}
+
+// numberConversionShadows reports whether one of the conversions of
+// Kotlin's Number, which a Java subclass of java.lang.Number has too,
+// shadows extension function e: BigDecimal.toDouble().
+func (c *Checker) numberConversionShadows(e *types.FunSym) bool {
+	if _, _, ok := conversion(e.Name); !ok || len(e.Params) > 0 || len(e.TypeParams) > 0 || e.Infix {
 		return false
 	}
-	recv := e.Recv
-	if recv.N || !recv.IsNumeric() && recv != types.CharType {
+	cls := shadowClass(e.Recv)
+	return cls != nil && c.isSubclassOfJava(cls, "java/lang/Number")
+}
+
+// builtinMember is a member function of a built-in type: the types and
+// names of its parameters, and whether it is an operator and infix.
+type builtinMember struct {
+	params       []types.Type
+	names        []string
+	op, infix    bool
+	onlyNothing1 bool // Array<T>.set(index, value: T): only a Nothing is a T
+}
+
+// builtinMembers returns the member functions name of built-in type
+// recv, as Kotlin's built-in declarations give them: those of the
+// numbers, Char, Boolean, String and the arrays. Any's are anyMemberShadows'.
+func builtinMembers(recv types.Type, name string) []builtinMember {
+	other := func(op, infix bool, ts ...types.Type) []builtinMember {
+		var ms []builtinMember
+		for _, t := range ts {
+			ms = append(ms, builtinMember{params: []types.Type{t}, names: []string{"other"}, op: op, infix: infix})
+		}
+		return ms
+	}
+	none := func(op bool) []builtinMember { return []builtinMember{{op: op}} }
+	numbers := []types.Type{types.ByteType, types.ShortType, types.IntType, types.LongType, types.FloatType, types.DoubleType}
+	integral := numbers[:4]
+	switch {
+	case recv.IsNumeric():
+		if _, _, ok := conversion(name); ok {
+			return none(false)
+		}
+		switch name {
+		case "plus", "minus", "times", "div", "rem", "compareTo":
+			return other(true, false, numbers...)
+		case "inc", "dec", "unaryPlus", "unaryMinus":
+			return none(true)
+		case "rangeTo", "rangeUntil":
+			if slices.Contains(integral, recv) {
+				return other(true, false, integral...)
+			}
+		case "and", "or", "xor":
+			if recv == types.IntType || recv == types.LongType {
+				return other(false, true, recv)
+			}
+		case "shl", "shr", "ushr":
+			if recv == types.IntType || recv == types.LongType {
+				return []builtinMember{{params: []types.Type{types.IntType}, names: []string{"bitCount"}, infix: true}}
+			}
+		case "inv":
+			if recv == types.IntType || recv == types.LongType {
+				return none(false)
+			}
+		}
+	case recv == types.CharType:
+		if _, _, ok := conversion(name); ok {
+			return none(false)
+		}
+		switch name {
+		case "compareTo", "rangeTo", "rangeUntil":
+			return other(true, false, types.CharType)
+		case "plus":
+			return other(true, false, types.IntType)
+		case "minus":
+			return other(true, false, types.CharType, types.IntType)
+		case "inc", "dec":
+			return none(true)
+		}
+	case recv == types.BoolType:
+		switch name {
+		case "not":
+			return none(true)
+		case "and", "or", "xor":
+			return other(false, true, types.BoolType)
+		case "compareTo":
+			return other(true, false, types.BoolType)
+		}
+	case recv == types.StringType:
+		switch name {
+		case "get":
+			return []builtinMember{{params: []types.Type{types.IntType}, names: []string{"index"}, op: true}}
+		case "plus":
+			return other(true, false, types.AnyType.Nullable())
+		case "compareTo":
+			return other(true, false, types.StringType)
+		case "subSequence":
+			return []builtinMember{{params: []types.Type{types.IntType, types.IntType}, names: []string{"startIndex", "endIndex"}}}
+		}
+	case recv.IsArray():
+		switch name {
+		case "get":
+			return []builtinMember{{params: []types.Type{types.IntType}, names: []string{"index"}, op: true}}
+		case "iterator":
+			return none(true)
+		case "set":
+			if recv.C == types.ArrayClass {
+				return []builtinMember{{params: []types.Type{types.IntType, types.NothingType}, names: []string{"index", "value"}, op: true, onlyNothing1: true}}
+			}
+			return []builtinMember{{params: []types.Type{types.IntType, types.ArrayElem(recv)}, names: []string{"index", "value"}, op: true}}
+		}
+	}
+	return nil
+}
+
+// builtinMemberShadows reports whether a member function of the built-in
+// type of extension function e's receiver shadows it, as funShadows
+// judges a member: Int.toLong(), Char.minus(other: Int), String.get(index:
+// Int), IntArray.set(index: Int, value: Int), and a CharSequence's
+// get(index: Int).
+func (c *Checker) builtinMemberShadows(e *types.FunSym) bool {
+	if len(e.TypeParams) > 0 || e.Recv.N {
 		return false
 	}
-	arg := types.InvalidType
-	if n == 1 {
-		p := e.Params[0]
-		if p.Name != "other" || p.Default || p.Vararg || p.Type.N {
-			return false
+	ms := builtinMembers(e.Recv, e.Name)
+	if cls := shadowClass(e.Recv); e.Name == "get" && cls != nil && c.isSubclassOfJava(cls, "java/lang/CharSequence") &&
+		!slices.ContainsFunc(c.javaMethods(cls, "charAt"), func(f *types.FunSym) bool {
+			return f.Owner != nil && f.Owner.Name != "java/lang/CharSequence" && isJavaShadowClass(f.Owner)
+		}) {
+		// CharSequence's get(index), Java's charAt, unless a Java class
+		// overrides it, as StringBuilder does.
+		ms = builtinMembers(types.StringType, "get")
+	}
+	for _, m := range ms {
+		if len(m.params) != len(e.Params) || e.Operator && !m.op || e.Infix && !m.infix {
+			continue
 		}
-		arg = p.Type
-		if !arg.IsNumeric() && arg != types.CharType {
-			return false
+		ok := true
+		for i, p := range e.Params {
+			if p.Default || p.Vararg || p.Name != m.names[i] || !certainCastType(p.Type) {
+				ok = false
+				break
+			}
+			if m.onlyNothing1 && i == 1 {
+				ok = p.Type.K == types.Nothing && !p.Type.N
+			} else {
+				ok = c.subtype(p.Type, m.params[i])
+			}
+			if !ok {
+				break
+			}
+		}
+		if ok {
+			return true
 		}
 	}
-	_, _, ok = types.OperatorFunType(e.Name, recv, arg)
-	return ok
+	return false
 }
 
 // funShadows reports whether member function m, its owner's type

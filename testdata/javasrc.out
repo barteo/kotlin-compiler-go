@@ -67,9 +67,18 @@ true false true
 FixedJob.clone public
 Leaf.step public
 Both.step public
+entry fn fn 1
+entry array a, b
+entry alias 3
+fn 2
+4
 made 4 abxbxy abab top 235 4 5 -1 negative h6 Holder(r, 6) Holder(s, 1) Defaults(e, 1) Defaults(f, 2) pq companion set object
 java
 id
 8
 [x, y]
 6 3 [a, b][c] 2 3 2 x
+[2, 6, 8, a?, 105]
+1 mark HIGH [t] 3
+2:mark:LOW:[t], 3:z:LOW:[a]
+true

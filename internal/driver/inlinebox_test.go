@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,4 +40,61 @@ func describeBoxing(_ string, in classfile.Insn) string {
 		return "Unit"
 	}
 	return ""
+}
+
+// TestInlineDefaults compiles testdata/run/stdlibInlineDefaults.kt with
+// kotlinc and kc and compares, in each method, the tests of masks' bits
+// and the null checks of parameters (see describeDefaults). A copy of a
+// library's name$default body folds the tests of the masks of the call's
+// omitted arguments, and leaves out the default values of the passed ones
+// and the null checks of the parameters, as kotlinc's inliner does.
+func TestInlineDefaults(t *testing.T) {
+	compareShapes(t, []string{"../../testdata/run/stdlibInlineDefaults.kt"}, "1.8", "", describeDefaults, nil)
+}
+
+// describeDefaults describes the iand of a test of a mask's bit and the
+// null checks of parameters.
+func describeDefaults(_ string, in classfile.Insn) string {
+	switch {
+	case in.Op == classfile.IAND:
+		return "iand"
+	case in.Op == classfile.INVOKESTATIC && in.Owner == "kotlin/jvm/internal/Intrinsics" && in.Name == "checkNotNullParameter":
+		return "checkNotNullParameter"
+	}
+	return ""
+}
+
+// TestInlineLocals compiles testdata/run/stdlibInlineLocals.kt with
+// kotlinc and kc and compares, in each method, the types of the locals
+// that copies of the standard library's inline functions keep (named
+// name$iv, see describeCopyLocals): kotlinc copies the body's slots as they
+// are, and kc gives each web of their values a local of the type the
+// body's code gives it (see inline.RefLocals), rather than Object.
+func TestInlineLocals(t *testing.T) {
+	compareShapes(t, []string{"../../testdata/run/stdlibInlineLocals.kt"}, "1.8", "inlinelocals.golden", func(string, classfile.Insn) string { return "" }, describeCopyLocals)
+}
+
+// describeCopyLocals describes the locals of copies of inline functions in
+// each method of a class, sorted: their names, which end in $iv, and
+// types.
+func describeCopyLocals(data []byte) string {
+	ms, err := classfile.ReadMethods(data)
+	if err != nil {
+		return err.Error()
+	}
+	var out []string
+	for _, m := range ms {
+		var vars []string
+		for _, v := range m.Vars {
+			if strings.HasSuffix(v.Name, "$iv") {
+				vars = append(vars, v.Name+":"+v.Desc)
+			}
+		}
+		if len(vars) > 0 {
+			slices.Sort(vars)
+			out = append(out, m.Name+"("+strings.Join(slices.Compact(vars), " ")+")")
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, "; ")
 }

@@ -292,6 +292,9 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 	if x.KProp != nil {
 		return c.kpropType(x, ps, r)
 	}
+	if rt, ok := c.uncoercedRefResult(x, w); ok && len(c.errs) == n {
+		r = rt
+	}
 	t := c.lambdaType(x, ps, r)
 	if x.Ref != nil && c.composableRefs[x] == refComposable && t.K == types.Class && len(ps) <= types.MaxArity {
 		// A composable's, where a function type that isn't composable
@@ -882,14 +885,14 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		// A suspend lambda is an object of a class of its own, and so is
 		// a reference passed for a suspend function type: results::add
 		// for onEach's action.
-		x.Class = c.anonName()
+		x.Class = c.anonName(x)
 	}
 	if !x.Suspend && !x.Inline && x.Ref == nil && x.SerialClass == "" && c.serializableLambda(x) {
 		// A class of its own, named as an object expression's.
-		x.SerialClass = c.anonName()
+		x.SerialClass = c.anonName(x)
 	}
 	if w.samClass != nil && c.samImpls(w.samClass) && !x.Suspend && !x.Inline && x.Ref == nil && x.SerialClass == "" {
-		x.SerialClass = c.anonName()
+		x.SerialClass = c.anonName(x)
 	}
 	saved := c.state
 	if x.Class != "" {
@@ -962,7 +965,10 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 		lr.csrTail = id
 	}
 	c.lrets = append(c.lrets[:len(c.lrets):len(c.lrets)], lr)
-	unit := w.ret.K == types.Unit
+	// A reference to a property isn't adapted to drop its value, as one
+	// to a function is: as kotlinc, val f: (String) -> Unit =
+	// String::length is a mismatch.
+	unit := w.ret.K == types.Unit && !propRefBody(x)
 	x.UnitCoerced = unit && !w.ret.N && x.Ref == nil && !x.Anon && !platUnit
 	// The aliases the body of a lambda that runs at least once makes of
 	// the vars declared outside it hold after the call, as in K2: y of
@@ -1554,6 +1560,23 @@ func (c *Checker) refMismatch(x *syntax.Lambda) string {
 		return name
 	}
 	return "INAPPLICABLE_CANDIDATE"
+}
+
+// propRefBody reports whether x is a callable reference whose body,
+// checked or not, reads a property, rather than calling a function.
+func propRefBody(x *syntax.Lambda) bool {
+	if x.Ref == nil || x.Body == nil || len(x.Body.Stmts) != 1 {
+		return false
+	}
+	s, ok := x.Body.Stmts[0].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	switch s.X.(type) {
+	case *syntax.Member, *syntax.Ident:
+		return true
+	}
+	return false
 }
 
 // tailRef returns the callable reference that lambda x ends with, if it
@@ -3486,6 +3509,12 @@ func (c *Checker) lambdaFits(l *syntax.Lambda, p types.Type) bool {
 // Int -> i } calls neither (samConversions/
 // starProjectedTypesAndExplicitLambdaParameters.kt).
 func (c *Checker) declaredParamsFit(s *system, l *syntax.Lambda, p types.Type) bool {
+	return c.declaredParamsIn(s, l, p, false)
+}
+
+// declaredParamsIn is declaredParamsFit, which with add constrains s
+// itself by l's declared parameter types, not a copy of it.
+func (c *Checker) declaredParamsIn(s *system, l *syntax.Lambda, p types.Type, add bool) bool {
 	t := p.Flex().NonNull()
 	if l.Ref != nil || !l.Arrow {
 		return true
@@ -3513,7 +3542,10 @@ func (c *Checker) declaredParamsFit(s *system, l *syntax.Lambda, p types.Type) b
 			continue
 		}
 		if trial == nil {
-			trial = s.clone()
+			trial = s
+			if !add {
+				trial = s.clone()
+			}
 		}
 		if trial.sub(a.T, d); !trial.ok {
 			return false
@@ -3832,6 +3864,9 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 	// which run with the others: buildList's in run { one(buildList {
 	// add(1) }) }.
 	for i := 0; i < len(s.lambdas); i++ {
+		if !readyOnly {
+			c.promoteReady(s, i)
+		}
 		pl := s.lambdas[i]
 		var shape types.Type
 		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && !readyOnly {
@@ -6057,6 +6092,32 @@ func (c *Checker) destructureParams(x *syntax.Lambda) {
 	if decls != nil {
 		x.Body.Stmts = append(decls, x.Body.Stmts...)
 	}
+}
+
+// uncoercedRefResult returns the result type of callable reference x,
+// checked against w, which expects Unit, where K2 doesn't coerce it to
+// Unit: outside a call's arguments, as an initializer, an assignment's
+// value or a function's result, which K2 resolves through a synthetic
+// call of its own, of a function whose declared result is a type
+// parameter that is one still, T of b::invoke for a b of type () -> T,
+// or of c::get for a c of type C<T> (CheckCallableReferenceExpectedType).
+// Its function type then doesn't fit the expected one.
+func (c *Checker) uncoercedRefResult(x *syntax.Lambda, w lambdaWant) (types.Type, bool) {
+	if x.Ref == nil || !w.check || w.ret.K != types.Unit || w.ret.N || x.Body == nil || len(x.Body.Stmts) != 1 || c.lambdaMismatch(x) == "ARGUMENT_TYPE_MISMATCH" {
+		return types.InvalidType, false
+	}
+	es, ok := x.Body.Stmts[0].(*syntax.ExprStmt)
+	if !ok {
+		return types.InvalidType, false
+	}
+	call, ok := es.X.(*syntax.Call)
+	if !ok || call.Sym == nil || call.Sym.Ret.K != types.TypeParam {
+		return types.InvalidType, false
+	}
+	if t := call.Type(); t.K == types.TypeParam && !c.subtype(t, types.UnitType) {
+		return t, true
+	}
+	return types.InvalidType, false
 }
 
 // lambdaMismatch returns the name of the error of lambda x whose shape

@@ -123,6 +123,58 @@ func (c *Checker) retypeArith(a syntax.Expr, t types.Type) syntax.Expr {
 	return checked(x, c.expr(x, types.LongType))
 }
 
+// longLitValue reports whether x, an argument that isn't an integer literal
+// itself, is one's arithmetic, 1_000 - 1, or an if or a when whose branches
+// all are literals or their arithmetic: in K2 its value has an integer
+// literal type, which a Long parameter takes. If retype, it makes x a Long.
+func (c *Checker) longLitValue(x syntax.Expr, retype bool) bool {
+	x = uncheck(x)
+	if !branchValue(x) {
+		if arithLit(x) == nil {
+			return false
+		}
+		if retype {
+			c.expr(x, types.LongType)
+		}
+		return true
+	}
+	var blocks []*syntax.Block
+	switch x := x.(type) {
+	case *syntax.If:
+		blocks = []*syntax.Block{x.Then, x.Else}
+	case *syntax.When:
+		for _, b := range x.Branches {
+			blocks = append(blocks, b.Body)
+		}
+	}
+	for _, b := range blocks {
+		if b == nil || len(b.Stmts) != 1 {
+			return false
+		}
+		es, ok := b.Stmts[0].(*syntax.ExprStmt)
+		if !ok {
+			return false
+		}
+		if lit, ok := uncheck(es.X).(*syntax.IntLit); ok {
+			if lit.Long || lit.Unsigned {
+				return false
+			}
+			if retype {
+				lit.T = types.LongType
+			}
+		} else if !c.longLitValue(es.X, retype) {
+			return false
+		}
+	}
+	if retype {
+		for _, b := range blocks {
+			b.T = types.LongType
+		}
+		x.SetType(types.LongType)
+	}
+	return true
+}
+
 // uncheck returns the expression a Checked one wraps.
 func uncheck(x syntax.Expr) syntax.Expr {
 	for {

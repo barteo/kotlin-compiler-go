@@ -8,6 +8,13 @@ import "github.com/barteo/kotlin-compiler-go/internal/syntax"
 // of local classes and object expressions, which syntax.Inspect doesn't
 // enter. Declarations that a compiler plugin or kc generates are skipped.
 func walkCode(decls []syntax.Decl, f func(any) bool) {
+	walkCodeIn(decls, func(n any, _ *syntax.ClassDecl) bool { return f(n) })
+}
+
+// walkCodeIn is walkCode that also gives f the class, the object or the
+// local class whose code n is, or nil for a top-level declaration's.
+func walkCodeIn(decls []syntax.Decl, f func(n any, in *syntax.ClassDecl) bool) {
+	var in *syntax.ClassDecl
 	var visit func(n any) bool
 	var class func(d *syntax.ClassDecl)
 	inspect := func(n any) { syntax.Inspect(n, visit) }
@@ -64,6 +71,9 @@ func walkCode(decls []syntax.Decl, f func(any) bool) {
 		if d == nil || d.Generated || d.Synthetic {
 			return
 		}
+		outer := in
+		in = d
+		defer func() { in = outer }()
 		for _, p := range d.CtorParams {
 			if p.Default != nil {
 				inspect(p.Default)
@@ -90,7 +100,7 @@ func walkCode(decls []syntax.Decl, f func(any) bool) {
 		}
 	}
 	visit = func(n any) bool {
-		if !f(n) {
+		if !f(n, in) {
 			return false
 		}
 		switch n := n.(type) {

@@ -93,7 +93,9 @@ func (c *Checker) parcelize() {
 			name := outer + cd.Name
 			visit(cd.Members, name+".")
 			if c.parcelizeAnnotated(cd) || c.parcelizeInherited(cd, outer) {
-				c.addParcelMembers(cd, name)
+				// An inner class, which the plugin's checks report, gets
+				// no Creator.
+				c.addParcelMembers(cd, name, !cd.Inner)
 			}
 		}
 	}
@@ -102,17 +104,22 @@ func (c *Checker) parcelize() {
 
 // parcelizeSealed returns the qualified names of the program's sealed
 // classes and interfaces annotated @Parcelize, whose direct subclasses
-// the plugin makes Parcelable. It reads the syntax, as the files declare
+// the plugin makes Parcelable, and the program's classes annotated
+// @Parcelize that aren't local. It reads the syntax, as the files declare
 // their classes before any supertype resolves.
-func parcelizeSealed(checkers []*Checker) map[string]bool {
+func parcelizeSealed(checkers []*Checker) (map[string]bool, map[*syntax.ClassDecl]bool) {
 	sealed := map[string]bool{}
+	decls := map[*syntax.ClassDecl]bool{}
 	for _, c := range checkers {
 		var visit func(decls []syntax.Decl, outer string)
-		visit = func(decls []syntax.Decl, outer string) {
-			for _, d := range decls {
+		visit = func(ds []syntax.Decl, outer string) {
+			for _, d := range ds {
 				if cd, ok := d.(*syntax.ClassDecl); ok {
-					if cd.Sealed && c.parcelizeAnnotated(cd) {
-						sealed[outer+cd.Name] = true
+					if c.parcelizeAnnotated(cd) {
+						decls[cd] = true
+						if cd.Sealed {
+							sealed[outer+cd.Name] = true
+						}
 					}
 					visit(cd.Members, outer+cd.Name+".")
 				}
@@ -124,7 +131,7 @@ func parcelizeSealed(checkers []*Checker) map[string]bool {
 		}
 		visit(c.file.Decls, prefix)
 	}
-	return sealed
+	return sealed, decls
 }
 
 // parcelizeInherited reports whether a direct supertype of class cd,
@@ -166,13 +173,19 @@ func (c *Checker) parcelizeInherited(cd *syntax.ClassDecl, outer string) bool {
 }
 
 // parcelizeAnnotated reports whether a class of the file is annotated
-// @kotlinx.parcelize.Parcelize.
+// @kotlinx.parcelize.Parcelize, or the deprecated
+// @kotlinx.android.parcel.Parcelize, which the plugin warns of.
 func (c *Checker) parcelizeAnnotated(cd *syntax.ClassDecl) bool {
-	for _, a := range cd.Annotations {
+	return c.parcelizeIn(cd.Annotations)
+}
+
+// parcelizeIn reports whether annotations as have @Parcelize.
+func (c *Checker) parcelizeIn(as []syntax.Annotation) bool {
+	for _, a := range as {
 		if a.Target != "" {
 			continue
 		}
-		if a.Name == "kotlinx.parcelize.Parcelize" {
+		if a.Name == "kotlinx.parcelize.Parcelize" || a.Name == "kotlinx.android.parcel.Parcelize" {
 			return true
 		}
 		if a.Name == "Parcelize" && c.importsParcelize() {
@@ -183,14 +196,16 @@ func (c *Checker) parcelizeAnnotated(cd *syntax.ClassDecl) bool {
 }
 
 // importsParcelize reports whether the file can name kotlinx.parcelize's
-// Parcelize as Parcelize.
+// Parcelize, or kotlinx.android.parcel's, as Parcelize.
 func (c *Checker) importsParcelize() bool {
-	if c.file.Package == "kotlinx.parcelize" {
+	if c.file.Package == "kotlinx.parcelize" || c.file.Package == "kotlinx.android.parcel" {
 		return true
 	}
 	for _, imp := range c.file.Imports {
-		if imp.Star && imp.Path == "kotlinx.parcelize" || !imp.Star && imp.Path == "kotlinx.parcelize.Parcelize" && imp.Alias == "" {
-			return true
+		for _, pkg := range []string{"kotlinx.parcelize", "kotlinx.android.parcel"} {
+			if imp.Star && imp.Path == pkg || !imp.Star && imp.Path == pkg+".Parcelize" && imp.Alias == "" {
+				return true
+			}
 		}
 	}
 	return false
@@ -198,31 +213,25 @@ func (c *Checker) importsParcelize() bool {
 
 // addParcelMembers declares the members that the plugin gives class cd,
 // whose qualified name is name: describeContents, unless the class
-// declares it, writeToParcel and the class Creator, whose bodies
-// parcelBody writes.
-func (c *Checker) addParcelMembers(cd *syntax.ClassDecl, name string) {
-	switch {
-	case cd.Sealed:
-		return // its subclasses are Parcelable
-	case cd.Interface || cd.Annotation:
-		c.errorf(cd.P, "PARCELABLE_SHOULD_BE_CLASS", "'Parcelable' must be a class")
-		return
-	case cd.Abstract:
-		c.errorf(cd.P, "PARCELABLE_SHOULD_BE_INSTANTIABLE", "'Parcelable' cannot be an abstract class")
-		return
-	case cd.Inner:
-		c.errorf(cd.P, "PARCELABLE_CANT_BE_INNER_CLASS", "'Parcelable' can't be an inner class")
-		return
-	case !cd.Object && !cd.Enum && !cd.HasPrimary:
-		c.errorf(cd.P, "PARCELABLE_SHOULD_HAVE_PRIMARY_CONSTRUCTOR", "'Parcelable' should have a primary constructor")
+// declares it, writeToParcel, unless it declares one, and, if creator,
+// the class Creator, whose bodies parcelBody writes. As the plugin's, an
+// abstract or sealed class, or an interface, gets none, and an
+// annotation class's are reported (parcelizeChecks).
+func (c *Checker) addParcelMembers(cd *syntax.ClassDecl, name string, creator bool) {
+	if cd.Sealed || cd.Interface || cd.Annotation || cd.Abstract && !cd.Enum {
 		return
 	}
-	describe := true
+	describe, write := true, true
 	for _, m := range cd.Members {
 		switch m := m.(type) {
 		case *syntax.FunDecl:
 			if m.Name == "describeContents" && len(m.Params) == 0 {
 				describe = false
+			}
+			if m.Name == "writeToParcel" && len(m.Params) == 2 && parcelWriteToParcelShape(m) {
+				if t := m.Params[0].Type; t != nil && (t.Name == "Parcel" || t.Name == "android.os.Parcel") {
+					write = false
+				}
 			}
 		}
 	}
@@ -240,11 +249,15 @@ func (c *Checker) addParcelMembers(cd *syntax.ClassDecl, name string) {
 	if describe {
 		fmt.Fprintf(&src, "%soverride fun describeContents(): kotlin.Int = 0\n", final)
 	}
-	fmt.Fprintf(&src, "%soverride fun writeToParcel(dest: android.os.Parcel, flags: kotlin.Int) {}\n", final)
-	fmt.Fprintf(&src, "class Creator : android.os.Parcelable.Creator<%[1]s> {\n"+
-		"final override fun createFromParcel(parcel: android.os.Parcel): %[1]s { throw java.lang.IllegalStateException() }\n"+
-		"final override fun newArray(size: kotlin.Int): kotlin.Array<%[1]s?> = arrayOfNulls<%[1]s>(size)\n"+
-		"}\n", name)
+	if write {
+		fmt.Fprintf(&src, "%soverride fun writeToParcel(dest: android.os.Parcel, flags: kotlin.Int) {}\n", final)
+	}
+	if creator {
+		fmt.Fprintf(&src, "class Creator : android.os.Parcelable.Creator<%[1]s> {\n"+
+			"final override fun createFromParcel(parcel: android.os.Parcel): %[1]s { throw java.lang.IllegalStateException() }\n"+
+			"final override fun newArray(size: kotlin.Int): kotlin.Array<%[1]s?> = arrayOfNulls<%[1]s>(size)\n"+
+			"}\n", name)
+	}
 	members, err := parseMembers(c.file.Path, cd.P, src.String())
 	if err != nil {
 		c.errorf(cd.P, "", "parcelize: %v", err)
@@ -261,7 +274,14 @@ func (c *Checker) addParcelMembers(cd *syntax.ClassDecl, name string) {
 		}
 	}
 	cd.Members = append(cd.Members, members...)
-	cd.Parcelize = true
+	cd.Parcelize = creator
+}
+
+// parcelBadSym reports whether the parcelize plugin's checks reported an
+// error of class cls.
+func (c *Checker) parcelBadSym(cls *types.ClassSym) bool {
+	cd, ok := cls.Decl.(*syntax.ClassDecl)
+	return ok && c.parcelBad[cd]
 }
 
 // parseMembers parses the members of a class, written in Kotlin, as if
@@ -344,6 +364,9 @@ func setPos(v reflect.Value, p syntax.Pos, seen map[uintptr]bool) {
 func (c *Checker) parcelBody(d *syntax.FunDecl, cls *types.ClassSym) {
 	if !d.Plugin || cls == nil {
 		return
+	}
+	if cd, ok := cls.Decl.(*syntax.ClassDecl); ok && c.parcelBad[cd] || cls.Outer != nil && c.parcelBadSym(cls.Outer) || cls.Local {
+		return // the plugin's checks reported the class
 	}
 	var target *types.ClassSym
 	switch {
@@ -563,9 +586,10 @@ type parcelEntry struct {
 }
 
 // parcelScope returns the @TypeParceler annotations among annotations
-// m, of a class or a constructor property. It reports, and returns false,
-// what kotlinc reports as an error, which it leaves to kotlinc: a
-// Parceler that isn't an object, or one type twice.
+// m, of a class or a constructor property. It returns false for what
+// kotlinc reports as an error, a Parceler that isn't an object or one
+// type twice, which parcelizeChecks reports first: the class isn't
+// written then, so this is only a guard.
 func (c *Checker) parcelScope(m *syntax.Modifiers) ([]parcelEntry, bool) {
 	var scope []parcelEntry
 	for i := range m.Annotations {
@@ -633,7 +657,7 @@ func parcelTypeAnnotation(ref *syntax.TypeRef, name string) *syntax.Annotation {
 // name on type ref itself, or nil.
 func parcelAnnotation(ref *syntax.TypeRef, name string) *syntax.Annotation {
 	for i := range ref.Annotations {
-		if a := &ref.Annotations[i]; a.Name == name || a.Name == "kotlinx.parcelize."+name {
+		if a := &ref.Annotations[i]; a.Name == name || a.Name == "kotlinx.parcelize."+name || a.Name == "kotlinx.android.parcel."+name {
 			return a
 		}
 	}
@@ -925,7 +949,7 @@ func isClass(t types.Type, name string) bool {
 // ref is the type as written, if it is known, whose type arguments are
 // t's. kc writes a type with writeValue only if it, or a type it is an
 // argument of, is annotated @RawValue (raw), as kotlinc reports an error
-// for one that isn't, which it leaves to kotlinc.
+// for one that isn't, which parcelizeChecks reports first.
 func (g *parcelGen) serializer(t types.Type, ref *syntax.TypeRef, raw bool) *parcelSer {
 	if s, ok := g.custom(t, ref); s != nil || !ok {
 		return s
@@ -1699,12 +1723,9 @@ func kotlinTypeOf(t types.Type, params bool) (string, bool) {
 }
 
 // kotlinFuncTypeOf is kotlinTypeOf of function type t: context(C) R.(P)
-// -> T, suspend too. It reports false for a composable one, and one whose
+// -> T, suspend and composable too. It reports false for one whose
 // arguments are projected.
 func kotlinFuncTypeOf(t types.Type, params bool) (string, bool) {
-	if t.IsComposableFunc() {
-		return "", false
-	}
 	args := make([]string, t.A.Len())
 	for i, a := range t.A.List {
 		if a.V != types.Inv {
@@ -1719,6 +1740,9 @@ func kotlinFuncTypeOf(t types.Type, params bool) (string, bool) {
 		}
 	}
 	var s strings.Builder
+	if t.IsComposableFunc() {
+		s.WriteString("@androidx.compose.runtime.Composable ")
+	}
 	if t.IsSuspendFunc() {
 		s.WriteString("suspend ")
 	}

@@ -156,3 +156,130 @@ class Cyc4 {
     constructor() { }
     constructor(a: Int) : this(a) { bar = "" } // error
 }
+
+// Code that may run after the constructor, a lambda not inlined, a local
+// function or a member of an object or a local class, doesn't count: what
+// it reads or assigns. An object's initializers and a lambda inlined or
+// run in place do. A lambda whose receiver is of the class assigns and
+// reads the receiver's property, which doesn't count, but for this@C.x.
+fun takesLater(f: () -> Unit) {}
+inline fun takesInline(f: () -> Unit) {}
+class L1 {
+    lateinit var a: String // UNNECESSARY_LATEINIT
+    lateinit var b: String // UNNECESSARY_LATEINIT
+    init {
+        a = ""
+        val o = object { fun f() = b }
+        b = ""
+    }
+}
+class L2 {
+    lateinit var a: String // UNNECESSARY_LATEINIT
+    init {
+        class L { val x = a }
+        L()
+        a = ""
+    }
+}
+class L3 {
+    lateinit var a: String // UNNECESSARY_LATEINIT
+    val o = object { fun f() = a }
+    init { a = "" }
+}
+class L4 {
+    lateinit var a: String
+    val o = object { val x = a }
+    init { a = "" }
+}
+class L5 {
+    lateinit var a: String
+    init {
+        val o = object { val x = run { a } }
+        a = ""
+    }
+}
+class L6 {
+    lateinit var a: String // UNNECESSARY_LATEINIT
+    init {
+        val o = object { fun f() { run { println(a) } } }
+        a = ""
+    }
+}
+class L7 {
+    lateinit var a: String // UNNECESSARY_LATEINIT
+    init {
+        val g = { listOf(1).forEach { println(a) } }
+        a = ""
+    }
+}
+class L8 {
+    lateinit var a: String // UNNECESSARY_LATEINIT
+    init {
+        takesLater { println(a) }
+        a = ""
+    }
+}
+class L9 {
+    lateinit var a: String
+    init {
+        takesInline { println(a) }
+        a = ""
+    }
+}
+class L10 {
+    lateinit var a: String // UNNECESSARY_LATEINIT
+    init {
+        a = ""
+        takesLater { a = "y" }
+        takesInline { a = "y" }
+        fun h() { a = "z" }
+        val o = object { fun f() { a = "" } }
+        class L { init { a = "" } }
+    }
+}
+class L11 {
+    lateinit var a: String // UNNECESSARY_LATEINIT
+    init { with(1) { a = "" } }
+}
+class L12 {
+    lateinit var a: String
+    init { run { a = "" } }
+}
+class L13 {
+    lateinit var a: String // UNNECESSARY_LATEINIT
+    init { kotlin.run { a = "" } }
+}
+class L14 {
+    lateinit var a: String
+    init { with(this) { a = "" } }
+}
+class L15 {
+    lateinit var a: String // UNNECESSARY_LATEINIT
+    init { with(this) { this@L15.a = "" } }
+}
+class L16 {
+    lateinit var a: String // UNNECESSARY_LATEINIT
+    init {
+        run { println(a) }
+        a = ""
+    }
+}
+class L17 {
+    lateinit var a: String
+    init {
+        1.let { println(a) }
+        a = ""
+    }
+}
+class L18<T : Any>(t: T) {
+    lateinit var a: T // UNNECESSARY_LATEINIT
+    init { a = t }
+}
+class L19<T : CharSequence>(t: T) {
+    lateinit var a: T // UNNECESSARY_LATEINIT
+    init { a = t }
+}
+class L20<T>(t: T & Any) {
+    lateinit var a: T & Any // UNNECESSARY_LATEINIT
+    init { a = t }
+}

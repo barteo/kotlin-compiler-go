@@ -87,6 +87,12 @@ type Checker struct {
 	// code around each; anonCount numbers them, by enclosing function.
 	anon      map[*types.ClassSym]*anonCtx
 	anonCount map[string]int
+	// kotlincNames are the names of each file's LocalNames: see
+	// kotlincNamed.
+	kotlincNames map[*syntax.File]map[string]bool
+	// adapters are the lambdas of suspend conversions, which kotlinc
+	// numbers among the code's (see kotlincName).
+	adapters map[*syntax.Lambda]bool
 	// deferred counts the locals declared without a value, and
 	// localDelegates is set if the file has local delegated properties:
 	// without them, the passes that look for them are skipped.
@@ -164,8 +170,13 @@ type Checker struct {
 	// ctxViews are the views of functions that calls passing context
 	// arguments by name resolve against (see ctxView).
 	ctxViews map[ctxViewKey]*types.FunSym
-	// typeAnnots are the annotated types to check (typeannot.go).
+	// typeAnnots are the annotated types to check (typeannot.go), and
+	// typeRoot the outermost type resolveTypeRef is in.
 	typeAnnots []typeAnnot
+	typeRoot   *syntax.TypeRef
+	// noRepeatRefs are the file's types whose annotations' repeats
+	// aren't checked (see noRepeatTypes).
+	noRepeatRefs map[*syntax.TypeRef]bool
 
 	// The rest of the checker's state, by concern.
 	state        // per-declaration state, saved around nested inference
@@ -768,6 +779,10 @@ type warnNotes struct {
 	// arguments Java annotations kotlinc only warns by make nullable, as
 	// a lambda's result infers them (noteWarnVar).
 	warnTypes map[*types.VarSym]types.Type
+	// warnSubsts are the substitutions, for warnings, of the calls that
+	// warnSubstOf has worked out, with and without their lambdas'
+	// results, which a chain of calls asks for again for each call on it.
+	warnSubsts map[warnSubstKey]types.Subst
 	// callTypeArgs are the explicit type arguments of the calls that
 	// have them, as written, for the warnings of warn_javaflow.go.
 	callTypeArgs map[*syntax.Call][]types.Type
@@ -854,6 +869,10 @@ type serialState struct {
 	// localSerialAnnos are the annotations of the file's local classes
 	// annotated @Serializable, those written before them too.
 	localSerialAnnos map[*syntax.ClassDecl][]syntax.Annotation
+	// parcelLocal are the file's local classes and object expressions
+	// annotated @Parcelize, and parcelBad the classes that the parcelize
+	// plugin's checks report an error of, which get no code from it.
+	parcelLocal, parcelBad map[*syntax.ClassDecl]bool
 	// serialFileRead is set once serialFileAnnotations has read the
 	// file's annotations, and serialFileOK to what it reported.
 	serialFileRead, serialFileOK bool

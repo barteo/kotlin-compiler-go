@@ -358,9 +358,10 @@ var pureImplementations = map[string]string{
 	"java/util/concurrent/ConcurrentHashMap": "kotlin/collections/MutableMap", "java/util/concurrent/ConcurrentSkipListMap": "kotlin/collections/MutableMap",
 }
 
-// pureInterface returns the Kotlin collection type Java class cls, being
-// loaded, purely implements: the one its @PurelyImplements names, or one
-// K2 knows a JDK class does, or nil. K2 ignores an annotation naming a
+// pureInterface returns the Kotlin type Java class cls, being loaded,
+// purely implements: the one its @PurelyImplements names, a collection
+// type or another, as kotlin.Comparable, or the collection type K2 knows
+// a JDK class does, or nil. K2 ignores an annotation naming a
 // class that doesn't exist or has another number of type parameters.
 // Without Kotlin's standard library, it is a JDK class's Java interface.
 func (t *classTable) pureInterface(cls *types.ClassSym, info *classfile.Info) *types.ClassSym {
@@ -370,7 +371,7 @@ func (t *classTable) pureInterface(cls *types.ClassSym, info *classfile.Info) *t
 	} else if !t.kotlin {
 		return nil
 	}
-	if _, ok := kotlinCollectionKinds[name]; !ok || !strings.HasPrefix(name, "kotlin/") {
+	if !strings.HasPrefix(name, "kotlin/") {
 		return nil
 	}
 	var c *types.ClassSym
@@ -405,7 +406,7 @@ func addPureSuper(cls, pure *types.ClassSym) {
 
 // pureIfaces returns the classes among cls's supertypes, cls purely
 // implementing pure, whose members pure's override: pure's Java
-// interface, and Collection but for a map.
+// interface, and Collection for a collection type but a map.
 func pureIfaces(cls, pure *types.ClassSym) []*types.ClassSym {
 	iface := pure.Name
 	var ifaces []*types.ClassSym
@@ -419,7 +420,7 @@ func pureIfaces(cls, pure *types.ClassSym) []*types.ClassSym {
 		if c != cls {
 			c.Ensure() // not cls, whose members are being loaded
 		}
-		if c.Name == iface || c.Name == "java/util/Collection" && iface != "java/util/Map" {
+		if c.Name == iface || c.Name == "java/util/Collection" && kotlinCollectionKinds[iface] != 0 && iface != "java/util/Map" {
 			ifaces = append(ifaces, c)
 		}
 		for _, t := range c.Supers {
@@ -522,11 +523,12 @@ func inheritPure(cls, pure *types.ClassSym) {
 // Kotlin collection type pure, that override pure's take its type
 // parameters as they are, not as platform types, as the Kotlin type's
 // members do: ArrayList<String>'s add(E) takes a String, not a String!.
-// Members only Java declares, as TreeMap's ceilingKey(K), keep platform
-// types, and so do results, of which Kotlin's are sometimes nullable:
-// Map's get. A member that overrides one with a predefined enhancement
-// has it too: HashMap's compute() takes a function that may return null,
-// as Map's.
+// So do their results where the Kotlin member's has them not nullable
+// (see pureRet): ArrayList<String>'s get(0) is a String, and its
+// iterator() a MutableIterator<String>. Members only Java declares, as
+// TreeMap's ceilingKey(K), keep platform types. A member that overrides
+// one with a predefined enhancement has it too: HashMap's compute()
+// takes a function that may return null, as Map's.
 func purelyImplement(cls, pure *types.ClassSym) {
 	if pure == nil {
 		return
@@ -552,9 +554,88 @@ func purelyImplement(cls, pure *types.ClassSym) {
 				q.Type = notPlatformParams(p.Type, own)
 				g.Params[j] = &q
 			}
+			if k := kotlinMember(pure, f); k != nil {
+				g.Ret = pureRet(g.Ret, k.Ret, cls, k.Owner)
+			}
 			fs[i] = &g
 		}
 	}
+}
+
+// kotlinMember returns the member of Kotlin collection type pure, or of
+// its supertypes, that Java method f overrides: of its name and JVM
+// descriptor, as List's get(index: Int): E for ArrayList's get(int). Not
+// one that the collection type has of its Java interface, with platform
+// types, as MutableList's iterator(). Of those of several supertypes, the
+// one with a mutable collection result, as Kotlin's override of both:
+// MutableCollection's iterator(), a MutableIterator, not List's.
+func kotlinMember(pure *types.ClassSym, f *types.FunSym) *types.FunSym {
+	var found *types.FunSym
+	pure.Supertypes(func(s *types.ClassSym) bool {
+		for _, k := range ensured(s).Methods[f.Name] {
+			if !k.Static && !k.Ret.P && len(k.Params) == len(f.Params) && jvmDesc(k) == jvmDesc(f) {
+				if found == nil || mutableColl(k.Ret) && !mutableColl(found.Ret) {
+					found = k
+				}
+			}
+		}
+		return true
+	})
+	return found
+}
+
+// mutableColl reports whether t is a mutable collection type, MutableList.
+func mutableColl(t types.Type) bool {
+	return t.K == types.Class && t.C != nil && t.C.ReadOnly != nil
+}
+
+// pureRet returns ft, the result of a Java method of cls, which purely
+// implements a Kotlin collection type, as the result kt of the Kotlin
+// member of owner it overrides makes it, as K2 enhances it from what it
+// overrides: where kt has one of owner's type parameters not nullable, ft
+// has cls's of its place, not a platform type, so ArrayList<String>'s
+// get(0) is a String; and where kt has a collection type of ft's class,
+// ft is that Kotlin type, with its type arguments so made, so its
+// iterator() is a MutableIterator<String>, also where the copy of a
+// superclass's member (see inheritPure) has it not a platform type. A
+// result that kt has nullable, Map's get's V?, is left as it is, as is
+// one of another class (ConcurrentHashMap's keySet(), a KeySetView).
+func pureRet(ft, kt types.Type, cls, owner *types.ClassSym) types.Type {
+	switch {
+	case kt.N || kt.P:
+		return ft
+	case kt.K == types.TypeParam:
+		i := slices.Index(owner.TypeParams, kt.Param())
+		if i < 0 || i >= len(cls.TypeParams) || !ft.IsParam() || ft.Param() != cls.TypeParams[i] || !ft.P {
+			return ft
+		}
+		ft.N, ft.P = false, false
+		return ft
+	case kt.K == types.Class && ft.K == types.Class && kt.C != nil && ft.C != nil && jvmClassName(kt.C) == jvmClassName(ft.C):
+		if kt.A.Len() != ft.A.Len() {
+			return ft
+		}
+		args := slices.Clone(ft.A.List)
+		for j, a := range args {
+			b := kt.A.Get(j)
+			if a.V == types.Star || b.V == types.Star || a.V != b.V {
+				return ft
+			}
+			args[j].T = pureRet(a.T, b.T, cls, owner)
+		}
+		ft.C, ft.N, ft.P, ft.F = kt.C, false, false, false
+		ft.A = types.MakeArgs(args)
+		return ft
+	}
+	return ft
+}
+
+// jvmClassName returns the name of the JVM class of c: a Kotlin
+// collection type is named for its Java interface, java/util/List for
+// List and MutableList. Not c.Java's, which c's loading sets, maybe on
+// another goroutine: that class is rawClass(c.Name).
+func jvmClassName(c *types.ClassSym) string {
+	return c.Name
 }
 
 // notPlatformParams returns t with the occurrences of the type parameters

@@ -415,7 +415,7 @@ func (g *gen) exposedValueMethod(fd *syntax.FunDecl, e *types.Exposure, as []syn
 	g.exposedMethod(f, fd, e, cf.AccPublic, func(add adder) {
 		writeAnnotations(add, withoutJvmName(as, ""), all)
 	}, func() {
-		g.code.FieldInsn(cf.GETFIELD, cls.Name, cls.Underlying.Name, ud)
+		g.code.FieldInsn(cf.GETFIELD, cls.Name, cls.Underlying.FieldName(), ud)
 	}, func() {
 		g.code.Invoke(cf.INVOKESTATIC, cls.Name, f.JVM(), "("+ud+funDesc(f)[1:])
 	})

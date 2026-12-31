@@ -310,6 +310,40 @@ func TestOpenModules(t *testing.T) {
 		}
 	}
 
+	// The output directory on the class path is the named module's, and
+	// a module path entry of a module an earlier one has is ignored, with
+	// a warning.
+	modA2 := filepath.Join(dir, "a2.jar")
+	data, _ := os.ReadFile(modA)
+	os.WriteFile(modA2, data, 0o644)
+	o, problems, err := OpenModules(jdk, 0, &ModuleOptions{Source: source, OutputDir: unnamed, ModulePath: []string{modA, modA2}}, []string{unnamed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer o.Close()
+	if access, module := o.ModuleAccess("u/U"); access != Accessible || module != "" {
+		t.Errorf("output directory: ModuleAccess(u/U) = %v, %s; want Accessible", access, module)
+	}
+	wantWarning := []ModuleProblem{{File: modA2, Warning: true, Msg: "the root is ignored because a module with the same name 'modA' has been found earlier on the module path at: " + modA}}
+	if !reflect.DeepEqual(problems, wantWarning) {
+		t.Errorf("problems %v, want %v", problems, wantWarning)
+	}
+
+	// Without module options, the unnamed module sees the JDK's modules
+	// of the default root modules' graph only: not jdk.internal.vm.ci,
+	// which exports no package to all and no root module reads.
+	plain, err := Open(jdk, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plain.Close()
+	if !plain.Has("javax/swing/JFrame") || !plain.Has("jdk/internal/misc/Unsafe") {
+		t.Errorf("the unnamed module doesn't see the default root modules' graph")
+	}
+	if plain.image.moduleOf("jdk/vm/ci/meta") != "" && plain.Has("jdk/vm/ci/meta/JavaKind") {
+		t.Errorf("the unnamed module sees jdk.internal.vm.ci, outside its graph")
+	}
+
 	// A named module that requires a module the graph doesn't have, and
 	// not the standard library.
 	s, problems, err := OpenModules(jdk, 0, &ModuleOptions{Source: &ModuleDesc{Name: "main", Requires: []classfile.ModuleRequire{{Module: "missing"}}}, SourceFile: "module-info.java", RequireStdlib: true}, nil)

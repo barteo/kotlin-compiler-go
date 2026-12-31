@@ -552,7 +552,12 @@ func (t *classTable) warnElemsAt(pt types.Type, w types.WarnNull, nulls []classf
 		e = e.NonNull()
 		e.F = e.F || f
 	default:
-		return nil
+		if target != classfile.TargetReturn {
+			return nil
+		}
+		// A result of a platform type whose elements or arguments the
+		// annotations give nullability, @Nullable String[] outside
+		// null-marked code: it stays a platform type at its top.
 	}
 	return &e
 }
@@ -783,9 +788,9 @@ func (t *classTable) agreeWithOverridden(f *types.FunSym, m classfile.Member, in
 				continue
 			}
 			if jdkPackage(name) {
-				f.WarnRet = types.WarnNone
+				f.WarnRet, f.WarnMergedRet = types.WarnNone, f.WarnRet != types.WarnNone
 				for _, p := range f.Params {
-					p.WarnNull = types.WarnNone
+					p.WarnNull, p.WarnMerged = types.WarnNone, p.WarnNull != types.WarnNone
 				}
 				return
 			}
@@ -797,7 +802,7 @@ func (t *classTable) agreeWithOverridden(f *types.FunSym, m classfile.Member, in
 				own = append([]jsr305Scope{d}, scopes...)
 			}
 			if as := retWarnAnnotations(m2, f.Ret); f.WarnRet != types.WarnNone && t.saysNullability(as, own) && t.warnNull(as, own, "METHOD", f.Ret.IsParam()) != f.WarnRet {
-				f.WarnRet = types.WarnNone
+				f.WarnRet, f.WarnMergedRet = types.WarnNone, true
 			}
 			off := n - len(m2.ParamAnnotations)
 			for j, p := range f.Params {
@@ -805,7 +810,7 @@ func (t *classTable) agreeWithOverridden(f *types.FunSym, m classfile.Member, in
 					continue
 				}
 				if as := paramWarnAnnotations(m2, j, off, p.Type); t.saysNullability(as, own) && t.warnNull(as, own, "PARAMETER", p.Type.IsParam()) != p.WarnNull {
-					p.WarnNull = types.WarnNone
+					p.WarnNull, p.WarnMerged = types.WarnNone, true
 				}
 			}
 		}
@@ -846,6 +851,28 @@ func warnAnnotations(decl, top []string, t types.Type) []string {
 		}
 	}
 	return out
+}
+
+// sourceElemNulls returns nulls, the type annotations of a Java
+// declaration, with the Chromium annotations among decl, its declaration
+// annotations, as type annotations on the elements of t, its type, if it
+// is an array: a Java source's, which javac writes there (see
+// warnAnnotations). target and j are the declaration's, as nulls'.
+func sourceElemNulls(nulls []classfile.TypeNull, decl []string, target byte, j int, t types.Type) []classfile.TypeNull {
+	d := arrayDepth(t)
+	if d == 0 {
+		return nulls
+	}
+	path := make([]classfile.PathStep, d)
+	for i := range path {
+		path[i] = classfile.PathStep{Kind: classfile.PathArray}
+	}
+	for _, a := range decl {
+		if a == chromiumNonNull || a == chromiumNullable {
+			nulls = append(slices.Clip(nulls), classfile.TypeNull{Target: target, Index: j, Path: path, Desc: a})
+		}
+	}
+	return nulls
 }
 
 // jsr305Unknown stands for JSR-305's @Nonnull(when = UNKNOWN) among the

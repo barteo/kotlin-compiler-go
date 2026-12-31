@@ -88,3 +88,16 @@ fun impossibleGeneric(i: InvU<Unit>) {
         flexibleOf(i) // INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING
     }
 }
+// A variable fixed from above is the intersection with its declared
+// bound, as in K2: of a final class and an interface it may be empty, of
+// an open class and an interface it isn't.
+interface UFoo
+open class UBase
+class UFin
+fun <T : UFoo> uWithIt(f: (T) -> Unit): T? = null
+fun <T : UBase> uOther(f: (T) -> Unit): T? = null
+fun upperOnly(): String {
+    val c: UFin? = uWithIt { println(it) } // INFERRED_TYPE_VARIABLE_INTO_POSSIBLE_EMPTY_INTERSECTION
+    val d: UFoo? = uOther { println(it) }
+    return "" + c + d
+}

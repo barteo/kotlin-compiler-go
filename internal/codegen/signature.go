@@ -709,7 +709,7 @@ func (g *gen) signLocal(mr cf.MemberRef, lf *syntax.LocalFun, desc string) {
 	}
 	syntax.Inspect(fd.Body, body)
 	syntax.Inspect(fd.ExprBody, body)
-	g.nameFun(mr, f, fd, f.Params, frameParams(lf.Frame))
+	g.nameLocalFun(mr, lf)
 	frame := g.frameParts(lf.Frame)
 	for _, p := range frame {
 		see(p.t)
@@ -722,13 +722,25 @@ func (g *gen) signLocal(mr cf.MemberRef, lf *syntax.LocalFun, desc string) {
 	if s := g.funSig(f, fd, desc, types.InvalidType, f.Params, nil, outer, frame); s != "" {
 		mr.SetSignature(s)
 	}
+	// Its own type parameters follow those of the declarations around it.
+	typeParamAnnotations(mr.AnnotateType, fd.TypeParams, cf.TargetTypeParam, len(outer))
+	if g.shared.opts.EmitTypeAnnotations && !f.Composable {
+		lead := len(f.Contexts)
+		if f.Ext {
+			lead++
+		}
+		gap := len(frame)
+		mr.AnnotateTypes(func(sig string, add func(cf.TypeAnnotation, bool)) {
+			funTypeAnnotationsGap(add, fd, sig, 0, lead, gap)
+		})
+	}
 }
 
 // frameParts returns the parts of what frameDesc describes: the
 // enclosing object and the captures of a local function's frame.
 func (g *gen) frameParts(x *syntax.Lambda) []sigPart {
 	var parts []sigPart
-	if x.This {
+	if x.This && !g.shared.objLambdas[x] {
 		parts = append(parts, sigPart{t: g.thisClass().This()})
 	}
 	for _, v := range x.Captures {

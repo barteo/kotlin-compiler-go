@@ -71,131 +71,19 @@ func InlineFiles(files []*syntax.File) map[*syntax.FunDecl]*syntax.File {
 
 // LambdaNames returns the names kotlinc would give the classes of the
 // program's lambdas and callable references, which the markers of
-// inlined lambdas name: in the code of a function, property or local
-// variable, its class's name (or the one of the code around it) and
-// $name, and then $n, numbered in the order they are written among
-// those of the same code. A lambda's own code is the code around those in
-// it. The code of a class's constructors and init blocks is the class's.
+// inlined lambdas name: those the checker found (see syntax.LocalNames).
 func LambdaNames(files []*syntax.File) map[*syntax.Lambda]string {
 	names := map[*syntax.Lambda]string{}
-	counts := map[string]int{}
-	var decls func(owner string, ds []syntax.Decl)
-	var fun func(prefix string, d *syntax.FunDecl)
-	var walk func(node any, prefix string)
-	walk = func(node any, prefix string) {
-		if node == nil {
-			return
-		}
-		syntax.Inspect(node, func(n any) bool {
-			switch n := n.(type) {
-			case *syntax.VarStmt:
-				p := prefix
-				if !n.Unnamed && n.Name != "" {
-					p += "$" + n.Name
-				}
-				if n.Init != nil {
-					walk(n.Init, p)
-				}
-				if n.Delegate != nil {
-					walk(n.Delegate, p)
-				}
-				return false
-			case *syntax.LocalFun:
-				fun(prefix+"$"+n.Decl.Name, n.Decl)
-				return false
-			case *syntax.LocalClass:
-				if n.Decl.Sym != nil {
-					decls(n.Decl.Sym.Name, n.Decl.Members)
-				}
-				return false
-			case *syntax.ObjectExpr:
-				counts[prefix]++
-				if n.Decl.Sym != nil {
-					decls(n.Decl.Sym.Name, n.Decl.Members)
-				}
-				return false
-			case *syntax.Lambda:
-				counts[prefix]++
-				name := prefix + "$" + itoa(counts[prefix])
-				names[n] = name
-				if n.Ref != nil {
-					if n.Ref.X != nil {
-						walk(n.Ref.X, prefix)
-					}
-					if n.Ref.BoundExpr != nil {
-						walk(n.Ref.BoundExpr, prefix)
-					}
-				}
-				if n.Body != nil {
-					walk(n.Body, name)
-				}
-				return false
-			}
-			return true
-		})
-	}
-	fun = func(prefix string, d *syntax.FunDecl) {
-		if d == nil {
-			return
-		}
-		if d.Continuation != "" {
-			counts[prefix]++ // a suspend function's continuation class
-		}
-		for _, p := range d.Params {
-			if p.Default != nil {
-				walk(p.Default, prefix)
-			}
-		}
-		if d.Body != nil {
-			walk(d.Body, prefix)
-		}
-		if d.ExprBody != nil {
-			walk(d.ExprBody, prefix)
-		}
-	}
-	decls = func(owner string, ds []syntax.Decl) {
-		for _, d := range ds {
-			switch d := d.(type) {
-			case *syntax.FunDecl:
-				fun(owner+"$"+d.Name, d)
-			case *syntax.PropDecl:
-				name := d.Name
-				if d.DelegateOf != nil {
-					name = d.DelegateOf.Name
-				}
-				p := owner + "$" + name
-				if d.Init != nil {
-					walk(d.Init, p)
-				}
-				fun(p, d.Getter)
-				fun(p, d.Setter)
-			case *syntax.InitBlock:
-				walk(d.Body, owner)
-			case *syntax.SecondaryCtor:
-				if d.Delegation != nil {
-					walk(d.Delegation, owner)
-				}
-				if d.Body != nil {
-					walk(d.Body, owner)
-				}
-			case *syntax.ClassDecl:
-				if d.Sym == nil {
-					continue
-				}
-				decls(d.Sym.Name, d.Members)
-				for _, e := range d.Entries {
-					if e.Call != nil {
-						walk(e.Call, d.Sym.Name)
-					}
-					if e.Body != nil && e.Body.Sym != nil {
-						decls(e.Body.Sym.Name, e.Body.Members)
-					}
-				}
-			}
-		}
-	}
 	for _, f := range files {
-		decls(f.Class(), f.Decls)
+		namer := f.LocalNames
+		if namer == nil {
+			namer = syntax.NewLocalNamer(f)
+		}
+		for n, name := range namer.Names() {
+			if l, ok := n.(*syntax.Lambda); ok {
+				names[l] = name
+			}
+		}
 	}
 	return names
 }

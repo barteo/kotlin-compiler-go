@@ -47,10 +47,14 @@ type CtorStore struct {
 	Field, Desc string
 }
 
-// RegenMethod is a method of a Regen's class.
+// RegenMethod is a method of a Regen's class. Suspend is set on a
+// suspend member whose body is its m$$forInline twin's, without the
+// continuation that the twin creates: a copy is a state machine of its
+// own (see Template.Twins).
 type RegenMethod struct {
 	cf.Member
-	Body *Body
+	Body    *Body
+	Suspend bool
 }
 
 // LambdaField reports whether a field of the class is one that keeps a
@@ -346,4 +350,62 @@ func constOp(op byte) bool {
 // isLoad reports whether op loads a local.
 func isLoad(op byte) bool {
 	return cf.ILOAD <= op && op <= cf.ALOAD
+}
+
+// twinRegen returns the Regen of a template whose suspend members a copy
+// can't copy (see Template.Twins), with its methods, or nil if kc can't
+// regenerate it: its constructor must be as readCtor reads them, and its
+// methods, each suspend member's twin in the member's place, may create
+// no classes of their own but the members' continuations, which the
+// twins create between markers that the copy leaves out.
+func (t *Template) twinRegen(methods []*cf.Method) *Regen {
+	info, err := cf.Parse(t.data)
+	if err != nil {
+		return nil
+	}
+	reader, err := cf.NewMethodReader(t.data)
+	if err != nil {
+		return nil
+	}
+	var ctor *cf.Method
+	for _, m := range methods {
+		switch {
+		case m.Name == "<init>" && ctor == nil:
+			ctor = m
+		case m.Name == "<init>" || m.Name == "<clinit>":
+			return nil
+		}
+	}
+	if ctor == nil {
+		return nil
+	}
+	r := &Regen{Template: t, Info: info, Init: -1, Ctor: ctor.Desc, Args: map[int]int{}, Fields: map[int]string{}}
+	if !r.readCtor(ctor) {
+		return nil
+	}
+	has := func(name, desc string) bool {
+		return slices.ContainsFunc(methods, func(f *cf.Method) bool { return f.Name == name && f.Desc == desc })
+	}
+	for _, m := range methods {
+		if m.Name == "<init>" {
+			continue
+		}
+		name, twin := strings.CutSuffix(m.Name, "$$forInline")
+		if !twin && has(m.Name+"$$forInline", m.Desc) {
+			continue // its twin's body takes its place
+		}
+		if twin && !has(name, m.Desc) {
+			return nil
+		}
+		mi := slices.IndexFunc(info.Methods, func(e cf.Member) bool { return e.Name == name && e.Desc == m.Desc })
+		if mi < 0 {
+			return nil
+		}
+		mb, err := analyze(m, reader.ReadMethod, 0)
+		if err != nil || len(mb.reify) > 0 || len(mb.copy) > 0 || !twin && len(mb.Suspends) > 0 {
+			return nil
+		}
+		r.Methods = append(r.Methods, RegenMethod{Member: info.Methods[mi], Body: mb, Suspend: twin})
+	}
+	return r
 }

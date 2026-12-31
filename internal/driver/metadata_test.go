@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -86,7 +87,21 @@ func TestAbbreviations(t *testing.T) {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
 	}
 	out := t.TempDir()
-	if err := Compile(sources(t, "../../testdata/metadata"), Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: out, JVMDefaultCompat: true}); err != nil {
+	// Property references and an invoked reference, whose classes kc
+	// writes otherwise than kotlinc (TestMetadataDump can't compare
+	// them), keep their abbreviations as kotlinc's.
+	refs := filepath.Join(t.TempDir(), "refs.kt")
+	src := `package aliases
+
+val opPropRef = ::opNullable
+val opBoundRef = opW()::i
+val opCallable = (::opW)()
+val opGenPropRef = OpG<OpW>::w
+`
+	if err := os.WriteFile(refs, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Compile(append(sources(t, "../../testdata/metadata"), refs), Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: out, JVMDefaultCompat: true}); err != nil {
 		t.Fatalf("compile: %v", err)
 	}
 	lines, err := metadump.Dir(out)
@@ -98,6 +113,9 @@ func TestAbbreviations(t *testing.T) {
 		"aliases/AliasesKt k=2 fun [public final declaration] top(n: kotlin/collections/List<kotlin/String {abbrev typealias aliases/Id}>? {abbrev typealias aliases/Ids?}): kotlin/String? {abbrev typealias aliases/Id?} jvm=top(Ljava/util/List;)Ljava/lang/String;",
 		"aliases/C k=1 fun [public final declaration] e(): java/lang/Exception {abbrev typealias kotlin/Exception} jvm=e()Ljava/lang/Exception;",
 		"aliases/C k=1 class [public final class] <@aliases/TP Q : kotlin/String {abbrev typealias aliases/Id}> name=aliases/C companion= module= jvmflags=0",
+		"aliases/RefsKt k=2 prop [public final declaration getter] opPropRef: kotlin/reflect/KProperty0<aliases/OpV? {abbrev typealias aliases/OpW?}> get=[public final] set=[public final] field=opPropRefLkotlin/reflect/KProperty0; getter=getOpPropRef()Lkotlin/reflect/KProperty0;",
+		"aliases/RefsKt k=2 prop [public final declaration getter] opCallable: aliases/OpV {abbrev typealias aliases/OpW} get=[public final] set=[public final] field=opCallableLaliases/OpV; getter=getOpCallable()Laliases/OpV;",
+		"aliases/RefsKt k=2 prop [public final declaration getter] opGenPropRef: kotlin/reflect/KProperty1<aliases/OpG<aliases/OpV {abbrev typealias aliases/OpW}>, aliases/OpV {abbrev typealias aliases/OpW}> get=[public final] set=[public final] field=opGenPropRefLkotlin/reflect/KProperty1; getter=getOpGenPropRef()Lkotlin/reflect/KProperty1;",
 		"aliases/C k=1 prop [public final declaration getter] p: @aliases/TA kotlin/collections/List<@aliases/TA kotlin/String> get=[public final] set=[public final] field=pLjava/util/List; getter=getP()Ljava/util/List;",
 	} {
 		if !slices.Contains(lines, want) {

@@ -473,7 +473,9 @@ func OptionalExpects(files []*syntax.File) []OptionalExpect {
 // the expect function, which the actual one then stands for, and only
 // the platform's code doesn't see it. The checker resolves common code
 // against the actual function, so it can't be hidden; the opt-in walker
-// reports the platform's uses as unresolved (u.hiddenActuals).
+// reports the platform's uses as unresolved (u.hiddenActuals). Such
+// actual properties stay hidden from the platform's code, and the opt-in
+// walker lets common code read and assign them (u.hiddenActualProps).
 func unhideActuals(checkers []*Checker) {
 	if len(checkers) == 0 || len(checkers[0].u.fragments) == 0 {
 		return
@@ -483,8 +485,16 @@ func unhideActuals(checkers []*Checker) {
 	visible := map[matchKey]map[string]bool{}
 	for _, c := range checkers {
 		for _, d := range c.file.Expects {
-			fd, ok := d.(*syntax.FunDecl)
-			if !ok || fd.Hidden() {
+			switch d := d.(type) {
+			case *syntax.FunDecl:
+				if d.Hidden() {
+					continue
+				}
+			case *syntax.PropDecl:
+				if d.Hidden() {
+					continue
+				}
+			default:
 				continue
 			}
 			if k, ok := topKey(c.file.Package, d); ok {
@@ -501,6 +511,16 @@ func unhideActuals(checkers []*Checker) {
 	}
 	for _, c := range checkers {
 		for _, d := range c.file.Decls {
+			if pd, ok := d.(*syntax.PropDecl); ok && pd.Actual && pd.Hidden() {
+				m.in = c.file
+				if k, ok := topKey(c.file.Package, d); ok && visible[k][m.shape(d, nil)] {
+					if u.hiddenActualProps == nil {
+						u.hiddenActualProps = map[*syntax.PropDecl]bool{}
+					}
+					u.hiddenActualProps[pd] = true
+				}
+				continue
+			}
 			fd, ok := d.(*syntax.FunDecl)
 			if !ok || !fd.Actual || fd.Sym == nil || !fd.Sym.Hidden {
 				continue

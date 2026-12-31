@@ -211,7 +211,7 @@ func (c *Checker) sinkTail(b *syntax.Block, sink *system) {
 		return
 	}
 	if es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
-		if _, call := es.X.(*syntax.Call); call {
+		if sinkableCall(es.X) {
 			c.tailBlock, c.tailSink = b, sink
 			sink.fixups = append(sink.fixups, func(s *system) { b.T = s.final(b.T) })
 		}
@@ -271,6 +271,43 @@ func (c *Checker) readyFirst(s *system) {
 	s.lambdas = slices.Concat(ready, rest, late, noInfer)
 }
 
+// promoteReady moves to position i of s.lambdas, if the lambda there has
+// an input type that isn't known, the first lambda after it whose input
+// types all are: as K2's analysis of postponed arguments, which takes
+// next the first whose input types are proper, and only when there is
+// none fixes a variable for one. A lambda checked can make another's
+// inputs known: of g({ b -> b.toString() }, { a -> a + 1 }, { 1 }) for
+// fun <A, B, C> g(y: (B) -> C, x: (A) -> B, z: () -> A), { 1 } gives A,
+// for x, which gives B, for y. Not a @NoInfer lambda, one that returns a
+// lambda whose inputs are open, nor a deferred one (see readyFirst).
+func (c *Checker) promoteReady(s *system, i int) {
+	ready := func(pl pendingLambda) bool {
+		if pl.deferred || c.isNoInferLambda(pl.l) || c.returnedInputsOpen(s, pl) {
+			return false
+		}
+		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && !(pl.l.Anon && !untypedParams(pl.l) && s.funcShape(tv, pl.p) == pl.p) {
+			return false
+		}
+		for _, p := range c.inputs(s, pl) {
+			if !s.known(p) {
+				return false
+			}
+		}
+		return true
+	}
+	if ready(s.lambdas[i]) {
+		return
+	}
+	for j := i + 1; j < len(s.lambdas); j++ {
+		if ready(s.lambdas[j]) {
+			pl := s.lambdas[j]
+			copy(s.lambdas[i+1:j+1], s.lambdas[i:j])
+			s.lambdas[i] = pl
+			return
+		}
+	}
+}
+
 // untypedDelegate reports whether p is a property without a type whose
 // delegate's type arguments its getValue's thisRef may infer: R of
 // val a by MyProperty() for getValue(thisRef: R, ...).
@@ -314,7 +351,7 @@ func untypedResult(l *syntax.Lambda) bool {
 // for v, the variable of the lambda branches before it, or a new one if it
 // is the first, and returns the variable.
 func (c *Checker) sinkLambda(sink *system, p pendingBranch, v types.Type) types.Type {
-	l := p.body.Stmts[0].(*syntax.ExprStmt).X.(*syntax.Lambda)
+	l := lastExpr(p.body).(*syntax.Lambda)
 	if v.K == types.Invalid {
 		k := &types.TypeParamSym{Name: "K"}
 		v = sink.fresh([]*types.TypeParamSym{k}, nil, l.P)[k].T

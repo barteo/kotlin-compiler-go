@@ -289,20 +289,64 @@ func fewestSAM[C any](cs []C, args []syntax.Expr, cl func(C) *callee) ([]C, bool
 // come before its members.
 func (c *Checker) hidingExts(name string, rt types.Type, x *syntax.Call) []callee {
 	var out []callee
+	var fs []*types.FunSym
 	for _, cl := range c.extCalleesFor(name, rt, x) {
 		if hidesMembers(cl.f) && c.mayTake(cl.f, x) {
 			out = append(out, cl)
+			fs = append(fs, cl.f)
 		}
+	}
+	if len(out) > 0 && !slices.ContainsFunc(x.Args, isLambdaArg) {
+		// As in K2, an extension that can't take the arguments is
+		// inapplicable, and the members are tried next: forEach(Consumer
+		// { }) of a list is Java's.
+		ts := c.argTypes(x)
+		out = slices.DeleteFunc(out, func(cl callee) bool {
+			return !c.takeTypes([]*types.FunSym{cl.f}, x, ts) || c.funcParamGetsClass(cl.f, x, ts)
+		})
 	}
 	return out
 }
 
-// hidesMembers reports whether top-level function f of the program is
-// annotated @kotlin.internal.HidesMembers. As in K2, the annotation on a
-// member extension or a local function hides nothing.
+// funcParamGetsClass reports whether one of call x's arguments, of types
+// ts, is a value of a class that isn't a function type, or of a function
+// type of another arity, for a parameter of f of a function type: a
+// Consumer, or a (K, V) -> Unit, for a map's forEach's action.
+func (c *Checker) funcParamGetsClass(f *types.FunSym, x *syntax.Call, ts []types.Type) bool {
+	amap, ok := mapArgs(f, x)
+	if !ok {
+		return false
+	}
+	cl := callee{f: f, amap: amap, names: x.Names}
+	for i, t := range ts {
+		p := cl.argType(i, x.Args).Flex().NonNull()
+		if _, call := x.Args[i].(*syntax.Call); p.IsFunc() && t.K == types.Invalid && call {
+			// A call with a lambda, as a SAM constructor's, Consumer { }.
+			t, _ = c.trialTypeOf(x.Args[i])
+		}
+		tt := t.Flex().NonNull()
+		if p.IsFunc() && tt.K == types.Class {
+			if _, ok := c.asSuper(tt, p.C); !ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hidesMembers reports whether top-level function f, of the program or
+// the class path, is annotated @kotlin.internal.HidesMembers, as the
+// standard library's forEach of an Iterable or a Map is. As in K2, only
+// forEach and addSuppressed hide members, and the annotation on a member
+// extension or a local function hides nothing.
 func hidesMembers(f *types.FunSym) bool {
-	d, ok := f.Decl.(*syntax.FunDecl)
-	return ok && f.Owner == nil && (d.Find("", "internal.HidesMembers") != nil || d.Find("", "HidesMembers") != nil)
+	if f.Owner != nil || f.Name != "forEach" && f.Name != "addSuppressed" {
+		return false
+	}
+	if d, ok := f.Decl.(*syntax.FunDecl); ok {
+		return d.Find("", "internal.HidesMembers") != nil || d.Find("", "HidesMembers") != nil
+	}
+	return slices.Contains(f.Annotations, "Lkotlin/internal/HidesMembers;")
 }
 
 // notLowPriority leaves out the candidates marked
@@ -2019,7 +2063,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	// A generic call passed to one of several plain candidates, as
 	// listOf() in this(name, listOf()), is inferred with the candidate it
 	// fits: with the generic path, below.
-	if targs == nil && !anyGeneric(byArity) && (len(byArity) == 1 || !hasLambda(x.Args) && !hasCall(x.Args) && !slices.ContainsFunc(x.Args, c.clBranchArg) && !slices.ContainsFunc(x.Args, lambdaBranch)) {
+	if targs == nil && !anyGeneric(byArity) && (len(byArity) == 1 || !hasLambda(x.Args) && !hasCall(x.Args) && !slices.ContainsFunc(x.Args, c.clBranchArg) && !slices.ContainsFunc(x.Args, lambdaBranch) && !slices.ContainsFunc(x.Args, genericBranches)) {
 		return c.resolvePlain(x, byArity, want)
 	}
 	if targs != nil {
@@ -2136,6 +2180,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				}
 			}
 			cd.sub = cd.sys.fresh(tps, base, x.P)
+			cd.sys.namedAt(cd.sub, calleePos(x))
 		}
 		if c.aliasCtors[x] != nil || c.libAliasCtors[x] {
 			// A typealias's constructor, HashSet(setOf(null)) for a
@@ -2286,7 +2331,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			continue
 		}
 		funs := branchValue(a) && lambdaBranch(a) && takesFun(cs, i)
-		if branchValue(a) && (!plain || funs) {
+		if branchValue(a) && (!plain || funs) || genericBranches(a) {
 			// As K2's synthetic call of an if or a when, branches that are
 			// generic calls not inferred on their own are inferred with
 			// this call: compareBy's T in nullsLast(if (b) compareBy({
@@ -2297,6 +2342,14 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			t := c.value(a, noWant)
 			ts[i] = t
 			c.branchSink, c.branchArg, c.branchFun = nil, false, false
+			if plain && !funs && len(inner.lambdas) == 0 && !inner.freeLits() && inner.selfInferable(t) {
+				// Branches that infer on their own choose the candidate
+				// by their type, as a call does.
+				inner.finish()
+				ts[i] = inner.final(t)
+				a.SetType(ts[i])
+				continue
+			}
 			if len(inner.vars) > 0 || len(inner.fixups) > 0 {
 				inner.fixups = append(inner.fixups, func(s *system) { a.SetType(s.final(t)) })
 				partials = append(partials, inner)
@@ -2984,10 +3037,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			trial.sub(ret, want)
 			trial.expecting, trial.typeArgs, trial.argParams, trial.strictArgs, trial.argCall = 0, 0, 0, 0, nil
-			if o := c.operator; !trial.ok && o != nil && o.Op == syntax.ELVIS && o.Y == syntax.Expr(x) && !types.MayBeNull(want) {
+			if o := c.operator; (!trial.ok || hasLambda(x.Args)) && o != nil && o.Op == syntax.ELVIS && o.Y == syntax.Expr(x) && !types.MayBeNull(want) {
 				// The left side's type, which the right side needn't be
 				// (see elvisRight): T of s ?: nullable { it.length } for a
-				// String? s is String.
+				// String? s is String. Nor need its lambda's result: s ?:
+				// run { log(); null } is a String?.
 				trial = sys.clone()
 				trial.sub(ret, want.Nullable())
 			}
@@ -3023,9 +3077,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		if c.argWant == syntax.Expr(x) {
 			trial.argParams++
+		} else if c.typeArgWant != syntax.Expr(x) {
+			trial.wantStrict++
 		}
 		trial.sub(ret, want)
-		trial.typeArgs, trial.argParams, trial.strictArgs = 0, 0, 0
+		trial.typeArgs, trial.argParams, trial.strictArgs, trial.wantStrict = 0, 0, 0, 0
 		if trial.ok {
 			sys = trial
 			if c.argWant == syntax.Expr(x) {
@@ -3565,7 +3621,7 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 			li = i
 		}
 	}
-	if li < 0 || !slices.ContainsFunc(match, func(cd *candidate) bool { return !sourceNotByLambdaResult(cd.f) }) {
+	if li < 0 || !slices.ContainsFunc(match, func(cd *candidate) bool { return markedByLambdaResult(cd.f) }) {
 		return nil
 	}
 	l := x.Args[li].(*syntax.Lambda)
@@ -3753,20 +3809,12 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 	return maximal[0]
 }
 
-// sourceNotByLambdaResult reports whether f is a function of the program
-// not marked @OverloadResolutionByLambdaReturnType. A lambda's result
-// chooses only between overloads one of which is marked: e {} for
-// e(block: () -> String) and e(block: () -> Unit) is ambiguous. A library
-// function's mark isn't read: those of the standard library that a
-// lambda's result chooses between are marked.
-func sourceNotByLambdaResult(f *types.FunSym) bool {
-	d, ok := f.Decl.(*syntax.FunDecl)
-	return ok && d.Find("", "OverloadResolutionByLambdaReturnType") == nil && d.Find("", "kotlin.OverloadResolutionByLambdaReturnType") == nil
-}
-
 // markedByLambdaResult reports whether f is marked
 // @OverloadResolutionByLambdaReturnType: in the program, or in its class
-// file, whose annotations a function of the class path keeps.
+// file, whose annotations a function of the class path keeps. A lambda's
+// result chooses only between overloads one of which is marked: e {} for
+// e(block: () -> String) and e(block: () -> Unit) is ambiguous, the
+// program's or a library's.
 func markedByLambdaResult(f *types.FunSym) bool {
 	if d, ok := f.Decl.(*syntax.FunDecl); ok {
 		return d.Find("", "OverloadResolutionByLambdaReturnType") != nil || d.Find("", "kotlin.OverloadResolutionByLambdaReturnType") != nil
@@ -4425,9 +4473,15 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 		}
 	} else {
 		ts := c.args(x, nil)
-		for _, t := range ts {
+		for i, t := range ts {
 			if t.K == types.Invalid {
 				return types.InvalidType
+			}
+			if id := stubCastArg(x.Args[i], t); id != nil {
+				// A var smart cast to a builder's variable that isn't
+				// fixed chooses the candidate by its declared type, as
+				// in K2: println(x) after x = get() of a var x: Any?.
+				ts[i] = id.Sym.Type
 			}
 		}
 		// Integer literals are Int unless no candidate takes them as Int,
@@ -4546,6 +4600,10 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 				lit.T = best.argType(i, x.Args).NonNull()
 			}
 			if p := best.argType(i, x.Args); !c.subtype(ts[i], p) {
+				if ts[i] == types.IntType && p.NonNull() == types.LongType && c.longLitValue(a, true) {
+					x.Args[i] = checked(uncheck(a), types.LongType)
+					continue
+				}
 				if _, ok := c.suspendConstraint(nil, ts[i], p, a); ok {
 					x.Args[i] = c.suspendConverted(a, p)
 				}
@@ -4916,6 +4974,9 @@ func (c *Checker) plainApplicable(cs []callee, args []syntax.Expr, ts []types.Ty
 			}
 			p := cl.argType(i, args)
 			if lit, ok := args[i].(*syntax.IntLit); ok && longLits && fitsLit(lit, p) {
+				continue
+			}
+			if longLits && t == types.IntType && p.NonNull() == types.LongType && c.longLitValue(args[i], false) {
 				continue
 			}
 			_, sam := c.samValue(t, p)
@@ -5318,6 +5379,10 @@ func (c *Checker) suspendConverted(a syntax.Expr, pt types.Type) syntax.Expr {
 	call.P = p
 	inner := &syntax.Lambda{Arrow: true}
 	inner.P = p
+	if c.adapters == nil {
+		c.adapters = map[*syntax.Lambda]bool{}
+	}
+	c.adapters[inner] = true
 	for k := 0; k < fn.A.Len()-1; k++ {
 		switch {
 		case k < int(fn.X):
@@ -5417,8 +5482,8 @@ func (c *Checker) applicable(cs []*candidate, x *syntax.Call, ts []types.Type, p
 // constraints has upper constraints, its declared bounds among them,
 // whose intersection is or may be empty (see emptyIntersection), as
 // K2's CheckIncompatibleTypeVariableUpperBounds finds them. kc counts
-// the declared bounds of the candidate's own variables and of the Java
-// variables of its arguments' calls (see javaBound).
+// the declared bounds of the candidate's own variables and of the
+// variables of its arguments' calls.
 func (c *Checker) emptyUppers(cd *candidate) bool {
 	s := cd.sys.clone()
 	own := map[*types.TypeParamSym]bool{}
@@ -5430,14 +5495,20 @@ func (c *Checker) emptyUppers(cd *candidate) bool {
 			}
 		}
 	}
-	// So does the declared bound of a Java variable of an argument's call
-	// inferred with the candidate: println(J.v()) for <V extends
-	// CharSequence> V v() takes no println(Int), only println(Any?).
+	// So do the declared bounds of the variables of an argument's call
+	// inferred with the candidate, Java's and Kotlin's, as K2 counts every
+	// variable's: println(J.v()) for <V extends CharSequence> V v(), or
+	// println(mk()) for fun <T : CharSequence> mk(): T, takes no
+	// println(Int), only println(Any?).
 	for _, tv := range s.vars {
 		if own[tv.v] || tv.fixed {
 			continue
 		}
-		if b, ok := s.javaBound(tv); ok {
+		for _, b := range tv.v.Bounds {
+			b = s.apply(b)
+			if b.HasVars() || b.K != types.Class || b.Flex().NonNull().K == types.Any {
+				continue
+			}
 			s.sub(types.VarType(tv.v), b)
 		}
 	}
@@ -6053,6 +6124,65 @@ func (c *Checker) typedLambdaParams(sys *system, l *syntax.Lambda, p types.Type)
 	return trial
 }
 
+// isElvis reports whether e is x ?: y.
+func isElvis(e syntax.Expr) bool {
+	b, ok := e.(*syntax.Binary)
+	return ok && b.Op == syntax.ELVIS
+}
+
+// genericBranches reports whether the value of e, an elvis, an if or a
+// when, may be a generic call's: K2's synthetic call infers the
+// variables of such calls with the call e is an argument of, as T of
+// nul() in take(nul() ?: emptyList()) for take(Iterable<Int>) and
+// take(Sequence<Int>).
+func genericBranches(e syntax.Expr) bool {
+	if !branchValue(e) && !isElvis(e) {
+		return false
+	}
+	var calls bool
+	for _, v := range branchTails(e) {
+		if !isCallArg(v) {
+			return false
+		}
+		calls = true
+	}
+	return calls
+}
+
+// branchTails returns the values e, an elvis, an if or a when, may be:
+// the sides of an elvis and the last expressions of the branches.
+func branchTails(e syntax.Expr) []syntax.Expr {
+	switch e := e.(type) {
+	case *syntax.Binary:
+		if e.Op == syntax.ELVIS {
+			return append(branchTails(e.X), branchTails(e.Y)...)
+		}
+	case *syntax.If:
+		if e.Else != nil {
+			return append(blockTails(e.Then), blockTails(e.Else)...)
+		}
+	case *syntax.When:
+		var out []syntax.Expr
+		for _, b := range e.Branches {
+			out = append(out, blockTails(b.Body)...)
+		}
+		return out
+	}
+	return []syntax.Expr{e}
+}
+
+// blockTails returns the values of b's last expression (see branchTails),
+// or nil if it doesn't end in one.
+func blockTails(b *syntax.Block) []syntax.Expr {
+	if b == nil || len(b.Stmts) == 0 {
+		return []syntax.Expr{nil}
+	}
+	if s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
+		return branchTails(s.X)
+	}
+	return []syntax.Expr{nil}
+}
+
 // branchValue reports whether e is an if with an else or a when with an
 // else branch, whose value is one of its branches'.
 func branchValue(e syntax.Expr) bool {
@@ -6063,6 +6193,17 @@ func branchValue(e syntax.Expr) bool {
 		return len(e.Branches) > 0 && e.Branches[len(e.Branches)-1].Else
 	}
 	return false
+}
+
+// stubCastArg returns argument a, of type t, if it is a variable that an
+// assignment or a smart cast gives the type of a builder's variable that
+// isn't fixed yet.
+func stubCastArg(a syntax.Expr, t types.Type) *syntax.Ident {
+	id, ok := a.(*syntax.Ident)
+	if !ok || id.Sym == nil || t.NonNull().K != types.TypeVar || id.Sym.Type.HasVars() || id.Sym.Type.K == types.Invalid {
+		return nil
+	}
+	return id
 }
 
 // castParamArg returns argument a if it is a variable of a type
@@ -6343,11 +6484,12 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 	if c.unstableFits(a, from, want) {
 		return
 	}
-	if (want.K == types.Nothing && !want.N || want.K == types.Null && want.P) && c.sameCaptureArg(x, cl, i) {
+	if (want.K == types.Nothing && !want.N || want.K == types.Null && want.P || !c.subtype(from, want)) && c.sameCaptureArg(x, cl, i) {
 		// A read of the projection the parameter's Nothing stands for,
 		// from the same stable receiver: one capture to K2. A Java
 		// method's T!, Nothing! there, too: c.setSimple(c.getSimple())
-		// of a Container<*>.
+		// of a Container<*>. So is that of an in projection, whose
+		// reads are Any?: b.set(b.get()) of a Box<in Int>.
 		return
 	}
 	if c.sameCaptureTypeArg(x, cl, i, from, want) {

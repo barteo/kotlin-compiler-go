@@ -55,6 +55,12 @@ type Template struct {
 	// literals are the String constants, by index, that code loads other
 	// than as a marker's type parameter name.
 	literals map[int]bool
+	// Twins is set on a template whose suspend members lack reified
+	// operations of their m$$forInline twins: a copy can't copy the
+	// members, but is a class that code generation regenerates, as
+	// kotlinc's inliner does, with the twins' bodies in state machines of
+	// its own in place of the members (see twinRegen).
+	Twins *Regen
 }
 
 type nestedTemplate struct {
@@ -119,6 +125,25 @@ func (b *Body) LoadTemplates(read func(class string) ([]byte, error)) error {
 	return nil
 }
 
+// TwinTemplate returns the name of a template that the body, or a
+// private method it inlines, creates whose copies code generation
+// regenerates from its suspend members' twins (see Template.Twins), or
+// "". Such a copy keeps no markers: a copy whose type arguments are
+// reified type parameters of the copier can't be one.
+func (b *Body) TwinTemplate() string {
+	for _, i := range slices.Sorted(maps.Keys(b.Templates)) {
+		if t := b.Templates[i]; t.Twins != nil {
+			return t.Name
+		}
+	}
+	for _, i := range slices.Sorted(maps.Keys(b.Calls)) {
+		if n := b.Calls[i].TwinTemplate(); n != "" {
+			return n
+		}
+	}
+	return ""
+}
+
 // loadTemplate reads a template and the templates it creates. path are
 // the templates that create it, which it may create in turn.
 func loadTemplate(name string, read func(class string) ([]byte, error), path []string) (*Template, error) {
@@ -142,6 +167,10 @@ func loadTemplate(name string, read func(class string) ([]byte, error), path []s
 		n, err := loadTemplate(c.class, read, path)
 		if err != nil {
 			return nil, err
+		}
+		if n.Twins != nil {
+			// Copied in a copy's bytes, which can't regenerate it.
+			return nil, fail("class %s's suspend methods have reified operations only in their $$forInline twins, which kc doesn't copy", n.Name)
 		}
 		t.nested = append(t.nested, nestedTemplate{call: c.call, t: n})
 	}
@@ -214,6 +243,8 @@ func readTemplate(name string, data []byte) (*Template, []nestedRef, error) {
 		}
 	}
 	var nested []nestedRef
+	// marks counts the reified operations of each method, by kind.
+	marks := map[*cf.Method]map[int]int{}
 	for _, m := range order {
 		insns, err := m.Decode()
 		if err != nil {
@@ -253,6 +284,10 @@ func readTemplate(name string, data []byte) (*Template, []nestedRef, error) {
 				return nil, nil, fail("class %s marks a reified operation kc doesn't read", name)
 			}
 			kind, op := constInt(&insns[i-2]), insns[i+1]
+			if marks[m] == nil {
+				marks[m] = map[int]int{}
+			}
+			marks[m][kind]++
 			var catches []int
 			if kind == Catch && op.Op == cf.ASTORE {
 				// The handlers that start at the marker.
@@ -274,6 +309,33 @@ func readTemplate(name string, data []byte) (*Template, []nestedRef, error) {
 				nameAt: m.CodeOff + insns[i-1].Off + 1, ldc: op.Op == cf.LDC, catches: catches,
 			})
 		}
+	}
+	// A copy copies a suspend member m, not its m$$forInline twin, which
+	// kotlinc's inliner copies with the lambda inlined: a reified
+	// operation kotlinc left out of m, as an as? T of the lambda's result,
+	// would be lost. Such a class is regenerated from its twins instead
+	// (see Twins).
+	for _, twin := range methods {
+		member, ok := strings.CutSuffix(twin.Name, "$$forInline")
+		if !ok {
+			continue
+		}
+		j := slices.IndexFunc(methods, func(f *cf.Method) bool { return f.Name == member && f.Desc == twin.Desc })
+		if j < 0 {
+			continue
+		}
+		for kind, n := range marks[twin] {
+			if marks[methods[j]][kind] >= n || t.Twins != nil {
+				continue
+			}
+			if t.Twins = t.twinRegen(methods); t.Twins == nil {
+				return nil, nil, fail("class %s's suspend method %s has a reified operation only in %s, which kc doesn't copy", name, member, twin.Name)
+			}
+		}
+	}
+	if t.Twins != nil {
+		// The copy creates continuations of its own.
+		return t, nil, nil
 	}
 	return t, nested, nil
 }
@@ -756,6 +818,12 @@ func safeCast(name, code, cls int) []byte {
 	m := u2(nil, cf.AccPrivate|cf.AccStatic|cf.AccSynthetic, name, name+1, 1, code)
 	m = binary.BigEndian.AppendUint32(m, uint32(len(attr)))
 	return append(m, attr...)
+}
+
+// SubstVars returns signature s with the type variables that sigs has
+// replaced, as a copy's (see Template.Instantiate).
+func SubstVars(s string, sigs map[string]string) string {
+	return string(substVars([]byte(s), sigs))
 }
 
 // substVars replaces the type variables of signature s that sigs has, TT;

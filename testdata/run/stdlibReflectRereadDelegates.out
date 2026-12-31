@@ -1,0 +1,22 @@
+top.topS#1
+top.topM#2 top.topM=v
+a.s#1
+a.m#2 a.m=w
+a.p#3
+int 1 one
+before ByObj
+Tag init
+tag t
+outer.s#1
+local.s#1 true
+ext.twice#1
+holder.s#1
+comp.s#1
+true
+true
+1
+true
+true
+true
+[$$delegatedProperties, impl]
+[$$delegatedProperties, INSTANCE, impl]

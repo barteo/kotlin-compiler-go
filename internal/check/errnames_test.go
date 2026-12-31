@@ -2043,6 +2043,38 @@ class F : C() {
     override fun foo(): String = ""
 }
 `, []string{"11:RETURN_TYPE_MISMATCH_BY_DELEGATION", "16:RETURN_TYPE_MISMATCH_ON_OVERRIDE", "19:RETURN_TYPE_MISMATCH_ON_OVERRIDE"}},
+		// Members of Java and library classes too: a Java collection's
+		// results take their mutability from the mapped Kotlin members
+		// they override, java.util.AbstractList's iterator() returns
+		// MutableList's MutableIterator, which List's Iterator isn't. The
+		// delegated member is the delegate's most specific, a MutableList
+		// delegate's MutableIterator, and none that a Java default method
+		// overrides, SortedMap's reversed(): the class inherits that.
+		// Only the first mismatch of a class is reported, as kotlinc.
+		{"delegation over Java and library members", `
+class J2(l: List<Int>) : java.util.AbstractList<Int>(), List<Int> by l
+abstract class J3(l: Collection<Int>) : java.util.AbstractCollection<Int>(), Collection<Int> by l
+abstract class SB(a: Appendable) : java.io.Writer(), Appendable by a
+abstract class Q8(c: java.util.SequencedCollection<Int>) : java.util.Deque<Int>, java.util.SequencedCollection<Int> by c
+abstract class AM(m: Map<String, Int>) : java.util.AbstractMap<String, Int>(), Map<String, Int> by m
+abstract class GL<T : Any>(l: List<T>) : java.util.AbstractSequentialList<T>(), List<T> by l
+interface A { fun f(): Any; fun g(): Any }
+interface B : A { override fun f(): String; override fun g(): String }
+object AI : A { override fun f() = 1; override fun g() = 1 }
+abstract class C : A by AI, B
+class J1(l: MutableList<Int>) : java.util.AbstractList<Int>(), MutableList<Int> by l
+abstract class AL(l: MutableList<Int>) : java.util.ArrayList<Int>(), MutableList<Int> by l
+class S1(s: Set<Int>) : kotlin.collections.AbstractSet<Int>(), Set<Int> by s
+abstract class Q6(c: Iterator<Int>) : java.util.PrimitiveIterator.OfInt, Iterator<Int> by c
+abstract class Q7(c: java.util.SortedMap<Int, Int>) : java.util.NavigableMap<Int, Int>, java.util.SortedMap<Int, Int> by c
+abstract class TS(s: java.util.SortedSet<Int>) : java.util.TreeSet<Int>(), java.util.SortedSet<Int> by s
+abstract class DQ(d: java.util.Deque<Int>) : java.util.ArrayDeque<Int>(), java.util.Deque<Int> by d
+abstract class AM2(m: MutableMap<String, Int>) : java.util.AbstractMap<String, Int>(), MutableMap<String, Int> by m
+abstract class KM(m: Map<String, Int>) : kotlin.collections.AbstractMap<String, Int>(), Map<String, Int> by m
+abstract class RD(i: java.io.Closeable) : java.io.Reader(), java.io.Closeable by i
+`, []string{"2:RETURN_TYPE_MISMATCH_BY_DELEGATION", "3:RETURN_TYPE_MISMATCH_BY_DELEGATION", "4:RETURN_TYPE_MISMATCH_BY_DELEGATION",
+			"5:RETURN_TYPE_MISMATCH_BY_DELEGATION", "6:PROPERTY_TYPE_MISMATCH_BY_DELEGATION", "7:RETURN_TYPE_MISMATCH_BY_DELEGATION",
+			"11:RETURN_TYPE_MISMATCH_BY_DELEGATION"}},
 		// The class an interface lists, INTERFACE_WITH_SUPERCLASS, is a
 		// supertype whose members are found, as in K2 (regressions/kt307.kt).
 		{"members of an interface's superclass", `

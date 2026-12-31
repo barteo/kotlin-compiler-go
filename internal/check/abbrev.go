@@ -379,13 +379,35 @@ func (p *abbrevPass) expr(e syntax.Expr) *types.Abbrev {
 		}
 	case *syntax.NotNull:
 		return p.fit(p.expr(e.X), e.X.Type(), e.Type())
+	case *syntax.Checked:
+		// A rewrite's receiver, as f of (f)(), which calls f.invoke().
+		if e.SAM == nil && e.Delegate == nil {
+			return p.fit(p.expr(e.X), e.X.Type(), e.Type())
+		}
 	case *syntax.As:
 		if e.Ref != nil {
 			return p.ref(e.Ref).WithNullability(e.Ref.Nullable, e.Type().N)
 		}
 	case *syntax.Binary:
-		if e.Op == syntax.ELVIS && e.Call == nil {
+		switch e.Op {
+		case syntax.ELVIS:
+			if e.Call == nil {
+				return p.fit(p.expr(e.X), e.X.Type(), e.Type())
+			}
+		case syntax.PLUS, syntax.MINUS, syntax.STAR, syntax.SLASH, syntax.PERCENT, syntax.RANGE, syntax.RANGE_LT:
+			// An operator function's result, x.plus(y), as a call's.
+			if e.Call != nil {
+				return p.callOf(e.Call, e.X, []syntax.Expr{e.Y}, e.Type())
+			}
+		}
+	case *syntax.Unary:
+		switch {
+		case e.Op == syntax.INC || e.Op == syntax.DEC:
+			// x++ and ++x are of x's type, as kotlinc has them, whatever
+			// inc returns.
 			return p.fit(p.expr(e.X), e.X.Type(), e.Type())
+		case e.Call != nil:
+			return p.callOf(e.Call, e.X, nil, e.Type())
 		}
 	case *syntax.If:
 		if e.Else == nil {
@@ -505,7 +527,7 @@ func (p *abbrevPass) call(x *syntax.Call) *types.Abbrev {
 			return nil
 		}
 		ft := x.Fun.Type()
-		if ft.K != types.Class || ft.C == nil || !ft.C.Func || ft.A.Len() == 0 {
+		if ft.K != types.Class || ft.C == nil || !ft.C.Func && !ft.C.KFunctionN() || ft.A.Len() == 0 {
 			return nil
 		}
 		n := ft.A.Len() - 1
@@ -514,7 +536,11 @@ func (p *abbrevPass) call(x *syntax.Call) *types.Abbrev {
 	var recv syntax.Expr
 	if m, ok := x.Fun.(*syntax.Member); ok && m.Static == nil && m.Object == nil {
 		if m.Safe {
-			return nil
+			// x?.f() is of f's type made nullable, its alias too.
+			if m.SafeT.K == types.Invalid {
+				return nil
+			}
+			return p.fit(p.callOf(x, m.X, x.Args, m.SafeT), m.SafeT, x.Type())
 		}
 		recv = m.X
 	}
@@ -646,6 +672,66 @@ func lambdaParams(lam *syntax.Lambda) []*types.VarSym {
 	return vs
 }
 
+// reference returns that of the type t of lam, a reference of a
+// kotlin.reflect type: KFunction0<Id> for ::f of an f returning an Id,
+// KProperty0<Id> for ::p of a p: Id, as kotlinc keeps them. The function's
+// parameters are the type's arguments before its result, after the
+// receiver of an unbound reference, whose written type arguments give
+// those of the class's type parameters (C<Id>::p).
+func (p *abbrevPass) reference(lam *syntax.Lambda, t types.Type) *types.Abbrev {
+	if t.K != types.Class || t.C == nil || t.A.Len() == 0 {
+		return nil
+	}
+	r := lam.Ref
+	n := t.A.Len() - 1
+	out := &types.Abbrev{Args: make([]*types.Abbrev, n+1)}
+	var recv *types.Abbrev
+	var recvT types.Type
+	switch {
+	case r.BoundExpr != nil:
+		recv, recvT = p.expr(r.BoundExpr), r.BoundExpr.Type()
+	case r.Type != nil && n > 0:
+		recv, recvT = p.ref(r.Type), r.Recv
+		out.Args[0] = p.fit(recv, recvT, t.A.Get(0).T)
+	}
+	env := map[*types.TypeParamSym]*types.Abbrev{}
+	bindRecv := func(f *types.FunSym, owner *types.ClassSym) {
+		switch {
+		case recv == nil:
+		case f != nil && f.Ext:
+			p.bind(f.Recv, recv, recvT, env)
+		case owner != nil:
+			p.bind(owner.This(), recv, recvT, env)
+		}
+	}
+	switch k := lam.KProp; {
+	case k != nil && k.Prop != nil:
+		bindRecv(nil, k.Prop.Owner)
+		out.Args[n] = p.inst(k.Prop.Type, p.varAbbrev(k.Prop), t.A.Get(n).T, env)
+	case k != nil && k.Getter != nil:
+		bindRecv(k.Getter, k.Getter.Owner)
+		out.Args[n] = p.inst(k.Getter.Ret, p.funRet(k.Getter), t.A.Get(n).T, env)
+	case lam.KFun != nil && lam.KFun.Sym != nil && !lam.KFunAdapted:
+		f := lam.KFun.Sym
+		if len(f.Params) > n {
+			return nil
+		}
+		bindRecv(f, f.Owner)
+		for i, v := range f.Params {
+			if j := n - len(f.Params) + i; !v.Vararg {
+				out.Args[j] = p.inst(v.Type, p.varAbbrev(v), t.A.Get(j).T, env)
+			}
+		}
+		out.Args[n] = p.inst(f.Ret, p.funRet(f), t.A.Get(n).T, env)
+	default:
+		return nil
+	}
+	if out.Empty() {
+		return nil
+	}
+	return out
+}
+
 // lambdaValue returns the expression lam's body ends with, its value.
 func lambdaValue(lam *syntax.Lambda) syntax.Expr {
 	if lam.Anon && !lam.AnonExpr {
@@ -657,7 +743,10 @@ func lambdaValue(lam *syntax.Lambda) syntax.Expr {
 // lambda returns that of the function type of lam.
 func (p *abbrevPass) lambda(lam *syntax.Lambda) *types.Abbrev {
 	t := lam.Type()
-	if lam.Ref != nil || t.K != types.Class || t.C == nil || !t.C.Func || t.A.Len() == 0 {
+	if lam.Ref != nil {
+		return p.reference(lam, t)
+	}
+	if t.K != types.Class || t.C == nil || !t.C.Func || t.A.Len() == 0 {
 		return nil
 	}
 	n := t.A.Len() - 1

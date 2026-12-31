@@ -3,6 +3,7 @@ package check
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -631,6 +632,14 @@ func TestWarningsCasts(t *testing.T) {
 	checkReference(t, "testdata/casts.kt", Options{Warnings: true})
 }
 
+// TestWarningsUncheckedCasts checks the warnings of casts of smart-cast
+// values, of values smart cast to null, and of lambdas, anonymous
+// functions and callable references against those kotlinc reports of
+// testdata/uncheckedcasts.kt.
+func TestWarningsUncheckedCasts(t *testing.T) {
+	checkReference(t, "testdata/uncheckedcasts.kt", Options{Warnings: true})
+}
+
 // TestWarningsContractConds checks the null comparisons and type checks
 // of contracts' conditions against those kotlinc reports of
 // testdata/contractconds.kt.
@@ -893,6 +902,90 @@ func TestWarningsBackingField(t *testing.T) {
 	checkReference(t, "testdata/backingfield.kt", Options{Warnings: true})
 }
 
+// TestRedundantDisallowedBackingField checks that an explicit backing
+// field of its property's type is redundant where the property can't
+// have it too: K2's FirPropertyFieldTypeChecker compares the types
+// whatever else it, or another checker, reports.
+func TestRedundantDisallowedBackingField(t *testing.T) {
+	got := checkWarnings(t, `
+interface I {
+    val a: Int
+        field = 1
+}
+abstract class A {
+    abstract val b: Int
+        field = 1
+    open val c: Int
+        field = 1
+    open val n: Number
+        field = 1
+}
+val Int.e: Int
+    field = 1
+class C {
+    private val g: Int
+        field = 1
+    lateinit var h: String
+        field = ""
+    @JvmField val i: Int
+        field = 1
+    val j: Int = 2
+        field = 1
+    var k: Int
+        field = 1
+    val l: Int
+        field: Int = 1
+        get() = 3
+}
+`)
+	var warns []string
+	for _, w := range got {
+		if !strings.HasSuffix(w, ":error") {
+			warns = append(warns, w)
+		}
+	}
+	want := []string{"10:REDUNDANT_EXPLICIT_BACKING_FIELD", "15:REDUNDANT_EXPLICIT_BACKING_FIELD", "18:REDUNDANT_EXPLICIT_BACKING_FIELD",
+		"20:REDUNDANT_EXPLICIT_BACKING_FIELD", "22:REDUNDANT_EXPLICIT_BACKING_FIELD", "24:REDUNDANT_EXPLICIT_BACKING_FIELD",
+		"26:REDUNDANT_EXPLICIT_BACKING_FIELD", "28:REDUNDANT_EXPLICIT_BACKING_FIELD", "4:REDUNDANT_EXPLICIT_BACKING_FIELD",
+		"8:REDUNDANT_EXPLICIT_BACKING_FIELD"}
+	if !slices.Equal(warns, want) {
+		t.Errorf("got  %q\nwant %q", warns, want)
+	}
+}
+
+// TestRedundantDelegatedBackingField checks the explicit backing fields
+// of delegated properties, which they can't have: K2 still checks the
+// field's initializer, judges the field redundant where it is of the
+// property's type, written or its delegate's, and reports
+// INCONSISTENT_BACKING_FIELD_TYPE, at the property, where it isn't a
+// subtype of it.
+func TestRedundantDelegatedBackingField(t *testing.T) {
+	got := checkWarnings(t, `
+class D { operator fun getValue(t: Any?, p: Any?): Int = 1 }
+class C {
+    val a: List<Int> by lazy { listOf(1) }
+        field = mutableListOf(1)
+    val b: Int by D()
+        field = 1
+    val c: Int by D()
+        field: Int = 1
+    val d by D()
+        field = 1
+    val e: Number by D()
+        field = 1
+    val f: Int by lazy { 1 }
+        field: Number = 1
+    val g by D()
+        field = ""
+}
+`)
+	want := []string{"11:REDUNDANT_EXPLICIT_BACKING_FIELD", "11:error", "13:error", "14:error", "15:error", "16:error", "17:error", "5:error",
+		"7:REDUNDANT_EXPLICIT_BACKING_FIELD", "7:error", "9:REDUNDANT_EXPLICIT_BACKING_FIELD", "9:error"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
 // TestWarningsInferredInvisible checks the warnings of inferred types
 // that name a class the code can't see against kotlinc's of
 // testdata/inferredvis/b.kt.
@@ -1071,6 +1164,50 @@ func TestWarningsSupertypeParamNames(t *testing.T) {
 // testdata/delegationhides.kt.
 func TestWarningsDelegationHides(t *testing.T) {
 	checkReference(t, "testdata/delegationhides.kt", Options{Warnings: true})
+}
+
+// TestWarningsDelegationHidesEach checks that, as kotlinc,
+// DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE is reported of each member
+// delegation hides, overloads too.
+func TestWarningsDelegationHidesEach(t *testing.T) {
+	src := `interface Base {
+    fun test() = "Base"
+    fun test2() = "Base"
+    val prop: String get() = "Base"
+}
+interface Base2 : Base {
+    override fun test() = "Base2"
+    override fun test2() = "Base2"
+    override val prop: String get() = "Base2"
+}
+class Impl : Base
+class Two : Base2, Base by Impl()
+class LibList(l: List<Int>) : AbstractList<Int>(), List<Int> by l
+class JavaList(l: MutableList<Int>) : java.util.AbstractList<Int>(), MutableList<Int> by l
+abstract class JavaMap(m: Map<Int, Int>) : AbstractMap<Int, Int>(), Map<Int, Int> by m
+abstract class Relisted : java.util.AbstractList<Int>(), MutableList<Int>
+class Through(l: MutableList<Int>) : Relisted(), MutableList<Int> by l
+`
+	n := map[string]int{}
+	for _, w := range checkWarnings(t, src) {
+		n[w]++
+	}
+	// Two: test, test2, prop. LibList: isEmpty, contains, iterator,
+	// containsAll, indexOf, lastIndexOf, listIterator twice, subList.
+	// JavaList: those and add twice, remove, addAll twice, removeAll,
+	// retainAll, clear, set and removeAt. JavaMap: isEmpty, containsKey,
+	// containsValue, get, size, keys and values. Through: JavaList's but
+	// set and removeAt, of a type parameter's type. As kotlinc 2.5.0.
+	want := map[string]int{
+		"12:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 3,
+		"13:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 9,
+		"14:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 19,
+		"15:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 7,
+		"17:DELEGATED_MEMBER_HIDES_SUPERTYPE_OVERRIDE": 17,
+	}
+	if !maps.Equal(n, want) {
+		t.Errorf("warnings %v, want %v", n, want)
+	}
 }
 
 // TestWarningsModifiers checks the warnings of modifiers that have no
@@ -1782,4 +1919,304 @@ fun f(flag: Boolean) {
 // against kotlinc's of testdata/valuebased.kt.
 func TestWarningsValueBased(t *testing.T) {
 	checkReference(t, "testdata/valuebased.kt", Options{Warnings: true})
+}
+
+// TestWarningsPlatformClass checks PLATFORM_CLASS_MAPPED_TO_KOTLIN, of
+// typealiases and class literals among the rest, against kotlinc's
+// warnings of testdata/platformclass/main.kt.
+func TestWarningsPlatformClass(t *testing.T) {
+	checkReferenceFiles(t, Options{Warnings: true}, "testdata/platformclass/aliases.kt", "testdata/platformclass/main.kt")
+}
+
+// TestWarningsInferredInvisibleNested checks the warnings of inferred
+// types that name a private or protected nested class against kotlinc's
+// of testdata/inferredvis/nested.kt.
+func TestWarningsInferredInvisibleNested(t *testing.T) {
+	checkReference(t, "testdata/inferredvis/nested.kt", Options{Warnings: true})
+}
+
+func TestWarningsPureJavaCollectionResults(t *testing.T) {
+	// ArrayList, LinkedHashSet and HashMap implement Kotlin's mutable
+	// collections, so a member that overrides one has its types: get is
+	// String, not String!. Vector doesn't, nor do the members Kotlin's
+	// interfaces don't have.
+	got := checkWarnings(t, `fun get(l: java.util.ArrayList<String>) = l.get(0)?.length
+fun index(l: ArrayList<String>) = l[0]?.length
+fun iter(l: java.util.LinkedList<String>) = l.iterator().next()?.length
+fun listIter(l: java.util.ArrayList<String>) = l.listIterator().next()?.length
+fun loop(l: java.util.ArrayList<String>) { for (x in l) x?.length }
+fun sub(l: java.util.ArrayList<String>) = l.subList(0, 1).get(0)?.length
+fun set(l: java.util.ArrayList<String>) = l.set(0, "a")?.length
+fun inherited(s: java.util.LinkedHashSet<String>) = s.iterator().next()?.length
+fun orDefault(m: java.util.HashMap<String, Int>) = m.getOrDefault("a", 1)?.plus(1)
+fun nullableArg(l: java.util.ArrayList<String?>) = l.get(0)?.length
+fun mapGet(m: java.util.HashMap<String, Int>) = m.get("a")?.plus(1)
+fun notPure(v: java.util.Vector<String>) = v.get(0)?.length
+fun javaOnly(m: java.util.TreeMap<String, Int>) = m.ceilingKey("a")?.length
+class Sub : java.util.ArrayList<String>() {
+    override fun iterator(): MutableIterator<String> = super.iterator()
+    fun first() = get(0)?.length
+}
+`)
+	want := "16:UNNECESSARY_SAFE_CALL,1:UNNECESSARY_SAFE_CALL,2:UNNECESSARY_SAFE_CALL,3:UNNECESSARY_SAFE_CALL,4:UNNECESSARY_SAFE_CALL,5:UNNECESSARY_SAFE_CALL,6:UNNECESSARY_SAFE_CALL,7:UNNECESSARY_SAFE_CALL,8:UNNECESSARY_SAFE_CALL,9:UNNECESSARY_SAFE_CALL"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestPureJavaCollectionResultErrors(t *testing.T) {
+	// subList is MutableList<String>, which isn't MutableList<String?>; and
+	// an override whose result fits neither ArrayList's get nor List's is
+	// one error, as is one that fits neither of two interfaces' members.
+	got := checkWarnings(t, `fun sub(l: java.util.ArrayList<String>): MutableList<String?> = l.subList(0, 1)
+class K : java.util.ArrayList<String>() {
+    override fun get(index: Int): String? = null
+}
+interface A { fun f(): String }
+interface B { fun f(): CharSequence }
+class C : A, B { override fun f(): Int = 1 }
+`)
+	want := "1:error,3:error,7:error"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsCoercedGenericReference(t *testing.T) {
+	// invoke of () -> Unit returns Unit, not its declared R, so a
+	// reference to it isn't coerced; of () -> Int it is.
+	got := checkWarningsWith(t, `fun g1(b: () -> Unit) { val r = b::invoke; r() }
+fun g2(b: () -> Unit) { val r: () -> Unit = b::invoke; r() }
+fun g3(b: () -> Int) { val r: () -> Unit = b::invoke; r() }
+fun g4(l: List<String>) { val r: (Int) -> Unit = l::get; r(0) }
+`, Options{Warnings: true, ReturnValues: ReturnValueCheck})
+	want := "3:RETURN_VALUE_NOT_USED_COERCION,4:RETURN_VALUE_NOT_USED_COERCION"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsUncheckedCastUnified(t *testing.T) {
+	// As K2's doUnify: a projection tells its type, a nested type
+	// argument its parameters, a star only a star, and a lambda's
+	// inferred type is judged as another function type's.
+	got := checkWarnings(t, `open class Base<T>
+class P2<A, B>
+class Der<X, Y> : Base<P2<X, Y>>()
+class Der3<X> : Base<X?>()
+class Der4<X> : Base<P2<X, X>>()
+fun b1(b: Base<P2<String, Int>>) = b as Der<String, Int>
+fun b2(b: Base<P2<String, Int>>) = b as Der<String, Any>
+fun b3(b: Base<String>) = b as Der<String, Int>
+fun b4(b: Base<String?>) = b as Der3<String>
+fun b5(b: Base<String?>) = b as Der3<String?>
+fun b6(b: Base<P2<String, String>>) = b as Der4<String>
+fun b7(b: Base<P2<String, Int>>) = b as Der4<String>
+fun b8(b: Base<P2<*, Int>>) = b as Der<String, Int>
+fun c1(c: Collection<out Number>) = c as List<Number>
+fun c2(c: Collection<out Number>) = c as List<Int>
+fun c3(c: MutableCollection<in Int>) = c as MutableList<Int>
+fun m1(m: Map<String, *>) = m as HashMap<String, Int>
+fun m2(m: Map<String, *>) = m as HashMap<String, *>
+fun m3(m: Map<String, *>) = m as HashMap<String, Any?>
+fun l1() = { 1 } as () -> String
+fun l2() = { 1 } as () -> Any
+fun l3() = { x: Int -> if (x > 0) 1 else 2L } as (Int) -> Int
+fun l4() = { x: Int -> listOf(x) } as (Int) -> List<Number>
+`)
+	want := "10:UNCHECKED_CAST,12:UNCHECKED_CAST,13:UNCHECKED_CAST,14:REDUNDANT_PROJECTION,15:REDUNDANT_PROJECTION,15:UNCHECKED_CAST,17:UNCHECKED_CAST,19:UNCHECKED_CAST,20:UNCHECKED_CAST,22:UNCHECKED_CAST,7:UNCHECKED_CAST,8:UNCHECKED_CAST"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsJavaEnumNotNull(t *testing.T) {
+	// K2 types a Java enum's entries, valueOf and values as the enum, not
+	// a platform type.
+	got := checkWarnings(t, `import java.util.concurrent.TimeUnit
+fun v1() = TimeUnit.valueOf("a")?.name
+fun v2() = TimeUnit.values()[0]?.name
+fun v3() = TimeUnit.values()?.size
+fun v4() = TimeUnit.SECONDS?.name
+fun v5() = TimeUnit.valueOf("a") == null
+fun v6() = TimeUnit.valueOf(value = "a")
+fun v7(t: Thread) = t.state?.name
+`)
+	want := "2:UNNECESSARY_SAFE_CALL,3:UNNECESSARY_SAFE_CALL,4:UNNECESSARY_SAFE_CALL,5:UNNECESSARY_SAFE_CALL,6:SENSELESS_COMPARISON"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestJavaEnumNotNullErrors(t *testing.T) {
+	// valueOf takes a String, and the values of two Java enums, one a
+	// platform type, are incompatible.
+	got := checkWarnings(t, `import java.util.concurrent.TimeUnit
+fun w1(s: String?) = TimeUnit.valueOf(s)
+fun w2(t: Thread) = t.state === TimeUnit.SECONDS
+fun w3(t: Thread) = t.state === TimeUnit.valueOf("a")
+`)
+	want := "2:error,3:error,4:error"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsPlatformEnumComparison(t *testing.T) {
+	// A platform enum is judged by its class, as K2 judges its upper
+	// bound; === of two values that may be null isn't.
+	got := checkWarnings(t, `interface I
+fun a1(t: Thread, s: Runnable?) = t.state == s
+fun a2(t: Thread, s: I?) = t.state == s
+fun a3(t: Thread, s: Runnable?) = t.state === s
+fun a4(t: Thread, s: Any?) = t.state == s
+fun a5(l: java.util.Vector<java.util.concurrent.TimeUnit>, r: List<String>?) = l[0] == r
+fun a6(t: Thread, r: Runnable?) = when (t.state) { r -> 1; else -> 2 }
+`)
+	want := "2:INCOMPATIBLE_ENUM_COMPARISON,3:INCOMPATIBLE_ENUM_COMPARISON,6:INCOMPATIBLE_ENUM_COMPARISON,7:INCOMPATIBLE_ENUM_COMPARISON"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsPlatformPrimitiveIdentity(t *testing.T) {
+	// An Int! is boxed, as an Int? is: === with a type its box may be
+	// of is FORBIDDEN_IDENTITY_EQUALS_WARNING, with an Int it boxes it.
+	got := checkWarnings(t, `fun c1(l: java.util.Vector<Int>, v: Any) = l[0] === v
+fun c2(l: java.util.Vector<Int>) = l[0] === l[1]
+fun c3(l: java.util.Vector<Int>, v: Int) = l[0] === v
+fun c4(l: java.util.Vector<Int>, v: Int?) = l[0] === v
+fun <T> c5(l: java.util.Vector<Int>, v: T) = l[0] === v
+fun c6(l: java.util.Vector<Int>, m: java.util.Vector<Any>) = l[0] === m[0]
+fun c7(l: java.util.Vector<Int>) = l[0] === null
+`)
+	want := "1:FORBIDDEN_IDENTITY_EQUALS_WARNING,2:FORBIDDEN_IDENTITY_EQUALS_WARNING,3:IMPLICIT_BOXING_IN_IDENTITY_EQUALS,4:FORBIDDEN_IDENTITY_EQUALS_WARNING,5:FORBIDDEN_IDENTITY_EQUALS_WARNING,6:FORBIDDEN_IDENTITY_EQUALS_WARNING"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsNarrowedMapView(t *testing.T) {
+	// ConcurrentHashMap's keySet() is a KeySetView<K!, V!>!, which K2
+	// types its keys as: its elements are platform types. Its values and
+	// entries are Kotlin's, as HashMap's keys.
+	got := checkWarnings(t, `import java.util.concurrent.ConcurrentHashMap
+fun c1(m: ConcurrentHashMap<String, Int>) = m.keys.first()?.length
+fun c2(m: ConcurrentHashMap<String, Int>) = m.values.first()?.plus(1)
+fun c3(m: ConcurrentHashMap<String, Int>) = m.entries.first()?.key
+fun c4(m: java.util.HashMap<String, Int>) = m.keys.first()?.length
+fun c5(m: ConcurrentHashMap<String, Int>): ConcurrentHashMap.KeySetView<String, Int> = m.keys
+`)
+	want := "3:UNNECESSARY_SAFE_CALL,4:UNNECESSARY_SAFE_CALL,5:UNNECESSARY_SAFE_CALL"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsPlatformTypeParamIdentity(t *testing.T) {
+	// A T! may be null as a T? may: of a T : Int, it is boxed.
+	got := checkWarnings(t, `fun <T : Int?> d1(l: java.util.Vector<T>, v: Any) = l[0] === v
+fun <T : Int> d2(l: java.util.Vector<T>, v: Any?) = l[0] === v
+fun <T : Int, K : Int> d3(l: java.util.Vector<T>, m: java.util.Vector<K>) = l[0] === m[0]
+fun <T : Int> d4(l: java.util.Vector<T>, v: Int) = l[0] === v
+`)
+	want := "1:FORBIDDEN_IDENTITY_EQUALS_WARNING,2:FINAL_UPPER_BOUND,2:FORBIDDEN_IDENTITY_EQUALS_WARNING,3:FINAL_UPPER_BOUND,3:FINAL_UPPER_BOUND,3:FORBIDDEN_IDENTITY_EQUALS_WARNING,4:FINAL_UPPER_BOUND,4:IMPLICIT_BOXING_IN_IDENTITY_EQUALS"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsRedundantElseOfSingleton(t *testing.T) {
+	// A when over Unit or an object is exhaustive with its one value, by
+	// its name or with its package, as kotlin.Unit.
+	got := checkWarnings(t, `object O
+fun w1(x: Unit) = when (x) { Unit -> 1; else -> 2 }
+fun w2(x: O) = when (x) { O -> 1; else -> 2 }
+fun w3(x: O?) = when (x) { O -> 1; null -> 2; else -> 3 }
+fun w4(x: Unit) = when (x) { kotlin.Unit -> 1; else -> 2 }
+fun w5(x: Unit) = when (x) { Unit -> 1 }
+fun w6(x: Unit) = x == kotlin.Unit
+fun w7(x: O?) = when (x) { O -> 1; else -> 3 }
+fun w8(x: Unit?) = when (x) { Unit -> 0; null -> 1; else -> 2 }
+fun w9(x: Unit?) = when (x) { Unit -> 0; null -> 1 }
+`)
+	want := "2:REDUNDANT_ELSE_IN_WHEN,3:REDUNDANT_ELSE_IN_WHEN,4:REDUNDANT_ELSE_IN_WHEN,5:REDUNDANT_ELSE_IN_WHEN,9:REDUNDANT_ELSE_IN_WHEN"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsRedundantElseWithNull(t *testing.T) {
+	// An is check of the subject's type covers a nullable subject with
+	// null; null covers a Nothing?, and nothing else does.
+	got := checkWarnings(t, `open class P
+class Q : P()
+fun q1(x: Nothing?) = when (x) { else -> 2 }
+fun q2(x: Int?) = when (x) { is Int -> 1; null -> 2; else -> 3 }
+fun q3(x: Q?) = when (x) { is P -> 1; null -> 2; else -> 3 }
+fun q4(x: Nothing?) = when (x) { null -> 1; else -> 2 }
+fun q5(x: Int?) = when (x) { is Int -> 1; else -> 3 }
+fun q6(x: List<String>?) = when (x) { is List<*> -> 1; null -> 2; else -> 3 }
+`)
+	want := "4:REDUNDANT_ELSE_IN_WHEN,5:REDUNDANT_ELSE_IN_WHEN,6:REDUNDANT_ELSE_IN_WHEN,6:SENSELESS_COMPARISON,8:REDUNDANT_ELSE_IN_WHEN"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsUncheckedCastOfPlatformType(t *testing.T) {
+	// A platform operand is judged by its lower bound, (Mutable)Map<K!,
+	// V!>! as MutableMap<K!, V!>, whose platform type arguments are what
+	// the target's type parameters are bound to.
+	got := checkWarnings(t, `fun p1() = System.getenv() as HashMap<String, Int>
+fun p2() = System.getenv() as HashMap<String, String>
+fun p3() = System.getenv() as Map<String, Int>
+fun p4() = java.util.Collections.emptyList<String>() as ArrayList<Int>
+fun p5() = java.util.Collections.emptyList<String>() as ArrayList<String>
+fun p6() = java.util.Collections.emptyList<List<String>>() as ArrayList<List<String>>
+fun p7() = java.util.Collections.emptyList<List<String>>() as ArrayList<ArrayList<String>>
+fun p8() = System.getProperties() as Map<String, String>
+fun p9() = Class.forName("a") as Class<String>
+fun p10() = java.util.Collections.emptyList<String>() as List<String>
+`)
+	want := "1:UNCHECKED_CAST,3:UNCHECKED_CAST,4:UNCHECKED_CAST,7:UNCHECKED_CAST,8:UNCHECKED_CAST,9:UNCHECKED_CAST"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestWarningsEnumComparisonByBounds(t *testing.T) {
+	// A type parameter bounded by String or Int is incompatible with an
+	// enum; a value smart cast to a final class is judged as of other
+	// types, an interface or an Array<String> as an enum's.
+	got := checkWarnings(t, `enum class E { A }
+interface I
+class C
+fun <T : E, K : String> h1(a: T, b: K) = a == b
+fun <T : E, K : Int> h2(a: T, b: K) = a != b
+fun <K : String> h3(a: E, b: K) = a == b
+fun h4(a: E, b: Any) = if (b is String) a == b else false
+fun h5(a: E, b: Any) = if (b is C) a == b else false
+fun h6(a: E, b: Any) = if (b is I) a == b else false
+fun h7(a: Any) = if (a is String) when (a) { E.A -> 1; else -> 2 } else 0
+fun h8(a: E?, s: Array<String>?) = a == s
+`)
+	want := "10:INCOMPATIBLE_TYPES_WARNING,11:INCOMPATIBLE_ENUM_COMPARISON,4:FINAL_UPPER_BOUND,4:INCOMPATIBLE_ENUM_COMPARISON,5:FINAL_UPPER_BOUND,5:INCOMPATIBLE_ENUM_COMPARISON,6:FINAL_UPPER_BOUND,6:INCOMPATIBLE_ENUM_COMPARISON,7:EQUALITY_NOT_APPLICABLE_WARNING,8:EQUALITY_NOT_APPLICABLE_WARNING,9:INCOMPATIBLE_ENUM_COMPARISON"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestNullableEnumEqualityErrors(t *testing.T) {
+	// Two nullable values may be compared, an enum's with another's,
+	// only where both types may have subtypes, as K1 had it.
+	got := checkWarnings(t, `enum class E { A }
+fun n1(a: E?, s: StringBuilder?) = a == s
+fun n2(a: E?, s: String?) = a == s
+fun n3(t: Thread, s: String?) = t.state == s
+`)
+	want := "2:error,3:error,4:error"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
 }

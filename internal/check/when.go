@@ -619,6 +619,9 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	if len(x.Branches) == 0 {
 		return types.UnitType // when (n) {} of an n: Nothing, as kotlinc types it
 	}
+	if len(pending) == 0 && !x.Soft && (sink != nil || want.K != types.Invalid) {
+		c.noteWantedJoin(x, bts...)
+	}
 	if sink != nil {
 		return c.sinkBranches(sink, pending, result)
 	}

@@ -18,6 +18,11 @@ func (c *Checker) startTrial() (undo func()) {
 	n, nw, warned := len(c.errs), len(c.warns), maps.Clone(c.warned)
 	a, checked, classes, anons := c.ambiguities, c.checked, c.classes, c.file.Anon
 	anon, named, objs := maps.Clone(c.anonCount), maps.Clone(c.file.Named), maps.Clone(c.samObjs)
+	namer := c.file.LocalNames
+	mark := 0
+	if namer != nil {
+		mark = namer.Mark()
+	}
 	c.checked = maps.Clone(checked)
 	var loops []loopCtx
 	for _, l := range c.loops {
@@ -44,6 +49,9 @@ func (c *Checker) startTrial() (undo func()) {
 		c.errs, c.warns, c.warned = c.errs[:n], c.warns[:nw], warned
 		c.ambiguities, c.checked, c.classes, c.file.Anon = a, checked, classes, anons[:len(anons):len(anons)]
 		c.anonCount, c.file.Named, c.samObjs = anon, named, objs
+		if namer != nil {
+			namer.Undo(mark)
+		}
 		for i, l := range c.loops {
 			*l = loops[i]
 		}

@@ -132,7 +132,7 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		c.recvs = append(c.recvs[:len(c.recvs):len(c.recvs)], implicitRecv{sym: d.RecvSym, label: d.Name, depth: len(c.lambdas), owner: d})
 	}
 	if sym.Suspend {
-		d.Continuation = c.anonName()
+		d.Continuation = c.anonName(d)
 	}
 	c.loopsOutside = c.loopsOutside || len(c.loops) > 0
 	c.loops, c.allowRange = nil, false

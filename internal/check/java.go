@@ -445,11 +445,10 @@ func (t *classTable) load(cls *types.ClassSym) {
 		case info.Kotlin != nil:
 			cls.Targets = types.DefaultTargets // a Kotlin annotation class without @Target
 		default:
-			// A Java annotation class: without @Target, or with
-			// TYPE_USE, which Kotlin may apply to a declaration's type,
-			// kc doesn't check where it is written.
+			// A Java annotation class, without @Target of the targets
+			// kotlinc gives it (see types.JavaTargets), TYPE_USE's among
+			// them.
 			cls.Targets = types.JavaTargets(info.JavaTargets)
-			known = known && info.JavaTargets != nil && cls.Targets&types.TargetType == 0
 		}
 		if cls.Name == "java/lang/Deprecated" {
 			// kotlinc reads it as kotlin.Deprecated, which applies to
@@ -684,6 +683,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 				}
 			}
 		case f.Static:
+			if info.Access&classfile.AccEnum != 0 {
+				javaEnumStatic(cls, f, m.Desc)
+			}
 			cls.Statics[m.Name] = append(cls.Statics[m.Name], f)
 		default:
 			cls.Methods[m.Name] = append(cls.Methods[m.Name], f)
@@ -735,8 +737,8 @@ func (t *classTable) load(cls *types.ClassSym) {
 					prev.Ambiguous = true
 					continue
 				}
-				fieldType, notNullColl := t.fieldNullabilityColl(fd, javaFieldType(ft), classMarked, scopes)
-				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, NotNullColl: notNullColl, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), WarnElems: t.fieldWarnElems(fd, ft, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
+				fieldType := t.fieldNullability(fd, javaFieldType(ft), classMarked, scopes)
+				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), WarnElems: t.fieldWarnElems(fd, ft, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
 					JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0, Protected: fd.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate,
 					Deprecated: t.fieldDeprecation(&fd)}
 			}
@@ -787,14 +789,35 @@ func (t *classTable) load(cls *types.ClassSym) {
 			continue
 		}
 		if ok && ft.K != types.Unit {
-			fieldType, notNullColl := t.fieldNullabilityColl(fd, ft, classMarked, scopes)
-			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, NotNullColl: notNullColl, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), WarnElems: t.fieldWarnElems(fd, ft, scopes), Kind: types.Static, Owner: cls, Resolved: true,
+			fieldType := t.fieldNullability(fd, ft, classMarked, scopes)
+			if fd.Access&classfile.AccEnum != 0 && fd.Access&classfile.AccStatic != 0 {
+				// An enum entry, which K2 types as the enum, not null.
+				fieldType = fieldType.NonNull()
+			}
+			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), WarnElems: t.fieldWarnElems(fd, ft, scopes), Kind: types.Static, Owner: cls, Resolved: true,
 				Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0, PackagePrivate: pkgPrivate,
 				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: t.fieldDeprecation(&fd)}
 		}
 		if fd.Access&classfile.AccEnum != 0 {
 			cls.Entries = append(cls.Entries, fd.Name)
 		}
+	}
+}
+
+// javaEnumStatic gives a Java enum's valueOf and values, f of
+// descriptor desc, the types K2's synthesized ones have, not platform
+// types: valueOf(value: String) returns the enum, and values() an
+// Array of it.
+func javaEnumStatic(cls *types.ClassSym, f *types.FunSym, desc string) {
+	t := types.ClassType(cls)
+	switch {
+	case f.Name == "valueOf" && desc == "(Ljava/lang/String;)L"+cls.Name+";" && len(f.Params) == 1:
+		p := *f.Params[0]
+		p.Name, p.Type = "value", types.StringType
+		f.Params = []*types.VarSym{&p}
+		f.Ret = t
+	case f.Name == "values" && desc == "()[L"+cls.Name+";":
+		f.Ret = types.ArrayOf(t)
 	}
 }
 
@@ -815,16 +838,8 @@ func javaFieldType(ft types.Type) types.Type {
 // that isn't null stays a platform type: the field holds the box, not a
 // Long.
 func (t *classTable) fieldNullability(fd classfile.Member, ft types.Type, marked bool, scopes []jsr305Scope) types.Type {
-	e, _ := t.fieldNullabilityColl(fd, ft, marked, scopes)
-	return e
-}
-
-// fieldNullabilityColl is fieldNullability, which also reports whether
-// the field's type is a Java collection that its annotations or
-// null-marked code make not null (see types.VarSym.NotNullColl).
-func (t *classTable) fieldNullabilityColl(fd classfile.Member, ft types.Type, marked bool, scopes []jsr305Scope) (types.Type, bool) {
 	if !t.javaTypes {
-		return ft, false
+		return ft
 	}
 	decl := classfile.Nullability(fd.Annotations, fd.When)
 	array := arrayDepth(ft)
@@ -834,17 +849,14 @@ func (t *classTable) fieldNullabilityColl(fd classfile.Member, ft types.Type, ma
 		as, _ = t.withStrict(as, withUnknown(warnAnnotations(decl, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft), fd.When), scopes, "FIELD", ft)
 	}
 	e := enhance(as, withMutability(as, ft))
-	notNull := nullKindOf(as) == nullNotNull
-	u := t.typeUseOf(fd.TypeNulls, classfile.TargetField, 0, decl, array, false, marked, scopes)
-	if u.active() {
+	if u := t.typeUseOf(fd.TypeNulls, classfile.TargetField, 0, decl, array, false, marked, scopes); u.active() {
 		u.topKind = nullKindOf(as)
 		e = u.apply(e, nil, true)
-		notNull = notNull || u.marked && u.topKind == nullNone
 	}
 	if e.IsPrimitive() {
-		return ft, false
+		return ft
 	}
-	return e, notNull && javaCollection(e) && e.P
+	return e
 }
 
 // enhanceMethod gives the result and parameters of Java method f, of
@@ -875,15 +887,12 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 	if m.Name != "<init>" {
 		f.WarnRetMut = warnMutOf(as, f.Ret)
 	}
-	f.Ret = enhanceSignature(as, withMutability(as, f.Ret))
-	f.NotNullRet = m.Name != "<init>" && nullKindOf(as) == nullNotNull
+	f.Ret = enhance(as, withMutability(as, f.Ret))
 	if u := t.typeUseOf(m.TypeNulls, classfile.TargetReturn, 0, decl, array, false, marked && m.Name != "<init>", rscopes); u.active() {
 		u.topKind = nullKindOf(as)
 		f.MarkedRet = u.marked && u.topKind == nullNone
 		f.Ret = u.apply(f.Ret, nil, true)
-		f.NotNullRet = f.NotNullRet || f.MarkedRet
 	}
-	f.NotNullRet = f.NotNullRet && javaCollection(f.Ret) && f.Ret.P
 	for j, p := range f.Params {
 		var as []string
 		if i := j - off; i >= 0 && i < len(m.ParamAnnotations) {
@@ -912,7 +921,7 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 		var flexible bool
 		as, flexible = t.withStrict(as, paramWarnAnnotations(m, j, off, pt), t.paramScopes(m, j, off, scopes), "PARAMETER", pt)
 		p.Merged = p.Merged || pt.P && (flexible || j-off >= 0 && paramWhen(m, j-off) == "UNKNOWN")
-		e := enhanceSignature(as, withMutability(as, pt))
+		e := enhance(as, withMutability(as, pt))
 		if u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, decl, array, false, marked, t.paramScopes(m, j, off, scopes)); u.active() {
 			u.topKind = nullKindOf(as)
 			e = u.apply(e, nil, true)
@@ -1009,7 +1018,7 @@ func (t *classTable) mergeOverridden(f *types.FunSym, m classfile.Member, supers
 			return as
 		}
 		if ret && kind(strict(append(classfile.Nullability(m2.Annotations, m2.When), topTypeNulls(m2.TypeNulls, classfile.TargetReturn, 0)...), retWarnAnnotations(m2, platform(f.Ret)), "METHOD", platform(f.Ret))) == nullNotNull {
-			f.Ret, f.MergedRet, f.NotNullRet = platform(f.Ret), true, false
+			f.Ret, f.MergedRet = platform(f.Ret), true
 			ret = false
 		}
 		off := len(f.Params) - len(m2.ParamAnnotations)
@@ -1051,7 +1060,8 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 		rscopes := t.withTopDefaults(scopes, topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0))
 		f.WarnRet = t.warnNull(retWarnAnnotations(m, f.Ret), rscopes, "METHOD", f.Ret.IsParam())
 		f.WarnRetArg = f.WarnRet == types.WarnNone && f.Ret.K == types.TypeParam && t.warnAsArg(retWarnAnnotations(m, f.Ret), rscopes, "METHOD")
-		f.WarnRetType = t.warnElemsAt(f.Ret, f.WarnRet, m.TypeNulls, classfile.TargetReturn, 0, rscopes, sigRetStars(m.Sig))
+		nulls := sourceElemNulls(m.TypeNulls, classfile.Nullability(m.Annotations, m.When), classfile.TargetReturn, 0, f.Ret)
+		f.WarnRetType = t.warnElemsAt(f.Ret, f.WarnRet, nulls, classfile.TargetReturn, 0, rscopes, sigRetStars(m.Sig))
 	}
 	for j, p := range f.Params {
 		if !p.Type.P || varargs && j == len(f.Params)-1 {
@@ -1061,7 +1071,11 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 		pscopes := t.paramScopes(m, j, off, scopes)
 		p.WarnNull = t.warnNull(as, pscopes, "PARAMETER", p.Type.IsParam())
 		p.WarnArg = p.WarnNull == types.WarnNone && p.Type.K == types.TypeParam && t.warnAsArg(as, pscopes, "PARAMETER")
-		p.WarnElems = t.warnElems(p.Type, p.WarnNull, m.TypeNulls, j, pscopes, sigStars(m.Sig, j, len(f.Params)))
+		nulls := m.TypeNulls
+		if i := j - off; i >= 0 && i < len(m.ParamAnnotations) {
+			nulls = sourceElemNulls(nulls, classfile.Nullability(m.ParamAnnotations[i], paramWhen(m, i)), classfile.TargetParam, j, p.Type)
+		}
+		p.WarnElems = t.warnElems(p.Type, p.WarnNull, nulls, j, pscopes, sigStars(m.Sig, j, len(f.Params)))
 	}
 	for j, p := range f.Params {
 		p.WarnArgMuts = argWarnMuts(m.TypeNulls, j, p.Type)
@@ -1261,9 +1275,9 @@ func (t *classTable) withStrict(as, warnAs []string, scopes []jsr305Scope, pos s
 
 // enhance returns platform type t as the nullability annotations among
 // as make it: non-null or nullable, or t itself with neither or both. A
-// Java collection that isn't null stays a platform type, which is the
-// only type that is both the mutable collection and the read-only one: a
-// Kotlin override may declare either.
+// Java collection stays both the mutable collection and the read-only
+// one, which a Kotlin override may declare either of (see notNullJava
+// and nullableJava).
 func enhance(as []string, t types.Type) types.Type {
 	if !t.P && !(t.IsParam() && t.Param().JavaNotNull && !t.N) {
 		// Or a use of a type parameter whose bound is annotated not-null,
@@ -1280,7 +1294,7 @@ func enhance(as []string, t types.Type) types.Type {
 	case notNull == nullable:
 		return t
 	case notNull && javaCollection(t):
-		return t
+		return notNullJava(t)
 	case notNull:
 		return t.NonNull()
 	}
@@ -1296,16 +1310,15 @@ func nullableJava(t types.Type) types.Type {
 	return n
 }
 
-// enhanceSignature is enhance for a method's parameter and result types,
-// of which a Java collection stays a platform type where an annotation
-// says it isn't null: an annotated List parameter takes a read-only list,
-// and a result is a read-only list where one is expected, as a mock's
-// answer. One annotated nullable is (Mutable)List? (see nullableJava).
-func enhanceSignature(as []string, t types.Type) types.Type {
-	if javaCollection(t) && nullKindOf(as) != nullNullable {
-		return t
-	}
-	return enhance(as, t)
+// notNullJava returns t, a Java collection type of a Java declaration
+// made not null by an annotation or null-marked code: still both the
+// mutable collection and the read-only one, K2's (Mutable)List<T>, so
+// an annotated List parameter takes a read-only list and a result is a
+// read-only list where one is expected, but null is no value of it.
+func notNullJava(t types.Type) types.Type {
+	n := t.NonNull()
+	n.F = true
+	return n
 }
 
 // javaCollection reports whether t is a Java collection type, which is a
@@ -3461,6 +3474,7 @@ func (c *Checker) javaMethods(cls *types.ClassSym, name string) []*types.FunSym 
 	ms = c.intersectionDefaults(cls, ms)
 	ms = c.functionNOverrides(cls, ms)
 	ms = c.enhancedOverrides(cls, ms)
+	ms = c.kotlinEnhancedOverrides(ms)
 	ms = c.firstSuperParams(cls, ms)
 	cache.methods.Store(k, ms)
 	return ms
@@ -3663,9 +3677,15 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 		// The result's nullability, from the Java methods it overrides, as
 		// K2 selects it for a covariant position: not-null if one of them
 		// says so, else nullable if one does. Only an annotation's, not
-		// null-marked code's default nor the JDK's predefined nullability,
-		// which is only its own methods'.
+		// null-marked code's default; the JDK's predefined nullability and
+		// the Kotlin members' are kotlinEnhancedOverrides'.
 		var retNotNull, retNullable, retReadOnly, retWarnReadOnly bool
+		// The nullability for warnings of a result or a parameter that
+		// has none of its own, from those it overrides, as K2 enhances
+		// their types for warnings as it does the others.
+		inheritWarnRet := inheritRet && f.WarnRet == types.WarnNone && !f.WarnMergedRet
+		retWarn := map[types.WarnNull]bool{}
+		var paramWarns []map[types.WarnNull]bool
 		f.Owner.Supertypes(func(s *types.ClassSym) bool {
 			if s == f.Owner || !isJavaClass(s) {
 				return true
@@ -3682,6 +3702,20 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 					retNotNull = retNotNull || !types.MayBeNull(r)
 					retNullable = retNullable || r.N
 				}
+				if inheritWarnRet && g.WarnRet != types.WarnNone && g.Ret.P && !jdkPackage(s.Name) {
+					retWarn[g.WarnRet] = true
+				}
+				for j, p := range f.Params {
+					if w := g.Params[j].WarnNull; p.Type.P && !p.Merged && p.WarnNull == types.WarnNone && !p.WarnMerged && w != types.WarnNone && !jdkPackage(s.Name) {
+						if paramWarns == nil {
+							paramWarns = make([]map[types.WarnNull]bool, len(f.Params))
+						}
+						if paramWarns[j] == nil {
+							paramWarns[j] = map[types.WarnNull]bool{}
+						}
+						paramWarns[j][w] = true
+					}
+				}
 				for j, p := range f.Params {
 					if q := g.Params[j].Type; p.Type.P && !p.Merged && !q.P && !types.MayBeNull(q) && q.K != types.Invalid {
 						if fo == nil {
@@ -3691,7 +3725,11 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 						}
 						if fo.Params[j] == p {
 							v := *p
-							v.Type = p.Type.NonNull()
+							if javaCollection(p.Type) {
+								v.Type = notNullJava(p.Type)
+							} else {
+								v.Type = p.Type.NonNull()
+							}
 							fo.Params[j] = &v
 						}
 					}
@@ -3699,18 +3737,50 @@ func (c *Checker) enhancedOverrides(cls *types.ClassSym, ms []*types.FunSym) []*
 			}
 			return true
 		})
-		// A Java collection result that isn't null stays a platform type,
-		// as an annotated one does (see enhanceSignature).
-		if retNotNull && !javaCollection(f.Ret) || !retNotNull && retNullable {
+		if retNotNull || retNullable {
 			if fo == nil {
 				cp := *f
 				fo = &cp
 			}
-			if retNotNull {
+			switch {
+			case retNotNull && javaCollection(f.Ret):
+				fo.Ret = notNullJava(f.Ret)
+			case retNotNull:
 				fo.Ret = f.Ret.NonNull()
-			} else {
+			default:
 				fo.Ret = nullableJava(f.Ret)
 			}
+		}
+		if !retNotNull && !retNullable && len(retWarn) > 0 {
+			if fo == nil {
+				cp := *f
+				fo = &cp
+			}
+			// Not null if one of them says so, as for the result's type.
+			if retWarn[types.WarnNotNull] {
+				fo.WarnRet = types.WarnNotNull
+			} else {
+				fo.WarnRet = types.WarnNullable
+			}
+		}
+		for j, ws := range paramWarns {
+			if len(ws) != 1 || fo != nil && fo.Params[j] != f.Params[j] {
+				// None, or they disagree, or the parameter's type takes
+				// the nullability of one of them.
+				continue
+			}
+			if fo == nil {
+				cp := *f
+				fo = &cp
+			}
+			if len(fo.Params) > 0 && &fo.Params[0] == &f.Params[0] {
+				fo.Params = slices.Clone(f.Params)
+			}
+			v := *f.Params[j]
+			for w := range ws {
+				v.WarnNull = w
+			}
+			fo.Params[j] = &v
 		}
 		if retReadOnly || retWarnReadOnly {
 			if fo == nil {
@@ -4079,9 +4149,11 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 			return true
 		}
 		var own []string
+		here := map[string]bool{} // those seen in s first
 		for _, f := range s.Methods[name] {
 			params := paramKey(f)
-			if seen[params] || javaRemoveAt(cls, f) || kotlinShaped(s, f) || irrelevantObjectImpl(cls, s, f) || contextTypedKotlin(cls, s, f, params) {
+			renamed := f.JVMName != "" && f.JVMName != f.Name
+			if seen[params] && !(renamed && here[params]) || javaRemoveAt(cls, f) || kotlinShaped(s, f) || irrelevantObjectImpl(cls, s, f) || contextTypedKotlin(cls, s, f, params) {
 				continue
 			}
 			// The program's overloads in one class are distinct even when
@@ -4092,8 +4164,8 @@ func javaMethods(cls *types.ClassSym, name string) []*types.FunSym {
 			// So are two of a Java class's that differ only by their
 			// result, which only broken code declares: a call is
 			// ambiguous, as in K2.
-			if f.Decl == nil && (f.JVMName == "" || f.JVMName == f.Name) && (f.Builtin != types.NotBuiltin || !isJavaClass(s)) {
-				seen[params] = true
+			if f.Decl == nil && !renamed && (f.Builtin != types.NotBuiltin || !isJavaClass(s)) {
+				seen[params], here[params] = true, true
 			} else {
 				own = append(own, params)
 			}
@@ -4344,6 +4416,49 @@ func javaField(cls *types.ClassSym, name string) *types.VarSym {
 		return f == nil
 	})
 	return f
+}
+
+// mappedJavaName reports whether name is that of a Java method of class
+// cls that Kotlin sees as another member, keys, entries or values of a
+// Map, or get of a CharSequence (see mappedJavaMethod).
+func (c *Checker) mappedJavaName(cls *types.ClassSym, name string) bool {
+	switch name {
+	case "keySet", "entrySet", "values":
+		return c.isSubclassOf(cls, "java/util/Map")
+	case "charAt":
+		return c.isCharSequence(cls)
+	}
+	return false
+}
+
+// mappedJavaMethod reports whether f, a method of class cls whose name
+// mappedJavaName reports, is the one Kotlin's member is: a Map's
+// keySet(), entrySet() and values(), a CharSequence's charAt(int).
+func (c *Checker) mappedJavaMethod(cls *types.ClassSym, f *types.FunSym) bool {
+	if f.Static || !c.mappedJavaName(cls, f.Name) {
+		return false
+	}
+	if f.Name == "charAt" {
+		return len(f.Params) == 1 && f.Params[0].Type.NonNull() == types.IntType
+	}
+	return len(f.Params) == 0
+}
+
+// jdkMapField reports whether a JDK map class that cls is or extends has
+// a field name, keySet or entrySet, of those its keySet() and
+// entrySet() cache their views in, which kc doesn't read: they aren't
+// public.
+func (c *Checker) jdkMapField(cls *types.ClassSym, name string) bool {
+	var with []string
+	switch name {
+	case "keySet":
+		with = []string{"java/util/AbstractMap", "java/util/Hashtable"}
+	case "entrySet":
+		with = []string{"java/util/HashMap", "java/util/TreeMap", "java/util/Hashtable", "java/util/WeakHashMap",
+			"java/util/EnumMap", "java/util/IdentityHashMap", "java/util/concurrent/ConcurrentHashMap",
+			"java/util/concurrent/ConcurrentSkipListMap"}
+	}
+	return slices.ContainsFunc(with, func(n string) bool { return c.isSubclassOf(cls, n) })
 }
 
 func (c *Checker) isCharSequence(cls *types.ClassSym) bool {
@@ -5131,11 +5246,28 @@ func (c *Checker) samConstructor(x *syntax.Call, cls *types.ClassSym, want types
 		}
 		c.javaSamLambdas[l] = true
 	}
+	// An if or when takes the method's function type, as the parameter
+	// of K2's SAM constructor is: F<String, Int>(if (b) { { it.length } }
+	// else { { 1 } }) checks each branch lambda as a (String) -> Int.
+	branches := false
+	switch x.Args[0].(type) {
+	case *syntax.If, *syntax.When:
+		if _, ft := c.samTarget(t); ft.K != types.Invalid {
+			f.Params[0].Type, branches = ft, true
+		}
+	}
 	rt := c.resolve(x, []callee{{f: f, tparams: cls.TypeParams}}, want, sink)
 	if o, ok := x.Args[0].(*syntax.ObjectExpr); ok && o.Decl.SAM {
 		return rt // a composable lambda's object: see composableSAM
 	}
-	if _, ok := x.Args[0].(*syntax.Lambda); !ok && rt.K != types.Invalid {
+	if branches && rt.K != types.Invalid {
+		// Its function value is converted, as Runnable(f)'s is.
+		if m, _ := c.samTarget(rt); m != nil {
+			x.Args[0] = c.samConverted(x.Args[0], m, rt)
+		}
+		return rt
+	}
+	if _, ok := x.Args[0].(*syntax.Lambda); !ok && !branches && rt.K != types.Invalid {
 		// It takes the method's function type, not the interface.
 		if ch, ok := x.Args[0].(*syntax.Checked); !ok || ch.SAM == nil {
 			_, ft := c.samTarget(rt)
@@ -5283,6 +5415,20 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	if c.mappedJavaName(cls, fn.Name) && !slices.ContainsFunc(c.javaMethods(cls, fn.Name), func(f *types.FunSym) bool { return !c.mappedJavaMethod(cls, f) }) {
+		// Kotlin's keys, entries, values and get, as K2's mapped scope
+		// has them: the Java methods aren't members. values() invokes
+		// the property values, and keySet() and entrySet() the fields
+		// of those names a JDK map has, which K2 finds whatever their
+		// visibility.
+		if fn.Name == "values" || fn.Name != "charAt" && (javaField(cls, fn.Name) != nil || c.jdkMapField(cls, fn.Name)) {
+			c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' cannot be invoked as a function", fn.Name)
+		} else {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+		}
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if m := javaAnnotationElement(cls, fn.Name); m != nil {
 		// Kotlin sees a Java annotation's elements as properties.
 		c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type %s cannot be invoked as a function", fn.Name, c.kclassOfJava(m.Ret))
@@ -5294,6 +5440,11 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 	}
 	ms := c.lowPriorityGivesWay(c.callableOn(c.accessible(cls, c.javaMethods(cls, fn.Name), c.declaredClass(fn.X, cls)), fn.X), fn.Name, rt, x)
 	ms = c.declaredProtected(fn.X, cls, ms)
+	if c.mappedJavaName(cls, fn.Name) {
+		// The overloads that are Kotlin's members: keySet(V) of a
+		// ConcurrentHashMap, not keySet().
+		ms = slices.DeleteFunc(slices.Clone(ms), func(f *types.FunSym) bool { return c.mappedJavaMethod(cls, f) })
+	}
 	// A member deprecated with level HIDDEN is no candidate, so an
 	// extension of its name is called: Material3's
 	// ExposedDropdownMenuBoxScope.ExposedDropdownMenu(expanded, ...) { }.
@@ -5429,7 +5580,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			// (B) -> String is fun B.foo(): String, not a member fun foo().
 			return c.resolve(x, exts, want, sink)
 		}
-		if !hasLambda(x.Args) && len(c.stubs) == 0 && slices.ContainsFunc(ms, func(f *types.FunSym) bool { return len(f.TypeParams) > 0 }) {
+		if (!hasLambda(x.Args) || declaresLambdaTypes(x)) && len(c.stubs) == 0 && slices.ContainsFunc(ms, func(f *types.FunSym) bool { return len(f.TypeParams) > 0 }) {
 			// Generic members that can't take the arguments once their
 			// type variables are inferred give way to extensions that
 			// can (see inferTakes), decided ahead: a call that is a
@@ -5457,6 +5608,14 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			if !c.takeTypes(ms, x, ts) && c.takeTypes(gs, x, ts) {
 				return c.resolve(x, exts, want, sink)
 			}
+			// Nor can items(count: Int) take a call of functions that all
+			// return a List, which argTypes doesn't check for its lambda:
+			// items(list.filter { }) { }.
+			if hasLambda(x.Args) {
+				if cs := c.lambdaCallClasses(x, ts); cs != nil && !takeClasses(ms, x, cs) && takeClasses(gs, x, cs) {
+					return c.resolve(x, exts, want, sink)
+				}
+			}
 		}
 		if x.Operator || !hasLambda(x.Args) {
 			// Resolving checks the arguments; lambdas are checked once.
@@ -5477,7 +5636,8 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				}
 			}
 			n := len(c.errs)
-			if t := c.resolve(x, cands, want, sink); len(c.errs) == n || x.Operator && inLambdaBodies(x, c.errs[n:]) {
+			mt := c.resolve(x, cands, want, sink)
+			if t := mt; len(c.errs) == n || x.Operator && inLambdaBodies(x, c.errs[n:]) {
 				// An operator's lambda's body doesn't make the member
 				// inapplicable, as in K2: {1} in setOf({1f}) is
 				// Set.contains', the lambda's RETURN_TYPE_MISMATCH, not
@@ -5486,6 +5646,15 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				// parameters' types do: { x: String -> "" } in a
 				// List<(Int) -> String>.
 				return c.mapGet(x, fn, cls, t)
+			}
+			if !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return !ambiguityErr[e.Name] }) && c.boundedArgCall(x) {
+				// Applicable members that only a generic argument's call
+				// leaves ambiguous are K2's resolved group, which the
+				// extensions don't come after: sb.append(text()) for
+				// fun <T : CharSequence> text(): T, which append(String),
+				// append(CharSequence) and append(Any?) all take, can't
+				// infer T, not StringsKt.append(vararg String)'s.
+				return c.mapGet(x, fn, cls, mt)
 			}
 			c.errs = c.errs[:n]
 			restore()
@@ -5592,7 +5761,9 @@ func (c *Checker) allPlatform(ms []*types.FunSym) bool {
 
 // objectForFunction reports whether call x passes f an object that is no
 // function where f takes a function: a Consumer for Iterable<T>.forEach's
-// (T) -> Unit, in xs.forEach(Consumer { }) or xs.forEach(consumer).
+// (T) -> Unit, in xs.forEach(Consumer { }) or xs.forEach(consumer), or a
+// function value of another number of parameters: an f: (K, V) -> Unit for
+// Map<K, V>.forEach's (Map.Entry<K, V>) -> Unit, in m.forEach(f).
 func (c *Checker) objectForFunction(f *types.FunSym, x *syntax.Call) bool {
 	amap, ok := mapArgs(f, x)
 	if !ok {
@@ -5601,7 +5772,8 @@ func (c *Checker) objectForFunction(f *types.FunSym, x *syntax.Call) bool {
 	cl := callee{f: f, amap: amap, names: x.Names}
 	var ts []types.Type
 	for i, a := range x.Args {
-		if !cl.argType(i, x.Args).Flex().IsFunc() {
+		p := cl.argType(i, x.Args).Flex()
+		if !p.IsFunc() {
 			continue
 		}
 		t := types.InvalidType
@@ -5628,6 +5800,9 @@ func (c *Checker) objectForFunction(f *types.FunSym, x *syntax.Call) bool {
 			t = ts[i]
 		}
 		if t = t.Flex(); t.K == types.Class && !t.IsFunc() && !c.isSubclassOf(t.C, "kotlin/Function") {
+			return true
+		}
+		if v := t.NonNull(); v.IsFunc() && v.A.Len() != p.NonNull().A.Len() {
 			return true
 		}
 	}
@@ -5717,6 +5892,28 @@ func (c *Checker) javaProperty(x *syntax.Member, rt types.Type) (types.Type, boo
 	return c.javaProperty1(x, rt, false)
 }
 
+// narrowedMapView returns the Java method of Java class cls that is its
+// Map's property name, keys, values or entries, of getter kp, where it
+// overrides it with a result of another class: ConcurrentHashMap's
+// keySet() is a KeySetView<K!, V!>!, which K2 types its keys as, not
+// Kotlin's MutableSet<K>.
+func (c *Checker) narrowedMapView(cls *types.ClassSym, name string, kp *types.FunSym) *types.FunSym {
+	jvm := builtinJVMNames[name]
+	if !cls.External || cls.KotlinName != "" || jvm == "" || name == "size" || kp.Ret.K != types.Class || kp.Ret.C == nil {
+		return nil
+	}
+	for _, f := range c.javaMethods(cls, jvm) {
+		r := f.Ret.Flex().NonNull()
+		if f.Static || len(f.Params) > 0 || f.Owner == nil || f.Owner.KotlinName != "" || !f.Ret.P || r.K != types.Class || r.C == nil {
+			continue
+		}
+		if jvmClassName(r.C) != jvmClassName(kp.Ret.C) && r.C.IsSubclassOf(kp.Ret.C) {
+			return f
+		}
+	}
+	return nil
+}
+
 // javaProperty1 is javaProperty, with the getters the code can't see too
 // if all is set.
 func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (types.Type, bool) {
@@ -5733,6 +5930,10 @@ func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (type
 		return kp == nil
 	})
 	if kp = c.kpropAlt(kp); kp != nil {
+		if g := c.narrowedMapView(cls, x.Name, kp.Getter); g != nil {
+			x.Getter, x.Setter = g, nil
+			return c.memberSubst(rt, g.Owner).Apply(g.Ret), true
+		}
 		x.Getter, x.Setter = kp.Getter, kp.Setter
 		return c.memberSubst(rt, kp.Getter.Owner).Apply(kp.Getter.Ret), true
 	}
@@ -6324,6 +6525,32 @@ func (c *Checker) hiddenMethodError(p syntax.Pos, f *types.FunSym) {
 // inapplicableErr are the names of the errors of a call none of whose
 // candidates applies.
 var inapplicableErr = map[string]bool{"NONE_APPLICABLE": true, "INAPPLICABLE_CANDIDATE": true, "ARGUMENT_TYPE_MISMATCH": true}
+
+// ambiguityErr are the errors of a call whose candidates apply, but none
+// is the most specific, or whose type variables can't be inferred.
+var ambiguityErr = map[string]bool{"CANNOT_INFER_PARAMETER_TYPE": true, "OVERLOAD_RESOLUTION_AMBIGUITY": true}
+
+// boundedArgCall reports whether one of call x's arguments is a call of a
+// generic function whose result is one of its type parameters with a
+// declared bound, text() of fun <T : CharSequence> text(): T, which only
+// the bound and the candidate's parameter infer.
+func (c *Checker) boundedArgCall(x *syntax.Call) bool {
+	for _, a := range x.Args {
+		a = unchecked(a)
+		call, ok := a.(*syntax.Call)
+		if !ok || call.Sym == nil || len(call.TypeArgs) > 0 {
+			continue
+		}
+		r := call.Sym.Ret
+		if r.K != types.TypeParam {
+			continue
+		}
+		if p := r.Param(); p != nil && len(p.Bounds) > 0 && slices.Contains(call.Sym.TypeParams, p) {
+			return true
+		}
+	}
+	return false
+}
 
 // unsignedLiteral reports whether x is an unsigned literal without the L
 // suffix, 1u, whose type K2 infers from where it is used.

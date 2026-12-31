@@ -1,0 +1,44 @@
+  fin
+IllegalStateException: always
+  inner
+  inner fin
+IllegalStateException: after
+IllegalStateException: yes
+UnsupportedOperationException: no
+  in
+  out
+IllegalStateException: out
+  ret
+50
+  ret
+50
+  ret unit
+9
+  b 0
+early
+  c 0
+  c 1
+  c 2
+  c 3
+sum 6
+  fin
+IllegalStateException: always
+  fin
+IllegalStateException: always
+  ret
+11
+  mine 0
+  c 0
+  mine 1
+  c 1
+  mine 2
+  c 2
+j sum 3
+  b 0
+  b 1
+  b 0
+2
+  fin
+IllegalStateException: always
+  ret
+22

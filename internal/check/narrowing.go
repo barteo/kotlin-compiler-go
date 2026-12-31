@@ -1,6 +1,7 @@
 package check
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -80,9 +81,9 @@ func (c *Checker) narrowing(cond syntax.Expr) (whenTrue, whenFalse []narrow) {
 				n = append(append(append(n, c.safeReceivers(x.X)...), c.safeCastNonNull(x.X)...), c.callNonNull(x.X)...)
 			case xnull:
 				n = append(append(append(n, c.safeReceivers(x.Y)...), c.safeCastNonNull(x.Y)...), c.callNonNull(x.Y)...)
-			case nonNull(x.Y.Type()):
+			case nonNullValue(x.Y):
 				n, eq = c.equalNonNull(x.X, true), !eq
-			case nonNull(x.X.Type()):
+			case nonNullValue(x.X):
 				n, eq = c.equalNonNull(x.Y, true), !eq
 			}
 			whenTrue, whenFalse = null, n
@@ -492,12 +493,19 @@ func (c *Checker) identNarrows(x *syntax.Binary) []narrow {
 				ot = ot.NonNull()
 			}
 		} else if types.MayBeNull(ot) {
-			// As K2, unless both sides are nullable: a value that isn't
-			// null equal to a T? is a T, y of x == y for an x: T?.
-			if types.MayBeNull(side[0].Type()) || types.MayBeNull(k.t) || ot.IsParam() {
+			// As K2, unless both sides are marked nullable (or platform
+			// types): a value that isn't null equal to a T? is a T, y of
+			// x == y for an x: T?, and one that may be null is a T?, x of
+			// x === y for an x of a type parameter's type and a y: U?. A
+			// type parameter's type that isn't marked nullable makes the
+			// other side one, U for x: T? of x === y and a y: U.
+			st := side[0].Type()
+			if ot.N && (st.N || st.P || k.t.N || k.t.P) {
 				continue
 			}
-			ot = ot.NonNull()
+			if !types.MayBeNull(st) || !types.MayBeNull(k.t) {
+				ot = ot.NonNull()
+			}
 		}
 		if ot.P && types.MayBeNull(k.t) && !k.t.P && !ot.IsParam() {
 			// A nullable value equal to one of a platform type is of
@@ -532,10 +540,16 @@ func (c *Checker) identNarrows(x *syntax.Binary) []narrow {
 			// smart cast is an intersection with the declared type. The
 			// declared type first, which inference, without K2's forks
 			// over the components, takes: bar(s) for an expected X?.
-			if ot.K != types.Class || ot.C.Func || k.t.C.Func || types.MayBeNull(k.t) {
+			// A nullable one equal to a value that isn't null isn't null
+			// either: a of a === b for a Box<Int>? and a Box<String>.
+			kt := k.t
+			if types.MayBeNull(kt) && !types.MayBeNull(ot) && !kt.P {
+				kt = kt.NonNull()
+			}
+			if ot.K != types.Class || ot.C.Func || kt.C.Func || types.MayBeNull(kt) {
 				continue
 			}
-			k.t = c.intersect([]types.Type{k.t, ot})
+			k.t = c.intersect([]types.Type{kt, ot})
 			out = append(out, k)
 			continue
 		}
@@ -991,4 +1005,21 @@ func (c *Checker) localKey(k narrow) *types.VarSym {
 // nonNull reports whether a checked expression's type has no null.
 func nonNull(t types.Type) bool {
 	return t.K != types.Invalid && !types.MayBeNull(t)
+}
+
+// nonNullValue reports whether x is never null: of a type without null, or
+// a Java class's constant, which K2 types as not null: intent of
+// intent?.action == Intent.ACTION_VIEW isn't null.
+func nonNullValue(x syntax.Expr) bool {
+	if nonNull(x.Type()) {
+		return true
+	}
+	var v *types.VarSym
+	switch x := unchecked(x).(type) {
+	case *syntax.Ident:
+		v = x.Sym
+	case *syntax.Member:
+		v = cmp.Or(x.Prop, x.Field)
+	}
+	return v != nil && v.Constant != nil
 }

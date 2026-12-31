@@ -756,7 +756,7 @@ func (c *Checker) checkRef1(x *syntax.Lambda, w lambdaWant) ([]types.Type, types
 		return nil, types.InvalidType, false
 	}
 	if r.X == nil && r.Type == nil {
-		if v, _ := c.scope.find(r.Name); v != nil && c.variableRef(v, r.Name) {
+		if v, _ := c.scope.find(r.Name); v != nil && c.variableRef(v, r.Name) && c.unqualifiedRefCands(r, 0) == 0 {
 			c.errorf(p, "UNSUPPORTED", "references to variables aren't supported yet")
 			return nil, types.InvalidType, false
 		}
@@ -1272,7 +1272,9 @@ func (c *Checker) checkRef1(x *syntax.Lambda, w lambdaWant) ([]types.Type, types
 				r.Bound, r.BoundExpr, r.Implied = nil, nil, false
 				want.noThis = true
 				return c.checkRef1(x, want)
-			} else if k != nil && !w.sam {
+			} else if k != nil {
+				// A reference converted to a fun interface is still a
+				// KProperty, which the interface's object wraps.
 				if mutable {
 					body := x.Body.Stmts[0].(*syntax.ExprStmt).X
 					t := body.Type()
@@ -2826,7 +2828,7 @@ func (c *Checker) setKFun(x *syntax.Lambda, call *syntax.Call) {
 		x.KFunClass, x.Class = cls, ""
 	}
 	if x.KFunClass == "" {
-		x.KFunClass = c.anonName()
+		x.KFunClass = c.anonName(x)
 	}
 }
 

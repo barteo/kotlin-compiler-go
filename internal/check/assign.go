@@ -167,9 +167,20 @@ type assignment struct {
 	tries []map[*types.VarSym]bool
 	// lateinit are the class's lateinit properties, tracked to warn of
 	// those its constructor code needn't defer (UNNECESSARY_LATEINIT):
-	// lateRead are those it may read before assigning them, and
-	// lateOther those it assigns in a lambda or a local class.
-	lateinit, lateRead, lateOther map[*types.VarSym]bool
+	// lateRead are those it may read before assigning them.
+	lateinit, lateRead map[*types.VarSym]bool
+	// later > 0 while the walk is in code that may run after the
+	// constructor: a lambda not inlined, a local function, or a member of
+	// a local class or an object expression. kotlinc's lateinit check
+	// doesn't see what it reads or assigns.
+	later int
+	// inlinedLambda is the lambda an inline function's call takes that
+	// the walk is about to enter, which runs in place.
+	inlinedLambda *syntax.Lambda
+	// clsRecv > 0 while the walk is in a lambda whose receiver is of the
+	// class: the class's properties named there are the receiver's, which
+	// kotlinc's lateinit check doesn't count, with(this) { x = 1 }.
+	clsRecv int
 }
 
 // postponedArg is a call's lambda argument k, analyzed after the
@@ -207,6 +218,7 @@ func (a *assignment) lambdaArg(x *syntax.Call, k int, l *syntax.Lambda, s *daSta
 		if l.InPlace {
 			a.inPlaceLambdas++
 		}
+		a.inlinedLambda = l
 		a.expr(l, s)
 		if l.InPlace {
 			a.inPlaceLambdas--
@@ -232,7 +244,9 @@ func (a *assignment) inlineLoop(l *syntax.Lambda, s *daState) {
 		o := &daOnce{l: l}
 		a.inlineLoops = append(a.inlineLoops, o)
 		a.inlined++
+		a.enterRecv(l)
 		a.block(l.Body, in)
+		a.leaveRecv(l)
 		a.inlined--
 		a.inlineLoops = a.inlineLoops[:len(a.inlineLoops)-1]
 		return join(append(o.returns, in)...)
@@ -319,7 +333,9 @@ func (a *assignment) inPlace(x *syntax.Call, l *syntax.Lambda, s *daState) {
 	if lib {
 		a.libOnce++
 	}
+	a.enterRecv(l)
 	a.block(l.Body, s)
+	a.leaveRecv(l)
 	if lib {
 		a.libOnce--
 	}
@@ -430,9 +446,9 @@ func (c *Checker) classAssignment(d *syntax.ClassDecl) {
 			// gives one without a body don't count.
 			if pd, ok := m.(*syntax.PropDecl); ok && pd.Sym != nil && (pd.Sym.Lateinit || pd.Lateinit && pd.Recv != nil) && pd.Field == nil &&
 				pd.Mutable && pd.Init == nil && (pd.Getter == nil || pd.Recv != nil && !hasBody(pd.Getter)) && !pd.Sym.Type.N && !pd.Sym.Type.IsPrimitive() &&
-				pd.Sym.Type.K != types.Invalid && pd.Sym.Type.K != types.TypeParam && !pd.Expect && !transient(pd) {
+				pd.Sym.Type.K != types.Invalid && !types.MayBeNull(pd.Sym.Type) && !pd.Expect && !transient(pd) {
 				if a.lateinit == nil {
-					a.lateinit, a.lateRead, a.lateOther = map[*types.VarSym]bool{}, map[*types.VarSym]bool{}, map[*types.VarSym]bool{}
+					a.lateinit, a.lateRead = map[*types.VarSym]bool{}, map[*types.VarSym]bool{}
 				}
 				lates = append(lates, pd)
 				a.lateinit[pd.Sym] = true
@@ -569,7 +585,7 @@ func (c *Checker) classAssignment(d *syntax.ClassDecl) {
 		}
 	}
 	for _, pd := range lates {
-		if !missing[pd] && !a.lateRead[pd.Sym] && !a.lateOther[pd.Sym] {
+		if !missing[pd] && !a.lateRead[pd.Sym] {
 			c.warnf(pd.PosOf("lateinit", pd.P), "UNNECESSARY_LATEINIT", "'lateinit' is unnecessary: definitely initialized in constructors.")
 		}
 	}
@@ -739,6 +755,31 @@ func ownThis(x syntax.Expr) bool {
 	return ok && (th.Recv == nil || th.Recv.Kind != types.Param)
 }
 
+// enterRecv notes the walk entering lambda l, whose receiver, if of the
+// class, holds the class's properties named in it; leaveRecv its leaving.
+func (a *assignment) enterRecv(l *syntax.Lambda) {
+	if a.recvOfClass(l) {
+		a.clsRecv++
+	}
+}
+
+func (a *assignment) leaveRecv(l *syntax.Lambda) {
+	if a.recvOfClass(l) {
+		a.clsRecv--
+	}
+}
+
+// recvProp reports whether lateinit property v, named in a lambda whose
+// receiver is of the class, is the receiver's, which kotlinc's lateinit
+// check doesn't count. this@C.x is the class's own.
+func (a *assignment) recvProp(v *types.VarSym) bool {
+	return a.clsRecv > 0 && a.lateinit[v]
+}
+
+func (a *assignment) recvOfClass(l *syntax.Lambda) bool {
+	return a.cls != nil && a.lateinit != nil && l.Recv != nil && a.c.isSubclass(l.Recv.Type, a.cls)
+}
+
 // tracked reports whether v is a variable whose assignment is checked.
 func (a *assignment) tracked(v *types.VarSym) bool {
 	_, ok := a.depth[v]
@@ -759,9 +800,10 @@ func (a *assignment) lateSetterOf(f *types.FunSym) *types.VarSym {
 // read checks a read of v.
 func (a *assignment) read(v *types.VarSym, p syntax.Pos, s *daState) {
 	if v != nil && a.lateinit[v] {
-		// A read in a lambda that may run later doesn't count, as in
-		// kotlinc; in one that runs in place, or a local class, it does.
-		if !s.def[v] && !s.dead && (a.lambdas == 0 || a.inPlaceLambdas > 0 || len(a.once) > 0 || a.foreign > 0) {
+		// A read in code that may run later doesn't count, as in
+		// kotlinc; in a lambda
+		// inlined or run in place, or an object's initializers, it does.
+		if !s.def[v] && !s.dead && a.later == 0 {
 			a.lateRead[v] = true
 		}
 		return
@@ -786,9 +828,6 @@ func (a *assignment) assign(v *types.VarSym, p syntax.Pos, s *daState) {
 	}
 	if a.inited[v] {
 		return // assigned by its initializer, as other checks report
-	}
-	if a.lateinit[v] && (a.lambdas > 0 || a.foreign > 0 || a.inPlaceLambdas > 0 || len(a.once) > 0 || a.inlined > 0) {
-		a.lateOther[v] = true
 	}
 	if a.foreign > 0 {
 		if !v.Mutable && v.Kind == types.Local && a.lambdas > a.depth[v] && a.quiet == 0 && !s.dead {
@@ -882,12 +921,14 @@ func (a *assignment) stmt(st syntax.Stmt, s *daState) {
 		a.foreignMembers(st.Decl, s, true)
 	case *syntax.LocalFun:
 		a.lambdas++
+		a.later++
 		fs := s.clone()
 		if st.Decl.Body != nil {
 			a.block(st.Decl.Body, fs)
 		} else if st.Decl.ExprBody != nil {
 			a.expr(st.Decl.ExprBody, fs)
 		}
+		a.later--
 		a.lambdas--
 		s.mergeMaybe(fs)
 	case *syntax.While:
@@ -1000,7 +1041,7 @@ func (a *assignment) assignStmt(st *syntax.Assign, s *daState) {
 	var v *types.VarSym
 	switch t := st.Target.(type) {
 	case *syntax.Ident:
-		if !a.c.castThisAssigns[t] {
+		if !a.c.castThisAssigns[t] && !a.recvProp(t.Sym) {
 			v = t.Sym
 		}
 	case *syntax.Member:
@@ -1046,7 +1087,7 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 			break
 		}
 		a.entry(x.Sym, x.P)
-		if !a.objectSuper {
+		if !a.objectSuper && !a.recvProp(x.Sym) {
 			a.read(x.Sym, x.P, s)
 		}
 	case *syntax.StringLit:
@@ -1228,13 +1269,23 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 			s.mergeMaybe(as)
 		}
 	case *syntax.Lambda:
+		later := x != a.inlinedLambda
+		a.inlinedLambda = nil
 		if x.Ref != nil {
 			a.expr(x.Ref.BoundExpr, s)
 		}
+		if later {
+			a.later++
+		}
+		a.enterRecv(x)
 		a.lambdas++
 		ls := s.clone()
 		a.block(x.Body, ls)
 		a.lambdas--
+		a.leaveRecv(x)
+		if later {
+			a.later--
+		}
 		s.mergeMaybe(ls)
 		a.lastLambda = ls
 	case *syntax.ObjectExpr:
@@ -1396,6 +1447,8 @@ func (a *assignment) foreignMembers(d *syntax.ClassDecl, s *daState, all bool) {
 	}
 	a.lambdas++
 	a.foreign++
+	a.later++
+	defer func() { a.later-- }()
 	fun := func(f *syntax.FunDecl) {
 		if f == nil {
 			return

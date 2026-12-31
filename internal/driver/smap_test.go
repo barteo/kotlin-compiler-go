@@ -136,3 +136,78 @@ func inlineDebug(t *testing.T, dir string) []string {
 	slices.Sort(out)
 	return slices.Compact(out)
 }
+
+// TestCopiedLambdaLines compiles testdata/copiedlines, whose inline
+// functions copy a crossinline lambda into a nested lambda, an object
+// and a suspend lambda, and checks the source lines of their code, each
+// line of a method resolved through its class's SMAP: those kotlinc's
+// classes have, the function's lines and the lambda's. (kotlinc's copy of
+// later's lambda is a class, BKt$main$$inlined$later$1, where kc's is
+// main$lambda$0; its main also has the last lines of the expression
+// bodies, A.kt:6, 12 and 17.)
+func TestCopiedLambdaLines(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	files, _ := filepath.Glob("../../testdata/copiedlines/*.kt")
+	out := t.TempDir()
+	if err := Compile(files, Options{OutDir: out, Jobs: 1, ClassPath: []string{lib}}); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"l/BKt.main()V":                                "A.kt:14 A.kt:3 A.kt:8 B.kt:13 B.kt:14 B.kt:16 B.kt:17 B.kt:19 B.kt:20 B.kt:8 B.kt:9",
+		"l/BKt.main$lambda$0":                          "A.kt:4 A.kt:5 B.kt:10 B.kt:11",
+		"l/BKt$main$$inlined$obj$1.<init>":             "A.kt:8",
+		"l/BKt$main$$inlined$obj$1.run":                "A.kt:10 A.kt:11 B.kt:15",
+		"l/BKt$main$$inlined$deferred$1.invokeSuspend": "A.kt:15 A.kt:16 B.kt:18",
+		"l/BKt$main$$inlined$deferred$1.<init>":        "A.kt:14",
+		"l/BKt$main$$inlined$deferred$1.create":        "A.kt:14",
+		"l/BKt$main$$inlined$deferred$1.invoke(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;": "A.kt:14",
+	}
+	got := map[string]string{}
+	paths, _ := filepath.Glob(filepath.Join(out, "l", "BKt*.class"))
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ms, err := cf.ReadMethods(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range ms {
+			key := m.Class + "." + m.Name
+			if _, ok := want[key]; !ok {
+				key += m.Desc // a method of several
+			}
+			got[key] = strings.Join(sourceLines(m), " ")
+		}
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s: lines %q, want %q", k, got[k], w)
+		}
+	}
+}
+
+// sourceLines returns the source lines of method m's line table, as
+// file:line, each resolved through its class's SMAP, sorted.
+func sourceLines(m *cf.Method) []string {
+	s := m.SMAP()
+	var out []string
+	for _, l := range m.Lines {
+		file, line := m.Source, l[1]
+		if s != nil {
+			for i := len(s.Ranges) - 1; i >= 0; i-- {
+				if r := s.Ranges[i]; line >= r.Out && line < r.Out+r.Count {
+					file, line = s.Files[r.File].Name, r.Src+line-r.Out
+					break
+				}
+			}
+		}
+		out = append(out, fmt.Sprintf("%s:%d", file, line))
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}

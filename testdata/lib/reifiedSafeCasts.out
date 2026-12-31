@@ -12,3 +12,6 @@ s s 0 s
 null
 [null, 5]
 [s, 5]
+[s, null, null, 2]
+[null, 5, 5, 2]
+[null, null, null, 2]

@@ -64,15 +64,19 @@ func invokeCall(x *syntax.Call, name string) *syntax.Ident {
 
 // invokeCalls rewrites the body of d's explicit invokes of its inlinable
 // parameter name, name.invoke(args), as name(args), the form the checker
-// and the copies of the body inline. Not those of another variable of the
-// name.
+// and the copies of the body inline, also in the body's object
+// expressions. Not those of another variable of the name.
 func invokeCalls(d *syntax.FunDecl, name string) {
 	others := shadowedUses(d, name)
-	visit := func(n any) bool {
-		if x, ok := n.(*syntax.Call); ok {
-			if id := invokeCall(x, name); id != nil && !others[id] {
-				x.Fun = id
+	var visit func(n any) bool
+	visit = func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Call:
+			if id := invokeCall(n, name); id != nil && !others[id] {
+				n.Fun = id
 			}
+		case *syntax.ObjectExpr:
+			syntax.InspectClass(n.Decl, visit)
 		}
 		return true
 	}
@@ -119,11 +123,9 @@ func (c *Checker) nothingToInline(d *syntax.FunDecl) {
 // of another inline function, of the call's name, that is one: of the
 // program's, or a top-level one or an extension of the class path whose
 // body captures it.
-// kc doesn't copy a crossinline lambda into a nested lambda, as kotlinc
-// does, so clikt's convert(metavar, conversion), which passes its
-// conversion to convert(metavarGetter, conversion), whose lambda invokes
-// it, takes a function object too, and so does a test's fixture(config),
-// which passes it to a library's inline featureFixture(config).
+// So a test's fixture(config), which passes it to a library's inline
+// featureFixture(config), takes a function object. One passed on to a
+// parameter whose lambda is copied into nested code is copied there too.
 func forwardInlinable(checkers []*Checker) {
 	byName := map[string][]*syntax.FunDecl{}
 	var all []*syntax.FunDecl
@@ -553,9 +555,7 @@ func (c *Checker) sourceInlineCall(x *syntax.Call, cl *callee, d *syntax.FunDecl
 		if !ok || i < 0 || i >= len(d.Inlinable) {
 			continue
 		}
-		// A callable reference, whose bound receiver the call evaluates,
-		// is passed as an object to a parameter that nested code invokes.
-		if !d.Inlinable[i] || l.Ref != nil && i < len(d.CopiedNested) && d.CopiedNested[i] {
+		if !d.Inlinable[i] {
 			c.markFrontInline(l, inlineParam(cl.f, i), d.Params[i].Crossinline)
 			continue
 		}
@@ -696,6 +696,14 @@ func (c *Checker) reifiedArgs(x *syntax.Call, f *types.FunSym, sub types.Subst, 
 		}
 	}
 	x.Reified = c.reifiedTypes(p, f, sub, s, x.TypeArgs)
+	if slices.ContainsFunc(x.Reified, func(t types.Type) bool { return t.IsParam() && t.Param().Reified }) {
+		// The copy keeps the markers, for the caller's copiers.
+		if b, _ := inlineBody(f, false); b != nil {
+			if n := b.TwinTemplate(); n != "" {
+				c.unsupported(x.P, "inline-only call", "can't inline '%s' for a reified type parameter: the suspend methods of class %s have reified operations only in their $$forInline twins, which kc doesn't copy", f.Name, n)
+			}
+		}
+	}
 	if _, ok := f.Decl.(*syntax.FunDecl); ok && slices.ContainsFunc(x.Reified, hasSuspendFunc) {
 		c.suspendReified = append(c.suspendReified, x)
 	}

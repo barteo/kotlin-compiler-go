@@ -1456,15 +1456,63 @@ func (c *Code) boxAt(idx int) (boxMark, bool) {
 // RemoveBox removes the box that MarkBox marked of the value on top of
 // the stack, which becomes the primitive again, if the code after the box
 // is only instructions that load values and store them in locals, and
-// boxes that MarkBox marked, without a label, a line, a handler or a
-// liveness trace after it: removing the box moves them. The ranges of
-// named locals after it move with the code. It reports whether it did.
+// boxes that MarkBox marked, without a label, a handler or a liveness
+// trace after it: removing the box moves them. The lines and the ranges
+// of named locals after it move with the code. It reports whether it did.
 func (c *Code) RemoveBox() bool {
 	m, ok := c.boxAt(len(c.stack) - 1)
-	if !ok || !c.reachable || int(c.lastLabel) > m.pos {
+	if !ok || !c.cut(m, 3) {
 		return false
 	}
-	if n := len(c.lines); n > 0 && c.lines[n-1].pc > m.pos {
+	t := typeOf(m.prim)
+	c.stack[len(c.stack)-1] = t
+	c.depth += t.size() - 1
+	c.max += t.size() - 1 // the code since may have had the box under its values
+	return true
+}
+
+// placeholder is the prim of a boxMark that MarkPlaceholder marked.
+const placeholder = "-"
+
+// MarkPlaceholder marks the instruction emitted at offset pos, which must
+// be the last, a constant that stands for an omitted argument (null or a
+// zero), so that RemovePlaceholder can take it back while it is on the
+// stack.
+func (c *Code) MarkPlaceholder(pos int) {
+	if !c.reachable || pos != len(c.buf)-1 || len(c.stack) == 0 {
+		return
+	}
+	if op := c.buf[pos]; op != ACONST_NULL && op != ICONST_0 && op != LCONST_0 && op != FCONST_0 && op != DCONST_0 {
+		return
+	}
+	c.boxes = append(c.boxes, boxMark{pos: pos, idx: len(c.stack) - 1, prim: placeholder})
+}
+
+// RemovePlaceholder removes the constant on top of the stack that
+// MarkPlaceholder marked, on the terms of RemoveBox: the code after it
+// only loads values and stores them in locals. It reports whether it did.
+func (c *Code) RemovePlaceholder() bool {
+	n := len(c.boxes)
+	if n == 0 {
+		return false
+	}
+	m := c.boxes[n-1]
+	if m.prim != placeholder || m.idx != len(c.stack)-1 || !c.cut(m, 1) {
+		return false
+	}
+	t := c.stack[len(c.stack)-1]
+	c.stack = c.stack[:len(c.stack)-1]
+	c.depth -= t.size()
+	return true
+}
+
+// cut removes the n bytes of the instruction that m marked, and m, if the
+// code after it is only instructions that load values and store them in
+// locals, and boxes that MarkBox marked, without a label, a handler or a
+// liveness trace after it. The lines and the ranges of named locals after
+// it move with the code.
+func (c *Code) cut(m boxMark, n int) bool {
+	if !c.reachable || int(c.lastLabel) > m.pos {
 		return false
 	}
 	if tr := c.traced(); len(tr) > 0 && int(tr[len(tr)-1].pos) > m.pos {
@@ -1475,22 +1523,35 @@ func (c *Code) RemoveBox() bool {
 			return false
 		}
 	}
-	for pos := m.pos + 3; pos < len(c.buf); {
-		n := c.plainLen(pos)
-		if n == 0 {
+	for pos := m.pos + n; pos < len(c.buf); {
+		k := c.plainLen(pos)
+		if k == 0 {
 			return false
 		}
-		pos += n
+		pos += k
 	}
-	c.buf = append(c.buf[:m.pos], c.buf[m.pos+3:]...)
+	c.buf = append(c.buf[:m.pos], c.buf[m.pos+n:]...)
+	// The lines of the code after it move with it: one that started
+	// right after it starts where it was, in place of its own.
+	lines := c.lines[:0]
+	for _, e := range c.lines {
+		if e.pc > m.pos {
+			e.pc -= n
+		}
+		if k := len(lines); k > 0 && lines[k-1].pc == e.pc {
+			lines = lines[:k-1]
+		}
+		lines = append(lines, e)
+	}
+	c.lines = lines
 	for i := range c.vars {
 		// The ranges of the locals named since, stored by the code after
-		// the box, move with it.
+		// it, move with it.
 		if v := &c.vars[i]; v.start > m.pos {
-			v.start -= 3
+			v.start -= n
 		}
 		if v := &c.vars[i]; v.end > m.pos {
-			v.end -= 3
+			v.end -= n
 		}
 	}
 	kept := c.boxes[:0]
@@ -1499,15 +1560,11 @@ func (c *Code) RemoveBox() bool {
 		case b.idx == m.idx:
 			continue
 		case b.pos > m.pos:
-			b.pos -= 3
+			b.pos -= n
 		}
 		kept = append(kept, b)
 	}
 	c.boxes = kept
-	t := typeOf(m.prim)
-	c.stack[len(c.stack)-1] = t
-	c.depth += t.size() - 1
-	c.max += t.size() - 1 // the code since may have had the box under its values
 	return true
 }
 

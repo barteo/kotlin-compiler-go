@@ -119,7 +119,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	c.Signature = classSignature(cls, c.Super, c.Interfaces)
 	c.SourceFile = filepath.Base(g.file.Path)
 	g.cls, g.owner = c, cls
-	c.AddField(cf.AccPrivate|cf.AccFinal, u.Name, ud)
+	c.AddField(cf.AccPrivate|cf.AccFinal, u.FieldName(), ud)
 	nullability(c.LastField().Annotate, u.Type)
 	g.signField(c.LastField(), u.Type, propRef(u), ud, false, nil, cls)
 
@@ -130,7 +130,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	}
 	getField := func() {
 		g.code.Local(cf.ALOAD, 0)
-		g.code.FieldInsn(cf.GETFIELD, cls.Name, u.Name, ud)
+		g.code.FieldInsn(cf.GETFIELD, cls.Name, u.FieldName(), ud)
 	}
 	// As with kotlinc, the methods that box and unbox are synthetic, and a
 	// non-public underlying property has no getter.
@@ -322,6 +322,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 
 	// The box's constructor, box-impl and equals-impl0.
 	g.code = c.NewMethod(cf.AccPrivate|cf.AccSynthetic, "<init>", boxCtorDesc(cls, ud))
+	ctorParamAnnotations(paramAdder(c.LastMethod(), 0), cd.CtorParams[0]) // as kotlinc copies them
 	g.code.AllocLocal(self)
 	g.code.AllocLocal(ud)
 	if cls.Ctor.Exposed != nil {
@@ -331,7 +332,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	g.code.Invoke(cf.INVOKESPECIAL, "java/lang/Object", "<init>", "()V")
 	g.code.Local(cf.ALOAD, 0)
 	g.code.Local(loadOp(u.Type), 1)
-	g.code.FieldInsn(cf.PUTFIELD, cls.Name, u.Name, ud)
+	g.code.FieldInsn(cf.PUTFIELD, cls.Name, u.FieldName(), ud)
 	g.code.Op(cf.RETURN)
 	g.check()
 	g.valueMethod(cf.AccPublic|cf.AccStatic|cf.AccFinal|cf.AccSynthetic, "box-impl", "("+ud+")"+self, func() {
@@ -377,6 +378,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 		acc = cf.AccPrivate
 	}
 	g.code = c.NewMethod(acc|cf.AccStatic, "constructor-impl", "("+ud+")"+ud)
+	ctorParamAnnotations(paramAdder(c.LastMethod(), 0), cp)
 	if !cls.Ctor.Private {
 		nullability(methodAdder(c.LastMethod()), u.Type)
 		nullability(paramAdder(c.LastMethod(), 0), u.Type)
@@ -725,7 +727,7 @@ func (g *gen) valueBridge(name, d string, f *types.FunSym) {
 		}
 	}
 	g.code.Local(cf.ALOAD, 0)
-	g.code.FieldInsn(cf.GETFIELD, cls.Name, u.Name, ud)
+	g.code.FieldInsn(cf.GETFIELD, cls.Name, u.FieldName(), ud)
 	for i, pd := range from {
 		g.code.Local(loadOpOf(pd), slots[i])
 		g.convertDesc(pd, to[i])

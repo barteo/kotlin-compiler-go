@@ -136,13 +136,21 @@ func (in *inliner) regenInsn(i int) bool {
 
 // regenerate generates the copy of a template.
 func (in *inliner) regenerate(ru *regenUse) {
-	g, r := in.g, ru.r
+	g := in.g
 	key := in.copyClassPrefix()
 	for ru.name == "" || g.file.Named[ru.name] {
 		g.shared.count[key]++
 		ru.name = key + "$" + strconv.Itoa(g.shared.count[key])
 	}
 	ru.made = true
+	in.regenClass(ru, nil)
+}
+
+// regenClass generates the class of a template's copy, ru.name, whose
+// generic signatures name the type arguments of sigs (see
+// inline.Template.Instantiate).
+func (in *inliner) regenClass(ru *regenUse, sigs map[string]string) {
+	g, r := in.g, ru.r
 	super := r.Info.Super
 	if super == "" {
 		super = "java/lang/Object"
@@ -150,14 +158,14 @@ func (in *inliner) regenerate(ru *regenUse) {
 	c := g.newClass(cf.AccPublic|cf.AccFinal|cf.AccSuper, ru.name, super)
 	c.ParamNames = false // as kotlinc writes the classes it copies
 	c.Interfaces = slices.Clone(r.Info.Interfaces)
-	c.Signature = r.Info.Sig
+	c.Signature = inline.SubstVars(r.Info.Sig, sigs)
 	for _, f := range r.Info.Fields {
 		if r.LambdaField(f.Name) {
 			continue
 		}
 		c.AddField(f.Access, f.Name, f.Desc)
 		if f.Sig != "" {
-			c.LastField().SetSignature(f.Sig)
+			c.LastField().SetSignature(inline.SubstVars(f.Sig, sigs))
 		}
 	}
 	owner := ""
@@ -229,7 +237,12 @@ func (in *inliner) regenerate(ru *regenUse) {
 
 	c.SourceFile = filepath.Base(g.file.Path) // for the methods' lines: see mapLine
 	for _, m := range r.Methods {
-		in.regenMethod(c, ru, m)
+		m.Sig = inline.SubstVars(m.Sig, sigs)
+		if m.Suspend {
+			in.regenSuspendMethod(c, ru, m)
+		} else {
+			in.regenMethod(c, ru, m)
+		}
 	}
 	line := 0
 	if in.x != nil {
@@ -244,9 +257,7 @@ func (in *inliner) regenerate(ru *regenUse) {
 func (in *inliner) regenMethod(c *cf.Class, ru *regenUse, m inline.RegenMethod) {
 	g := in.g
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, class: true}
-	rg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: m.Name + "$lambda",
-		lam: lc, noLines: g.noLines, lines: g.lines.inLambda(), lambdaReified: g.reifiedSubst(), libLine: g.libLine, libFn: g.libFn}
-	rg.code = c.NewMethod(m.Access, m.Name, m.Desc)
+	rg := in.regenGen(c, m, lc)
 	if m.Sig != "" {
 		c.LastMethod().SetSignature(m.Sig)
 	}
@@ -305,6 +316,65 @@ func (in *inliner) regenMethod(c *cf.Class, ru *regenUse, m inline.RegenMethod) 
 		code.Op(cf.KindOf(ret).Return)
 	}
 	rg.check()
+}
+
+// regenGen returns the generator of method m of a template's copy c,
+// whose lambdas' context is lc, with the method started. The copy's
+// marked operations take the call's type arguments.
+func (in *inliner) regenGen(c *cf.Class, m inline.RegenMethod, lc *lambdaCtx) *gen {
+	g := in.g
+	rg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: m.Name + "$lambda",
+		lam: lc, noLines: g.noLines, lines: g.lines.inLambda(), lambdaReified: g.reifiedSubst(), libLine: g.libLine, libFn: g.libFn,
+		reified: in.reified, reifiedTypes: g.reifiedTypes}
+	rg.code = c.NewMethod(m.Access, m.Name, m.Desc)
+	return rg
+}
+
+// regenSuspendMethod generates suspend member m of a template's copy c,
+// whose body is the member's m$$forInline twin (see
+// inline.Template.Twins): a state machine, with a continuation class of
+// its own, which copies the twin's body as an inline suspend function's.
+func (in *inliner) regenSuspendMethod(c *cf.Class, ru *regenUse, m inline.RegenMethod) {
+	g := in.g
+	rg := in.regenGen(c, m, &lambdaCtx{slots: map[*types.VarSym]int{}, class: true})
+	if m.Sig != "" {
+		c.LastMethod().SetSignature(m.Sig)
+	}
+	code := rg.code
+	code.AllocLocal("L" + c.Name + ";")
+	ds := cf.DescParams(m.Desc)
+	slots := make([]int, len(ds))
+	for k, d := range ds {
+		slots[k] = code.AllocLocal(d)
+	}
+	cont := ""
+	for cont == "" || g.file.Named[cont] {
+		g.shared.count[c.Name]++
+		cont = c.Name + "$" + strconv.Itoa(g.shared.count[c.Name])
+	}
+	line := 0
+	if in.x != nil {
+		line = in.x.Pos().Line
+	}
+	name, desc := m.Name, m.Desc
+	sm := &stateMachine{name: name, desc: desc, cls: cont, completion: slots[len(slots)-1], this: true, line: line,
+		ret: types.AnyType.Nullable(), skip: map[int]bool{}, call: func(g *gen) { g.code.Invoke(cf.INVOKEVIRTUAL, c.Name, name, desc) }}
+	rg.sm = sm
+	code.TraceLiveness()
+	rg.stateMachineEntry(sm)
+	code.Local(cf.ALOAD, 0)
+	for k, d := range ds[:len(ds)-1] {
+		code.Local(loadOpOf(d), slots[k])
+	}
+	rg.currentContinuation()
+	rg.inlineWith(m.Body, nil, func(rin *inliner) {
+		rin.renamed = map[string]string{ru.r.Name: c.Name}
+		rin.suspend = true
+	})
+	if code.Reachable() {
+		code.Op(cf.ARETURN)
+	}
+	rg.endSuspend()
 }
 
 // copyClassPrefix returns the start of the names of the classes that the

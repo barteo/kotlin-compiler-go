@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -95,14 +96,22 @@ type ModuleOptions struct {
 	// a problem, as kotlinc's command line does unless
 	// -Xallow-kotlin-package.
 	RequireStdlib bool
+	// OutputDir is the compile's output directory, kotlinc's -d, whose
+	// classes, of an earlier build, are the named module's if it is on
+	// the class path or the module path. kotlinc finds it there only if
+	// it is given as an absolute path.
+	OutputDir string
 }
 
 // A ModuleProblem is an error in the module graph, which kotlinc reports
 // as its command line's: a module the graph needs isn't found. File is
-// the module-info.java it is of, or "".
+// the module-info.java it is of, or "". Warning is set on a warning,
+// which doesn't stop the compile: a module path entry is ignored, as an
+// earlier one's module has its name.
 type ModuleProblem struct {
-	File string
-	Msg  string
+	File    string
+	Msg     string
+	Warning bool
 }
 
 // modules is the module graph of a Path: see Path.setupModules.
@@ -114,13 +123,16 @@ type modules struct {
 	jdk  map[string]*ModuleDesc
 	// graph are the modules of the module graph, and hideJDK is set if
 	// the JDK's modules outside it are hidden: those a named module
-	// doesn't read.
+	// doesn't read, or the unnamed module's root modules don't.
 	graph   map[string]bool
 	hideJDK bool
 	// roots are the module path's entries that are modules, in order,
 	// and problems the module graph's.
 	roots    []moduleRoot
 	problems []ModuleProblem
+	// sourceOut is the output directory that is a root of the named
+	// module, or "".
+	sourceOut string
 }
 
 // find returns the module of a name: the JDK's, then the module path's.
@@ -383,6 +395,32 @@ func OpenModules(jdkHome string, release int, mo *ModuleOptions, entries []strin
 	return p, p.mods.problems, nil
 }
 
+// unnamedGraph returns the module graph of a compile of the unnamed
+// module without a module path, on the JDK image of f: the default root
+// modules' graph, outside of which the JDK's modules are hidden, as
+// kotlinc loads only its modules' roots. It returns nil for an image of
+// no modules, as a ct.sym's before 12's.
+func unnamedGraph(f *sharedFile) *modules {
+	jdk := f.image.moduleDescs()
+	if len(jdk) == 0 {
+		return nil
+	}
+	files.mu.Lock()
+	if f.defaultGraph == nil {
+		f.defaultGraph = sync.OnceValue(func() map[string]bool {
+			ms := &modules{jdk: jdk, user: map[string]*ModuleDesc{}}
+			graph := map[string]bool{}
+			for _, name := range ms.allDependencies(ms.defaultRoots()) {
+				graph[name] = true
+			}
+			return graph
+		})
+	}
+	graph := f.defaultGraph
+	files.mu.Unlock()
+	return &modules{jdk: jdk, user: map[string]*ModuleDesc{}, graph: graph(), hideJDK: true}
+}
+
 // moduleRoot is an entry of the module path and its module.
 type moduleRoot struct {
 	path string
@@ -397,7 +435,30 @@ func (p *Path) readModuleRoots(mo *ModuleOptions, entries []string) error {
 	ms := &modules{source: mo.Source, user: map[string]*ModuleDesc{}}
 	p.mods = ms
 	p.rootModules = map[string]*ModuleDesc{}
+	// The output directory on the class path or the module path is a
+	// root of the named module, as kotlinc's ClasspathRootsResolver has
+	// it, and isn't a module of its own.
+	out := ""
+	if mo.Source != nil && mo.OutputDir != "" && filepath.IsAbs(mo.OutputDir) {
+		out = filepath.Clean(mo.OutputDir)
+		if !slices.ContainsFunc(entries, func(e string) bool { return sameFile(e, out) }) &&
+			!slices.ContainsFunc(mo.ModulePath, func(e string) bool { return sameFile(e, out) }) {
+			out = ""
+		}
+	}
+	if out != "" {
+		p.rootModules[out] = mo.Source
+		for _, e := range entries {
+			if sameFile(e, out) {
+				p.rootModules[filepath.Clean(e)] = mo.Source
+			}
+		}
+		ms.sourceOut = out
+	}
 	add := func(path string, classPath bool) error {
+		if out != "" && sameFile(path, out) {
+			return nil
+		}
 		d, err := readModuleRoot(path)
 		if err != nil {
 			return fmt.Errorf("module path: %s: %w", path, err)
@@ -423,15 +484,33 @@ func (p *Path) readModuleRoots(mo *ModuleOptions, entries []string) error {
 		}
 	}
 	// The source module, then the module path's, the first of a name.
+	// Another root of a name that one has is ignored, with a warning.
 	if mo.Source != nil {
 		ms.user[mo.Source.Name] = mo.Source
 	}
+	where := map[string]string{}
 	for _, r := range ms.roots {
 		if _, dup := ms.user[r.desc.Name]; !dup {
 			ms.user[r.desc.Name] = r.desc
+			where[r.desc.Name] = r.path
+		} else if first, ok := where[r.desc.Name]; ok && !sameFile(first, r.path) {
+			at, err := filepath.Abs(first)
+			if err != nil {
+				at = first
+			}
+			ms.problems = append(ms.problems, ModuleProblem{File: r.path, Warning: true,
+				Msg: fmt.Sprintf("the root is ignored because a module with the same name '%s' has been found earlier on the module path at: %s", r.desc.Name, at)})
 		}
 	}
 	return nil
+}
+
+// sameFile reports whether paths a and b name the same file, as their
+// absolute paths.
+func sameFile(a, b string) bool {
+	a, errA := filepath.Abs(a)
+	b, errB := filepath.Abs(b)
+	return errA == nil && errB == nil && a == b
 }
 
 // resolveModules works out the module graph, once the JDK is open, and
@@ -492,9 +571,14 @@ func (p *Path) resolveModules(mo *ModuleOptions, entries []string) (extra []stri
 	if mo.Source != nil && mo.RequireStdlib && !ms.reads(mo.Source.Name, "kotlin.stdlib") {
 		ms.problems = append(ms.problems, ModuleProblem{File: mo.SourceFile, Msg: "the Kotlin standard library is not found in the module graph. Please ensure you have the 'requires kotlin.stdlib' clause in your module definition"})
 	}
-	ms.hideJDK = mo.Source != nil
+	// The unnamed module, too, sees only the JDK's modules of its graph.
+	ms.hideJDK = true
 	// The module path's modules of the graph that the class path doesn't
-	// have: the first of each name.
+	// have: the first of each name; and the output directory, the named
+	// module's, if only the module path has it.
+	if out := ms.sourceOut; out != "" && !slices.ContainsFunc(entries, func(e string) bool { return sameFile(e, out) }) {
+		extra = append(extra, out)
+	}
 	for _, r := range ms.roots {
 		clean := filepath.Clean(r.path)
 		if _, onClassPath := p.rootModules[clean]; onClassPath {

@@ -188,6 +188,9 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 		c.errorf(x.P, "", "type mismatch: 'if' branches have incompatible types %s and %s", thenT, elseT)
 		return types.InvalidType
 	}
+	if len(pending) == 0 && (sink != nil || want.K != types.Invalid) {
+		c.noteWantedJoin(x, thenT, elseT)
+	}
 	if sink != nil {
 		return c.sinkBranches(sink, pending, t)
 	}
@@ -419,6 +422,24 @@ func (c *Checker) ifBranch(b *syntax.Block, want types.Type, valueUsed, together
 		// if (x) p1 else materialize() it can't be inferred.
 		want = types.InvalidType
 	}
+	if c.lambdaSink && valueUsed && want.K == types.Invalid && len(b.Stmts) > 1 {
+		// So is one after other statements, which are checked first, in
+		// the branch's block, whose locals the lambda sees: list.map(if
+		// (b) { log(); { it.length } } else { { 1 } }).
+		if l, ok := lastExpr(b).(*syntax.Lambda); ok && c.funSink && (l.Ref != nil || untypedParams(l)) && !l.Anon && !l.SuspendMod && l.Ref == nil {
+			pre := *b
+			pre.Stmts = b.Stmts[:len(b.Stmts)-1]
+			if t := c.block(&pre, types.InvalidType, false); t.K != types.Nothing {
+				*pending = append(*pending, pendingBranch{body: b, lambda: true, sunk: true, scope: c.blockScope})
+				return types.NothingType
+			}
+			// Statements that always jump: the lambda is dead code,
+			// checked as the rest of the block.
+			c.block(&syntax.Block{Stmts: b.Stmts[len(b.Stmts)-1:]}, want, valueUsed)
+			b.T = types.NothingType
+			return types.NothingType
+		}
+	}
 	if c.lambdaSink && valueUsed && want.K == types.Invalid && len(b.Stmts) == 1 {
 		// A lambda of an if or a when that is a call's argument is, as
 		// K2's synthetic call's, postponed with the call's: { -> } of
@@ -467,19 +488,22 @@ func (c *Checker) ifBranch(b *syntax.Block, want types.Type, valueUsed, together
 		*pending = append(*pending, pendingBranch{t: t, body: b, lit: es.X})
 		return types.NothingType
 	}
-	if _, call := es.X.(*syntax.Call); !call {
+	if !sinkableCall(es.X) {
 		return c.block(b, want, valueUsed)
 	}
 	// The call is the branch's last statement, which the system infers:
 	// the statements before it are checked as usual.
 	inner := newSystem(c)
+	savedBlock, savedSink := c.tailBlock, c.tailSink
 	if len(b.Stmts) == 1 {
 		c.sink = inner
 	} else {
 		c.tailBlock, c.tailSink = b, inner
 	}
 	bt := c.block(b, want, valueUsed)
-	c.sink, c.tailBlock, c.tailSink = nil, nil, nil
+	// A lambda around, which ends with the call the branch is in, reads its
+	// own still: see checkTail.
+	c.sink, c.tailBlock, c.tailSink = nil, savedBlock, savedSink
 	t := bt
 	if !valueUsed {
 		t = es.X.Type() // the call's, which the others' constrain
@@ -745,6 +769,25 @@ func (c *Checker) noteBranchJoin(x syntax.Expr, t types.Type) {
 	c.branchJoins[x] = t
 }
 
+// noteWantedJoin records the join of bts, the types of the branches of
+// the if or when x that an expected type, or the call it is an argument
+// of, gave a type, all checked: as K2, the warnings judge their own
+// join, not the type expected.
+func (c *Checker) noteWantedJoin(x syntax.Expr, bts ...types.Type) {
+	t := types.NothingType
+	for _, bt := range bts {
+		if bt.HasVars() {
+			return
+		}
+		j, ok := c.join(t, bt)
+		if !ok || j.K == types.Invalid {
+			return
+		}
+		t = j
+	}
+	c.noteBranchJoin(x, t)
+}
+
 // statementJoin returns the join of the values of bodies, the branches of
 // an if or when whose value isn't used, or InvalidType unless each that
 // doesn't jump ends with an expression of a type that isn't Unit.
@@ -910,4 +953,15 @@ func (c *Checker) contradictingBranch(b *syntax.Block, want types.Type) bool {
 		}
 	}
 	return true
+}
+
+// sinkableCall reports whether x is a call whose variables a system can
+// infer with others: a call, or one with !!, as K2's checkNotNull call,
+// if (b) nullable()!! else emptyList().
+func sinkableCall(x syntax.Expr) bool {
+	if nn, ok := x.(*syntax.NotNull); ok {
+		x = nn.X
+	}
+	_, ok := x.(*syntax.Call)
+	return ok
 }

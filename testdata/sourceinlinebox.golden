@@ -10,19 +10,18 @@ StdlibSourceInlineBoxingKt.boxedArg(Ljava/lang/Object;)I
 # and stays boxed; kotlinc boxes once for the capture.
 StdlibSourceInlineBoxingKt.captured()I
 
-# A parameter with a default value isn't part of a web.
-StdlibSourceInlineBoxingKt.defaulted()I
+# A value used in a lambda escapes its web, also an inlined one's, as
+# run's in a default value, y: T = run { x }.
+StdlibSourceInlineBoxingKt.defaultOther()I
 
-# A value passed on to another inline function escapes its web.
-StdlibSourceInlineBoxingKt.nestedCall()I
+# A value passed on to an inline function whose copy keeps it boxed: kc
+# boxes it once there and unboxes it for the other use, kotlinc unboxes
+# the box twice.
+StdlibSourceInlineBoxingKt.nestedEscaped()I
 
 # The lambda takes Int?: kotlinc sees through its null checks, kc keeps the
 # box.
 StdlibSourceInlineBoxingKt.nullableLambda()I
-
-# A value compared with == escapes its web; kotlinc removes the boxes
-# around areEqual.
-StdlibSourceInlineBoxingKt.sameBig()Z
 
 # In a state machine, a web with a local of its own stays boxed, as for
 # library bodies; kotlinc keeps it unboxed when no suspension point falls

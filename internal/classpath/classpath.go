@@ -282,6 +282,9 @@ func openPath(jdkHome string, release int, entries, friends []string, mo *Module
 		}
 		p.files = append(p.files, r.f)
 		p.image, p.jdk = r.f.image, r.f.jdk
+		if mo == nil && p.image != nil {
+			p.mods = unnamedGraph(r.f)
+		}
 	}
 	if mo != nil {
 		if err := p.addEntries(p.resolveModules(mo, entries), friends); err != nil {

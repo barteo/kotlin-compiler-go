@@ -29,8 +29,8 @@ func refDelegate(d *syntax.PropDecl) {
 	}
 	k := l.KProp
 	switch {
-	case k.Getter != nil && (k.Getter.Ext || len(k.Getter.Contexts) > 0):
-		return // an extension property's
+	case k.Getter != nil && len(k.Getter.Contexts) > 0:
+		return
 	case k.Getter == nil && (k.Prop == nil || len(k.Prop.Contexts) > 0):
 		return
 	case d.Mutable && k.Set == nil:
@@ -42,7 +42,7 @@ func refDelegate(d *syntax.PropDecl) {
 	if len(f.Annotations) > 0 {
 		return // @delegate: annotations, on the field kotlinc then keeps
 	}
-	keeps := k.Bound && !stableRecv(l.Ref.BoundExpr)
+	keeps := k.Bound && !stableRecv(l.Ref.BoundExpr, inFunction(d.Sym.Owner))
 	if keeps && d.Sym.Owner != nil && d.Sym.Owner.CompanionOf != nil {
 		return // a companion's receiver field, which kc doesn't place in the outer class
 	}
@@ -62,6 +62,30 @@ func refDelegate(d *syntax.PropDecl) {
 	case k.Bound && !pure(b):
 		f.Init = b
 	default:
+		f.Init = nil
+	}
+}
+
+// rereadDelegate sets Reread on the Field of property d, a class's or a
+// top-level one, if its accessors can evaluate its delegate again, as
+// kotlinc's JVM backend judges it (see stableRecv): it then keeps no
+// delegate's field, its @delegate: annotations included.
+func rereadDelegate(d *syntax.PropDecl) {
+	f := d.Field
+	if f == nil || f.Sym == nil || d.Sym == nil || d.RefDelegate != nil || len(d.Sym.Contexts) > 0 || d.Getter == nil || f.Init == nil {
+		return
+	}
+	switch o := d.Sym.Owner; {
+	case d.Sym.Kind == types.Global:
+	case d.Sym.Kind == types.Prop && o != nil && !o.Value && !o.Interface && !o.Annotation:
+	default:
+		return
+	}
+	if !stableRecv(f.Init, inFunction(d.Sym.Owner)) {
+		return // a provideDelegate's call too
+	}
+	f.Reread = f.Init
+	if pure(f.Init) {
 		f.Init = nil
 	}
 }
@@ -100,8 +124,12 @@ func stdRefAccessor(x syntax.Expr) bool {
 // initialized, has the same value when its accessors evaluate it again,
 // as kotlinc's PropertyReferenceDelegationLowering judges it: this, an
 // object, a constant, or the read of a final property with a backing
-// field and the default getter, whose receiver is one too.
-func stableRecv(x syntax.Expr) bool {
+// field and the default getter, whose receiver is one too, this@Outer
+// for an outer class's. kotlinc's JVM backend judges a delegate so too
+// (see rereadDelegate). In a class declared in a function, local is
+// set, the outer class's this is a captured value, and its properties
+// are not read implicitly so.
+func stableRecv(x syntax.Expr, local bool) bool {
 	switch x := x.(type) {
 	case *syntax.This:
 		return true // the instance, or an outer class's, this@Outer
@@ -111,12 +139,26 @@ func stableRecv(x syntax.Expr) bool {
 		if x.Object != nil {
 			return true
 		}
+		if x.Member != nil {
+			return !local && stableRecv(x.Member, local) // an outer class's, this@Outer.p
+		}
 		return x.Getter == nil && finalField(x.Sym)
 	case *syntax.Member:
 		if x.Object != nil {
 			return true
 		}
-		return x.Getter == nil && x.Field == nil && !x.Safe && finalField(x.Prop) && stableRecv(x.X)
+		return x.Getter == nil && x.Field == nil && !x.Safe && finalField(x.Prop) && stableRecv(x.X, local)
+	}
+	return false
+}
+
+// inFunction reports whether class cls is declared in a function, a
+// local class or an object expression's, or nested in one that is.
+func inFunction(cls *types.ClassSym) bool {
+	for ; cls != nil; cls = cls.Outer {
+		if cd, ok := cls.Decl.(*syntax.ClassDecl); ok && cd.EnclosingFun != nil {
+			return true
+		}
 	}
 	return false
 }

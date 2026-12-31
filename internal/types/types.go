@@ -342,10 +342,6 @@ type VarSym struct {
 	// WarnMut is, for a Java field, the mutability that annotations
 	// kotlinc only warns by give its collection type (see WarnMut).
 	WarnMut WarnMut
-	// NotNullColl is set on a Java field whose type, a Java collection,
-	// an annotation or null-marked code makes not null, which stays a
-	// platform type (see FunSym.NotNullRet).
-	NotNullColl bool
 	// WarnArg is set on a Java method's parameter whose type is a use
 	// of its class's type parameter in code that annotations kotlinc only
 	// warns by make null-marked, Chromium's @NullMarked: for warnings,
@@ -367,6 +363,10 @@ type VarSym struct {
 	// because its annotation and that of a method it overrides differ: it
 	// inherits no nullability from them.
 	Merged bool
+	// WarnMerged is set on a Java method's parameter whose WarnNull its
+	// annotations gave, but that of a method it overrides differs from:
+	// it has none, and inherits none from them.
+	WarnMerged bool
 	// Part is set on a Global of a multi-file class's part that isn't
 	// private: the part, whose field and accessors the facade's call.
 	Part string
@@ -505,6 +505,10 @@ type VarSym struct {
 	// class, and one of a companion object of the class it is in: see
 	// ConstOwner.
 	Const, JvmField bool
+	// JVMFieldName is the name of a class property's field where it isn't
+	// the property's: kotlinc renames a field that another field of its
+	// class has the name of (see FieldName).
+	JVMFieldName string
 	// Constant is the value of a static field of a class from the class
 	// path that has one (its ConstantValue), or of a const val of a
 	// compiled Kotlin package: an int64 for an integral, Char or Boolean
@@ -593,8 +597,8 @@ func (c *ClassSym) KotlinAnnotation() bool {
 // or of a class's companion object, whose outer class does (ConstOwner),
 // where kotlin-reflect looks for it. An interface's or an annotation
 // class's companion holds its properties' static fields itself, but for an
-// interface's @JvmField ones. A property whose outer class has a property
-// of the same name has an instance field in the companion.
+// interface's @JvmField ones. Where the outer class has a field of the
+// same name, one of the two is renamed: see FieldName.
 func (v *VarSym) StaticField() bool {
 	if v.CompanionBlock {
 		return !v.Const
@@ -610,18 +614,30 @@ func (v *VarSym) StaticField() bool {
 	if outer.Interface || outer.Annotation {
 		return true
 	}
-	// Where the outer class has a field of the name, kotlinc renames that;
-	// kc leaves the companion's field in the companion instead. A
-	// companion block's property has one there too.
-	if len(outer.StaticProps[v.Name]) > 0 {
-		return false
+	// A companion block's property of the name keeps the outer class's
+	// static field of the name: the companion holds the field.
+	return len(outer.StaticProps[v.Name]) == 0
+}
+
+// FieldName returns the name of class property v's field: its own, but
+// where kotlinc renames it, as its RenameFieldsLowering does, to tell it
+// from another field of its class: an outer class's, of a property of the
+// name of one of its companion's, whose field the outer class holds, or
+// the companion's, of the name of a public field of the class, such as an
+// enum entry.
+func (v *VarSym) FieldName() string {
+	if v.JVMFieldName != "" {
+		return v.JVMFieldName
 	}
-	for _, p := range outer.Props {
-		if p.Name == v.Name {
-			return false
-		}
-	}
-	return outer.Fields[v.Name] == nil
+	return v.Name
+}
+
+// PublicField reports whether class property v's field is public or
+// protected, as kotlinc writes it: a const's, a @JvmField's, and a
+// lateinit property's whose setter isn't private. kotlinc never renames
+// such a field (see FieldName): two of a name in a class clash.
+func (v *VarSym) PublicField() bool {
+	return v.Const || v.JvmField || v.Lateinit && !v.Private && !v.SetterPrivate
 }
 
 // ConstOwner returns the class whose static field holds property p of an
@@ -832,12 +848,6 @@ type FunSym struct {
 	// kotlinc only warns by give its collection result type (see
 	// WarnMut).
 	WarnRetMut WarnMut
-	// NotNullRet is set on a Java method whose result, a Java
-	// collection, an annotation or null-marked code makes not null: it
-	// stays a platform type, being both the mutable collection and the
-	// read-only one (see check.enhanceSignature), but for the warnings of
-	// unnecessary null checks it is K2's (Mutable)List<T>.
-	NotNullRet bool
 	// MarkedRet is set on a Java method whose result jSpecify's
 	// null-marked code, not an annotation, makes not a platform type:
 	// a method that overrides it doesn't inherit that nullability.
@@ -845,9 +855,13 @@ type FunSym struct {
 	// MergedRet is set on a Java method whose result is a platform type
 	// because it is annotated nullable where a method it overrides
 	// returns a non-null one: it inherits no nullability from them.
-	MergedRet   bool
-	Unsupported bool // kc can't call it: see Why
-	Hidden      bool // @Deprecated(level = HIDDEN): compiled, but not a candidate for calls
+	MergedRet bool
+	// WarnMergedRet is set on a Java method whose WarnRet its annotations
+	// gave, but that of a method it overrides differs from: it has none,
+	// and inherits none from them.
+	WarnMergedRet bool
+	Unsupported   bool // kc can't call it: see Why
+	Hidden        bool // @Deprecated(level = HIDDEN): compiled, but not a candidate for calls
 	// Synthesized is set on a class path Kotlin class's member that
 	// kotlinc generated, as a data class's equals.
 	Synthesized bool

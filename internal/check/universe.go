@@ -97,8 +97,11 @@ type Universe struct {
 	// whose ReflectionFactoryImpl the standard library's reflection uses
 	// if it is.
 	noReflection bool
-	// parcelSealed is parcelizeSealed's, with parcelize.
+	// parcelSealed is parcelizeSealed's, with parcelize, and
+	// parcelDecls the program's classes annotated @Parcelize that aren't
+	// local.
 	parcelSealed map[string]bool
+	parcelDecls  map[*syntax.ClassDecl]bool
 	// openMatch and noArgMatch match the classes of the all-open and
 	// no-arg plugins, or are nil without them.
 	openMatch, noArgMatch *pluginMatcher
@@ -123,6 +126,11 @@ type Universe struct {
 	// aliasFile is the checker of the file that declares each typealias,
 	// which resolves its right side in the file's scope.
 	aliasFile map[*types.AliasSym]*Checker
+	// aliasPlatform holds, for each typealias of the program whose right
+	// side names a Java class Kotlin maps to its own, directly or
+	// through another such alias, the Kotlin class: kotlinc warns at
+	// each use of the alias too (PLATFORM_CLASS_MAPPED_TO_KOTLIN).
+	aliasPlatform cmap.Map[*types.AliasSym, string]
 	// classFile is the path of the file that declares each class, for
 	// findCycles.
 	classFile map[*types.ClassSym]string
@@ -184,6 +192,10 @@ type config struct {
 	// HIDDEN whose expect functions aren't (unhideActuals): common code
 	// sees the expect function, and only the platform's doesn't.
 	hiddenActuals map[*types.FunSym]bool
+	// hiddenActualProps are the actual properties deprecated with level
+	// HIDDEN whose expect properties aren't (unhideActuals): common code
+	// sees the expect property, and only the platform's doesn't.
+	hiddenActualProps map[*syntax.PropDecl]bool
 	// missingActuals are the expect declarations without an actual one
 	// (matchExpects), which missingActuals reports.
 	missingActuals []lateError

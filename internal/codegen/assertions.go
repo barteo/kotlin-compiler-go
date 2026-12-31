@@ -239,33 +239,93 @@ func (g *gen) assertionsField(c *cf.Class, code func(func(any) bool)) {
 
 // needsAssertField reports whether class c gets field $assertionsDisabled:
 // with -Xassertions=jvm, if code, its declarations' code as syntax.Inspect
-// walks it, calls assert, but not in the local classes and objects
-// declared in it, nor in suspend lambdas, which are classes of their own.
-// An interface's would be in its DefaultImpls class, as kotlinc's; kc's
-// assertions there ask desiredAssertionStatus each time instead.
+// walks it, calls assert (see asserts). An interface's is in its
+// DefaultImpls class, as kotlinc's: see assertionsImpls.
 func (g *gen) needsAssertField(c *cf.Class, code func(func(any) bool)) bool {
-	if g.assertMode() != AssertJVM || c.Access&cf.AccInterface != 0 {
-		return false
-	}
-	found := false
-	code(func(n any) bool {
-		if found {
+	return g.assertMode() == AssertJVM && c.Access&cf.AccInterface == 0 && asserts(code)
+}
+
+// asserts reports whether code, its declarations' code as syntax.Inspect
+// walks it, calls assert, also in the copies of the program's inline
+// functions and property accessors that it makes, but not in the local
+// classes and objects declared in it, nor in suspend lambdas, which are
+// classes of their own.
+func asserts(code func(func(any) bool)) bool {
+	seen := map[*syntax.FunDecl]bool{}
+	var walk func(code func(func(any) bool)) bool
+	// copied walks the body of f if a call of it copies it.
+	copied := func(f *types.FunSym) bool {
+		d := syntax.SourceInline(f)
+		if d == nil || seen[d] {
 			return false
 		}
-		switch n := n.(type) {
-		case *syntax.Call:
-			if isAssert(n.Sym) && !n.Invoke {
-				found = true
-				return false
-			}
-		case *syntax.Lambda:
-			if n.Suspend {
-				return false
-			}
+		seen[d] = true
+		return walk(func(f func(any) bool) { funCode(d, f) })
+	}
+	getter := func(p *types.VarSym) *types.FunSym {
+		if p == nil {
+			return nil
 		}
-		return true
-	})
-	return found
+		return p.Getter
+	}
+	walk = func(code func(func(any) bool)) bool {
+		found := false
+		code(func(n any) bool {
+			if found {
+				return false
+			}
+			switch n := n.(type) {
+			case *syntax.Call:
+				found = isAssert(n.Sym) && !n.Invoke || copied(n.Sym)
+			case *syntax.Ident:
+				found = copied(n.Getter) || copied(getter(n.Sym))
+			case *syntax.Member:
+				found = copied(n.Getter) || copied(getter(n.Prop))
+			case *syntax.Lambda:
+				if n.Suspend {
+					return false
+				}
+			}
+			return !found
+		})
+		return found
+	}
+	return walk(code)
+}
+
+// assertionsInterface records, before interface cd's code is generated,
+// that its assertions read the $assertionsDisabled of its DefaultImpls
+// class, as kotlinc's do with -Xassertions=jvm, if they do: kotlinc adds
+// one in each -jvm-default mode, even only for the field.
+func (g *gen) assertionsInterface(cd *syntax.ClassDecl) {
+	if g.assertMode() == AssertJVM && cd.Interface && asserts(classCode(cd)) {
+		g.markAssertField(cd.Sym.Name + "$DefaultImpls")
+	}
+}
+
+// markAssertField records that the code of class name reads its
+// $assertionsDisabled, which assertionsClinit adds.
+func (g *gen) markAssertField(name string) {
+	if g.shared.assertFields == nil {
+		g.shared.assertFields = map[string]bool{}
+	}
+	g.shared.assertFields[name] = true
+}
+
+// assertionsClinit adds field $assertionsDisabled to class c, a suspend
+// lambda's or an interface's DefaultImpls, whose code reads it (see
+// markAssertField), and a static initializer that only sets it, as
+// kotlinc's.
+func (g *gen) assertionsClinit(c *cf.Class) {
+	if !g.shared.assertFields[c.Name] {
+		return
+	}
+	c.AddField(cf.AccStatic|cf.AccFinal|cf.AccSynthetic, assertionsDisabled, "Z")
+	code := c.NewMethod(cf.AccStatic, "<clinit>", "()V")
+	notDesired(code, topLevelClass(c.Name))
+	code.FieldInsn(cf.PUTSTATIC, c.Name, assertionsDisabled, "Z")
+	code.Op(cf.RETURN)
+	finishCode(code)
 }
 
 // classCode returns the code of class d, as syntax.InspectClass walks it,

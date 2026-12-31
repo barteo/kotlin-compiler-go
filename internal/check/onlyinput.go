@@ -20,10 +20,11 @@ import (
 // types are.
 //
 // kc checks a variable only when each of its constraints is a type
-// without variables, star projections (which stand for captured types,
-// which kc doesn't have) or type parameters other than those in scope at
-// the call, as T of c.contains(1) in fun <T> f(c: Collection<T>); it
-// leaves the others be. A platform type is compared as K2 compares
+// without variables or type parameters other than those in scope at the
+// call, as T of c.contains(1) in fun <T> f(c: Collection<T>), and isn't
+// a star projection's captured type, which kc doesn't have (tv.star); it
+// leaves the others be. A star projection inside a constraint, List<*>
+// of a List<List<*>>'s contains, is an ordinary type argument. A platform type is compared as K2 compares
 // flexible types.
 
 // onlyInputOK reports whether val, inferred for tv, is the type of one of
@@ -84,7 +85,7 @@ func (s *system) onlyInputOK(tv *tvar, val types.Type) bool {
 				continue
 			}
 			t = s.apply(t)
-			if t.K == types.Invalid || t.HasVars() || t.Has(hasStar) || t.Has(s.outOfScope) {
+			if t.K == types.Invalid || t.HasVars() || t.Has(s.outOfScope) {
 				return true
 			}
 			inputs = append(inputs, t)

@@ -122,7 +122,8 @@ const (
 // parameters kept and g's inferred within their bounds, g takes f's
 // receiver and parameters, and, with ctx, each of g's context parameters
 // takes one of f's. It is uncertain of types that don't resolve, of
-// platform types, and of too many context parameters to try.
+// platform types, and, as kotlinc's MAX_COMPLEXITY_FOR_CONTEXT_PARAMETERS,
+// of more than sixteen pairs of context parameters to compare.
 func (c *Checker) ctxTakes(f, g *overload, ctx bool) int {
 	all := slices.Concat(f.ctx, f.params, g.ctx, g.params)
 	if f.recv != nil {

@@ -154,6 +154,10 @@ type File struct {
 	// continuations, which code generation's names for other lambdas'
 	// classes skip.
 	Named map[string]bool
+	// LocalNames names the classes of the file's lambdas, object
+	// expressions, local classes and continuations as kotlinc does, which
+	// the checker sets before it checks their code: see LocalNamer.
+	LocalNames *LocalNamer
 	// KProps are the KProperty objects of the delegated properties, top
 	// level and local, whose delegates use them, in the facade's
 	// $$delegatedProperties array.
@@ -632,6 +636,11 @@ type Annotation struct {
 	// OnField is set on an annotation written on an explicit backing
 	// field, field = x, which the property keeps with Target field.
 	OnField bool
+	// SinceHidden is set by the checker's opt-in pass on a @SinceKotlin
+	// of the program's whose literal version, which it is, is later than
+	// the API version: the declaration is hidden, as K2's
+	// FutureApiDeprecationInfo.
+	SinceHidden string
 
 	// Set by the checker on an annotation that class files keep (its
 	// class's retention isn't SOURCE): its class, and its arguments by
@@ -977,6 +986,15 @@ type PropDecl struct {
 	RefDelegate *Lambda
 	// KeepsRecv is set on a RefDelegate property's Field, x$receiver.
 	KeepsRecv bool
+	// Reread is set by the checker on the Field of a property delegated
+	// to what its accessors can evaluate again with the same value, a
+	// final property, val x by impl, an object, this or a constant, as
+	// kotlinc's: the delegate has no field, the accessors evaluate
+	// Reread, the delegate, before they call getValue and setValue, and
+	// a static getX$delegate returns it for reflection. The Field's Init
+	// is then its evaluation, once, where the property is initialized,
+	// or nil.
+	Reread Expr
 
 	// RecvAnnotations are the annotations on the receiver type with the
 	// use-site target receiver: val @receiver:A T.x.
@@ -1310,6 +1328,7 @@ type SuperType struct {
 	Type     *TypeRef
 	Call     *Call      // the superclass's constructor call: B(x); nil for an interface
 	Delegate Expr       // the object an interface is delegated to: I by x; or nil
+	ByP      Pos        // the position of the delegation's by
 	T        types.Type // set by the checker
 	// Field is set by the checker on a delegated interface: the field
 	// that holds the delegate, $$delegate_N, or the constructor property
@@ -2244,6 +2263,10 @@ type Call struct {
 	// each of which declares it with another result. It is a pointer, as
 	// it is rarely set, to keep Call, the most common node, small.
 	CastFrom *types.Type
+	// As is set on a call that a compiler plugin writes in place of
+	// another, as Metro's of a generated graph's constructor in place of
+	// createGraph<G>(): the type of the call it replaces, which it has.
+	As *TypeRef
 	// Elements is set by the checker on an instance of an annotation of
 	// the class path or the program's Java sources, A(x): the parameters
 	// of the Java annotations in its default values, which codegen
@@ -2530,7 +2553,8 @@ type CallableRef struct {
 	// standard library's that the compiler builds in.
 	Lib *types.LibFun
 	// Prop is the property a reference checked against a function type
-	// names, if its object can be a KProperty: see Lambda.KProp.
+	// or converted to a fun interface names, if its object can be a
+	// KProperty: see Lambda.KProp. The interface's object wraps it.
 	Prop *KProp
 }
 

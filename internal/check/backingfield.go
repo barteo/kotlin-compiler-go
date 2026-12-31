@@ -140,7 +140,15 @@ func (c *Checker) backingFieldType(d *syntax.PropDecl, owner *types.ClassSym) {
 // its type.
 func (c *Checker) disallowedFieldType(d *syntax.PropDecl, owner *types.ClassSym) {
 	bf, sym := d.BackingField, d.Sym
-	if d.Type == nil || d.Field != nil || d.Recv != nil || sym.Type.K == types.Invalid {
+	if d.Type == nil || sym.Type.K == types.Invalid {
+		return
+	}
+	if d.Field != nil || d.Recv != nil {
+		// A delegated or an extension property's, still judged
+		// redundant by the type written, as K2 does.
+		if bf.Type != nil {
+			bf.Redundant = c.sameFieldType(c.resolveTypeQuiet(bf.Type), sym.Type)
+		}
 		return
 	}
 	var ft types.Type
@@ -155,6 +163,7 @@ func (c *Checker) disallowedFieldType(d *syntax.PropDecl, owner *types.ClassSym)
 		return
 	}
 	c.fieldNarrows(ft, sym.Type, d.P)
+	bf.Redundant = c.sameFieldType(ft, sym.Type)
 	if ft.K != types.Invalid && ft != sym.Type {
 		// The accessors' field is of the type written, as kotlinc's:
 		// get() = field.length for lateinit field: String.
@@ -199,7 +208,8 @@ func (c *Checker) redundantBackingFields() {
 		for _, d := range ds {
 			switch d := d.(type) {
 			case *syntax.PropDecl:
-				if bf := d.BackingField; bf != nil && bf.Allowed && bf.Redundant {
+				// Of a field the property can't have too, as K2's.
+				if bf := d.BackingField; bf != nil && (bf.Redundant || !bf.Allowed && (c.redundantInit(d) || c.redundantDelegatedInit(d))) {
 					c.warnf(bf.P, "REDUNDANT_EXPLICIT_BACKING_FIELD", "explicit backing field declaration is unnecessary if it has the same type as the property")
 				}
 			case *syntax.ClassDecl:
@@ -210,6 +220,29 @@ func (c *Checker) redundantBackingFields() {
 		}
 	}
 	visit(c.file.Decls)
+}
+
+// redundantInit reports whether the backing field of property d, which
+// it can't have, is of the property's type by its initializer, checked
+// as the property's.
+func (c *Checker) redundantInit(d *syntax.PropDecl) bool {
+	bf := d.BackingField
+	if bf.Type != nil || bf.Init == nil || d.Init != bf.Init || d.Type == nil || d.Field != nil || d.Sym == nil {
+		return false
+	}
+	return c.sameFieldType(bf.Init.Type(), d.Sym.Type)
+}
+
+// redundantDelegatedInit reports whether the backing field of delegated
+// property d, which it can't have, is of the property's type, the type
+// written or its delegate's, by its initializer: val x by lazy { 1 }
+// field = 2, which K2 judges as any other property's.
+func (c *Checker) redundantDelegatedInit(d *syntax.PropDecl) bool {
+	bf := d.BackingField
+	if bf.Type != nil || bf.Init == nil || d.Field == nil || d.Sym == nil {
+		return false
+	}
+	return c.sameFieldType(bf.Init.Type(), d.Sym.Type)
 }
 
 // inferBackingField checks the initializer of property d's backing field,
@@ -236,7 +269,30 @@ func (c *Checker) inferBackingField(d *syntax.PropDecl, owner *types.ClassSym) {
 // checkBackingField checks the initializer of property d's backing field
 // with the field's type, unless inferBackingField has.
 func (c *Checker) checkBackingField(d *syntax.PropDecl, cls *types.ClassSym) {
-	if bf := d.BackingField; bf == nil || bf.Init == nil || !bf.Allowed || c.done[d] {
+	bf := d.BackingField
+	if bf != nil && bf.Init != nil && !bf.Allowed && d.Field != nil && d.Sym != nil && !c.done[bf] {
+		// A delegated property's, which it can't have, is still checked,
+		// as K2 does, with its type, the type written if any, which
+		// judges it redundant (redundantDelegatedInit).
+		c.done[bf] = true
+		want := types.InvalidType
+		if bf.Type != nil {
+			want = c.resolveTypeQuiet(bf.Type)
+		}
+		saved := c.state
+		c.fieldScope(d, cls)
+		ft := c.value(bf.Init, want)
+		c.state = saved
+		if bf.Type != nil {
+			ft = want
+		}
+		if t := d.Sym.Type; t.K != types.Invalid && !t.HasVars() && (ft.K == types.Invalid || !c.subtype(ft, t)) {
+			// As K2, also of a field whose type isn't known.
+			c.errorf(d.P, "INCONSISTENT_BACKING_FIELD_TYPE", "the type of the backing field, %s, must be a subtype of the property's, %s", ft, t)
+		}
+		return
+	}
+	if bf == nil || bf.Init == nil || !bf.Allowed || c.done[d] {
 		return
 	}
 	want := d.Sym.Type
@@ -252,12 +308,7 @@ func (c *Checker) checkBackingField(d *syntax.PropDecl, cls *types.ClassSym) {
 // property's doesn't take is reported as such (fieldNarrows).
 func (c *Checker) fieldInit(d *syntax.PropDecl, cls *types.ClassSym, want types.Type, assign bool) types.Type {
 	c.done[d] = true
-	c.state = state{scope: &scope{}, cls: cls, this: newThis(cls), init: cls != nil, declName: d.Name}
-	if cls != nil {
-		c.scope = c.initScope(cls)
-		c.tparams = cls.TypeParams
-	}
-	c.inAnon(cls)
+	c.fieldScope(d, cls)
 	init := d.BackingField.Init
 	t := c.value(init, want)
 	if assign {
@@ -267,6 +318,18 @@ func (c *Checker) fieldInit(d *syntax.PropDecl, cls *types.ClassSym, want types.
 		c.uninitializedTop(d, init)
 	}
 	return t
+}
+
+// fieldScope sets up the state that the initializer of property d's
+// backing field is checked in: that of the initialization of cls, or of
+// the file.
+func (c *Checker) fieldScope(d *syntax.PropDecl, cls *types.ClassSym) {
+	c.state = state{scope: &scope{}, cls: cls, this: newThis(cls), init: cls != nil, declName: d.Name}
+	if cls != nil {
+		c.scope = c.initScope(cls)
+		c.tparams = cls.TypeParams
+	}
+	c.inAnon(cls)
 }
 
 // uninitializedTop reports the reads of top-level properties that top-level

@@ -310,6 +310,7 @@ func (c *Checker) declRefs(d syntax.Decl, k *kprops) {
 	switch d := d.(type) {
 	case *syntax.PropDecl:
 		refDelegate(d)
+		rereadDelegate(d)
 		if d.RefDelegate != nil {
 			break // its accessors don't call getValue and setValue
 		}

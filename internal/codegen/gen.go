@@ -70,9 +70,17 @@ type gen struct {
 	backEdges int
 	// copyDead are, for each copy of a library inline function at a
 	// suspension point or a lambda it invokes, its temporaries that are
-	// dead there (see deadAfter).
-	copyDead []map[int]bool
-	inl      []*inlineLambda // the inlined lambdas being generated, innermost last
+	// dead there and its locals that hold null (see deadAfter).
+	copyDead []map[int]copyLocal
+	// copyMasks are the masks of the omitted arguments of the library
+	// inline function's call whose name$default body is copied next, and
+	// copyMaskInts the number of ints it takes them in.
+	copyMasks    argMask
+	copyMaskInts int
+	// copyFolded is set if the copy folds the masks' tests, which then
+	// aren't on the stack, nor the marker (see foldsMasks).
+	copyFolded bool
+	inl        []*inlineLambda // the inlined lambdas being generated, innermost last
 	// nonNull holds the parameters and locals whose values are never
 	// null, of which a safe call doesn't check for null: see knownNonNull.
 	nonNull map[*types.VarSym]bool
@@ -138,6 +146,9 @@ type gen struct {
 	// generated there, the capture that holds the this of its code.
 	copied   []*srcInline
 	copyThis *types.VarSym
+	// webWhen is a when that webExpr generates next, whose branches'
+	// values are kept as the web's primitive.
+	webWhen *syntax.When
 	// ownClass is the suspend lambda that materialize gave a class of
 	// the copy's, which its object's creation generates.
 	ownClass *syntax.Lambda
@@ -242,6 +253,14 @@ type fileState struct {
 	// convertedArg.
 	inlinedConvs map[*syntax.Call]*types.VarSym
 	count        map[string]int // lambdas named with each class and prefix
+	// serialSites are the serializable call sites of each class, in
+	// serialOrder, which its $deserializeLambda$ makes again: see
+	// deserializeLambdas.
+	serialSites map[string][]serialSite
+	serialOrder []string
+	// objLambdas are the lambdas whose classes read their object's
+	// instance rather than capture it: see lambdaClass.
+	objLambdas map[*syntax.Lambda]bool
 	// marks numbers the inlined lambdas of each method, whose markers
 	// name them: see lambdaMarker.
 	marks map[*cf.Code]map[*syntax.Lambda]int
@@ -258,6 +277,10 @@ type fileState struct {
 	// lambdaCopies are the names of the classes of suspend lambdas in
 	// the copies that reify: see nameCopy.
 	lambdaCopies map[lambdaCopy]string
+	// copiedSuspend are the suspend lambdas of the copies being
+	// generated that capture a lambda copied into them, whose classes
+	// are the copies' own: see copyLambdas.
+	copiedSuspend map[*syntax.Lambda]bool
 	// publicLambdas are the lambdas in the file's inline functions that
 	// aren't private: see copiedAbroad.
 	publicLambdas map[*syntax.Lambda]bool
@@ -318,6 +341,9 @@ type fileState struct {
 	// the order of whenOrder: see switch.go.
 	whenMaps  map[string]*whenMappings
 	whenOrder []string
+	// otherWhenMaps are the $WhenMappings of other files' classes that
+	// copies of their inline functions read.
+	otherWhenMaps map[string]*whenMappings
 	// assertFields are the classes whose static initializers set their
 	// $assertionsDisabled: see assertionsInit.
 	assertFields map[string]bool
@@ -553,6 +579,7 @@ func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
 	}
 	out = g.finishSingletons(out)
 	out = g.writeWhenMappings(out)
+	g.deserializeLambdas()
 	g.privateAccessors()
 	g.cpAccessors()
 	g.companionAccessors()
@@ -914,7 +941,12 @@ func (g *gen) classes(cd *syntax.ClassDecl, out []Output) []Output {
 		c.InnerClasses = append(c.InnerClasses, e)
 		ci.InnerClasses = append(ci.InnerClasses, e)
 	}
-	if di := g.defaultImpls(cd, c); di != nil {
+	di := g.defaultImpls(cd, c)
+	if di == nil && g.shared.assertFields[c.Name+"$DefaultImpls"] {
+		di = g.implsOf(cd.Sym, c) // only for its $assertionsDisabled
+	}
+	if di != nil {
+		g.assertionsClinit(di)
 		di.Line = cd.P.Line
 		g.shared.classes[di.Name] = di
 		out = append(out, Output{Name: di.Name, Bytes: nil})
@@ -1090,7 +1122,7 @@ func (g *gen) facade() *cf.Class {
 			}
 			g.line(p.P)
 			if refNoField(p) {
-				g.exprStmt(p.Init)
+				g.fieldlessInit(p)
 				continue
 			}
 			ft := types.FieldType(p.Sym)
@@ -1214,7 +1246,7 @@ func (g *gen) topProps(c *cf.Class, props []*syntax.PropDecl, methods uint16, fi
 			g.code.Op(cf.RETURN)
 			g.check()
 		}
-		if p.RefDelegate != nil && !sym.Private {
+		if delegateMethod(p) {
 			g.refDelegateMethod(p)
 		}
 	}
@@ -1496,7 +1528,7 @@ func (g *gen) external(fd *syntax.FunDecl, access uint16, d string) cf.MemberRef
 // g.code, after its this.
 func (g *gen) functionBody(fd *syntax.FunDecl) {
 	sym := fd.Sym
-	g.prefix = sym.Name + "$lambda"
+	g.prefix = funPrefix(fd) + "$lambda"
 	g.retType = types.JVMRet(sym)
 	g.plugin = fd.Plugin
 	g.loops, g.tries = nil, nil
@@ -1692,6 +1724,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		super = cls.Super.Name
 	}
 	c := g.newClass(classAccess(cd), cls.Name, super)
+	g.assertionsInterface(cd)
 	// As with kotlinc, the Java interfaces of Kotlin's collection types
 	// come first, then their marker, then the other interfaces.
 	for _, i := range cls.Interfaces {
@@ -1736,7 +1769,13 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 	}
 	for _, st := range cd.Supers {
 		if st.Delegate != nil && strings.HasPrefix(st.Field, "$$delegate_") {
-			c.AddField(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, st.Field, desc(st.T))
+			t := delegateType(st)
+			c.AddField(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, st.Field, desc(t))
+			var w sigWriter
+			w.member(typedPart(t, nil), desc(t), inResult)
+			if s := w.String(); s != desc(t) {
+				c.LastField().SetSignature(s)
+			}
 		}
 	}
 	inClinit := initsInOuter(cd)
@@ -1892,7 +1931,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 					g.staticField(cf.GETSTATIC, p)
 				} else {
 					g.code.Local(cf.ALOAD, 0)
-					g.code.FieldInsn(cf.GETFIELD, cls.Name, p.Name, d)
+					g.code.FieldInsn(cf.GETFIELD, cls.Name, p.FieldName(), d)
 				}
 				g.lateinit(p)
 				g.coerce(ft, types.GetterType(p))
@@ -1929,13 +1968,13 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				} else {
 					g.code.Local(cf.ALOAD, 0)
 					g.code.Local(loadOp(ft), slot)
-					g.code.FieldInsn(cf.PUTFIELD, cls.Name, p.Name, d)
+					g.code.FieldInsn(cf.PUTFIELD, cls.Name, p.FieldName(), d)
 				}
 				g.code.Op(cf.RETURN)
 				g.check()
 			}
 		}
-		if pd != nil && pd.RefDelegate != nil && !p.Private {
+		if pd != nil && delegateMethod(pd) {
 			g.refDelegateMethod(pd)
 		}
 		if !p.Abstract && !p.Private {
@@ -1988,6 +2027,9 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				}
 				g.accessorAnnotations(ref, pd, kind)
 				g.extBridges(f)
+			}
+			if delegateMethod(pd) {
+				g.refDelegateMethod(pd)
 			}
 			continue
 		}
@@ -2059,7 +2101,13 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		}
 		if hasDefaults(fd.Params) && !f.Composable {
 			// A composable function takes the masks itself.
-			g.defaults(fd, owner)
+			if cls.HasDefaultImpls() && f.Abstract {
+				// As kotlinc's: its name$default method is in DefaultImpls,
+				// where callers look for it, as for one with a body.
+				bodies = append(bodies, fd)
+			} else {
+				g.defaults(fd, owner)
+			}
 			g.overloads(fd, owner, access)
 		}
 		g.versionOverloads(fd, owner, access)
@@ -2140,20 +2188,91 @@ func (g *gen) loadDelegate(st *syntax.SuperType) {
 		return
 	}
 	g.code.Local(cf.ALOAD, 0)
-	fd := desc(st.T)
-	p := g.owner.Prop(st.Field)
-	if p != nil && !strings.HasPrefix(st.Field, "$$") {
-		fd = desc(p.Type)
-	} else {
-		p = nil
+	t, field := delegateType(st), st.Field
+	if p := g.owner.Prop(st.Field); p != nil && !strings.HasPrefix(st.Field, "$$") {
+		t, field = p.Type, p.FieldName()
 	}
-	g.code.FieldInsn(cf.GETFIELD, g.owner.Name, st.Field, fd)
+	g.code.FieldInsn(cf.GETFIELD, g.owner.Name, field, desc(t))
 	switch {
-	case p != nil && types.Unboxed(p.Type):
-		g.boxValue(p.Type) // a val property of a value class
-	case p != nil && types.HeldAs(p.Type).IsPrimitive():
-		g.box(p.Type) // a val property of a primitive type, Comparable
+	case types.Unboxed(t):
+		g.boxValue(t) // a value class's value
+	case types.HeldAs(t).IsPrimitive():
+		g.box(t) // a primitive, Comparable
 	}
+}
+
+// delegateSym returns the class of the delegate of st that
+// delegateClass names, or nil.
+func (g *gen) delegateSym(st *syntax.SuperType, value bool) *types.ClassSym {
+	var t types.Type
+	switch {
+	case value:
+		t = g.owner.Underlying.Type
+	case st == nil:
+		return nil
+	case !strings.HasPrefix(st.Field, "$$"):
+		p := g.owner.Prop(st.Field)
+		if p == nil {
+			return nil
+		}
+		t = p.Type
+	default:
+		t = delegateType(st)
+	}
+	if t = t.NonNull(); t.K == types.Class {
+		return t.C
+	}
+	return nil
+}
+
+// overrideOn returns the JVM name and descriptor of the method of a
+// Kotlin class cls, or of its Kotlin superclasses, that overrides target,
+// whose method has descriptor td: one of the same descriptor, or with td
+// among its bridges.
+func overrideOn(cls *types.ClassSym, target *types.FunSym, td string) (string, string, bool) {
+	if cls == nil || cls.Java != nil {
+		return "", "", false
+	}
+	key := target.JVM() + td
+	var name, d string
+	cls.Supertypes(func(c *types.ClassSym) bool {
+		if c.Java != nil || c.Interface {
+			return true
+		}
+		for _, m := range c.Methods[target.Name] {
+			if m.Static || m.Ext != target.Ext || m.Private {
+				continue
+			}
+			md := funDesc(m)
+			if m.JVM()+md == key || slices.Contains(m.Bridges, key) {
+				name, d = m.JVM(), md
+				return false
+			}
+		}
+		return true
+	})
+	return name, d, name != ""
+}
+
+// delegateType returns the type of the field $$delegate_N of class
+// delegation st: as kotlinc's, the delegate's, a class's, a type
+// parameter's or a primitive's, else the interface's.
+func delegateType(st *syntax.SuperType) types.Type {
+	if st.Delegate == nil {
+		return st.T
+	}
+	t := st.Delegate.Type()
+	switch t.K {
+	case types.Class, types.String, types.Any, types.TypeParam:
+	default:
+		if !t.IsPrimitive() {
+			return st.T
+		}
+	}
+	if t.IsIntersection() || t.IsUnion() || t.K == types.TypeParam && t.N {
+		return st.T
+	}
+	return t.NonNull()
 }
 
 // subclassNamed reports whether class c is or extends the class named
@@ -2185,6 +2304,8 @@ func (g *gen) delegateClass(st *syntax.SuperType, value bool, owner string) (str
 			return "", false
 		}
 		t = p.Type
+	case st != nil:
+		t = delegateType(st)
 	default:
 		return "", false
 	}
@@ -2291,12 +2412,22 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 	case c != "" && iface:
 		g.code.InvokeInterface(c, target.JVM(), td) // as kotlinc calls it, on the delegate's type
 	case c != "":
-		g.code.Invoke(cf.INVOKEVIRTUAL, c, target.JVM(), td) // String's charAt
+		// As kotlinc, on the delegate's class, its override's method:
+		// String's charAt, or a class's get(I)Ljava/lang/Integer;.
+		// If its parameters are other types, the arguments are the
+		// interface's: its method's then, which the class has too.
+		if n, od, ok := overrideOn(g.delegateSym(st, value), target, td); ok && slices.Equal(cf.DescParams(od), cf.DescParams(td)) {
+			g.code.Invoke(cf.INVOKEVIRTUAL, c, n, od)
+			td = od
+			break
+		}
+		g.code.Invoke(cf.INVOKEVIRTUAL, c, target.JVM(), td)
 	default:
 		g.code.InvokeInterface(target.Owner.Name, target.JVM(), td)
 	}
 	ret, tret := cf.RetDesc(d), cf.RetDesc(td)
 	switch {
+	case ret == "V" && tret == "V":
 	case ret == "V" && (tret == "J" || tret == "D"):
 		g.code.Op(cf.POP2)
 	case ret == "V" && tret != "V":
@@ -2617,8 +2748,9 @@ func (g *gen) initializers(cd *syntax.ClassDecl) {
 	for _, st := range cd.Supers {
 		if st.Delegate != nil && strings.HasPrefix(st.Field, "$$delegate_") {
 			g.code.Local(cf.ALOAD, 0)
-			g.exprAs(st.Delegate, st.T)
-			g.code.FieldInsn(cf.PUTFIELD, cls.Name, st.Field, desc(st.T))
+			t := delegateType(st)
+			g.exprAs(st.Delegate, t)
+			g.code.FieldInsn(cf.PUTFIELD, cls.Name, st.Field, desc(t))
 		}
 	}
 	if !cls.FullValue {
@@ -2645,13 +2777,13 @@ func (g *gen) bodyInitializers(cd *syntax.ClassDecl) {
 			}
 			g.line(m.P)
 			if refNoField(m) {
-				g.exprStmt(m.Init) // the receiver of a reference, evaluated once
+				g.fieldlessInit(m) // the receiver of a reference, or the delegate, evaluated once
 				continue
 			}
 			g.code.Local(cf.ALOAD, 0)
 			g.prefix = propLambdas(m.Name)
 			g.exprAs(m.Init, types.FieldType(m.Sym))
-			g.code.FieldInsn(cf.PUTFIELD, cls.Name, m.Name, desc(types.FieldType(m.Sym)))
+			g.code.FieldInsn(cf.PUTFIELD, cls.Name, m.Sym.FieldName(), desc(types.FieldType(m.Sym)))
 		case *syntax.InitBlock:
 			g.prefix = "_init_$lambda"
 			g.block(m.Body, types.UnitType, false)
@@ -2666,7 +2798,11 @@ func (g *gen) storeCtorProps(cd *syntax.ClassDecl) {
 		if cp.IsProp {
 			g.code.Local(cf.ALOAD, 0)
 			g.code.Local(loadOp(cp.Sym.Type), g.slot(cp.Sym)) // a Unit one's, kotlin.Unit
-			g.code.FieldInsn(cf.PUTFIELD, cd.Sym.Name, cp.Name, desc(types.FieldType(cp.Sym)))
+			name := cp.Name
+			if cp.PropSym != nil {
+				name = cp.PropSym.FieldName()
+			}
+			g.code.FieldInsn(cf.PUTFIELD, cd.Sym.Name, name, desc(types.FieldType(cp.Sym)))
 		}
 	}
 }
@@ -2704,7 +2840,7 @@ func (g *gen) staticInits(od *syntax.ClassDecl) {
 			}
 			if refNoField(m) {
 				g.line(m.P)
-				g.exprStmt(m.Init) // the receiver of a reference, evaluated once
+				g.fieldlessInit(m) // the receiver of a reference, or the delegate, evaluated once
 				continue
 			}
 			if !m.Sym.StaticField() {
@@ -2717,7 +2853,7 @@ func (g *gen) staticInits(od *syntax.ClassDecl) {
 				g.loadThis()
 				g.prefix = propLambdas(m.Name)
 				g.exprAs(m.Init, types.FieldType(m.Sym))
-				g.code.FieldInsn(cf.PUTFIELD, od.Sym.Name, m.Name, desc(types.FieldType(m.Sym)))
+				g.code.FieldInsn(cf.PUTFIELD, od.Sym.Name, m.Sym.FieldName(), desc(types.FieldType(m.Sym)))
 				continue
 			}
 			g.line(m.P)
@@ -2774,14 +2910,14 @@ func (g *gen) propField(c *cf.Class, p *types.VarSym, inClinit bool) {
 		case strings.HasPrefix(p.Name, "typeSerial"):
 			// A generic class's $serializer keeps its type arguments'
 			// serializers, as kotlinc's plugin writes them.
-			c.AddField(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, p.Name, desc(p.Type))
+			c.AddField(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, p.FieldName(), desc(p.Type))
 			c.LastField().SetSignature("Lkotlinx/serialization/KSerializer<*>;")
 			// And a getter that the plugin's code doesn't call.
 			saved := g.code
 			g.code = c.NewMethod(cf.AccPrivate|cf.AccFinal|cf.AccSynthetic, types.GetterName(p.Name), "()"+desc(p.Type))
 			g.code.AllocLocal("L" + c.Name + ";")
 			g.code.Local(cf.ALOAD, 0)
-			g.code.FieldInsn(cf.GETFIELD, c.Name, p.Name, desc(p.Type))
+			g.code.FieldInsn(cf.GETFIELD, c.Name, p.FieldName(), desc(p.Type))
 			g.code.Op(cf.ARETURN)
 			g.check()
 			g.code = saved
@@ -2789,13 +2925,13 @@ func (g *gen) propField(c *cf.Class, p *types.VarSym, inClinit bool) {
 		case p.Name == "$cachedDescriptor":
 			// Only the class's own code, its static initializer and
 			// synthetic constructor, uses it.
-			c.AddField(cf.AccPrivate|cf.AccStatic|cf.AccFinal, p.Name, desc(p.Type))
+			c.AddField(cf.AccPrivate|cf.AccStatic|cf.AccFinal, p.FieldName(), desc(p.Type))
 			return
 		}
 	}
 	as, field, _ := classPropAnnotations(p)
 	ft := types.FieldType(p)
-	c.AddField(acc|fieldModifiers(as), p.Name, desc(ft))
+	c.AddField(acc|fieldModifiers(as), p.FieldName(), desc(ft))
 	if pd, _ := p.Decl.(*syntax.PropDecl); pd == nil || pd.DelegateOf == nil || p.Owner != nil && p.Owner.CompanionOf != nil {
 		// As kotlinc, a delegate's field has a signature only if it is a
 		// companion object's.
@@ -3861,6 +3997,15 @@ func (g *gen) convertDesc(from, to string) {
 	case len(to) == 1: // a primitive, from its box or a supertype
 		t := types.Type{K: types.DescKind(to[0])}
 		if box := boxClass(t.K); from != "L"+box+";" {
+			if t.IsNumeric() && t.K != types.Char {
+				// As kotlinc's coercion, through Number: a bridge's
+				// Object, as contains(Object) of a List<Int>.
+				if from != "Ljava/lang/Number;" {
+					g.code.Checkcast("java/lang/Number")
+				}
+				g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/Number", types.PrimOf(t.K).Unbox, "()"+to)
+				return
+			}
 			g.code.Checkcast(box)
 		}
 		g.unbox(t)
@@ -4232,7 +4377,7 @@ func (g *gen) backingField(p *types.VarSym, load bool) {
 		g.staticField(cf.GETSTATIC, p)
 	case load:
 		g.loadThis()
-		g.code.FieldInsn(cf.GETFIELD, p.Owner.Name, p.Name, d)
+		g.code.FieldInsn(cf.GETFIELD, p.Owner.Name, p.FieldName(), d)
 	default:
 		g.putField(p)
 		return
@@ -4250,7 +4395,7 @@ func (g *gen) getField(p *types.VarSym) {
 		g.code.Op(cf.POP)
 		g.staticField(cf.GETSTATIC, p)
 	} else {
-		g.code.FieldInsn(cf.GETFIELD, p.Owner.Name, p.Name, d)
+		g.code.FieldInsn(cf.GETFIELD, p.Owner.Name, p.FieldName(), d)
 	}
 	g.coerce(ft, p.Type)
 }
@@ -4264,7 +4409,7 @@ func (g *gen) putField(p *types.VarSym) {
 		g.staticField(cf.PUTSTATIC, p)
 		return
 	}
-	g.code.FieldInsn(cf.PUTFIELD, p.Owner.Name, p.Name, d)
+	g.code.FieldInsn(cf.PUTFIELD, p.Owner.Name, p.FieldName(), d)
 }
 
 // dropUnder drops the one-word value under a value of type t on the stack:
@@ -4332,7 +4477,7 @@ func (g *gen) fieldInsn(code *cf.Code, cls string, op byte, p *types.VarSym) {
 	owner, d := fieldOwner(p), desc(types.FieldType(p))
 	switch {
 	case !cpField(p) || cls == owner:
-		code.FieldInsn(op, owner, p.Name, d)
+		code.FieldInsn(op, owner, p.FieldName(), d)
 	case op == cf.GETSTATIC:
 		g.shared.cp[p] |= 1
 		code.Invoke(cf.INVOKESTATIC, owner, cpGetter(p), "()"+d)
@@ -4366,7 +4511,7 @@ func (g *gen) cpAccessors() {
 		d := desc(ft)
 		if g.shared.cp[p]&1 != 0 {
 			code := c.NewMethod(acc, cpGetter(p), "()"+d)
-			code.FieldInsn(cf.GETSTATIC, owner, p.Name, d)
+			code.FieldInsn(cf.GETSTATIC, owner, p.FieldName(), d)
 			code.Op(returnOpOf(d)) // a Nothing field's, a Void, too
 			if err := code.Err(); err != nil {
 				panic(err)
@@ -4375,7 +4520,7 @@ func (g *gen) cpAccessors() {
 		if g.shared.cp[p]&2 != 0 {
 			code := c.NewMethod(acc, cpSetter(p), "("+d+")V")
 			code.Local(loadOp(ft), code.AllocLocal(d))
-			code.FieldInsn(cf.PUTSTATIC, owner, p.Name, d)
+			code.FieldInsn(cf.PUTSTATIC, owner, p.FieldName(), d)
 			code.Op(cf.RETURN)
 			if err := code.Err(); err != nil {
 				panic(err)
@@ -4437,6 +4582,15 @@ func (g *gen) getProp(cls *types.ClassSym, p *types.VarSym) {
 	}
 	gd := composeGetterDesc(p, "()"+desc(types.GetterType(p)))
 	g.composeGetterRead(p)
+	if n, d, ok := specialProp(cls, p); ok && !p.Composable {
+		// Collection's size and the others: their Java names, as kotlinc's.
+		// Their results are the Java method's, where the getter's may be
+		// boxed, as an I4<Int>'s size: Integer.
+		g.invokeVirtual(cls, n, d)
+		g.convertDesc(cf.RetDesc(d), desc(types.GetterType(p)))
+		g.coerce(types.GetterType(p), p.Type)
+		return
+	}
 	switch {
 	case protectedProp(p, false) && g.protectedAccess(p.Owner, types.GetterJVM(p), gd):
 	case p.Getter != nil:
@@ -4531,6 +4685,27 @@ func recvClass(t types.Type) *types.ClassSym {
 // propLambdas returns the prefix of the names of the methods of the
 // lambdas in the initializer of the field of property field name: as
 // kotlinc's, the name, with a delegate's x$delegate as x_delegate.
+// funPrefix returns the start of the names of the methods of the lambdas
+// and local functions of function fd: its name, or for a property's
+// accessor its IR name, <get-p>, as kotlinc writes it, _get_p_.
+func funPrefix(fd *syntax.FunDecl) string {
+	if fd.Property == "" || fd.Name != "get" && fd.Name != "set" {
+		return fd.Sym.Name
+	}
+	return "_" + fd.Name + "_" + fd.Property + "_"
+}
+
+// accessorProperty returns the name of the property whose accessor's
+// prefix, as funPrefix gives it, is prefix, and whether it is one.
+func accessorProperty(prefix string) (string, bool) {
+	for _, k := range []string{"_get_", "_set_"} {
+		if p, ok := strings.CutPrefix(prefix, k); ok && len(p) > 1 && strings.HasSuffix(p, "_") {
+			return p[:len(p)-1], true
+		}
+	}
+	return "", false
+}
+
 func propLambdas(name string) string {
 	return strings.ReplaceAll(name, "$", "_") + "$lambda"
 }

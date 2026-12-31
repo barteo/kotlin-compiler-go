@@ -59,6 +59,36 @@ func (c *Checker) hideUnfitLocals(name string, x *syntax.Call) func() {
 	return nil
 }
 
+// ownPropPastLocals reports whether f(args) invokes the property f of this
+// class past the locals f, none of which can be invoked with the
+// arguments: as in K2, which tries each level of scope in turn. The
+// arguments may mention the locals, as in f(f).
+func (c *Checker) ownPropPastLocals(name string, x *syntax.Call) bool {
+	if c.ownCls() == nil || c.userProp(c.cls, name) == nil {
+		return false
+	}
+	n := 0
+	for sc := c.scope; sc != nil; sc = sc.parent {
+		for _, v := range sc.vars {
+			if v.Name != name || v.Kind == types.Global {
+				continue
+			}
+			if n++; c.invokeTakes(c.scope.narrowed(v), x) {
+				return false
+			}
+		}
+	}
+	if fs, _ := c.scope.findFuns(name); n == 0 || len(fs) > 0 || c.innerMemberTakes(name, x, -1) {
+		return false // functions of a nearer scope come before it
+	}
+	if !c.propInvokeFits(name, x) {
+		return false
+	}
+	// The class's functions that take the call come before its properties.
+	ms := c.accessible(c.cls, c.javaMethods(c.cls, name))
+	return !c.anyMayTake(ms, x) || !c.takeTypes(ms, x, c.argTypes(x))
+}
+
 // invokeTakes reports whether a value of type t can be invoked with call
 // x's arguments, by their types where they are known.
 func (c *Checker) invokeTakes(t types.Type, x *syntax.Call) bool {

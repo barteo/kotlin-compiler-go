@@ -52,7 +52,13 @@ func statementOnly(x syntax.Expr) bool {
 // function, with $iv for each copy it is in.
 func (g *gen) named(v *types.VarSym) {
 	if g.noLines == 0 && v.Name != "" && v.Name != "_" && !strings.HasPrefix(v.Name, "$") && !strings.HasPrefix(v.Name, "<") {
-		g.code.NameLocal(g.slot(v), g.ivName(v.Name))
+		slot, desc := g.slot(v), ""
+		if v.Kind == types.Local && v.Type.Flex().NonNull().IsIntersection() && strings.HasPrefix(g.code.LocalDesc(slot), "L") {
+			// A local of an intersection type, val v = if (b) 1 else "",
+			// is an Object in kotlinc's table, whatever its erasure.
+			desc = "Ljava/lang/Object;"
+		}
+		g.code.NameLocalAs(slot, g.ivName(v.Name), desc)
 	}
 }
 
@@ -885,12 +891,12 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 			owner, t := x.Static.Name, x.T
 			return lvalue{t: t, prepare: func() {},
 				load: func() {
-					g.code.FieldInsn(cf.GETSTATIC, owner, f.Name, desc(f.Type))
+					g.code.FieldInsn(cf.GETSTATIC, owner, f.FieldName(), desc(f.Type))
 					g.coerce(f.Type, t)
 				},
 				store: func() {
 					g.coerce(t, f.Type)
-					g.code.FieldInsn(cf.PUTSTATIC, owner, f.Name, desc(f.Type))
+					g.code.FieldInsn(cf.PUTSTATIC, owner, f.FieldName(), desc(f.Type))
 				}}
 		}
 		if f, s := x.Getter, x.Setter; f != nil && f.Ext && s != nil {
@@ -1235,7 +1241,7 @@ func (g *gen) assign(s *syntax.Assign) {
 	lv.load()
 	if lv.t.Flex().NonNull() == types.StringType {
 		// s + v: the value, on the stack, and v's arguments.
-		g.concat(append([]concatItem{{t: lv.t}}, concatItems(s.Value)...), true)
+		g.concat(append([]concatItem{{t: lv.t}}, g.concatItems(s.Value)...), true)
 	} else {
 		// Computed in the operator's type: c += 1 on a Char adds Ints.
 		op := s.OpType

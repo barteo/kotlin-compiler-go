@@ -268,6 +268,9 @@ func (c *Checker) resolveAlias(a *types.AliasSym) {
 	}
 	n := len(c.errs)
 	t := c.resolveType(d.Type)
+	if k, ok := c.platformNamed(d.Type, t); ok {
+		c.u.aliasPlatform.Store(a, k)
+	}
 	if hasErrorType(t) && len(c.errs) > n && !a.Resolved {
 		a.ErrorArgs = onlyArgErrors(d.Type, c.errs[n:])
 	}

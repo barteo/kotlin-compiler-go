@@ -31,6 +31,9 @@ func (g *gen) unbox(t types.Type) {
 // The checker guarantees from is assignable to to, a smart cast of it,
 // or a numeric type that widens to it.
 func (g *gen) coerce(from, to types.Type) {
+	if g.leftObject {
+		return // a suspend call's Object, which a statement drops as it is
+	}
 	if p := g.inlinedPrim; p != nil {
 		g.inlinedPrim, from = nil, *p
 	}
@@ -465,6 +468,11 @@ func (g *gen) ident(x *syntax.Ident) {
 		return
 	}
 	sym := x.Sym
+	if r := reread(sym); r != nil {
+		// A delegate that has no field: evaluated again.
+		g.exprAs(r, x.Type())
+		return
+	}
 	if sym.Delegate != nil {
 		// A local delegated property: its delegate's getValue.
 		get := sym.Decl.(*syntax.VarStmt).Get
@@ -494,7 +502,7 @@ func (g *gen) ident(x *syntax.Ident) {
 		if g.enumEntryThis(sym.Owner, sym.Name) {
 			break
 		}
-		g.code.FieldInsn(cf.GETSTATIC, sym.Owner.Name, sym.Name, desc(sym.Type))
+		g.code.FieldInsn(cf.GETSTATIC, sym.Owner.Name, sym.FieldName(), desc(sym.Type))
 	case types.BackingField:
 		if sym.OuterOf != nil {
 			// In a local class or an object in the accessor: the
@@ -524,7 +532,7 @@ func (g *gen) ident(x *syntax.Ident) {
 		if t := g.thisClass(); sym.Owner.Value && t == sym.Owner && types.Unboxed(t.This()) {
 			g.valueGet(sym)
 		} else if g.directGet(sym) {
-			g.code.FieldInsn(cf.GETFIELD, sym.Owner.Name, sym.Name, desc(types.FieldType(sym)))
+			g.code.FieldInsn(cf.GETFIELD, sym.Owner.Name, sym.FieldName(), desc(types.FieldType(sym)))
 			g.lateinit(sym)
 			g.coerce(types.FieldType(sym), sym.Type)
 		} else if t := g.thisClass(); sym.Getter != nil && g.thisUnboxed() && g.inheritedImplGet(sym.Getter, t.This()) {
@@ -1164,6 +1172,12 @@ func (g *gen) safeCall(m *syntax.Member, memberType, result types.Type, body fun
 		g.coerce(memberType, c.t)
 		return
 	}
+	if u := g.unusedSuspend; u != nil && callFun(u) == syntax.Expr(m) {
+		// A statement that drops the value of a suspend call, which may
+		// be left as the Object the call returns (see exprStmt): the
+		// paths join with an Object or null.
+		result = types.AnyType.Nullable()
+	}
 	isNull, end := cf.NewLabel(), join(result)
 	g.code.Op(cf.DUP)
 	g.code.Jump(cf.IFNULL, isNull)
@@ -1271,6 +1285,16 @@ func (g *gen) invokeJava(f *types.FunSym, rt types.Type) {
 	if f.Protected && !f.Static && g.protectedAccess(f.Owner, f.JVM(), d) {
 		return
 	}
+	if rt.K == types.Class && f.Owner != nil && f.Owner.External && !f.Composable {
+		if n, sd, ok := specialFun(rt.C, f); ok {
+			// A Kotlin library class's member that overrides
+			// Collection's size or the others, on a class of the
+			// program: its Java name, as kotlinc's.
+			g.invokeVirtual(rt.C, n, sd)
+			g.convertDesc(cf.RetDesc(sd), cf.RetDesc(d))
+			return
+		}
+	}
 	if rt.K == types.Class && rt.C.Interface {
 		g.code.InvokeInterface(rt.C.Name, f.JVM(), d)
 		return
@@ -1300,6 +1324,12 @@ func accessorCall(x *syntax.Member, f *types.FunSym) *syntax.Call {
 func (g *gen) member(x *syntax.Member) {
 	if x.Call != nil {
 		g.call(x.Call) // a property with context parameters: x.getP()
+		return
+	}
+	if r := reread(x.Prop); r != nil {
+		// A member extension property's delegate, this@C.x$delegate,
+		// which has no field: evaluated again.
+		g.exprAs(r, x.Type())
 		return
 	}
 	if cl, ok := x.X.(*syntax.ClassLit); ok && cl.Java {
@@ -1362,7 +1392,7 @@ func (g *gen) member(x *syntax.Member) {
 		if f.Constant != nil {
 			g.pushConst(f.Constant, f.Type) // a Java constant, inlined
 		} else if !g.enumEntryThis(x.Static, f.Name) {
-			g.code.FieldInsn(cf.GETSTATIC, x.Static.Name, f.Name, desc(f.Type))
+			g.code.FieldInsn(cf.GETSTATIC, x.Static.Name, f.FieldName(), desc(f.Type))
 		}
 		g.coerce(f.Type, x.T)
 		return
@@ -1450,6 +1480,14 @@ func (g *gen) member(x *syntax.Member) {
 			}
 			g.boxReceiver(rt)
 			rt := g.boundReceiver(rt, x.Getter)
+			if f := x.Getter; rt.K == types.Class && f.Owner != nil && f.Owner.Java == nil && !f.Static && !f.Ext && !f.Composable {
+				if n, sd, ok := specialJVM(rt.C, x.Name, ""); ok {
+					// A Kotlin library class's size or the others, on a
+					// class of the program: the Java name, as kotlinc's.
+					g.invokeVirtual(rt.C, n, sd)
+					return
+				}
+			}
 			g.composeArgs(x.Getter, nil, nil)
 			g.invokeJava(x.Getter, rt)
 			if o := x.Getter.Owner; o != nil && o.KotlinAnnotation() {
@@ -1816,7 +1854,7 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 						}
 					}
 					d, elem := varargDesc(x, p, jvm[x.ArgMap[i]])
-					g.varargs(args, d, elem)
+					g.varargs(args, d, jvm[x.ArgMap[i]], elem)
 					varargs = g.code.AllocLocal(d)
 					g.code.Local(cf.ASTORE, varargs)
 				}
@@ -1848,15 +1886,17 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 		case p.Vararg && (len(args) > 0 || !p.Default):
 			d, elem := varargDesc(x, p, jvm[j])
 			h.before(g, args...)
-			g.varargs(args, d, elem)
+			g.varargs(args, d, jvm[j], elem)
 		case len(args) == 0:
 			// Omitted, or a vararg parameter with a default value that
 			// gets no arguments.
+			pos := g.code.Pos()
 			if boxes {
 				g.omit(p)
 			} else {
 				g.zero(jvm[j])
 			}
+			g.code.MarkPlaceholder(pos)   // a copy may not need it: see inlineWith
 			mask.set(len(f.Contexts) + j) // as kotlinc's, the contexts count
 		default:
 			if slot, ok := stored[arg]; ok {
@@ -2558,6 +2598,13 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			case mask.any():
 				g.invokeDefault(f, mask)
 			default:
+				if n, sd, ok := specialFun(cls, f); ok && !f.Composable && !protectedFun(f) {
+					// CharSequence's get and the others: their Java
+					// names, as kotlinc's.
+					g.invokeVirtual(cls, n, sd)
+					g.convertDesc(cf.RetDesc(sd), cf.RetDesc(d))
+					return
+				}
 				g.callMethod(f, cls, f.JVM(), d)
 			}
 		}
@@ -2796,7 +2843,7 @@ func (g *gen) builtinMember(x *syntax.Call, rt types.Type) {
 		g.code.Invoke(cf.INVOKEVIRTUAL, str, "toCharArray", "()[C")
 	case types.StrPlus:
 		// s?.plus(x): the receiver, on the stack, and x's arguments.
-		g.concat(append([]concatItem{{t: rt}}, concatItems(x.Args[0])...), true)
+		g.concat(append([]concatItem{{t: rt}}, g.concatItems(x.Args[0])...), true)
 	case types.CharMethod:
 		m := types.CharMethods[x.Fun.(*syntax.Member).Name]
 		g.code.Invoke(cf.INVOKESTATIC, "java/lang/Character", m, "(C)"+desc(builtinRet(x)))
@@ -2947,6 +2994,10 @@ func (g *gen) whenBody(subj *types.VarSym, b *syntax.Block, t types.Type, value 
 const noWhenBranchThrower = "kotlin/internal/ThrowNoWhenBranchMatchedExceptionKt"
 
 func (g *gen) when(x *syntax.When, t types.Type, value bool) {
+	// A web's when (see webExpr): its branches' values are the web's
+	// primitive. Not those of the whens in them.
+	web := g.webWhen == x
+	g.webWhen = nil
 	var subj *types.VarSym
 	if x.Subject != nil {
 		subj = x.SubjSym
@@ -2978,7 +3029,7 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 	// compares it: ord is its local.
 	ord := -1
 	var enum *types.ClassSym
-	if subj != nil && !subj.UnitLocal() && g.mappingsOwner() != "" {
+	if owner, _ := g.mappingsOwner(); subj != nil && !subj.UnitLocal() && owner != "" {
 		if enum = mappedEnum(x); enum != nil {
 			ord = g.enumOrdinal(x, enum)
 		}
@@ -2990,6 +3041,10 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 			if ord >= 0 && g.sm != nil && !g.code.Retired(ord) {
 				g.code.Retire(ord)
 				defer g.code.Unretire(ord)
+			}
+			if web {
+				g.webBlock(b, t)
+				return
 			}
 			g.whenBody(subj, b, t, value)
 		})

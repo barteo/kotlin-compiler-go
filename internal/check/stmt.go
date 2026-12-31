@@ -80,7 +80,17 @@ func (c *Checker) stmts(b *syntax.Block, want types.Type, valueUsed bool) types.
 			}
 			rec.Stmt(s, valueUsed && last)
 		}
+		// The breaks and continues after a statement that always jumps
+		// don't leave a loop in kotlinc's graph either.
+		var exits []loopExit
+		dead := nothing && len(c.loops) > 0 && c.stmtCFGJumps(b.Stmts[jump])
+		if dead {
+			exits = c.loopExits()
+		}
 		st := c.stmt(s, valueUsed && last, want)
+		if dead {
+			c.restoreLoopExits(exits)
+		}
 		c.placeSAMObjects(reflect.ValueOf(&b.Stmts[i]).Elem())
 		if branches != nil {
 			c.branchSink = nil
@@ -2445,14 +2455,29 @@ func (c *Checker) assign(s *syntax.Assign) {
 		}
 		return
 	}
-	// x op= v on a local var x that a smart cast narrows reads x with it:
-	// x.plusAssign(v) for a MutableList? known not to be null.
+	// x op= v on an x that a smart cast narrows, a local, a parameter or a
+	// stable property, reads x with it: x.plusAssign(v) for a MutableList?
+	// known not to be null.
 	var recv syntax.Expr
-	if v != nil && rt != tt {
-		id := &syntax.Ident{Name: v.Name}
-		id.P = s.Target.Pos()
-		recv = checked(id, c.expr(id, noWant))
-		rt = recv.Type()
+	if rt != tt {
+		switch t := s.Target.(type) {
+		case *syntax.Ident:
+			id := &syntax.Ident{Name: t.Name}
+			id.P = t.P
+			recv = id
+		case *syntax.Member:
+			if !t.Safe {
+				m := &syntax.Member{X: checked(t.X, t.X.Type()), Name: t.Name}
+				m.P = t.P
+				recv = m
+			}
+		}
+		if recv != nil {
+			recv = checked(recv, c.expr(recv, noWant))
+			rt = recv.Type()
+		} else {
+			rt = tt
+		}
 	}
 	if v != nil {
 		c.assignedNested(v, v.Type)
@@ -2791,6 +2816,13 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 	c.rewrite(&u.X, c.objectTarget(c.staticTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(u.X))))))
 	n := len(c.errs)
 	t, mutable := c.lvalue(u.X)
+	if m, ok := u.X.(*syntax.Member); ok && isDynamic(m.X.Type()) || isDynamic(t) && !u.Prefix && !isIndex(u.X) {
+		// As K2, whose inc() of a dynamic value's member, and x++ of a
+		// dynamic variable, are Kotlin/JS's alone, though d.r += 1,
+		// d[0]++ and ++x are dynamic calls.
+		c.errorf(syntax.StartPos(u), "UNSUPPORTED", "unsupported [dynamic type]")
+		return types.InvalidType
+	}
 	if t.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "VARIABLE_EXPECTED" {
 		// this++, ++"a", or ++s. of a selector a syntax error left out:
 		// as K2, which still resolves inc() on the value, the receiver
@@ -3060,7 +3092,7 @@ func mismatchPos(x syntax.Expr) syntax.Pos {
 		}
 	case *syntax.Lambda:
 		if y.Ref != nil && y.Ref.X != nil {
-			return y.P
+			return y.Ref.NameP
 		}
 	}
 	return syntax.StartPos(x)
