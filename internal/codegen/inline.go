@@ -334,13 +334,10 @@ func (in *inliner) instantiate(t *inline.Template) bool {
 		}
 	}
 	reifiable := t.Reifiable(reified)
-	if t.Twins != nil {
-		// A class regenerated from its suspend members' twins, whose
-		// markers it can't keep: the checker saw no type argument that is
-		// a reified type parameter.
-		if reifiable {
-			panic("a template regenerated from its twins keeps reified operations")
-		}
+	if t.Twins != nil && !reifiable {
+		// A class regenerated from its suspend members' twins. One that
+		// keeps its markers is copied with its twins instead (see
+		// inline.Template.Instantiate).
 		in.regenClass(&regenUse{r: t.Twins, name: name, ctor: in.desc(t.Twins.Ctor), made: true}, sigs)
 		if in.renamed == nil {
 			in.renamed = map[string]string{}
