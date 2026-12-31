@@ -40,11 +40,12 @@ type Body struct {
 	// Calls are the private methods of the same class that instructions
 	// call, by instruction index. They are inlined in place of the call.
 	Calls map[int]*Body
-	// Lambdas are the private static methods of the same class that
-	// lambdas' call sites, invokedynamic calls of LambdaMetafactory,
-	// implement their interface with, by instruction index. As the class
-	// that a copy is in can't call them, the copy makes a method of its
-	// own of each, of its body.
+	// Lambdas are the private methods of the same class that lambdas'
+	// call sites, invokedynamic calls of LambdaMetafactory, implement
+	// their interface with, by instruction index. As the class that a
+	// copy is in can't call them, the copy makes a static method of its
+	// own of each, of its body: an instance method's receiver is its
+	// first parameter (Body.This), which the call site captures first.
 	Lambdas map[int]*Body
 	// FrameParams gives, for each frame, the parameter that each value on
 	// its stack is (-1: none).
@@ -786,11 +787,11 @@ func analyzeWith(m *cf.Method, read func(name, desc string) (*cf.Method, error),
 	for i, in := range insns {
 		b.Index[in.Off] = i
 		// The copy makes a call site of its own, with the bootstrap
-		// method's static arguments, which string concatenation's are:
-		// constants, and a lambda's method types and the method handle
-		// of its method (see lambdas).
-		if in.Op == cf.INVOKEDYNAMIC && !concatSite(in.Bootstrap) && !LambdaSite(in.Bootstrap) {
-			return nil, fail("its body uses invokedynamic")
+		// method's static arguments (see copyableSite).
+		if in.Op == cf.INVOKEDYNAMIC {
+			if err := copyableSite(m.Class, in.Bootstrap, read); err != nil {
+				return nil, err
+			}
 		}
 	}
 	slot := 0
@@ -1051,19 +1052,59 @@ func (b *Body) calls(read func(name, desc string) (*cf.Method, error), depth int
 	return nil
 }
 
-// concatSite reports whether bsm is string concatenation's, with
-// constants for its static arguments.
-func concatSite(bsm *cf.Bootstrap) bool {
-	return bsm.Owner == "java/lang/invoke/StringConcatFactory" && !slices.ContainsFunc(bsm.Args, func(c cf.Const) bool {
-		return c.Kind == cf.ConstOther || c.Kind == cf.ConstMethodHandle || c.Kind == cf.ConstMethodType
-	})
+// copyableSite returns an error if a copy of the call site of bootstrap
+// bsm, in a body of class owner, can't be made in another class: it is
+// made with the same bootstrap method and static arguments, as kotlinc's
+// inliner makes it, but for a lambda's method, a private one of owner,
+// which the copy copies (see lambdas). A dynamic constant argument can't
+// be written, nor a method handle of a member of owner that the copy's
+// class can't reach.
+func copyableSite(owner string, bsm *cf.Bootstrap, read func(name, desc string) (*cf.Method, error)) error {
+	reachable := func(h *cf.Handle) error {
+		if h.Owner != owner {
+			return nil
+		}
+		if h.Kind < refInvokeVirtual {
+			return fail("its invokedynamic's method handle is of a field %s of its class", h.Name)
+		}
+		m, err := read(h.Name, h.Desc)
+		if err != nil {
+			return fail("its invokedynamic's method %s%s can't be read: %v", h.Name, h.Desc, err)
+		}
+		if m.Access&cf.AccPublic == 0 {
+			return fail("its invokedynamic's method handle is of the non-public method %s of its class", h.Name)
+		}
+		return nil
+	}
+	if err := reachable(&bsm.Handle); err != nil {
+		return err
+	}
+	lambda := LambdaSite(bsm)
+	for k, a := range bsm.Args {
+		switch {
+		case a.Kind == cf.ConstOther:
+			return fail("its invokedynamic takes a dynamic constant")
+		case a.Kind == cf.ConstMethodHandle && !(lambda && k == 1):
+			if err := reachable(a.Handle); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
+// Method handle kinds (JVMS 5.4.3.5): those below refInvokeVirtual are
+// of fields.
+const (
+	refInvokeVirtual   = 5
+	refInvokeSpecial   = 7
+	refInvokeInterface = 9
+)
+
 // LambdaSite reports whether bsm makes a lambda: LambdaMetafactory's
-// metafactory, or its altMetafactory but for a serializable lambda, whose
-// class deserializes it, with the interface method's type, the method
-// handle of the lambda's method and the instantiated method type, and for
-// altMetafactory its flags, marker interfaces and bridges.
+// metafactory or altMetafactory, with the interface method's type, the
+// method handle of the lambda's method and the instantiated method type,
+// and for altMetafactory its flags, marker interfaces and bridges.
 func LambdaSite(bsm *cf.Bootstrap) bool {
 	a := bsm.Args
 	if bsm.Owner != "java/lang/invoke/LambdaMetafactory" || bsm.Kind != cf.RefInvokeStatic || len(a) < 3 ||
@@ -1074,7 +1115,7 @@ func LambdaSite(bsm *cf.Bootstrap) bool {
 	case "metafactory":
 		return len(a) == 3
 	case "altMetafactory":
-		if len(a) < 4 || a[3].Kind != cf.ConstInt || a[3].Int&1 != 0 { // FLAG_SERIALIZABLE
+		if len(a) < 4 || a[3].Kind != cf.ConstInt {
 			return false
 		}
 		return !slices.ContainsFunc(a[4:], func(c cf.Const) bool {
@@ -1082,6 +1123,13 @@ func LambdaSite(bsm *cf.Bootstrap) bool {
 		})
 	}
 	return false
+}
+
+// SerializableSite reports whether bsm makes a serializable lambda:
+// altMetafactory's with FLAG_SERIALIZABLE, which the class that holds the
+// call site makes again in its $deserializeLambda$.
+func SerializableSite(bsm *cf.Bootstrap) bool {
+	return LambdaSite(bsm) && bsm.Name == "altMetafactory" && bsm.Args[3].Int&1 != 0
 }
 
 // lambdas finds the lambdas' call sites whose methods are private methods
@@ -1102,8 +1150,14 @@ func (b *Body) lambdas(read func(name, desc string) (*cf.Method, error), depth i
 		if m.Access&cf.AccPublic != 0 {
 			continue
 		}
-		if h.Kind != cf.RefInvokeStatic || m.Access&cf.AccStatic == 0 || depth >= maxDepth {
-			return fail("its lambda's method %s is a private instance method", h.Name)
+		static := h.Kind == cf.RefInvokeStatic && m.Access&cf.AccStatic != 0
+		instance := (h.Kind == refInvokeVirtual || h.Kind == refInvokeSpecial || h.Kind == refInvokeInterface) &&
+			m.Access&cf.AccStatic == 0
+		if !static && !instance {
+			return fail("its lambda's method handle of %s is of kind %d", h.Name, h.Kind)
+		}
+		if depth >= maxDepth {
+			return fail("its lambda's method %s nests too deeply", h.Name)
 		}
 		c, err := analyze(m, read, depth+1)
 		if err != nil {
