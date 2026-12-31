@@ -760,9 +760,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   function, as with `kotlinc`, only a value that goes straight from the
   caller to the lambda or from the lambda to the result is unboxed
   (`let`, `run`); the boxing that stays is `valueOf`, where `kotlinc`'s
-  is `Boxing.boxInt` and the others. Their arguments always go through
-  locals, and the body's own reference locals are `Object`, with a cast
-  after each load.
+  is `Boxing.boxInt` and the others.
 - The program's own inline functions, copied from their AST, leave out
   the boxing of a primitive of a generic type as `kotlinc`'s inliner
   does (`inline fun <T, R> f(x: T, g: (T) -> R) = g(x)` called with an

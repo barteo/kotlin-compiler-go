@@ -104,6 +104,9 @@ type Body struct {
 	// Webs are the values that only carry a boxed primitive, which a copy
 	// may keep as the primitive (see Web).
 	Webs []*Web
+	// refLocals are the webs of its reference locals (see RefLocals).
+	refOnce   sync.Once
+	refLocals *RefLocals
 }
 
 // FinallyMark is a marker of the start or the end of a copy of a finally
