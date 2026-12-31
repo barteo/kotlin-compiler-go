@@ -45,7 +45,7 @@ func (c *Checker) javaOverrideWarning(fd *syntax.FunDecl, over []*types.FunSym) 
 		}
 		// With the nullability for warnings it inherits from those it
 		// overrides.
-		if wrongJavaOverride(f, c.enhancedOverrides(g.Owner, []*types.FunSym{g})[0]) {
+		if c.wrongJavaOverride(f, c.enhancedOverrides(g.Owner, []*types.FunSym{g})[0]) {
 			c.warnf(modPos(fd.Written, "override", fd.P), "WRONG_TYPE_FOR_JAVA_OVERRIDE", "override '%s' has incorrect nullability/mutability in its signature compared to the overridden declaration in '%s'", f.Name, g.Owner.DisplayName())
 			return
 		}
@@ -69,8 +69,13 @@ func (c *Checker) inferredNotNullOverride(f, g *types.FunSym, over []*types.FunS
 }
 
 // wrongJavaOverride reports whether f's types are not those that the
-// warning-level nullability of g, a Java method it overrides, allows.
-func wrongJavaOverride(f, g *types.FunSym) bool {
+// warning-level nullability of g, a Java method it overrides, allows: at
+// their top, and inside them, where the annotations give their type
+// arguments or elements nullability (types.FunSym.WarnRetType,
+// types.VarSym.WarnElems), f's result must be a subtype of g's, and its
+// parameters' types g's, as K2 compares them, a Java collection being
+// both the mutable collection and the read-only one.
+func (c *Checker) wrongJavaOverride(f, g *types.FunSym) bool {
 	if g.Ret.P && g.WarnRet == types.WarnNotNull && mayBeNullWritten(f.Ret) {
 		return true
 	}
@@ -79,8 +84,16 @@ func wrongJavaOverride(f, g *types.FunSym) bool {
 	if g.WarnRetMut == types.WarnMutable && f.Ret.K == types.Class && f.Ret.C.Mutable != nil && !f.Ret.P {
 		return true
 	}
+	if e := g.WarnRetType; e != nil && c.certainElems(f.Ret, *e) && !c.subtype(f.Ret.NonNull(), e.NonNull()) {
+		return true
+	}
 	for i, p := range g.Params {
 		t := f.Params[i].Type
+		// A read-only collection where the annotations make the
+		// parameter the mutable one, or the other way round.
+		if t.K == types.Class && !t.P && !t.F && (p.WarnMut == types.WarnMutable && t.C.Mutable != nil || p.WarnMut == types.WarnReadOnly && t.C.ReadOnly != nil) {
+			return true
+		}
 		if !p.Type.P {
 			continue
 		}
@@ -94,8 +107,41 @@ func wrongJavaOverride(f, g *types.FunSym) bool {
 				return true
 			}
 		}
+		if e := p.WarnElems; e != nil && c.certainElems(t, *e) {
+			if u, v := t.NonNull(), invariantArrays(e.NonNull()); !c.subtype(u, v) || !c.subtype(v, u) {
+				return true
+			}
+		}
 	}
 	return false
+}
+
+// certainElems reports whether t, a type of an override, and e, that of
+// the Java method it overrides for warnings, can be compared inside: of
+// the same class, without type parameters or types kc couldn't resolve.
+func (c *Checker) certainElems(t, e types.Type) bool {
+	return t.K == types.Class && e.K == types.Class && t.A != nil && e.A != nil && !t.P &&
+		!t.HasParams() && !e.HasParams() && !hasInvalid(t, 0) && !hasInvalid(e, 0)
+}
+
+// invariantArrays returns t, a Java type, with its arrays' elements
+// invariant: K2's Array<(out) String> of a String[] is both Array<String>
+// and Array<out String>, so the same as an override's Array<String>.
+func invariantArrays(t types.Type) types.Type {
+	if t.K != types.Class || t.A == nil || t.A.Len() == 0 {
+		return t
+	}
+	args := slices.Clone(t.A.List)
+	for i, a := range args {
+		a.T = invariantArrays(a.T)
+		if t.C.Array && a.V == types.Out {
+			a.V = types.Inv
+		}
+		args[i] = a
+	}
+	u := types.GenericType(t.C, args)
+	u.N, u.P, u.F, u.Q, u.M = t.N, t.P, t.F, t.Q, t.M
+	return u
 }
 
 // mayBeNullWritten reports whether t, a type of a Kotlin declaration, may

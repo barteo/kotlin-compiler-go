@@ -45,6 +45,12 @@ func (c *Checker) noteLambdaWarns(x *syntax.Call, f *types.FunSym) {
 		if !in.IsParam() || in.N || !ownTypeParam(f, in.Param()) {
 			continue
 		}
+		if v := lambdaInput(l, ft); v != nil && v.WarnMut == types.WarnMutNone && javaCollection(v.Type) && v.Type.P {
+			// Its mutability too: with(J.unmodifiable()) { add(x) }.
+			if e := c.typeParamValue(x, f, in.Param(), k); e != nil {
+				v.WarnMut = c.warnMutOfExpr(e)
+			}
+		}
 		w := c.warnOfTypeParam(x, f, in.Param(), k)
 		if tps, sup, ok := c.concurrentMapArgs(x, f); ok {
 			// As K2 reads a ConcurrentHashMap<String, Int>'s V as Int,
@@ -64,22 +70,54 @@ func (c *Checker) noteLambdaWarns(x *syntax.Call, f *types.FunSym) {
 		if w == types.WarnNone {
 			continue
 		}
-		var v *types.VarSym
-		switch {
-		case ft.E:
-			v = l.Recv
-		case l.It != nil:
-			v = l.It
-		case len(l.Params) > 0:
-			v = l.Params[0].Sym
-		}
-		if v != nil && v.Type.P {
+		if v := lambdaInput(l, ft); v != nil && v.Type.P {
 			if c.warnVars == nil {
 				c.warnVars = map[*types.VarSym]types.WarnNull{}
 			}
 			c.warnVars[v] = w
 		}
 	}
+}
+
+// lambdaInput returns the variable of lambda l, of function type ft,
+// that ft's first receiver or parameter gives: its receiver, it, or its
+// first parameter.
+func lambdaInput(l *syntax.Lambda, ft types.Type) *types.VarSym {
+	switch {
+	case ft.E:
+		return l.Recv
+	case l.It != nil:
+		return l.It
+	case len(l.Params) > 0:
+		return l.Params[0].Sym
+	}
+	return nil
+}
+
+// typeParamValue returns the value that call x of f passes for its type
+// parameter tp, as warnOfTypeParam finds it, or nil.
+func (c *Checker) typeParamValue(x *syntax.Call, f *types.FunSym, tp *types.TypeParamSym, skip int) syntax.Expr {
+	if f.Ext && f.Recv.IsParam() && !f.Recv.N && f.Recv.Param() == tp {
+		if m, ok := x.Fun.(*syntax.Member); ok && !m.Safe && m.X != nil {
+			return m.X
+		}
+		return nil
+	}
+	var v syntax.Expr
+	for k, a := range x.Args {
+		if k == skip {
+			continue
+		}
+		p := callParam(x, f, k)
+		if p == nil || !p.Type.IsParam() || p.Type.N || p.Type.Param() != tp {
+			continue
+		}
+		if v != nil {
+			return nil // more than one
+		}
+		v = a
+	}
+	return v
 }
 
 // warnOfTypeParam returns the nullability, for warnings, of the value

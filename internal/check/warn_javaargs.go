@@ -89,12 +89,18 @@ func (c *Checker) inferredArgWarnings(x *syntax.Call, f *types.FunSym) {
 		return u, ok && (exact || !hasAttr)
 	}
 	for k, a := range x.Args {
-		switch unchecked(a).(type) {
-		case *syntax.Spread, *syntax.Lambda:
+		l, isLambda := unchecked(a).(*syntax.Lambda)
+		if _, spread := unchecked(a).(*syntax.Spread); spread || isLambda && l.Ref == nil {
 			continue
 		}
 		p := callParamOrVararg(x, f, k)
 		if p == nil {
+			continue
+		}
+		if isLambda {
+			if !p.Vararg {
+				c.inferredRefWarning(x, f, l, p.Type, in, fixed)
+			}
 			continue
 		}
 		pt := p.Type
@@ -133,6 +139,57 @@ func (c *Checker) inferredArgWarnings(x *syntax.Call, f *types.FunSym) {
 			}
 		}
 	}
+}
+
+// inferredRefWarning warns of callable reference l, passed for a
+// parameter of type pt of call x of f, as refNullWarning does, against
+// the function type K2 checks it against: pt with the types K2 fixes the
+// call's type parameters to (fixed). A reference that is T's only value,
+// id(J::nullable), fixes T to its own function type in kc, and to the
+// call's expected function type in K2, where T is in an out position of
+// the result (fixedNonFlex), which is then the type judged.
+func (c *Checker) inferredRefWarning(x *syntax.Call, f *types.FunSym, l *syntax.Lambda, pt types.Type, in inferred, fixed func(*types.TypeParamSym) (types.Type, bool)) {
+	if pt.IsParam() {
+		tp := pt.Param()
+		t := in.sub[tp].T
+		if pt.N || pt.P || !t.IsFunc() || in.want.K == types.Invalid {
+			return
+		}
+		ret := f.Ret
+		if f.Name == "<init>" && f.Owner != nil {
+			ret = ownType(f.Owner)
+		}
+		var ft types.Type
+		c.expectedBounds(tp, ret, in.want, false, !c.argCalls[x], func(v types.Type, eq bool) {
+			if ft.K == types.Invalid && v.IsFunc() && v.C == t.C && !v.N && !v.HasVars() && !v.Has(func(u types.Type) bool { return u.P }) {
+				ft = v
+			}
+		})
+		// K2 reports the call, whose value has T's type.
+		c.refNullWarning(l, ft, syntax.StartPos(x))
+		return
+	}
+	if !pt.HasParams() || !pt.IsFunc() && !samInterface(pt.NonNull()) {
+		return
+	}
+	s := types.Subst{}
+	for tp := range in.sub {
+		if !mentionsParam(pt, tp) {
+			continue
+		}
+		u, ok := fixed(tp)
+		if !ok {
+			return
+		}
+		s[tp] = types.Arg{T: u}
+	}
+	ft := s.Apply(pt)
+	if !ft.IsFunc() {
+		// Converted to a fun interface, Supplier<T> of Supplier(J::f):
+		// judged against its method's function type.
+		_, ft = c.samTarget(ft.NonNull())
+	}
+	c.refNullWarning(l, ft, syntax.Pos{})
 }
 
 // fixedNonFlex returns the Kotlin type, not a platform one, that K2 fixes

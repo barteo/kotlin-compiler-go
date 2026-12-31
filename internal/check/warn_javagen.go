@@ -260,7 +260,14 @@ func (c *Checker) warnSubstOfCall(x *syntax.Call, f *types.FunSym, lambdas bool)
 				continue
 			}
 			var last syntax.Expr
-			if lambdas && l.SAM == nil && l.Ref == nil && (!l.Anon || l.AnonExpr) && !c.lambdaReturns(l) {
+			switch {
+			case l.Ref != nil:
+				// A reference, whose function's result is the value:
+				// run(J::nullable) as run { J.nullable() }.
+				if lambdas && l.SAM == nil && !l.KFunAdapted && l.KProp == nil {
+					last = refResult(l)
+				}
+			case lambdas && l.SAM == nil && (!l.Anon || l.AnonExpr) && !c.lambdaReturns(l):
 				last = lastExpr(l.Body)
 			}
 			if last == nil {
@@ -589,4 +596,16 @@ func (c *Checker) warnFun(x *syntax.Call, f *types.FunSym) *types.FunSym {
 	}
 	c.ctorViews[f] = &g
 	return &g
+}
+
+// refResult returns the call or property read that callable reference l
+// makes, whose value is its result, or nil.
+func refResult(l *syntax.Lambda) syntax.Expr {
+	if l.Body == nil || len(l.Body.Stmts) != 1 {
+		return nil
+	}
+	if es, ok := l.Body.Stmts[0].(*syntax.ExprStmt); ok {
+		return es.X
+	}
+	return nil
 }

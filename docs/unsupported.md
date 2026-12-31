@@ -71,23 +71,12 @@ own tests.
     `warn` level (JSR-305's nicknames and defaults, androidx's
     `RecentlyNonNull` and `RecentlyNullable`, Chromium's annotations,
     jSpecify's with `-Xjspecify-annotations=warn`, and those that
-    `-Xjsr305` and `-Xnullability-annotations` set to `warn`): not of a
-    callable reference (`val f: () -> String = J::nullable`). A Java
+    `-Xjsr305` and `-Xnullability-annotations` set to `warn`): a Java
     override's strict nullability is merged with that of the methods it
-    overrides only by the top of its types, as is
-    `WRONG_TYPE_FOR_JAVA_OVERRIDE` judged of a Kotlin override.
+    overrides only by the top of its types.
   - The warnings of Java collections' mutability annotations at the
-    `warn` level only of a call of a mutable collection's member on a
-    value they make read-only
-    (`RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`), of such
-    a value passed or assigned where a mutable one is expected, or
-    extended by a mutable collection's extension that has no read-only
-    overload (`TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`), and of a
-    Kotlin override that returns a read-only collection where the
-    method returns a mutable one (`WRONG_TYPE_FOR_JAVA_OVERRIDE`), each
-    also of a lambda's parameter that a Java SAM type's annotated type
-    argument types, and of a value of a type parameter captured with
-    such a bound.
+    `warn` level: not of a value whose type a generic call infers from
+    one they annotate, `run { J.unmodifiable() }.add(x)`.
   - The null checks, such as `UNNECESSARY_SAFE_CALL` and
     `USELESS_ELVIS`, and type checks and casts, such as
     `USELESS_IS_CHECK`, `USELESS_CAST` and `UNCHECKED_CAST`, not where a
