@@ -496,6 +496,24 @@ have at least one overridden descriptor"), which is why they stop at
 `FIR2IR`: no error rejects them. `kc` compiles them, and they run as
 Kotlin says.
 
+`kc` reports a few diagnostics as `kotlinc`'s command line does, where
+the tests' markup expects otherwise: `EXTENDING_AN_ANNOTATION_CLASS_ERROR`
+on each class that inherits an annotation class through a Java interface
+(`annotations/inheritFromAnnotationClass2.kt`); `OVERRIDE_DEPRECATION`
+on an override of `Object.finalize`, which the real JDK deprecates and
+the mock JDK doesn't (`TraitOverrideObjectMethods.kt`); `UNREACHABLE_CODE`
+once, at the first of its ranges (`deadCode/commentsInDeadCode.kt`);
+`ARGUMENT_TYPE_MISMATCH` at a class's declaration, of its `this` that a
+lambda called where it is written takes
+(`diagnostics/instanceAccessBeforeSuperCallErrorOnRed.kt`), which the
+infrastructure leaves out as it has no source of its own; and an error
+that `@Suppress` names but that leaves code the backend can't generate
+(`UNRESOLVED_REFERENCE`, `NO_VALUE_FOR_PARAMETER`, `UNSUPPORTED` of
+`dynamic`), with `ERROR_SUPPRESSION` on the name
+(`suppress/complexSuppress.kt`,
+`coercionToUnit/coercionToUnitWithNothingType.kt`): the diagnostics
+tests stop at the frontend.
+
 ## Checking the harness
 
 A failure must be `kc`'s, not the harness's, so `-kotlinc` runs tests
