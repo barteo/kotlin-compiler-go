@@ -118,20 +118,18 @@ own tests.
     by a last `throw` or `TODO()` without using the parameter.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that
     always jumps, in the right operand of `true ||` and `false &&` and
-    in the body of `while (false)`, not the dead code of a class's
-    initialization order, and once for each statement, where its dead
-    code starts, as `kotlinc`'s command line prints it;
+    in the body of `while (false)`, and once for each statement, where
+    its dead code starts, as `kotlinc`'s command line prints it;
     `ASSIGNED_VALUE_IS_NEVER_READ` and
     `VARIABLE_INITIALIZER_IS_REDUNDANT` only where no statement that
     may read the value comes before it is overwritten or out of scope,
-    through `if`, `when`, `try` and loops, and through a `break` or
-    `continue` only where it is a statement of its own (not in an `if`
-    or a `when`, nor after the value is written in the same statement),
-    a catch taken as entered after any statement of the `try`, and, for
-    a variable that a lambda not passed to an inline function, a local
-    function or a local class reads, only before the first of them and
-    outside loops, and in a lambda that only assigns it only where
-    nothing reads it after the lambda; a lambda passed to an inline
+    through `if`, `when`, `try`, loops and their `break` and `continue`
+    (not out of a lambda), a catch taken as entered after any statement
+    of the `try`, and, for a variable that a lambda not passed to an
+    inline function, a local function or a local class reads, only
+    before the first of them and not in a loop around it, and in a
+    lambda that only assigns it only where nothing reads it after the
+    lambda; a lambda passed to an inline
     function, not for a `crossinline` parameter, runs where it is
     passed, as in `kotlinc`'s graph, its value going on in the rest of
     that statement, left to right, then after it, and to the lambda's

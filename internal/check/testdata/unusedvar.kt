@@ -893,3 +893,277 @@ fun inlCross() {
     foo = 1
     use(foo)
 }
+
+// Jumps nested in a statement, catches that pass the value on, and
+// captures after a loop.
+fun jumpCond(): Boolean = true
+fun jumpParse(s: String): Int = s.length
+fun jp1(c: Boolean) {
+    var i = 0
+    while (c) { if (i++ > 3) break; i = 0 }
+    use(i)
+}
+fun jp2(lines: List<String>) {
+    var cur: Int? = null // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (l in lines) {
+        cur = null // ASSIGNED_VALUE_IS_NEVER_READ
+        if (l.isEmpty()) continue
+        cur = jumpParse(l)
+        use(cur)
+    }
+}
+fun jp3(lines: List<String>) {
+    var cur: Int? = null // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (l in lines) {
+        cur = 1 // ASSIGNED_VALUE_IS_NEVER_READ
+        if (l.isEmpty()) break
+        cur = jumpParse(l)
+        use(cur)
+    }
+}
+fun jp4(lines: List<String?>) {
+    var cur: Int? = null // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (l in lines) {
+        cur = 2 // ASSIGNED_VALUE_IS_NEVER_READ
+        val s = l ?: continue
+        cur = jumpParse(s)
+        use(cur)
+    }
+}
+fun jp5(lines: List<String>) {
+    var cur = 0
+    for (l in lines) {
+        cur = 3
+        when { l.isEmpty() -> continue; l.length > 3 -> break }
+        cur = jumpParse(l)
+        use(cur)
+    }
+    use(cur)
+}
+fun jp6() {
+    var x = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    try {
+        x = jumpParse("a") // ASSIGNED_VALUE_IS_NEVER_READ
+    } catch (e: Exception) {
+        use(e)
+    }
+    x = 5
+    use(x)
+}
+fun jp7() {
+    var x = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    try {
+        x = 1
+        use(x)
+        x = 2 // ASSIGNED_VALUE_IS_NEVER_READ
+    } catch (e: Exception) {
+    } finally {
+    }
+    x = 3
+    use(x)
+}
+fun jp8(xs: List<Int>) {
+    var x = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (i in xs) { x = i; use(x) }
+    x = 7
+    val f = { use(x) }
+    f()
+}
+fun jp9(xs: List<Int>) {
+    var x = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (i in xs) { x = i } // ASSIGNED_VALUE_IS_NEVER_READ
+    x = 7
+    val f = { use(x) }
+    f()
+}
+fun jp10(lines: List<String>) {
+    var cur = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (l in lines) {
+        cur = 4 // ASSIGNED_VALUE_IS_NEVER_READ
+        if (l.isEmpty()) { use(1); continue }
+        cur = jumpParse(l)
+        use(cur)
+    }
+}
+fun jp11(lines: List<String>) {
+    var cur = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (l in lines) {
+        cur = 5
+        if (l.isEmpty()) continue
+        use(cur)
+    }
+}
+fun jp12(lines: List<String>) {
+    var cur = 0
+    for (l in lines) {
+        cur = 6
+        if (l.isEmpty()) break
+        cur = 1
+        use(cur)
+    }
+    use(cur)
+}
+
+fun jq1(xs: List<String>): Int {
+    var last = 0
+    for (s in xs) {
+        last = 1
+        if (s.isEmpty()) continue
+        use(last)
+    }
+    return last
+}
+fun jq2(xs: List<String>) {
+    var n = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    while (true) {
+        n = 1
+        if (jumpCond()) break
+        n = 2
+        use(n)
+    }
+    use(n)
+}
+fun jq3(xs: List<String>) {
+    var n = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    outer@ for (a in xs) {
+        for (b in xs) {
+            n = 3 // ASSIGNED_VALUE_IS_NEVER_READ
+            if (jumpCond()) continue@outer
+            if (jumpCond()) break@outer
+            n = 4
+            use(n)
+        }
+    }
+}
+fun jq4(xs: List<String>) {
+    var n = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (a in xs) {
+        n = 5
+        try {
+            if (jumpCond()) continue
+            n = 6
+        } finally {
+            use(n)
+        }
+    }
+}
+fun jq5(xs: List<String>) {
+    var n = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (a in xs) {
+        n = 7 // ASSIGNED_VALUE_IS_NEVER_READ
+        if (jumpCond()) { n = 8; continue } // ASSIGNED_VALUE_IS_NEVER_READ
+        n = 9
+        use(n)
+    }
+}
+fun jq6(xs: List<String>) {
+    var n = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    do {
+        n = 10
+        if (jumpCond()) continue
+        n = 11
+    } while (n < 3)
+}
+fun jq7(xs: List<String>) {
+    var n = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (a in xs) {
+        n = 12 // ASSIGNED_VALUE_IS_NEVER_READ
+        xs.forEach { if (it.isEmpty()) return@forEach }
+        if (jumpCond()) continue
+        n = 13
+        use(n)
+    }
+}
+fun jq8() {
+    var x = 0
+    try {
+        x = 1
+        jumpParse("a")
+    } catch (e: Exception) {
+        use(x)
+    }
+    x = 2
+    use(x)
+}
+fun jq9() {
+    var x = 0
+    try {
+        x = 1
+        jumpParse("a")
+    } catch (e: Exception) {
+    }
+    use(x)
+}
+fun jq10() {
+    var x = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (i in 0..3) {
+        try {
+            x = i // ASSIGNED_VALUE_IS_NEVER_READ
+            jumpParse("a")
+        } catch (e: Exception) {
+            continue
+        }
+        x = 5
+        use(x)
+    }
+}
+fun jq11() {
+    var x = 0
+    for (i in 0..3) {
+        try {
+            x = i
+            jumpParse("a")
+        } catch (e: Exception) {
+        }
+        use(x)
+        x = 9
+    }
+}
+fun jq12(xs: List<Int>) {
+    var x = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (i in xs) { x = i; val g = { use(x) }; g() }
+    x = 7
+    use(x)
+}
+fun jq13(xs: List<Int>) {
+    var x = 0
+    while (jumpCond()) { x = 1 }
+    val f = { use(x) }
+    f()
+}
+fun jq14(xs: List<Int>) {
+    var i = 0
+    while (jumpCond()) { if (i++ > 3) continue; i = 0 }
+}
+fun jq15(xs: List<String?>) {
+    var acc = 0
+    for (s in xs) {
+        acc = 1
+        val t = s ?: break
+        acc = t.length
+        use(acc)
+    }
+    use(acc)
+}
+fun jq16(xs: List<String?>): Int {
+    var acc = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (s in xs) {
+        acc = 1
+        when (s) {
+            null -> continue
+            "a" -> return acc
+            else -> acc = 2
+        }
+        use(acc)
+    }
+    return 0
+}
+fun jr1(xs: List<Int>) {
+    var n = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    for (a in xs) {
+        n = 1 // ASSIGNED_VALUE_IS_NEVER_READ
+        val y = if (a > 0) continue else 1
+        n = y
+        use(n)
+    }
+}
