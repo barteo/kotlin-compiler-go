@@ -454,10 +454,6 @@ in. Collection factories and types
 `toTypedArray()` and `String.trim()` need the standard library. Use the
 Java classes directly for the rest. Also:
 
-- Unsigned literals (`1u`) are an error, as with `kotlinc`
-  (`UNSIGNED_LITERAL_WITHOUT_DECLARATIONS_ON_CLASSPATH`): the unsigned
-  types are the standard library's.
-
 - Ranges work only in `for` loops and `in` checks; they aren't values
   (`val r = 1..10` needs `IntRange`). With a library that has the range
   classes but not the `until` extension (`kotlinc`'s minimal test
