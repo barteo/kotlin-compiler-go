@@ -2826,6 +2826,23 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 		})
 	}
+	if len(x.TypeArgs) == 0 && paramOfTypeParam(f, best.tparams) {
+		// For the warnings of the nullability, by Java annotations, of
+		// the arguments for them (see inferredArgWarnings).
+		sys.fixups = append(sys.fixups, func(s *system) {
+			in := inferred{sub: types.Subst{}}
+			for _, tp := range best.tparams {
+				in.sub[tp] = types.Arg{T: s.final(best.sub.Apply(types.ParamType(tp)))}
+			}
+			if !want.HasVars() || !s.final(want).HasVars() {
+				in.want = s.final(want)
+			}
+			if c.inferredArgs == nil {
+				c.inferredArgs = map[*syntax.Call]inferred{}
+			}
+			c.inferredArgs[x] = in
+		})
+	}
 	if hasReified(f) {
 		sys.fixups = append(sys.fixups, func(s *system) { c.reifiedArgs(x, f, best.sub, s) })
 	} else if contractNamesTypeParams(f) {

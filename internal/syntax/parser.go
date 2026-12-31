@@ -3836,7 +3836,7 @@ func (p *parser) parsePrimary() Expr {
 		p.next()
 		x := p.parseExpr()
 		p.expect(RPAREN)
-		Parenthesized(x)
+		Parenthesized(x, t.Pos)
 		return x
 	case IF:
 		return p.parseIf()
@@ -4380,10 +4380,12 @@ func (p *parser) parseWhen() Expr {
 // Parenthesized marks x, a safe call a?.b or a?.f() or an index of one,
 // a?.b[i], as written in parentheses (see exprBase.Paren), and an
 // identifier or a member access, which a call then invokes. Any
-// expression is marked as written in parentheses (exprBase.InParens).
-func Parenthesized(x Expr) {
+// expression is marked as written in parentheses (exprBase.InParens),
+// whose ( is at p: the outermost of nested ones, which are marked last.
+func Parenthesized(x Expr, p Pos) {
 	if b, ok := x.(interface{ base() *exprBase }); ok {
 		b.base().InParens = true
+		b.base().ParenP = p
 	}
 	switch x := x.(type) {
 	case *Ident:

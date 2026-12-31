@@ -57,6 +57,94 @@ func TestReturnValueChecker(t *testing.T) {
 	}
 }
 
+// TestReturnValuePositions checks the positions and messages of the
+// return value checker's warnings against kotlinc 2.5.0's (as its
+// command line prints them): an operand in parentheses moves some of
+// them to its (, but not all, and not parentheses around the statement.
+func TestReturnValuePositions(t *testing.T) {
+	src := `class C { operator fun get(i: Int) = i; fun f() = 1; val p = 2; val g = { 1 }; operator fun plus(o: C) = this }
+fun h(): () -> Int = { 1 }
+fun s(): String = "a"
+fun top() = 1
+fun u(f: (Int) -> Unit) {}
+fun t(c: C, l: List<Int>, fn: () -> Int) {
+    top()
+    1 < 2
+    (c)[0]
+    ((c))[0]
+    ((c)[0])
+    (c[0])
+    l[(0)]
+    (l)[0] + 1
+    (fn)()
+    ((fn))()
+    (h())()
+    h()()
+    (c.g)()
+    (c).g()
+    (c).f()
+    (c).p
+    (c) + c
+    (s())::class
+    (c.f())::class
+    u { top() }
+}
+interface I { @IgnorableReturnValue fun i(): Int }
+@MustUseReturnValues
+class K : I { override fun i() = 1 }
+`
+	want := []string{
+		"7:5 RETURN_VALUE_NOT_USED unused return value of 'top'.",
+		"8:7 RETURN_VALUE_NOT_USED unused return value.",
+		"9:5 RETURN_VALUE_NOT_USED unused return value of 'get'.",
+		"10:5 RETURN_VALUE_NOT_USED unused return value of 'get'.",
+		"11:6 RETURN_VALUE_NOT_USED unused return value of 'get'.",
+		"12:6 RETURN_VALUE_NOT_USED unused return value of 'get'.",
+		"13:5 RETURN_VALUE_NOT_USED unused return value of 'get'.",
+		"14:12 RETURN_VALUE_NOT_USED unused return value of 'plus'.",
+		"15:5 RETURN_VALUE_NOT_USED unused return value of 'invoke'.",
+		"16:5 RETURN_VALUE_NOT_USED unused return value of 'invoke'.",
+		"17:5 RETURN_VALUE_NOT_USED unused return value of 'invoke'.",
+		"18:5 RETURN_VALUE_NOT_USED unused return value of 'invoke'.",
+		"19:5 RETURN_VALUE_NOT_USED unused return value of 'invoke'.",
+		"20:9 RETURN_VALUE_NOT_USED unused return value of 'invoke'.",
+		"21:9 RETURN_VALUE_NOT_USED unused return value of 'f'.",
+		"22:9 RETURN_VALUE_NOT_USED unused return value of 'p'.",
+		"23:9 RETURN_VALUE_NOT_USED unused return value of 'plus'.",
+		"24:5 RETURN_VALUE_NOT_USED unused return value.",
+		"25:5 RETURN_VALUE_NOT_USED unused return value.",
+		"26:9 RETURN_VALUE_NOT_USED_COERCION unused return value of 'top'. It was coerced to 'Unit' due to a functional parameter type.",
+		"30:28 OVERRIDING_IGNORABLE_WITH_MUST_USE method 'i' is located in a scope marked as '@MustUseReturnValues', but marked as '@IgnorableReturnValue' in parent type 'I' or its supertypes. Overriding ignorable methods with must-use methods is a semantically incorrect change. Consider marking 'i' as '@IgnorableReturnValue'.",
+	}
+	lib, err := classpath.FindStdlib()
+	if err != nil {
+		t.Skip(err)
+	}
+	jdk, err := classpath.FindJDK()
+	if err != nil {
+		t.Skip(err)
+	}
+	cp, err := classpath.Open(jdk, []string{lib})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, errs := syntax.Parse("t.kt", src)
+	if len(errs) > 0 {
+		t.Fatal(errs[0])
+	}
+	ds, err := CheckOptions(context.Background(), []*syntax.File{f}, NewLibrary(cp), 1, nil, Options{Warnings: true, ReturnValues: ReturnValueFull})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range ds {
+		got = append(got, fmt.Sprintf("%d:%d %s %s", d.Pos.Line, d.Pos.Col, d.Name, d.Msg))
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 // TestReturnValueCheckerDisabled checks that the disabled checker
 // reports no unused return value, and that the annotations only it reads
 // aren't errors, the checker being stable.
