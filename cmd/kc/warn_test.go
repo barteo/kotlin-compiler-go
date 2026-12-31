@@ -179,8 +179,8 @@ fun h(x: Any, s: String) {
 `},
 			want: []string{
 				"a.kt:4:5 USELESS_IS_CHECK",      // judged by the literal alone
+				"a.kt:8:6 UNNECESSARY_SAFE_CALL", // at the ?.
 				"a.kt:8:8 RETURN_VALUE_NOT_USED", // in a body that lost nothing, as the checker is on by default
-				"a.kt:8:8 UNNECESSARY_SAFE_CALL",
 				"a.kt:9:5 USELESS_IS_CHECK",
 			},
 		},
@@ -197,7 +197,7 @@ val = 1
 		{
 			name:  "other file, statement",
 			files: []string{"fun g() {\n    val y = 1 +\n}\n", "fun h(s: String) {\n    s?.length\n}\n"},
-			want:  []string{"b.kt:2:8 RETURN_VALUE_NOT_USED", "b.kt:2:8 UNNECESSARY_SAFE_CALL"},
+			want:  []string{"b.kt:2:6 UNNECESSARY_SAFE_CALL", "b.kt:2:8 RETURN_VALUE_NOT_USED"},
 		},
 		{
 			name:  "other file, declaration",
