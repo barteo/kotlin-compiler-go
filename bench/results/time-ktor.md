@@ -6,7 +6,7 @@ Cold kotlinc starts one JVM per module; warm kotlinc runs all three in one JVM.
 These are compiler timings, excluding Gradle, tests and AtomicFU bytecode transformation.
 
 - Machine: Linux x86_64, 4 CPUs
-- Revision: 8cefd3b
+- Revision: 844c50ea
 - go version go1.27.5 linux/amd64
 - openjdk version "21.0.13.1" 2026-11-17
 - info: kotlinc-jvm 2.5.0 (JRE 21.0.13.1+2-1-24.04.1-Ubuntu)
@@ -18,12 +18,12 @@ These are compiler timings, excluding Gradle, tests and AtomicFU bytecode transf
 
 | Command | Wall time | vs `kc -j 1` | CPU time (user+sys) | Peak memory |
 |:---|---:|---:|---:|---:|
-| `kc -j 1` | 635 ± 25 ms | — | 1,169 ms | 107 MB |
-| `kc -j 4` | 508 ± 20 ms | 1.3x faster | 1,417 ms | 117 MB |
-| `kotlinc (cold JVM)` | 39,377 ± 1,209 ms | 62.0x slower | 119,545 ms | 966 MB |
+| `kc -j 1` | 763 ± 42 ms | — | 1,313 ms | 110 MB |
+| `kc -j 4` | 540 ± 19 ms | 1.4x faster | 1,450 ms | 120 MB |
+| `kotlinc (cold JVM)` | 43,269 ± 910 ms | 56.7x slower | 129,443 ms | 966 MB |
 
-- kotlinc in a warm JVM (median of the last 5 of 10 complete builds): 4482 ms
-- Class files: kc 679, kotlinc 668
+- kotlinc in a warm JVM (median of the last 5 of 10 complete builds): 5590 ms
+- Class files: kc 677, kotlinc 668
 
 ## In Gradle
 
@@ -33,9 +33,9 @@ processes the daemon keeps (`KC_JOBS` sets `-j`). Medians of 10 rounds, after 2 
 
 | Compiler | The 3 compile tasks | vs kotlinc | Whole build |
 |:---|---:|---:|---:|
-| kotlinc | 5,000 ms | 1.0x | 5,784 ms |
-| kc -j 1 | 478 ms | 10.5x | 1,250 ms |
-| kc -j 4 | 326 ms | 15.3x | 1,095 ms |
+| kotlinc | 6,377 ms | 1.0x | 7,354 ms |
+| kc -j 1 | 594 ms | 10.7x | 1,520 ms |
+| kc -j 4 | 420 ms | 15.2x | 1,376 ms |
 
 The compile tasks are timed in the daemon, from the start of each task to its end; the
 whole build is the gradle command, with its configuration and the jar tasks.

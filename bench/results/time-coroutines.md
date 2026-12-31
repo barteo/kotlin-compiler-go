@@ -12,12 +12,12 @@ Both compilers build a copy without the one `@BuilderInference` annotation (`cha
 
 | Command | Wall time | vs `kc -j 1` | CPU time (user+sys) | Peak memory |
 |:---|---:|---:|---:|---:|
-| `kc -j 1` | 521 ± 16 ms | — | 852 ms | 154 MB |
-| `kc -j 4` | 363 ± 16 ms | 1.4x faster | 985 ms | 163 MB |
-| `kotlinc (cold JVM)` | 20,213 ± 405 ms | 38.8x slower | 65,569 ms | 1,171 MB |
+| `kc -j 1` | 618 ± 38 ms | — | 966 ms | 152 MB |
+| `kc -j 4` | 403 ± 12 ms | 1.5x faster | 1,074 ms | 164 MB |
+| `kotlinc (cold JVM)` | 24,952 ± 924 ms | 40.4x slower | 79,092 ms | 1,101 MB |
 
-- kotlinc in a warm JVM (median of the last 5 of 10 runs in one JVM): 5506 ms
-- Class files: kc 884, kotlinc 850
+- kotlinc in a warm JVM (median of the last 5 of 10 runs in one JVM): 5507 ms
+- Class files: kc 874, kotlinc 850
 
 ## In Gradle
 
@@ -27,9 +27,9 @@ processes the daemon keeps (`KC_JOBS` sets `-j`). Medians of 10 rounds, after 2 
 
 | Compiler | The compile task | vs kotlinc | Whole build |
 |:---|---:|---:|---:|
-| kotlinc | 5,478 ms | 1.0x | 6,211 ms |
-| kc -j 1 | 512 ms | 10.7x | 1,246 ms |
-| kc -j 4 | 374 ms | 14.6x | 1,074 ms |
+| kotlinc | 6,148 ms | 1.0x | 6,957 ms |
+| kc -j 1 | 610 ms | 10.1x | 1,421 ms |
+| kc -j 4 | 445 ms | 13.8x | 1,266 ms |
 
 The compile tasks are timed in the daemon, from the start of each task to its end; the
 whole build is the gradle command, with its configuration and the jar tasks.

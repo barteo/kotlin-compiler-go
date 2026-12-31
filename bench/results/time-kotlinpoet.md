@@ -11,11 +11,11 @@ square/kotlinpoet 2.4.0's JVM library: 39 files, 8696 lines (commonMain and jvmM
 
 | Command | Wall time | vs `kc -j 1` | CPU time (user+sys) | Peak memory |
 |:---|---:|---:|---:|---:|
-| `kc -j 1` | 286 ± 15 ms | — | 493 ms | 108 MB |
-| `kc -j 4` | 212 ± 14 ms | 1.3x faster | 570 ms | 117 MB |
-| `kotlinc (cold JVM)` | 13,843 ± 762 ms | 48.4x slower | 42,668 ms | 969 MB |
+| `kc -j 1` | 333 ± 40 ms | — | 529 ms | 110 MB |
+| `kc -j 4` | 221 ± 20 ms | 1.5x faster | 572 ms | 115 MB |
+| `kotlinc (cold JVM)` | 15,829 ± 493 ms | 47.5x slower | 48,003 ms | 995 MB |
 
-- kotlinc in a warm JVM (median of the last 5 of 10 runs in one JVM): 2635 ms
+- kotlinc in a warm JVM (median of the last 5 of 10 runs in one JVM): 3181 ms
 - Class files: kc 120, kotlinc 120
 
 ## In Gradle
@@ -26,9 +26,9 @@ processes the daemon keeps (`KC_JOBS` sets `-j`). Medians of 10 rounds, after 2 
 
 | Compiler | The compile task | vs kotlinc | Whole build |
 |:---|---:|---:|---:|
-| kotlinc | 3,024 ms | 1.0x | 3,766 ms |
-| kc -j 1 | 244 ms | 12.4x | 1,043 ms |
-| kc -j 4 | 164 ms | 18.5x | 926 ms |
+| kotlinc | 3,282 ms | 1.0x | 4,051 ms |
+| kc -j 1 | 260 ms | 12.6x | 1,055 ms |
+| kc -j 4 | 182 ms | 18.0x | 981 ms |
 
 The compile tasks are timed in the daemon, from the start of each task to its end; the
 whole build is the gradle command, with its configuration and the jar tasks.
