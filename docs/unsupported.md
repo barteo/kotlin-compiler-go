@@ -61,25 +61,10 @@ own tests.
     and `returnsParameter` contracts, with the conformance tests' gaps
     listed in `bench/results/`.
 
-  Warnings that `kotlinc` 2.5.0 declares but doesn't report with its
-  default settings aren't reported either.
-
-  Of a program with a syntax error, `kc` checks what `kotlinc`'s FIR
-  keeps of the broken code, but leaves out the statements and
-  declarations it can't lower. Where it left something out, only the
-  warnings that what is left out can't be the reason for are reported:
-  those judged by the syntax and modifiers of what is kept, by literals
-  alone, by the types of a declaration's header, or by two declarations
-  that are both kept, such as `REDUNDANT_MODIFIER`, `FINAL_UPPER_BOUND`
-  and a `USELESS_IS_CHECK` of a literal; not those of what isn't used or
-  reached, of an expression's type, of what a name resolves to, or of
-  overrides. That is so in the whole module if it left out a
-  declaration, or code other declarations see (an inline function's
-  body, a contract, an expression body or initializer whose type is
-  inferred); else only in the outermost declarations whose bodies lost
-  statements, with a class's whole body for an `init` block. The other
-  warnings are all reported. `kotlinc`'s command line prints no
-  warnings at all with an error.
+  Of a program with a syntax error (where `kotlinc`'s command line
+  prints no warnings at all), `kc` reports only the warnings that the
+  statements and declarations it can't lower can't be the reason for,
+  such as `REDUNDANT_MODIFIER`.
 
   These are reported only in part:
   - The warnings of the nullability that Java annotations give at the
@@ -157,10 +142,8 @@ own tests.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that
     always jumps, in the right operand of `true ||` and `false &&` and
     in the body of `while (false)`, not the dead code of a class's
-    initialization order; once for each statement, where its dead code
-    starts, as `kotlinc`'s command line prints it, though the test data
-    marks each range of it apart, as the arguments after one of type
-    `Nothing` on a later line (`deadCode/commentsInDeadCode.kt`);
+    initialization order, and once for each statement, where its dead
+    code starts, as `kotlinc`'s command line prints it;
     `ASSIGNED_VALUE_IS_NEVER_READ` and
     `VARIABLE_INITIALIZER_IS_REDUNDANT` only where no statement that
     may read the value comes before it is overwritten or out of scope,
@@ -490,15 +473,10 @@ Java classes directly for the rest. Also:
 ## Inlining
 
 - A library's inline function whose body has an `invokedynamic` call
-  other than `StringConcatFactory`'s and `LambdaMetafactory`'s, or a
-  serializable lambda's or one of a private instance method, can't be
-  inlined: a call of one with reified type parameters, or of an
-  inline-only one, is reported; another is called as a function, and
-  its lambdas can't return from the caller. `kotlinc` never writes them.
-- An inline function of a class file built for a higher JVM target
-  than `-jvm-target` (default 1.8), such as one `kotlinc` compiled for
-  JVM 9 and later with `StringConcatFactory` string templates, is an
-  error, as with `kotlinc` (`INLINE_FROM_HIGHER_PLATFORM`).
+  that `kotlinc` never writes (other than `StringConcatFactory`'s and
+  non-serializable `LambdaMetafactory`'s of static methods) can't be
+  inlined: it is called as a function, or reported where it must be
+  inlined (reified, inline-only).
 - A lambda for a crossinline parameter of the program's inline function
   is copied into the nested lambdas, suspend lambdas and object
   expressions that invoke it, as `kotlinc` does, but is a function
@@ -507,77 +485,41 @@ Java classes directly for the rest. Also:
   `@JvmSerializableLambda` or reflected lambda or an object expression
   with classes of its own invokes it, or where it uses the `this` of a
   value class.
-- A `return`, `break` or `continue` out of a lambda that a library's
-  inline function calls in a `try` with a `finally` isn't compiled if
-  the class file lacks the markers around the block, as those of
-  libraries that older versions of `kc` built do: neither the jump nor
-  passing such a parameter on as an inline one. Build the library again.
-- Open and interface inline members, which `kotlinc` accepts with
-  `@Suppress("DECLARATION_CANT_BE_INLINED")`, are inlined from the
-  declaration a call resolves to, as with `kotlinc`, and stay virtual
-  methods. Their overrides are `ACCIDENTAL_OVERRIDE` errors, as
-  `kotlinc`'s JVM back end reports them. Calls of `abstract inline`
-  members, which `kotlinc`'s back end fails to inline, are reported as
-  not supported, and so are calls of a library interface's inline member
-  compiled without JVM default methods (`-jvm-default=disable`), whose
-  body is only in `DefaultImpls`.
+- A jump out of a lambda that a library's inline function calls in a
+  `try` with a `finally` needs the markers around the block that older
+  versions of `kc` didn't write: build such a library again.
+- Calls of `abstract inline` members, which `kotlinc`'s back end fails
+  to inline, and of a library interface's inline member compiled with
+  `-jvm-default=disable`, whose body is only in `DefaultImpls`, are
+  reported as not supported.
 
 ## kotlinx.serialization (`-serialization`)
 
-`kc` reports some classes as not supported that kotlinc 2.5.0 fails on
-too, with an internal error of its backend: local classes that capture
-values (the enclosing code's locals or `this`), local classes in generic
-functions or in the functions of generic classes, even where their
-serializers aren't used, subclasses of a superclass from another module
-annotated `@Serializable` but compiled without the plugin, which gave it
-no `write$Self`, and the properties of a file whose `@UseSerializers`
-names a serializer of a type parameter (`KSerializer<T>`), or one whose
-constructor takes the serializers of fewer type arguments than the
-property's type has.
-
-Without `-serialization`, only classes annotated `@Serializable(with =
-S::class)`, generic ones too, get their `serializer()`. kotlinc without
-its plugin gives no class one, so `kc` leaves the others without it too.
+`kc` reports as not supported the classes that `kotlinc` 2.5.0's
+backend fails on too: local classes that capture values or are in
+generic code, subclasses of another module's `@Serializable` class
+compiled without the plugin, and properties whose `@UseSerializers`
+serializer is of a type parameter or takes too few serializers.
 
 ## Parcelize (`-parcelize`)
 
-A class that kotlinc fails to compile is left to kotlinc: one with a
-property of a type parameter whose bound is a collection, or of a
-`@DataClass` type whose data class, or one in it, is another module's,
-such as `Pair`. So is one with a `Parceler` companion object of another
-type than the class's.
+Classes that `kotlinc` fails to compile are left to it: with a property
+of a type parameter bounded by a collection, or of a `@DataClass` type
+whose data class is another module's (`Pair`), or a `Parceler`
+companion of another type than the class's.
 
 ## Compose (`-compose`)
 
-Not supported, as `kotlinc`'s plugin fails to compile them or compiles
-them to code that leaves groups open or fails at run time:
-
-- composable lambdas with more than 9 parameters;
-- `key` with only spread arrays of keys, as a named `keys = ks` is (with
-  other keys, the spread arrays are left out and not evaluated, as with
-  `kotlinc`);
-- `key` whose block is a variable or a reference, as `key(id, block =
-  content)`: `kotlinc`'s plugin takes only a lambda, the trailing one or
-  `block = { ... }`;
-- non-local `break` and `continue` out of the lambdas of inline
-  composables;
-- returns out of the lambdas of inline composables to the lambda of an
-  inline function that isn't composable, as `forEach`'s, to the lambda
-  of `key`, or to an inlined composable lambda that returns a value;
-- classes that implement composable function types, which `kotlinc`'s
-  plugin compiles without the `invoke` that takes the Composer and the
-  change flags, so that composable code that calls one fails with an
-  `AbstractMethodError`;
-- lambdas converted to fun interfaces with composable methods whose
-  type arguments, inferred from them, other arguments give otherwise, as
-  `both({ 1 }, { "" })` does for a `fun <T> both(x: P<T>, y: P<T>)`:
-  `kotlinc` infers a common supertype, whose projections its plugin fails
-  on.
-
-Without `-compose`, calls of libraries' composables aren't supported:
-`kotlinc` compiles them, without its plugin, to calls of methods that
-don't exist, without the Composer and the change flags, which fail with
-a `NoSuchMethodError`.
+Reported as not supported, where `kotlinc`'s plugin fails or writes code
+that leaves groups open or fails at run time: composable lambdas of more
+than 9 parameters; `key` with only spread arrays of keys, or whose block
+isn't a lambda; non-local `break`, `continue` and returns out of inline
+composables' lambdas to a non-composable inline function's lambda, to
+`key`'s, or to a composable lambda that returns a value; classes that
+implement composable function types; and lambdas converted to composable
+fun interfaces whose inferred type arguments need a common supertype.
+Without `-compose`, calls of libraries' composables, which `kotlinc`
+compiles to methods that don't exist.
 
 ## Metro (`-metro`)
 
@@ -665,34 +607,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   an effect, `ERROR_IN_CONTRACT_DESCRIPTION`, is resolved as code too,
   for the errors K2 reports with it (a missing argument, a receiver an
   extension doesn't take). Their warnings aren't reported.
-- A few diagnostics `kc` reports as the `kotlinc` command line does,
-  where Kotlin's diagnostics tests expect otherwise:
-  - `EXTENDING_AN_ANNOTATION_CLASS_ERROR` on each class that inherits
-    an annotation class through a Java interface, `interface J extends
-    kotlin.annotation.Target` (`annotations/inheritFromAnnotationClass2.kt`).
-  - `OVERRIDE_DEPRECATION` on an override of `Object.finalize`, which
-    the real JDK deprecates and the tests' mock JDK doesn't
-    (`TraitOverrideObjectMethods.kt`).
-  - `UNREACHABLE_CODE` once, at the first of its ranges, as the
-    command line shows it: the tests also mark its second range, the
-    arguments after one that always jumps, which can be on a later
-    line (`deadCode/commentsInDeadCode.kt`).
-  - `ARGUMENT_TYPE_MISMATCH` at a class's declaration, of its `this`
-    that a lambda called where it is written, `{ data: Int -> }()`,
-    takes as its first argument: the command line reports it there,
-    where the tests, whose framework leaves out diagnostics with no
-    source of their own, don't
-    (`diagnostics/instanceAccessBeforeSuperCallErrorOnRed.kt`).
-  - An error that `@Suppress` names but that leaves code the backend
-    can't generate, which `kc` reports all the same, with
-    `ERROR_SUPPRESSION` on the name: `UNRESOLVED_REFERENCE`, named by a
-    constant expression or not (`suppress/complexSuppress.kt`), a missing
-    argument (`NO_VALUE_FOR_PARAMETER`), on which `kotlinc`'s JVM backend
-    fails, and
-    `UNSUPPORTED` of `dynamic`, `run<dynamic> { "" }`, on which
-    `kotlinc`'s JVM backend fails
-    (`coercionToUnit/coercionToUnitWithNothingType.kt`). The diagnostics
-    tests stop at the frontend.
+- Where Kotlin's diagnostics tests expect otherwise than `kotlinc`'s
+  command line reports, `kc` reports as the command line does (see
+  [Conformance](conformance.md)).
 
 **Classes and members**
 
@@ -730,10 +647,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `boundContextArguments` see them as in `kotlinc`, but it also keeps
   them in capture fields of its own, which its `invoke`, `get` and `set`
   read, where `kotlinc`'s read `boundContextArguments`.
-- Class files for a `-jvm-target` above 1.8 are those for 1.8 with a
-  higher version, string concatenation with `StringConcatFactory` from
-  9 on, and `PermittedSubclasses` attributes from 17 on, as `kotlinc`
-  writes them.
 - The boxed form of a companion's `@JvmStatic` member that
   `@JvmExposeBoxed` exposes, in the outer class, calls the companion's
   mangled method and boxes its result, where `kotlinc`'s calls the
