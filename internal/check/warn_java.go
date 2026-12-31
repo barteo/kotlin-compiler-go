@@ -421,7 +421,7 @@ func (c *Checker) receiverWarning(x syntax.Expr) {
 // of receiver x, nullable by Java annotations, at p.
 func (c *Checker) receiverWarningAt(x syntax.Expr, p syntax.Pos) {
 	c.warnf(p, "RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS",
-		"Unsafe call on receiver of nullable type '%s'. Consider using a safe call '?.' or non-null asserted call '!!.'.", x.Type().Nullable())
+		"unsafe call on receiver of nullable type '%s'. Consider using a safe call '?.' or non-null asserted call '!!.'.", x.Type().Nullable())
 }
 
 // typeMismatchWarning warns of value x, passed or assigned to a Java
@@ -455,6 +455,9 @@ func (c *Checker) typeMismatchWarningIn(x syntax.Expr, w types.WarnNull, nonNull
 		// one diagnostic of an argument: a @ReadOnly @Nullable list
 		// passed for a MutableList<String>, whose read-only type is
 		// strict and whose nullability only warns.
+		return
+	}
+	if w == types.WarnNone && c.typeArgsMismatchWarning(x, t, at) {
 		return
 	}
 	bad := false
@@ -514,8 +517,8 @@ var nonNullBuiltins = map[types.Builtin]bool{
 }
 
 // takesNonNullReceiver reports whether f, called on an explicit
-// receiver, needs one that isn't null: a member, but Any's, which a
-// nullable receiver calls the extensions of, or an extension on a type
+// receiver, needs one that isn't null: a member, Any's too, which a
+// platform type's value calls, as K2 does, or an extension on a type
 // that isn't nullable.
 func takesNonNullReceiver(f *types.FunSym) bool {
 	if f == nil {
@@ -523,10 +526,6 @@ func takesNonNullReceiver(f *types.FunSym) bool {
 	}
 	if f.Ext {
 		return kotlinNonNull(f.Recv)
-	}
-	switch f.Name {
-	case "equals", "hashCode", "toString":
-		return false
 	}
 	return !f.Static
 }
@@ -581,6 +580,10 @@ func (c *Checker) javaNullWarnings(n any, callees map[*syntax.Member]bool) {
 	case *syntax.Index:
 		if n.Call == nil || callTakesNonNull(n.Call) {
 			c.receiverWarning(n.X)
+		}
+		if n.Call != nil && n.Call.Sym != nil && n.Call.Value == nil {
+			// a[i] and a[i] = v, whose call the walk doesn't meet.
+			c.argNullWarnings(n.Call, n.Call.Sym)
 		}
 	case *syntax.Unary:
 		switch n.Op {
@@ -713,7 +716,9 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 		return
 	}
 	if f == nil {
-		if m, ok := x.Fun.(*syntax.Member); ok && !m.Safe && m.X != nil && nonNullBuiltins[x.Builtin] {
+		if m, ok := x.Fun.(*syntax.Member); ok && !m.Safe && m.X != nil && (nonNullBuiltins[x.Builtin] || x.Builtin == types.ToString && len(x.Args) == 0) {
+			// x.toString() of a platform type, which K2 resolves to Any's
+			// member, not to the extension of Any?.
 			c.receiverWarning(m.X)
 			if x.Builtin == types.OperatorFun && len(x.Args) == 1 && x.Args[0].Type().NonNull().IsPrimitive() {
 				// 1.plus(x), which takes a number.
@@ -729,11 +734,15 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 		}
 		return
 	}
+	c.noteArgCalls(x)
 	c.noteLambdaWarns(x, f)
 	c.noteLambdaWarnTypes(x, f)
 	c.noteSAMWarnMuts(x, f)
 	c.contextWarnings(x, f)
 	c.concurrentMapWarnings(x, f)
+	if len(x.TypeArgs) == 0 && x.Ctor == nil {
+		c.inferredBoundWarnings(x, f)
+	}
 	if m, ok := x.Fun.(*syntax.Member); ok && !m.Safe && m.X != nil && m.Static == nil && takesNonNullReceiver(f) {
 		if c.componentCalls[x] {
 			// destructureNullWarnings'.
@@ -759,6 +768,11 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 			c.receiverMutabilityWarning(m.X, f)
 		}
 	}
+	c.argNullWarnings(x, f)
+}
+
+// argNullWarnings warns of the arguments of call x of f.
+func (c *Checker) argNullWarnings(x *syntax.Call, f *types.FunSym) {
 	for k, a := range x.Args {
 		i := k
 		if x.ArgMap != nil {
@@ -776,7 +790,8 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 			c.nonNullParamWarning(x, f, p, a)
 			continue
 		}
-		if p.WarnArg {
+		if p.WarnArg || classParamOf(f, p) && c.nullableForWarning(a) {
+			// T of l.add(x) for an l of type MutableList<String>.
 			c.warnArgWarning(x, p, a)
 			continue
 		}
@@ -784,6 +799,9 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 			c.elemsWarning(a, p)
 		}
 		c.typeMismatchWarning(a, p.WarnNull, c.explicitArgType(x, f, p.Type))
+	}
+	if len(x.TypeArgs) == 0 {
+		c.inferredArgWarnings(x, f)
 	}
 }
 
@@ -852,7 +870,7 @@ func (c *Checker) assignNullWarnings(x *syntax.Assign) {
 				c.typeMismatchWarning(x.Value, t.Setter.Params[0].WarnNull, t.Setter.Params[0].Type)
 			}
 		case t.Prop != nil && t.Call == nil:
-			c.typeMismatchWarning(x.Value, t.Prop.WarnNull, t.Prop.Type)
+			c.typeMismatchWarning(x.Value, t.Prop.WarnNull, c.memberPropType(t))
 		}
 	case *syntax.Ident:
 		if t.Sym != nil && t.Member == nil && t.Call == nil {
