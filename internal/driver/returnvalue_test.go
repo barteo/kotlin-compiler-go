@@ -97,7 +97,7 @@ class K : I { override fun i() = 1; override fun j() = 2 }
 	libK := filepath.Join(tmp, "libk")
 	runKotlinc(append([]string{"-Xreturn-value-checker=check", "-module-name", "lib", "-d", libK}, libSrcs...)...)
 
-	diag := regexp.MustCompile(`:(\d+:\d+): warning: (.*?)\.?$`)
+	diag := regexp.MustCompile(`:(\d+:\d+): warning: (.*)$`)
 	warnings := func(out string) []string {
 		var ws []string
 		for _, line := range strings.Split(out, "\n") {

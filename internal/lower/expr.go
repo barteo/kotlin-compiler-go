@@ -147,7 +147,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 			e = pd // (val x) = y: see propExpr
 		}
 		x := l.expr(e)
-		syntax.Parenthesized(x)
+		syntax.Parenthesized(x, l.pos(n))
 		return x
 	case psi.KindBINARY_EXPRESSION:
 		return l.binary(n)

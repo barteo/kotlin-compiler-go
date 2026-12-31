@@ -354,10 +354,10 @@ func (c *Checker) reportUnusedReturnValue(cl rvCallee, coerced bool) {
 		of = " of '" + cl.name + "'"
 	}
 	if coerced {
-		c.warnf(cl.pos, "RETURN_VALUE_NOT_USED_COERCION", "unused return value%s. It was coerced to 'Unit' due to a functional parameter type", of)
+		c.warnf(cl.pos, "RETURN_VALUE_NOT_USED_COERCION", "unused return value%s. It was coerced to 'Unit' due to a functional parameter type.", of)
 		return
 	}
-	c.warnf(cl.pos, "RETURN_VALUE_NOT_USED", "unused return value%s", of)
+	c.warnf(cl.pos, "RETURN_VALUE_NOT_USED", "unused return value%s.", of)
 }
 
 // rvIgnorableType reports whether a value of type t needn't be used, as
@@ -434,7 +434,8 @@ func (c *Checker) rvCalleeOf(x syntax.Expr) (rvCallee, bool) {
 		}
 		return cl, true
 	case *syntax.Index:
-		cl := rvCallee{known: true, status: types.ReturnMustUse, name: "get", pos: syntax.StartPos(x)}
+		// At the ( of a receiver in parentheses, (l)[0], as kotlinc.
+		cl := rvCallee{known: true, status: types.ReturnMustUse, name: "get", pos: syntax.OperandStart(x)}
 		if x.Call != nil && x.Call.Sym != nil {
 			cl.status, cl.name = c.returnValueOf(x.Call.Sym), x.Call.Sym.Name
 		}
@@ -498,11 +499,12 @@ func (c *Checker) rvCalleeOf(x syntax.Expr) (rvCallee, bool) {
 		// An object literal, at object.
 		return rvCallee{pos: x.P}, true
 	case *syntax.ClassLit:
-		// x::class of an expression with an effect.
+		// x::class of an expression with an effect, at the ( of
+		// (f())::class.
 		if x.X == nil {
 			return rvCallee{}, false
 		}
-		return rvCallee{pos: syntax.StartPos(x.X)}, true
+		return rvCallee{pos: syntax.WrittenStart(x.X)}, true
 	}
 	return rvCallee{}, false
 }
@@ -541,6 +543,11 @@ func (c *Checker) rvCall(x *syntax.Call) (rvCallee, bool) {
 		cl.name, cl.pos = f.Name, f.P
 	case *syntax.Member:
 		cl.name, cl.pos = f.Name, f.P
+	}
+	if x.Invoke && syntax.InParens(x.Fun) {
+		// The invoke of a value in parentheses, (f)() or (a.f)(), is
+		// at the (, as kotlinc reports it.
+		cl.pos = syntax.OperandStart(x)
 	}
 	f := x.Sym
 	switch {
@@ -695,7 +702,7 @@ func (c *Checker) ignorableOverrides(d *syntax.ClassDecl) {
 	c.u.rvDone[[2]any{"overrides", d}] = true
 	report := func(p syntax.Pos, name string, parent *types.ClassSym) {
 		c.warnf(p, "OVERRIDING_IGNORABLE_WITH_MUST_USE",
-			"method '%s' is located in a scope marked as '@MustUseReturnValues', but marked as '@IgnorableReturnValue' in parent type '%s' or its supertypes. Overriding ignorable methods with must-use methods is a semantically incorrect change. Consider marking '%s' as '@IgnorableReturnValue'",
+			"method '%s' is located in a scope marked as '@MustUseReturnValues', but marked as '@IgnorableReturnValue' in parent type '%s' or its supertypes. Overriding ignorable methods with must-use methods is a semantically incorrect change. Consider marking '%s' as '@IgnorableReturnValue'.",
 			name, fqName(parent), name)
 	}
 	for _, m := range d.Members {

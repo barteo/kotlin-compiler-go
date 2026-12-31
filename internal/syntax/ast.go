@@ -1736,33 +1736,61 @@ func (*LocalTypeAlias) stmtNode() {}
 // binary expression. It is x.Pos() for most expressions.
 func StartPos(x Expr) Pos {
 	p := x.Pos()
-	var first Expr
-	switch x := x.(type) {
-	case *Call:
-		first = x.Fun
-	case *Member:
-		first = x.X
-	case *Binary:
-		first = x.X
-	case *Index:
-		first = x.X
-	case *NotNull:
-		first = x.X
-	case *As:
-		first = x.X
-	case *Is:
-		first = x.X
-	case *Unary:
-		if !x.Prefix {
-			first = x.X
-		}
-	}
-	if first != nil {
+	if first := leftOperand(x); first != nil {
 		if q := StartPos(first); q.Line > 0 && (p.Line == 0 || q.Line < p.Line || q.Line == p.Line && q.Col < p.Col) {
 			return q
 		}
 	}
 	return p
+}
+
+// leftOperand returns the operand that x's source starts with, if any:
+// the receiver of a call chain, or the left operand of a binary
+// expression.
+func leftOperand(x Expr) Expr {
+	switch x := x.(type) {
+	case *Call:
+		return x.Fun
+	case *Member:
+		return x.X
+	case *Binary:
+		return x.X
+	case *Index:
+		return x.X
+	case *NotNull:
+		return x.X
+	case *As:
+		return x.X
+	case *Is:
+		return x.X
+	case *Unary:
+		if !x.Prefix {
+			return x.X
+		}
+	}
+	return nil
+}
+
+// OperandStart returns the position of an expression's first token, as
+// StartPos, but counting the parentheses around its operands: the ( of
+// (l)[0] and of (f)(), not those around the expression itself.
+func OperandStart(x Expr) Pos {
+	p := x.Pos()
+	if first := leftOperand(x); first != nil {
+		if q := WrittenStart(first); q.Line > 0 && (p.Line == 0 || q.Line < p.Line || q.Line == p.Line && q.Col < p.Col) {
+			return q
+		}
+	}
+	return p
+}
+
+// WrittenStart returns the position of an expression's first token,
+// counting the parentheses it is written in: the ( of (s()).
+func WrittenStart(x Expr) Pos {
+	if b, ok := x.(interface{ base() *exprBase }); ok && b.base().InParens && b.base().ParenP.Line > 0 {
+		return b.base().ParenP
+	}
+	return OperandStart(x)
 }
 
 type Expr interface {
@@ -1786,6 +1814,11 @@ type exprBase struct {
 	// which kotlinc reports on an assignment's target too. See
 	// Parenthesized and InParens.
 	InParens bool
+	// ParenP is where the outermost parentheses around the expression
+	// open, if InParens is set: kotlinc reports some warnings of an
+	// expression whose operand is written in parentheses at the (, as
+	// RETURN_VALUE_NOT_USED of (l)[0]. See OperandStart.
+	ParenP Pos
 }
 
 // InParens reports whether x is written in parentheses (see
