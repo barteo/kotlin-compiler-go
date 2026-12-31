@@ -113,10 +113,9 @@ own tests.
     `return`, with Unit.
   - `LEAKED_IN_PLACE_LAMBDA` and `WRONG_INVOCATION_KIND` not of a
     parameter that is the receiver of an extension function's call,
-    nor the invocation kind where its calls are in a loop that jumps, a
-    lambda that jumps, or a `when` without `else` that isn't
-    exhaustive, or in a function that never returns normally but by a
-    last `throw` or `TODO()` without using the parameter.
+    nor the invocation kind where a lambda jumps out of itself but by
+    `return@label`, or in a function that never returns normally but
+    by a last `throw` or `TODO()` without using the parameter.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that
     always jumps, in the right operand of `true ||` and `false &&` and
     in the body of `while (false)`, not the dead code of a class's

@@ -101,10 +101,15 @@ func (c *Checker) localWarnings() {
 			}
 			if _, super := n.X.(*syntax.Super); n.Safe && n.X != nil && !super { // super?.m is an error (see superSafeCall)
 				// As for ?:, a receiver of type Nothing too.
+				// At the ?., as kotlinc reports it.
+				at := n.P
+				if n.Dot.Line > 0 {
+					at = n.Dot
+				}
 				if t := n.X.Type(); definitelyNonNull(t) || t.K == types.Nothing && !t.N || c.warnOfExpr(n.X) == types.WarnNotNull {
-					c.warnf(n.P, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a receiver of non-null type '%s'", nonNullShown(t))
+					c.warnf(at, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a receiver of non-null type '%s'.", nonNullShown(t))
 				} else if c.qualifierSafe[n] {
-					c.warnf(n.P, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a non-null receiver")
+					c.warnf(at, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a non-null receiver.")
 				}
 			}
 		case *syntax.Binary:
@@ -148,7 +153,7 @@ func (c *Checker) localWarnings() {
 				// r?.(f)(b): the receiver is the temporary's value.
 				if vs, ok := n.Stmts[0].(*syntax.VarStmt); ok && vs.Sym != nil {
 					if t := vs.Sym.Type; definitelyNonNull(t) || t.K == types.Nothing && !t.N {
-						c.warnf(n.SafeDot, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a receiver of non-null type '%s'", nonNullShown(t))
+						c.warnf(n.SafeDot, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a receiver of non-null type '%s'.", nonNullShown(t))
 					}
 				}
 			}
