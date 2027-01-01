@@ -121,15 +121,7 @@ Peak memory (resident set size), `kc` as a process:
   measured; a server compiling Ktor's three modules holds about 200 MB.
 - Times vary by 10–20% between sessions, for both compilers, and more
   on a busy cloud machine or between the machines a cloud session runs
-  on. This run's machine was slower than the previous run's: `kc -j 1`
-  at `5b55a32` took 6.24 s as a process on the generated project, against
-  4.36 s there, and 326 ms on kotlinpoet, against 238 ms. Warm `kotlinc`
-  was slower on all four inputs (61.1 s against 48.7 s, 3.28 s against
-  3.02 s, 6.15 s against 5.48 s and 6.38 s against 5.00 s), and cold
-  `kotlinc` too (107 s against 69.0 s on the generated project). The
-  machine was noisy as well: the same build's task on the generated
-  project took 6.12 s in the table's run and 6.77 s and 7.25 s, as
-  medians, in two others an hour later.
+  on.
 - `kc -j 1` checks and generates code on one goroutine. A few goroutines
   of its own write the class files, and the class path is indexed and
   the standard library's default imports read alongside parsing.
