@@ -592,8 +592,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   function around it, which reflection's enclosing method and class
   show.
 - Where `kc` inlines an inline function from source, a
-  `@JvmSerializableLambda` lambda in it gets a class of the caller's, as
-  other classes there do, where `kotlinc` uses the function's own. A
+  `@JvmSerializableLambda` lambda in it gets a class of the caller's,
+  where `kotlinc` uses the function's own. A
   serializable lambda converted to an interface that extends
   `java.io.Serializable` is deserialized by its class's
   `$deserializeLambda$`, as `kotlinc`'s, but the line number `kc` gives
@@ -651,15 +651,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `kotlinc` regenerates it too. So is a crossinline suspend lambda that
   an object captures (`Flow.map`): a `SuspendLambda` passed to the copy
   of the template.
-- The lambdas of a copy of the program's inline function, the copied
-  crossinline lambdas' included, are `invokedynamic` lambdas, where
-  `kotlinc` regenerates the function's lambda classes per call site
-  (`Caller$f$$inlined$lambdaOf$1`). A copy of an object expression that
-  a nested copy makes is named after the innermost function
-  (`K$go$$inlined$action$2`), where `kotlinc` names it after the
-  outermost call (`K$go$$inlined$twice$1`). The classes of a copy are of
-  the caller's source file, whose SMAP maps the function's lines;
-  `kotlinc`'s are of the function's.
+- A copy of the program's inline function makes classes of its own for
+  the function's bound references (`Caller$f$1`), where `kotlinc` uses
+  the function's (`LibKt$boundRef$1`). A copy of its suspend lambda
+  (`Caller$f$$inlined$susp$1`) is of the caller's source file, whose
+  SMAP maps the function's lines, where `kotlinc`'s is of the function's.
 - In a copy of a library's object or lambda class, `x as? T` of a reified
   `T` calls a private synthetic method of the class (`safeAs$0`), where
   `kotlinc` writes the check in place.
@@ -672,6 +668,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - A template class that a library inline function's copy copies for its
   reified type parameters, or in a public inline function's method,
   keeps the library's SMAP and gets no `$i$a$` markers.
+- Where an inline function's body ends in a call of another
+  (`= action { }`), the caller's SMAP maps the outer function's line
+  after the nested copy into the nested copy's range, which it widens.
 - A copy keeps some locals that `kotlinc`'s doesn't, such as
   `collectIndexed`'s `action$iv`, so state machines save them as well.
 - `kc` copies an inline function's objects and continuations as its own
