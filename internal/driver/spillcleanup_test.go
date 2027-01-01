@@ -143,21 +143,12 @@ func dumpSpills(t *testing.T, dir string) []string {
 }
 
 // spillLines returns the lines of dumpSpills of a method's code: a point
-// is the stores of spill fields before a store of a constant label, and
-// those of null in a stub that a goto among them jumps to and that jumps
-// back after it, as kc's clears fields that only a backward branch needs.
+// is the stores of spill fields before a store of a constant label.
 func spillLines(method string, insns []cf.Insn) []string {
-	at := map[int]int{}
-	for i := range insns {
-		at[insns[i].Off] = i
-	}
 	var out []string
 	var saves, nulls []string
 	for i := range insns {
 		in := &insns[i]
-		if in.Op == cf.GOTO && i+1 < len(insns) {
-			nulls = append(nulls, stubNulls(insns, at[in.Target], insns[i+1].Off)...)
-		}
 		if in.Op != cf.PUTFIELD || i == 0 {
 			continue
 		}
@@ -181,25 +172,6 @@ func spillLines(method string, insns []cf.Insn) []string {
 		}
 	}
 	return out
-}
-
-// stubNulls returns the fields that the code from insns[i] stores null in
-// before it jumps to offset back, if that is all it does.
-func stubNulls(insns []cf.Insn, i, back int) []string {
-	var nulls []string
-	for ; i+2 < len(insns); i += 3 {
-		if insns[i].Op == cf.GOTO {
-			break
-		}
-		if insns[i+1].Op != cf.ACONST_NULL || insns[i+2].Op != cf.PUTFIELD || !spillField.MatchString(insns[i+2].Name) {
-			return nil
-		}
-		nulls = append(nulls, insns[i+2].Name)
-	}
-	if i < len(insns) && insns[i].Op == cf.GOTO && insns[i].Target == back {
-		return nulls
-	}
-	return nil
 }
 
 // intConst returns the int an instruction pushes, if it pushes a

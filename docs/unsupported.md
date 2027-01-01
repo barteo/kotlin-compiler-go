@@ -668,17 +668,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.
 
-**Coroutines**
-
-- The dispatch is at the end of the method.
-- When a suspension point in a loop (or a `tailrec` function) has to
-  clear continuation fields that only a later point fills, it jumps to a
-  stub at the end of the method that stores null in them; `kotlinc`
-  stores it in place. The lines after suspension points come from
-  `kc`'s line tables.
-
 **Debug information and metadata**
 
+- Line tables don't mark a line again after an inlined call, as
+  `kotlinc`'s do, which `@DebugMetadata`'s next lines after suspension
+  points (`nl`) show; nor the line of a `catch` or of a `try`
+  expression's end. The state machine of a suspend lambda in a copy of an
+  inline function has the lambda's line, where `kotlinc`'s has one of its
+  body's.
 - A template class that a library inline function's copy copies for its
   reified type parameters, or in a public inline function's method,
   keeps the library's SMAP and gets no `$i$a$` markers.

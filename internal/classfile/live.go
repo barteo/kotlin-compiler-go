@@ -244,14 +244,6 @@ func (b bitset) clear(i int) {
 	}
 }
 
-// Patch replaces n bytes of code at offset pos with nops: an instruction
-// that turned out not to be needed.
-func (c *Code) Patch(pos, n int) {
-	for i := range n {
-		c.buf[pos+i] = NOP
-	}
-}
-
 // Retire records that a temporary local is dead: the code doesn't read
 // it again.
 func (c *Code) Retire(slot int) {
@@ -298,11 +290,12 @@ func (c *Code) Named(slot int) (name string, inScope bool) {
 	return "", false
 }
 
-// NextLine returns the line of the first entry of the line table after
-// code offset pos whose line isn't line, or -1.
-func (c *Code) NextLine(pos, line int) int {
+// NextLine returns the line of the first entry of the line table from
+// code offset pos on, or -1, as kotlinc's
+// findSuspensionPointNextLineNumber: entries ForceLine added don't count.
+func (c *Code) NextLine(pos int) int {
 	for _, e := range c.lines {
-		if e.pc > pos && e.line != line {
+		if e.pc >= pos && !e.forced {
 			return e.line
 		}
 	}
