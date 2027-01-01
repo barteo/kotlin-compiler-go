@@ -1813,23 +1813,23 @@ type Expr interface {
 type exprBase struct {
 	P Pos
 	T types.Type
-	// Paren is set on a safe call, or an index of one, written in
-	// parentheses, which end its chain: (a?.b)[i] indexes a nullable
-	// value, where a?.b[i] is a?.b?.get(i). See Parenthesized.
-	Paren bool
 	// LabelP is where a label that nothing can jump to starts, l@ in
 	// l@ x = 1, which kotlinc reports on an assignment's target
 	// (WRAPPED_LHS_IN_ASSIGNMENT_WARNING); zero if there is none.
 	LabelP Pos
-	// InParens is set on any expression written in parentheses, (x),
-	// which kotlinc reports on an assignment's target too. See
-	// Parenthesized and InParens.
-	InParens bool
 	// ParenP is where the outermost parentheses around the expression
 	// open, if InParens is set: kotlinc reports some warnings of an
 	// expression whose operand is written in parentheses at the (, as
 	// RETURN_VALUE_NOT_USED of (l)[0]. See OperandStart.
 	ParenP Pos
+	// Paren is set on a safe call, or an index of one, written in
+	// parentheses, which end its chain: (a?.b)[i] indexes a nullable
+	// value, where a?.b[i] is a?.b?.get(i). See Parenthesized.
+	Paren bool
+	// InParens is set on any expression written in parentheses, (x),
+	// which kotlinc reports on an assignment's target too. See
+	// Parenthesized and InParens.
+	InParens bool
 }
 
 // InParens reports whether x is written in parentheses (see
@@ -2335,14 +2335,9 @@ type Call struct {
 	// one that is implicit. The arguments are evaluated in the order
 	// written, after the receiver.
 	CtxAt []int
-	// RefArgs is set by the checker on the call a callable reference's
-	// lambda makes: the types of its arguments, the reference's
-	// parameters, which go to the callee's as Kotlin adapts a reference
-	// (see refNames).
-	RefArgs []types.Type
-	// RefNameP is set with FromRef: where the reference's name is
-	// written, ::f, at which kotlinc reports some errors of its call.
-	RefNameP Pos
+	// Ref is set by the checker, with FromRef, on the call a callable
+	// reference's lambda makes.
+	Ref *RefCall
 	// Value is set by the checker on a call that a compiler plugin
 	// replaces with an expression, which is generated instead: the
 	// serialization plugin's serializer<T>() of a known T.
@@ -2352,6 +2347,18 @@ type Call struct {
 	// their type arguments, which serializer<T>() in its copy becomes, as
 	// the serialization plugin replaces it.
 	Serializers map[string]Expr
+}
+
+// RefCall is what the call a callable reference's lambda makes keeps of
+// the reference (see Call.Ref).
+type RefCall struct {
+	// Args are the types of the call's arguments, the reference's
+	// parameters, which go to the callee's as Kotlin adapts a reference
+	// (see refNames).
+	Args []types.Type
+	// NameP is where the reference's name is written, ::f, at which
+	// kotlinc reports some errors of its call.
+	NameP Pos
 }
 
 // Trailing reports whether the last argument is passed to the last
@@ -2423,11 +2430,13 @@ type Lambda struct {
 	// left out, { a, b }: as FIR, it has its parameters, but their
 	// number isn't checked against the expected type's.
 	NoArrow bool
-	Body    *Block
-	Label   string // its label, lit@{ }, or the name of the function it is passed to, for return@label
 	// SuspendMod is set on a lambda written with the suspend modifier,
 	// suspend { x: Int -> x }, a suspend lambda whatever its expected type.
 	SuspendMod bool
+	This       bool // it uses the enclosing class's this
+	Suspend    bool // a suspend lambda: its expected type is a suspend function type
+	Body       *Block
+	Label      string // its label, lit@{ }, or the name of the function it is passed to, for return@label
 
 	// Set by the checker.
 	// Ctx are the context parameters of a lambda whose expected type is
@@ -2437,17 +2446,15 @@ type Lambda struct {
 	It       *types.VarSym   // the implicit parameter
 	Ret      types.Type      // the body's result type, as the function type sees it
 	Captures []*types.VarSym // locals and parameters of enclosing functions it uses
-	This     bool            // it uses the enclosing class's this
 	// ThisAt is the number of the captures it used before it first used
 	// this: where the method of a lambda created with invokedynamic
 	// takes this among them, as kotlinc's, in the order of first use.
 	ThisAt int
 	// Outer is set on the frame of an object expression's class: the
 	// capture that stands for the enclosing class's this.
-	Outer   *types.VarSym
-	SAM     *types.FunSym // the Java interface method it implements, if converted; T is then the interface
-	Suspend bool          // a suspend lambda: its expected type is a suspend function type
-	Class   string        // the class of a suspend lambda that isn't inlined
+	Outer *types.VarSym
+	SAM   *types.FunSym // the Java interface method it implements, if converted; T is then the interface
+	Class string        // the class of a suspend lambda that isn't inlined
 	// SerialClass is set on a lambda annotated @JvmSerializableLambda:
 	// the name of its class, which extends kotlin.jvm.internal.Lambda,
 	// Serializable, as kotlinc's. It is also set on one converted to a

@@ -397,8 +397,8 @@ func preferred(n int, args []syntax.Expr, cand func(i int) *callee) int {
 // (or be the vararg). It returns nil for a one-to-one match, and false if
 // the arguments don't fit.
 func mapArgs(f *types.FunSym, x *syntax.Call) ([]int, bool) {
-	if x.Names == nil && x.RefArgs != nil {
-		if names := refNames(f, x.RefArgs); names != nil {
+	if x.Names == nil && x.Ref != nil && x.Ref.Args != nil {
+		if names := refNames(f, x.Ref.Args); names != nil {
 			named := *x
 			named.Names = names
 			return mapNamed(f, &named)

@@ -4945,7 +4945,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			} else if id, ok := x.Fun.(*syntax.Ident); ok && x.FromRef {
 				// ::Inner without an outer instance in scope: K2's
 				// reference finds no constructor it can bind.
-				c.errorf(x.RefNameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", id.Name)
+				c.errorf(x.Ref.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", id.Name)
 			} else if !qualified && c.outerInaccessible(cls.Outer) {
 				c.errorf(p, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", cls.Outer.DisplayName())
 			} else if rt := c.innermostRecv(); !qualified && c.aliasCtors[x] != nil && rt.K != types.Invalid {

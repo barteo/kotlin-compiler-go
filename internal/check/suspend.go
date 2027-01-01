@@ -390,8 +390,8 @@ func (c *Checker) suspendForm(x *syntax.Call, f *types.FunSym) {
 	default:
 		return
 	}
-	if x.FromRef && x.RefNameP.Line > 0 {
-		pos = x.RefNameP
+	if x.FromRef && x.Ref != nil && x.Ref.NameP.Line > 0 {
+		pos = x.Ref.NameP
 	}
 	form := x.ModifierForm && len(x.TypeArgs) == 0
 	if f.Facade == "kotlin/SuspendKt" && f.Name == "suspend" {
