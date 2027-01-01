@@ -40,7 +40,10 @@ type lambdaCtx struct {
 	out     types.Type // the method's erased result type
 	unit    bool       // a Unit result is kotlin.Unit, not null
 	fun     bool       // a local function's method: return is a plain return
-	class   bool       // the method of a lambda's class: see lambdaClass
+	// valueThis is set where this, captured, is a value class's
+	// underlying value (see valueFrame).
+	valueThis bool
+	class     bool // the method of a lambda's class: see lambdaClass
 	// private is set with class on the method of a lambda's class that
 	// isn't in the code of an inline function that other modules copy:
 	// its code is generated as publicInline's, which calls private
@@ -68,10 +71,39 @@ func (g *gen) thisAt(x *syntax.Lambda, indy bool) int {
 	switch {
 	case !x.This || indy && g.objectFrame() || g.shared.objLambdas[x]:
 		return -1
-	case indy:
+	case indy || g.valueFrame():
 		return min(x.ThisAt, len(x.Captures))
 	}
 	return 0
+}
+
+// valueFrame reports whether the enclosing object of the code being
+// generated is a value class's, whose lambdas and local functions
+// capture its underlying value, as kotlinc's capture the $this of its
+// static member, where they first use it, as another variable ($arg0 of
+// a class: see thisField).
+func (g *gen) valueFrame() bool {
+	c := g.thisClass()
+	return c != nil && c.Value && c.Underlying != nil
+}
+
+// frameThisDesc returns the descriptor of the enclosing object in the
+// frame of a lambda or a local function: a value class's underlying
+// value (see valueFrame).
+func (g *gen) frameThisDesc() string {
+	if g.valueFrame() {
+		return desc(g.thisClass().Underlying.Type)
+	}
+	return "L" + g.thisClass().Name + ";"
+}
+
+// thisField returns the name of the field of a lambda's class that keeps
+// the enclosing object: $arg0 for a value class's value, as kotlinc's.
+func (g *gen) thisField() string {
+	if g.valueFrame() {
+		return "$arg0"
+	}
+	return "this$0"
 }
 
 // objectFrame reports whether the lambdas of the code being generated
@@ -102,7 +134,7 @@ func (g *gen) eachFrame(x *syntax.Lambda, indy bool, this func(), capture func(*
 // invokedynamic if indy is set.
 func (g *gen) frameDescIn(x *syntax.Lambda, indy bool) string {
 	d := ""
-	g.eachFrame(x, indy, func() { d += "L" + g.thisClass().Name + ";" }, func(v *types.VarSym) { d += storageDesc(v) })
+	g.eachFrame(x, indy, func() { d += g.frameThisDesc() }, func(v *types.VarSym) { d += storageDesc(v) })
 	return d
 }
 
@@ -112,7 +144,8 @@ func (g *gen) allocFrameIn(x *syntax.Lambda, lc *lambdaCtx, indy bool) {
 	if x.This && g.thisAt(x, indy) < 0 {
 		lc.objThis = true
 	}
-	g.eachFrame(x, indy, func() { lc.this = g.code.AllocLocal("L" + g.thisClass().Name + ";") }, func(v *types.VarSym) { lc.slots[v] = g.code.AllocLocal(storageDesc(v)) })
+	lc.valueThis = g.valueFrame()
+	g.eachFrame(x, indy, func() { lc.this = g.code.AllocLocal(g.frameThisDesc()) }, func(v *types.VarSym) { lc.slots[v] = g.code.AllocLocal(storageDesc(v)) })
 }
 
 // loadFrameIn is loadFrame, for the method of a lambda created with
@@ -120,7 +153,7 @@ func (g *gen) allocFrameIn(x *syntax.Lambda, lc *lambdaCtx, indy bool) {
 func (g *gen) loadFrameIn(x *syntax.Lambda, indy bool) {
 	g.eachFrame(x, indy, func() {
 		g.loadThis()
-		if g.thisClass().Value {
+		if g.thisClass().Value && !g.valueFrame() {
 			g.boxValue(g.thisClass().This())
 		}
 	}, g.loadStorage)
@@ -266,10 +299,13 @@ func (g *gen) loadThis() {
 		g.loadStorage(g.copyThis)
 	case g.lam != nil && g.lam.objThis:
 		g.objectRef(g.owner) // an object's lambda's: the object's instance
+	case g.lam != nil && g.lam.valueThis:
+		g.code.Local(loadOp(g.owner.Underlying.Type), g.lam.this)
 	case g.lam != nil:
 		g.code.Local(cf.ALOAD, g.lam.this)
 		if g.owner != nil && g.owner.Value {
-			// A value class's lambdas capture its this boxed.
+			// A class regenerated from an inline function's keeps a value
+			// class's this boxed (see regenInsn).
 			g.code.Invoke(cf.INVOKEVIRTUAL, g.owner.Name, "unbox-impl", "()"+desc(g.owner.Underlying.Type))
 		}
 	case g.objThis:
@@ -371,7 +407,7 @@ func (g *gen) newLambda(x *syntax.Lambda) {
 		g.samWrap(w)
 		return
 	}
-	if g.publicInline || x.KProp != nil || x.KFun != nil || varArity(x) || serialLambda(x) || samImpls(x) || g.classLambda(x) || g.samClassLambda(x) {
+	if g.publicInline || x.KProp != nil || x.KFun != nil || varArity(x) || serialLambda(x) || samImpls(x) || g.classLambda(x) || g.samClassLambda(x) || indyConflict(x) {
 		g.compatSingleton(x)
 		g.lambdaClass(x)
 		return
@@ -417,6 +453,81 @@ func (g *gen) kpropSAM(x *syntax.Lambda) *syntax.Lambda {
 	fx.SAM, fx.KProp = nil, k
 	fx.T = types.KotlinFunctions.Type(params, ret)
 	return &fx
+}
+
+// indyConflict reports whether LambdaMetafactory can't create the object
+// of lambda x, as kotlinc decides (LambdaMetafactoryArguments: a CONFLICT
+// of its signature adaptation), which compiles it to a class of its own
+// that implements its interface directly: its interface's method, as the
+// expected type instantiates it, takes or returns Nothing or Nothing?, or
+// a value class over a non-null reference, which can't be boxed
+// trivially, or a value class where the method declares one, whose name
+// is mangled. A Unit result is boxed, as LambdaMetafactory can.
+func indyConflict(x *syntax.Lambda) bool {
+	if x.Ref != nil || x.KFun != nil || x.KProp != nil || x.Suspend || x.Composable || x.Inline || x.Class != "" {
+		return false
+	}
+	conflict := func(t, declared types.Type) bool {
+		switch t.K {
+		case types.Nothing, types.Null:
+			return true
+		}
+		v := types.HeldAs(t)
+		if !types.IsValue(v) {
+			return false
+		}
+		u := v.C.Underlying.Type
+		if !types.MayBeNull(u) && !u.IsPrimitive() {
+			return true
+		}
+		return types.IsValue(types.HeldAs(declared))
+	}
+	if x.SAM == nil {
+		if x.T.K != types.Class || x.T.C == nil || !strings.HasPrefix(x.T.C.Name, types.KotlinFunctionPackage) {
+			return false
+		}
+		n := x.T.A.Len()
+		for i := range n {
+			t := x.T.A.Get(i).T
+			if i == n-1 && t.K == types.Unit && !t.N {
+				continue
+			}
+			if conflict(t, types.AnyType.Nullable()) {
+				return true
+			}
+		}
+		return false
+	}
+	// The interface's types, or the lambda's own where the interface
+	// declares a type parameter, which the expected type instantiates.
+	syms := x.ParamSyms()
+	var declared []types.Type
+	for _, p := range x.SAM.Contexts {
+		declared = append(declared, p.Type)
+	}
+	if x.SAM.Ext {
+		declared = append(declared, x.SAM.Recv)
+	}
+	for _, p := range x.SAM.Params {
+		declared = append(declared, p.Type)
+	}
+	if len(declared) != len(syms) {
+		return false
+	}
+	for i, d := range declared {
+		t := d
+		if hasTypeParam(d) && syms[i] != nil {
+			t = syms[i].Type
+		}
+		if conflict(t, d) {
+			return true
+		}
+	}
+	ret := x.SAM.Ret
+	if hasTypeParam(ret) {
+		ret = x.Ret
+	}
+	return !(ret.K == types.Unit && !ret.N) && conflict(ret, x.SAM.Ret)
 }
 
 // indyLambda creates a new object for a lambda with an invokedynamic call
@@ -768,16 +879,16 @@ func indyTypes(x *syntax.Lambda, erased []types.Type, unit bool) (in []types.Typ
 	return in, out, true
 }
 
-// boxedValue reports whether t is a value class over a primitive, which a
-// lambda's method takes and returns as the class's box, as kotlinc's: one
-// over a reference, which kotlinc's lambda takes as the reference, makes
-// it compile the lambda as a class instead.
+// boxedValue reports whether t is a value class over a primitive or a
+// nullable type, which a lambda's method takes and returns as the
+// class's box, as kotlinc's: one over a non-null reference makes it
+// compile the lambda as a class instead (see indyConflict).
 func boxedValue(t types.Type) bool {
-	if t.C == nil || !t.C.Value || t.C.Underlying == nil || len(t.C.TypeParams) > 0 {
+	if t.K != types.Class || t.C == nil || !t.C.Value || t.C.Underlying == nil {
 		return false
 	}
 	u := t.C.Underlying.Type
-	return u.IsPrimitive() && !u.N && types.IsValue(types.HeldAs(t))
+	return (u.IsPrimitive() || types.MayBeNull(u)) && types.IsValue(types.HeldAs(t))
 }
 
 // hidesAny reports whether a type of ts names a class that the file's
@@ -935,7 +1046,8 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	if synthetic {
 		access = cf.AccSynthetic
 	}
-	private := (serial || samImpls(x) || g.samClassLambda(x)) && (!g.publicInline || g.inPrivateClass())
+	conflict := indyConflict(x)
+	private := (serial || samImpls(x) || g.samClassLambda(x) || conflict) && (!g.publicInline || g.inPrivateClass())
 	if private && !synthetic {
 		access = 0 // as kotlinc's
 	}
@@ -950,6 +1062,8 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	// method's calls.
 	plain := x.SAM == nil && kprop == nil && x.KFun == nil && (super == "java/lang/Object" || serial && !varArity(x)) && x.T.K == types.Class && x.T.C.Name == iface
 	bridge := ""
+	own := method // the name of the lambda's method, if a bridge calls it
+	erasedIn, erasedOut := in, out
 	if plain {
 		var w sigWriter
 		w.WriteString("L" + super + ";")
@@ -958,13 +1072,11 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 			c.Signature = s
 		}
 		if tin, tout, ok := ownTypes(x, len(in)); ok {
-			d := "("
-			for _, t := range tin {
-				d += desc(t)
-			}
-			d += ")" + desc(tout)
-			if d != samDesc {
-				bridge, samDesc = samDesc, d
+			// A value class over Any has the descriptor of its box's
+			// erasure, but the method still takes the value, under a
+			// mangled name.
+			if d, o := descOf(tin, tout), ownName(method, tin, tout); d != samDesc || o != method {
+				bridge, samDesc, own = samDesc, d, o
 			}
 			in, out = tin, tout
 		}
@@ -975,11 +1087,31 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	typedSAM := false
 	if x.SAM != nil {
 		if tin, tout, ok := samOwnTypes(x, in, out); ok {
-			if d := descOf(tin, tout); d != samDesc {
-				bridge, samDesc, typedSAM = samDesc, d, true
+			// An interface method that declares a value class is mangled
+			// already, and takes its values as the lambda does.
+			if d, o := descOf(tin, tout), ownName(method, tin, tout); d != samDesc || o != method && !strings.Contains(method, "-") {
+				bridge, samDesc, typedSAM, own = samDesc, d, true, o
 				in, out = tin, tout
 			}
 		}
+	}
+	// A lambda's class that implements a generic interface declares its
+	// type parameters, which it doesn't use, as kotlinc's.
+	var samParams []*types.TypeParamSym
+	if x.SAM != nil && x.Ref == nil && x.KFun == nil && kprop == nil {
+		if ic := x.T.NonNull().C; ic != nil {
+			ic.Ensure()
+			samParams = ic.TypeParams
+		}
+	}
+	if len(samParams) > 0 {
+		var w sigWriter
+		w.typeParams(samParams)
+		w.WriteString("L" + super + ";")
+		for _, i := range c.Interfaces {
+			w.WriteString("L" + i + ";")
+		}
+		c.Signature = w.String()
 	}
 	if adapted {
 		c.Interfaces = append(c.Interfaces, adapter)
@@ -1000,40 +1132,36 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		defer delete(g.shared.objLambdas, x) // for this class: a copy elsewhere may capture it
 	}
 	capThis := x.This && !g.shared.objLambdas[x]
-	owner := ""
+	owner, thisField := "", g.thisField()
 	if capThis {
-		owner = "L" + g.thisClass().Name + ";"
-		c.AddField(cf.AccFinal|cf.AccSynthetic, "this$0", owner)
+		owner = g.frameThisDesc()
 	}
-	for _, v := range x.Captures {
+	g.eachFrame(x, false, func() {
+		c.AddField(cf.AccFinal|cf.AccSynthetic, thisField, owner)
+	}, func(v *types.VarSym) {
 		c.AddField(cf.AccFinal|cf.AccSynthetic, lambdaCaptureField(x, v), storageDesc(v))
-	}
+	})
 	single := !capThis && len(x.Captures) == 0
 
 	// The constructor takes the captures, in the order of frameDesc.
 	ctor := "(" + g.frameDesc(x) + ")V"
 	code := c.NewMethod(access&cf.AccPublic, "<init>", ctor)
-	params := frameParams(x)
-	if x.This && !capThis {
-		params = params[1:]
-	}
-	c.LastMethod().NameParams(params...)
+	c.LastMethod().NameParams(g.frameParamsOf(x)...)
 	if s := methodSig(nil, g.frameParts(x), sigPart{t: types.UnitType}, ctor, 0, inParam); s != "" && x.KFun == nil && kprop == nil {
 		// As kotlinc's: the captures' types.
 		c.LastMethod().SetSignature(s)
 	}
 	code.AllocLocal(self)
 	thisSlot := -1
-	if capThis {
+	bound := -1 // the slot of a bound property reference's receiver
+	slots := map[*types.VarSym]int{}
+	g.eachFrame(x, false, func() {
 		slot := code.AllocLocal(owner)
 		thisSlot = slot
 		code.Local(cf.ALOAD, 0)
-		code.Local(cf.ALOAD, slot)
-		code.FieldInsn(cf.PUTFIELD, name, "this$0", owner)
-	}
-	bound := -1 // the slot of a bound property reference's receiver
-	slots := map[*types.VarSym]int{}
-	for _, v := range x.Captures {
+		code.Local(loadOpOf(owner), slot)
+		code.FieldInsn(cf.PUTFIELD, name, thisField, owner)
+	}, func(v *types.VarSym) {
 		slot := code.AllocLocal(storageDesc(v))
 		slots[v] = slot
 		code.Local(cf.ALOAD, 0)
@@ -1042,7 +1170,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		if (kprop != nil && kprop.Bound || x.KFun != nil) && v == x.Ref.Bound {
 			bound = slot
 		}
-	}
+	})
 	code.Local(cf.ALOAD, 0)
 	// The context arguments a reference binds, which its superclass
 	// keeps, as kotlinc's, for equals and boundContextArguments; the
@@ -1072,19 +1200,29 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	finishCode(code)
 	if single {
 		c.AddField(cf.AccPublic|cf.AccStatic|cf.AccFinal, "INSTANCE", self)
-		code := c.NewMethod(cf.AccStatic, "<clinit>", "()V")
-		code.New(name)
-		code.Op(cf.DUP)
-		code.Invoke(cf.INVOKESPECIAL, name, "<init>", "()V")
-		code.FieldInsn(cf.PUTSTATIC, name, "INSTANCE", self)
-		code.Op(cf.RETURN)
-		finishCode(code)
+		if len(samParams) > 0 {
+			sig := "L" + name + "<"
+			for _, p := range samParams {
+				sig += "T" + p.Name + ";"
+			}
+			c.LastField().SetSignature(sig + ">;")
+		}
+		// The initializer is written last, as kotlinc's: see below.
+		defer func() {
+			code := c.NewMethod(cf.AccStatic, "<clinit>", "()V")
+			code.New(name)
+			code.Op(cf.DUP)
+			code.Invoke(cf.INVOKESPECIAL, name, "<init>", "()V")
+			code.FieldInsn(cf.PUTSTATIC, name, "INSTANCE", self)
+			code.Op(cf.RETURN)
+			finishCode(code)
+		}()
 	}
 
 	// The interface's method: the lambda's body.
 	unit := x.SAM == nil && kprop == nil && strings.HasPrefix(iface, types.KotlinFunctionPackage)
 	reified := false
-	g.classMethod(c, x, method, samDesc, in, out, unit, &reified)
+	g.classMethod(c, x, own, samDesc, in, out, unit, &reified)
 	if serial {
 		// The lambda's annotations, as kotlinc's: @JvmSerializableLambda,
 		// of SOURCE retention, isn't written.
@@ -1104,7 +1242,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		}
 	}
 	if bridge != "" {
-		g.invokeBridge(c, method, bridge, samDesc)
+		g.invokeBridge(c, method, bridge, own, samDesc, erasedIn, erasedOut, in, out)
 		if serial {
 			writeAnnotations(methodAdder(c.LastMethod()), g.file.Annotated[x], all)
 		}
@@ -1126,7 +1264,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		g.samForwarders(c, x.T.NonNull().C)
 	}
 	h := kmeta.WriteSynthetic()
-	if x.KFun != nil || g.samClassLambda(x) {
+	if x.KFun != nil || g.samClassLambda(x) || conflict && !serial {
 		h.XI = kmeta.XILambda // as kotlinc's function references and SAM lambdas' classes
 	}
 	if serial {
@@ -1278,37 +1416,49 @@ func hasTypeParam(t types.Type) bool {
 // ownTypes returns the types that the invoke of the class of lambda x, of
 // a function type with n parameters, takes and returns, as kotlinc's:
 // the lambda's parameters' types and its result's, which is a box if a
-// primitive's. It reports false for a lambda whose invoke has the
-// interface method's erased types: a composable or suspend one, or one
-// that takes or returns a value class's value or Unit as a value, takes a
-// Nothing? or returns Nothing.
+// primitive's: a value class's underlying value, Void for Nothing and
+// Nothing?, and kotlin.Unit for a Unit parameter (see ownName for the
+// name). It reports false for a lambda whose invoke has the interface
+// method's erased types: a composable or suspend one.
 func ownTypes(x *syntax.Lambda, n int) (in []types.Type, out types.Type, ok bool) {
 	syms := x.ParamSyms()
 	if x.Composable || x.Suspend || len(syms) != n {
 		return nil, out, false
 	}
-	special := func(t types.Type) bool {
-		switch t.K {
-		case types.Unit, types.Nothing, types.Null, types.Invalid:
-			return true
-		}
-		return types.IsValue(types.HeldAs(t))
-	}
 	for _, p := range syms {
-		if p == nil || special(p.Type) {
+		if p == nil || p.Type.K == types.Invalid {
 			return nil, out, false
 		}
-		in = append(in, p.Type)
+		in = append(in, p.Type) // a Unit one is a kotlin.Unit: see paramDesc
 	}
 	out = x.Ret
 	switch {
-	case out.K == types.Unit && !out.N, out.K == types.Null:
-	case special(out):
+	case out.K == types.Invalid:
 		return nil, out, false
+	case out.K == types.Unit && !out.N, out.K == types.Null, out.K == types.Nothing, types.IsValue(types.HeldAs(out)):
 	case types.HeldAs(out).IsPrimitive():
 		out = types.HeldAs(out).Nullable()
 	}
 	return in, out, true
+}
+
+// ownName returns the name of the method of a lambda's class that takes
+// types in and returns out (see ownTypes), which overrides the interface
+// method name with a bridge: as kotlinc's, name with a hash if a type is
+// a value class's, as a member's of those types.
+func ownName(name string, in []types.Type, out types.Type) string {
+	var ret *types.Type
+	if types.IsValue(types.HeldAs(out)) {
+		ret = &out
+	}
+	mangle := ret != nil
+	for _, t := range in {
+		mangle = mangle || types.Mangles(t)
+	}
+	if !mangle {
+		return name
+	}
+	return name + "-" + types.Mangle(in, ret)
 }
 
 // samOwnTypes returns the parameter and result types of the method of
@@ -1378,15 +1528,17 @@ func refTakes(l *syntax.Lambda, i int, t types.Type) bool {
 func descOf(in []types.Type, out types.Type) string {
 	d := "("
 	for _, t := range in {
-		d += desc(t)
+		d += paramDesc(t)
 	}
 	return d + ")" + desc(out)
 }
 
 // invokeBridge writes the bridge of a lambda's class c: the interface's
-// method name of descriptor d, which calls the class's own of descriptor
-// target.
-func (g *gen) invokeBridge(c *cf.Class, name, d, target string) {
+// method name of descriptor d, which takes erasedIn and returns
+// erasedOut, which calls the class's own, own of descriptor target,
+// which takes in and returns out: a value class's value is unboxed for it
+// and its result's boxed, as kotlinc's.
+func (g *gen) invokeBridge(c *cf.Class, name, d, own, target string, erasedIn []types.Type, erasedOut types.Type, in []types.Type, out types.Type) {
 	bg := &gen{file: g.file, cls: c, owner: g.owner, shared: g.shared, noLines: 1}
 	bg.code = c.NewMethod(cf.AccPublic|cf.AccSynthetic|cf.AccBridge, name, d)
 	bg.code.AllocLocal("L" + c.Name + ";")
@@ -1394,15 +1546,22 @@ func (g *gen) invokeBridge(c *cf.Class, name, d, target string) {
 	to := cf.DescParams(target)
 	for i, pd := range cf.DescParams(d) {
 		bg.code.Local(loadOpOf(pd), bg.code.AllocLocal(pd))
+		if i < len(in) && i < len(erasedIn) && types.IsValue(types.HeldAs(in[i])) && !erasedIn[i].IsPrimitive() {
+			bg.castErased(erasedIn[i], in[i])
+			continue
+		}
 		bg.convertDesc(pd, to[i])
 	}
-	bg.code.Invoke(cf.INVOKEVIRTUAL, c.Name, name, target)
+	bg.code.Invoke(cf.INVOKEVIRTUAL, c.Name, own, target)
 	switch r, tr := cf.RetDesc(d), cf.RetDesc(target); {
 	case r == "V":
 		bg.code.Op(cf.RETURN)
 	case tr == "V":
 		bg.unitValue()
 		bg.code.Op(cf.ARETURN)
+	case types.IsValue(types.HeldAs(out)) && !erasedOut.IsPrimitive():
+		bg.coerce(out, erasedOut)
+		bg.code.Op(returnOpOf(r))
 	default:
 		bg.convertDesc(tr, r)
 		bg.code.Op(returnOpOf(r))
@@ -1494,7 +1653,7 @@ func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string,
 	}
 	slots := make([]int, len(in)) // and a composable's Composer and change flags
 	for i := range in {
-		slots[i] = code.AllocLocal(desc(in[i]))
+		slots[i] = code.AllocLocal(paramDesc(in[i]))
 	}
 	if args >= 0 {
 		spreadArgs(code, args, slots)
@@ -1502,11 +1661,11 @@ func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string,
 	if l.This && g.shared.objLambdas[l] {
 		lc.objThis = true
 	} else if l.This {
-		owner := "L" + g.thisClass().Name + ";"
-		lc.this = code.AllocLocal(owner)
+		owner := g.frameThisDesc()
+		lc.this, lc.valueThis = code.AllocLocal(owner), g.valueFrame()
 		code.Local(cf.ALOAD, 0)
-		code.FieldInsn(cf.GETFIELD, name, "this$0", owner)
-		code.Local(cf.ASTORE, lc.this)
+		code.FieldInsn(cf.GETFIELD, name, g.thisField(), owner)
+		code.Local(storeOpOf(owner), lc.this)
 	}
 	for _, v := range l.Captures {
 		slot := code.AllocLocal(storageDesc(v))

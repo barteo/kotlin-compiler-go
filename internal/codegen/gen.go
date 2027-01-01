@@ -4654,13 +4654,17 @@ func recvClass(t types.Type) *types.ClassSym {
 	return t.C
 }
 
-// propLambdas returns the prefix of the names of the methods of the
-// lambdas in the initializer of the field of property field name: as
-// kotlinc's, the name, with a delegate's x$delegate as x_delegate.
 // funPrefix returns the start of the names of the methods of the lambdas
 // and local functions of function fd: its name, or for a property's
-// accessor its IR name, <get-p>, as kotlinc writes it, _get_p_.
+// accessor its IR name, <get-p>, as kotlinc writes it, _get_p_, or for a
+// function whose JVM name is mangled, or a value class's member, that
+// name with underscores for its dashes, lam_impl.
 func funPrefix(fd *syntax.FunDecl) string {
+	if j := strings.TrimSuffix(fd.Sym.JVM(), fd.Sym.Module); strings.Contains(j, "-") {
+		// A mangled name's, or a value class member's: its JVM name, as
+		// kotlinc's, with the dashes made underscores.
+		return strings.ReplaceAll(j, "-", "_")
+	}
 	if fd.Property == "" || fd.Name != "get" && fd.Name != "set" {
 		return fd.Sym.Name
 	}
@@ -4678,6 +4682,9 @@ func accessorProperty(prefix string) (string, bool) {
 	return "", false
 }
 
+// propLambdas returns the prefix of the names of the methods of the
+// lambdas in the initializer of the field of property field name: as
+// kotlinc's, the name, with a delegate's x$delegate as x_delegate.
 func propLambdas(name string) string {
 	return strings.ReplaceAll(name, "$", "_") + "$lambda"
 }

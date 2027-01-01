@@ -35,6 +35,9 @@ func (g *gen) anonClasses(out []Output) []Output {
 // expression's class.
 func captureField(cd *syntax.ClassDecl, v *types.VarSym) string {
 	if v == cd.OuterThis || v.Name == copiedThis && cd.OuterThis == nil {
+		if c := v.Type.C; (cd.Anonymous || cd.Local) && v.Type.K == types.Class && c != nil && c.Value && c.Underlying != nil {
+			return "$arg0" // a value class's value, as kotlinc's
+		}
 		return "this$0"
 	}
 	return "$" + v.Name

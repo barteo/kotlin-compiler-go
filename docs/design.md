@@ -358,7 +358,16 @@ parts:
   With `-Xlambdas=class`, `-Xsam-conversions=class` or
   `@JvmSerializableLambda`, a lambda or reference is a class of its own
   instead (`codegen/lambdaclass.go`), whose method for a generic
-  interface takes the instantiated types and has an erased bridge.
+  interface takes the instantiated types and has an erased bridge. So is,
+  as in `kotlinc`, a lambda whose interface method `LambdaMetafactory`
+  can't implement with the lambda's types, where it takes or returns
+  `Nothing`, `Nothing?` or a value class over a non-null reference, or
+  declares a value class (`indyConflict`): its `invoke` takes them as a
+  function would, under a mangled name. In a value class's members,
+  lambdas, local functions and object expressions capture the underlying
+  value as any other variable (`$arg0` in a class), and their methods'
+  names start with the member's JVM name, dashes made underscores
+  (`lam_impl$lambda$0`).
   Without the standard library, function types
   are `kc/jvm/functions/FunctionN` interfaces written to the output
   directory.
