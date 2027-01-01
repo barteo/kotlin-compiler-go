@@ -17,9 +17,6 @@ checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
 warm daemon. `kotlinc` runs warm in the Kotlin daemon, and `kc` on the
 `kc -serve` processes the daemon keeps
 ([the init script](#use-it-in-a-gradle-build)), on one core (`kc -j 1`).
-The machine of this run was slower than the previous run's, by about 40%
-for `kc` and 9–55% for `kotlinc`, so its times are longer than before,
-and its ratios about the same.
 
 | Project | Files | Lines | `kotlinc` | `kc -j 1` | Speedup |
 |:---|---:|---:|---:|---:|---:|
