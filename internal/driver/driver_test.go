@@ -3923,7 +3923,8 @@ func coroutinePrograms() []string {
 // lambdas, by name, supertype, fields and @DebugMetadata (but for its
 // next lines, nl, which come from line tables). The differences
 // must be the ones testdata/coroutine-shapes.golden lists, each
-// explained there.
+// explained there. The state machines that both compile must start as
+// kotlinc's do (see compareDispatches).
 func TestCoroutineShapes(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -3964,6 +3965,7 @@ func TestCoroutineShapes(t *testing.T) {
 				if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 					t.Fatalf("kotlinc: %v\n%s", err, out)
 				}
+				compareDispatches(t, stateMachines(t, ref), stateMachines(t, kc))
 				want, got := coroutineShapes(t, ref), coroutineShapes(t, kc)
 				for l := range want {
 					if !got[l] {
@@ -4035,8 +4037,9 @@ func coroutineShapes(t *testing.T, dir string) map[string]bool {
 		for _, k := range keys {
 			if k == "nl" {
 				// The lines after the suspension points, which come from
-				// kotlinc's line tables before its state machine
-				// transformation, unlike kc's.
+				// the line tables before the state machine, which differ
+				// after inlined calls: kotlinc marks the line again after
+				// each.
 				continue
 			}
 			out[fmt.Sprintf("%s debug %s=%s", c, k, strings.Join(info.DebugMetadata[k], ","))] = true

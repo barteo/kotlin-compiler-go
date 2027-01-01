@@ -5,7 +5,13 @@ import "slices"
 // Debug information: the LineNumberTable and LocalVariableTable
 // attributes of a method's code.
 
-type lineEntry struct{ pc, line int }
+// lineEntry is an entry of the LineNumberTable. forced is set on one
+// that ForceLine added, which isn't the source's line: NextLine and
+// DefinitelyHitLine skip it.
+type lineEntry struct {
+	pc, line int
+	forced   bool
+}
 
 // localVar is an entry of the LocalVariableTable: a named local, from the
 // instruction after its first store (or the method's start, for this and
@@ -25,28 +31,111 @@ func (c *Code) Line(n int) {
 		return
 	}
 	pc := len(c.buf)
-	if k := len(c.lines); k > 0 {
-		last := &c.lines[k-1]
-		if last.line == n {
-			return
+	if k := len(c.lines); k > 0 && c.lines[k-1].pc == pc {
+		// The code at pc has line n instead, and the entry goes if the one
+		// before has n too.
+		c.lines[k-1] = lineEntry{pc: pc, line: n}
+		if k > 1 && !c.lines[k-2].forced && c.lines[k-2].line == n {
+			c.lines = c.lines[:k-1]
 		}
-		if last.pc == pc {
-			last.line = n
-			if k > 1 && c.lines[k-2].line == n {
-				c.lines = c.lines[:k-1]
-			}
-			return
-		}
+		return
 	}
-	c.lines = append(c.lines, lineEntry{pc, n})
+	// The source lines don't repeat: as kotlinc's, the lines ForceLine
+	// adds don't count.
+	if n == c.LastLine() {
+		return
+	}
+	c.lines = append(c.lines, lineEntry{pc: pc, line: n})
 }
 
-// LastLine returns the line recorded last, or 0.
-func (c *Code) LastLine() int {
-	if len(c.lines) == 0 {
-		return 0
+// ForceLine records that the code from here on has line n, even if the
+// code before it does too: the line the debugger stops at where a suspend
+// function returns COROUTINE_SUSPENDED, as kotlinc's state machines give
+// it. It replaces an entry at the same offset.
+func (c *Code) ForceLine(n int) {
+	if n <= 0 || !c.reachable {
+		return
 	}
-	return c.lines[len(c.lines)-1].line
+	pc := len(c.buf)
+	if k := len(c.lines); k > 0 && c.lines[k-1].pc == pc {
+		c.lines = c.lines[:k-1]
+	}
+	c.lines = append(c.lines, lineEntry{pc, n, true})
+}
+
+// lineAt returns the index of the entry of the line table at offset pc,
+// or -1.
+func (c *Code) lineAt(pc int) int {
+	for i, e := range c.lines {
+		if e.pc == pc {
+			return i
+		}
+	}
+	return -1
+}
+
+// LineAt returns the line of the entry of the line table at offset pc, or
+// 0.
+func (c *Code) LineAt(pc int) int {
+	if i := c.lineAt(pc); i >= 0 {
+		return c.lines[i].line
+	}
+	return 0
+}
+
+// SetLine changes the line of the entry at offset pc to n, the source's
+// line from there on: DefinitelyHitLine no longer skips it.
+func (c *Code) SetLine(pc, n int) {
+	if i := c.lineAt(pc); i >= 0 {
+		c.lines[i].line, c.lines[i].forced = n, false
+	}
+}
+
+// DropLine removes the entry of the line table at offset pc: the code
+// there has the line of the code before it.
+func (c *Code) DropLine(pc int) {
+	if i := c.lineAt(pc); i >= 0 {
+		c.lines = slices.Delete(c.lines, i, i+1)
+	}
+}
+
+// DefinitelyHitLine returns the offset of the first entry of the line
+// table, from offset pos on, before any branch or call, as kotlinc's
+// nextDefinitelyHitLineNumber, or -1. Entries ForceLine added don't count.
+// op is the opcode at pos, or -1 if an entry starts there.
+func (c *Code) DefinitelyHitLine(pos int) (pc, op int) {
+	op = -1
+	if i := c.lineAt(pos); (i < 0 || c.lines[i].forced) && pos < len(c.buf) {
+		op = int(c.buf[pos])
+	}
+	li := 0
+	for off := pos; off < len(c.buf); off += insnLen(c.buf, off, off) {
+		for li < len(c.lines) && c.lines[li].pc < off {
+			li++
+		}
+		for j := li; j < len(c.lines) && c.lines[j].pc == off; j++ {
+			if !c.lines[j].forced {
+				return off, op
+			}
+		}
+		switch o := c.buf[off]; {
+		case IFEQ <= o && o <= GOTO, o == IFNULL, o == IFNONNULL, o == GOTO_W, o == TABLESWITCH, o == LOOKUPSWITCH,
+			INVOKEVIRTUAL <= o && o <= INVOKEINTERFACE:
+			return -1, op
+		}
+	}
+	return -1, op
+}
+
+// LastLine returns the source line recorded last, or 0: not one that
+// ForceLine added.
+func (c *Code) LastLine() int {
+	for i := len(c.lines) - 1; i >= 0; i-- {
+		if !c.lines[i].forced {
+			return c.lines[i].line
+		}
+	}
+	return 0
 }
 
 // NameLocal gives an allocated local a name in the LocalVariableTable.

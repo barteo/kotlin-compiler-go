@@ -27,9 +27,9 @@ import (
 //
 //   - on entry, the continuation it is passed is its own if it is being
 //     resumed, which invokeSuspend marks by setting label's sign bit;
-//     otherwise it creates one that will resume the caller's. Then, if
-//     label isn't 0, it jumps to the dispatch, at the end of the method,
-//     which jumps to the resume point label says.
+//     otherwise it creates one that will resume the caller's. Then the
+//     dispatch, a tableswitch on label, jumps to the start of the body or
+//     to the resume point label says.
 //   - each suspension point stores the values on the operand stack in
 //     locals, stores every local that holds a value in a field of the
 //     continuation (L$0, I$0, J$0, F$0, D$0, ... by kind), sets label,
@@ -40,7 +40,10 @@ import (
 //
 // The code is generated in one pass: a resume point is a label with the
 // frame of the dispatch, placed after the suspension's return, and the
-// dispatch, a tableswitch, comes last, once the points are known.
+// dispatch is inserted at the start once the points are known, as the
+// checks of the result that kotlinc hoists or not and the stores of null
+// in fields that only later points fill (see cf.Code.Insert). The layout
+// is kotlinc's CoroutineTransformerMethodVisitor's, lines included.
 
 const (
 	continuationImpl = "kotlin/coroutines/jvm/internal/ContinuationImpl"
@@ -81,17 +84,24 @@ type stateMachine struct {
 	// resumed with and COROUTINE_SUSPENDED.
 	cont, result, susp int
 	entry              []int // the locals that hold a value at the dispatch
-	dispatch           *cf.Label
-	resumes            []*cf.Label
-	fields             []string // the spill fields, in order of first use
-	points             []*suspendPoint
-	saved              []*suspendPoint // the points whose locals are saved, in order
-	nextLines          []int           // the line after each of them, for DebugMetadata
-	call               func(g *gen)    // invokeSuspend's call of the function, its arguments on the stack
-
-	// hoisted are the resume points, as resumes, that don't check the
-	// result themselves: the dispatch does (see suspendCheck).
-	hoisted []bool
+	// switchAt is where the dispatch goes, and first the start of the body,
+	// which the dispatch's case 0 jumps to.
+	switchAt int
+	suspAt   int // the store of COROUTINE_SUSPENDED
+	// codeLine is line in the method's line table: in the copy of an
+	// inline function, the line its SMAP maps to it; 0 in code without
+	// lines.
+	codeLine  int
+	first     *cf.Label
+	resumes   []*cf.Label
+	fields    []string // the spill fields, in order of first use
+	points    []*suspendPoint
+	saved     []*suspendPoint // the points whose locals are saved, in order
+	nextLines []int           // the line after each of them, for DebugMetadata
+	call      func(g *gen)    // invokeSuspend's call of the function, its arguments on the stack
+	// checked are the points whose result is checked, in the order of
+	// resumes.
+	checked []*suspendPoint
 	// initRefs is the number of reference fields that hold values where
 	// the state machine starts: a suspend lambda's parameters', which are
 	// L$0 on, as kotlinc's initialVarsCountByType.
@@ -116,8 +126,10 @@ type suspendPoint struct {
 	join     int
 	// resumed is where the code goes on with the locals restored, before
 	// the result is checked: a failure goes to the handlers of the trys
-	// around the point.
-	resumed int
+	// around the point, if it is in one, inTry. callEnd is where the call
+	// ends.
+	resumed, callEnd int
+	inTry            bool
 	// line is the call's line, and pos where the call starts.
 	line, pos int
 	armed     bool // the continuation is passed, and the call comes next
@@ -129,15 +141,14 @@ type suspendPoint struct {
 	// after them, as far as the state machine has used, which endSuspend
 	// keeps for the fields that the points before it may have left an
 	// object in (see clearFields). Where a backward branch may reach the
-	// point, a goto to a stub follows them, back, for the fields that only
-	// points after it use; begin and end are its marks in the control flow
-	// graph, before the saves and where the code goes on after the call.
-	refs       int
-	cleanups   []cleanup
-	stub, back *cf.Label
-	gotoPos    int
-	stubFrom   int
-	begin, end int
+	// point, the stores for the fields from clearFrom on that only points
+	// after it use go at clearAt, where clearDepth slots are on the stack;
+	// begin and end are its marks in the control flow graph, before the
+	// saves and where the code goes on after the call.
+	refs                           int
+	cleanups                       []cleanup
+	clearFrom, clearAt, clearDepth int
+	begin, end                     int
 	// noWrap is set on a point of a function in tail form whose call
 	// takes the continuation as it is (see wrapContinuation): one that
 	// wrapped it already, or a call of FunctionN's invoke, whose array
@@ -337,23 +348,31 @@ func (g *gen) suspendFun(fd *syntax.FunDecl, name, desc string, completion int, 
 }
 
 // stateMachineEntry generates the start of a state machine: it finds or
-// creates the continuation and jumps to the dispatch if it resumes.
+// creates the continuation, and marks where endSuspend inserts the
+// dispatch.
 func (g *gen) stateMachineEntry(sm *stateMachine) {
 	c := g.code
-	cls := sm.cls
 	if sm.lambda {
 		sm.susp = c.AllocLocal(objectDesc)
 	} else {
 		g.continuationEntry(sm)
 	}
 	c.Invoke(cf.INVOKESTATIC, "kotlin/coroutines/intrinsics/IntrinsicsKt", "getCOROUTINE_SUSPENDED", "()"+objectDesc)
+	if g.noLines == 0 {
+		sm.codeLine = sm.line
+		if l := g.lines; l != nil {
+			sm.codeLine = g.mapLine(l.file, sm.line, l.call)
+		}
+	}
+	// As kotlinc's, the function's line, for the debugger to stop on
+	// entering it.
+	c.ForceLine(sm.codeLine)
+	sm.suspAt = c.Pos()
 	c.Local(cf.ASTORE, sm.susp)
 	sm.entry = c.Assigned()
-	sm.dispatch = cf.NewLabel()
-	c.Local(cf.ALOAD, sm.cont)
-	c.FieldInsn(cf.GETFIELD, cls, "label", "I")
-	c.Jump(cf.IFNE, sm.dispatch)
-	g.throwOnFailure(sm.result)
+	sm.switchAt = c.Pos()
+	sm.first = c.NewFrameLabel(nil, sm.entry)
+	c.Place(sm.first)
 }
 
 // continuationEntry finds the continuation of a suspend function, or
@@ -475,37 +494,11 @@ func (g *gen) endSuspend() {
 		return
 	}
 	c := g.code
-	ise := cf.NewLabel()
-	c.Place(sm.dispatch)
-	if len(sm.resumes) > 0 {
-		// The resume points that don't check the result: if all, the
-		// dispatch checks it first, as kotlinc's does. Otherwise a point
-		// is in a try, and kotlinc checks at each point, which the others
-		// do here on the way from the dispatch.
-		all := !slices.Contains(sm.hoisted, false)
-		if all && len(sm.hoisted) > 0 {
-			g.throwOnFailure(sm.result)
-		}
-		targets := slices.Clone(sm.resumes)
-		var stubs []int
-		for i, h := range sm.hoisted {
-			if h && !all {
-				targets[i] = c.NewFrameLabel(nil, sm.entry)
-				stubs = append(stubs, i)
-			}
-		}
-		c.Local(cf.ALOAD, sm.cont)
-		c.FieldInsn(cf.GETFIELD, sm.cls, "label", "I")
-		c.TableSwitch(1, ise, targets)
-		for _, i := range stubs {
-			c.Place(targets[i])
-			g.throwOnFailure(sm.result)
-			c.Jump(cf.GOTO, sm.resumes[i])
-		}
-	} else {
-		c.Jump(cf.GOTO, ise)
-	}
-	c.Place(ise)
+	// The default of the dispatch, with the function's line, as kotlinc's
+	// (KT-51936).
+	dflt := c.NewFrameLabel(nil, sm.entry)
+	c.Place(dflt)
+	c.ForceLine(sm.codeLine)
 	c.New("java/lang/IllegalStateException")
 	c.Op(cf.DUP)
 	c.Sconst("call to 'resume' before 'invoke' with coroutine")
@@ -514,19 +507,86 @@ func (g *gen) endSuspend() {
 	g.resolveClears(sm)
 	g.check()
 	for _, p := range sm.saved {
-		sm.nextLines = append(sm.nextLines, c.NextLine(p.pos, p.line))
+		sm.nextLines = append(sm.nextLines, c.NextLine(p.callEnd))
 	}
 	// A reference live after its point isn't nulled out: in a catch
 	// block too, which the result being a failure goes to.
 	for _, p := range sm.saved {
 		for _, n := range p.nullOuts {
 			if c.LiveAt(p.resumed, n.slot) {
-				c.Patch(n.pos, 3)
+				c.Delete(n.pos, 3)
 			}
 		}
 	}
+	// As kotlinc 2.5's, a suspend lambda none of whose points is in a try
+	// checks the result before its dispatch; otherwise the body checks it
+	// at its start and at each resume point, in the trys around it.
+	hoisted := sm.lambda && !slices.ContainsFunc(sm.checked, func(p *suspendPoint) bool { return p.inTry })
+	check := func(s *cf.Snippet) {
+		s.Local(cf.ALOAD, sm.result)
+		s.InvokeStatic("kotlin/ResultKt", "throwOnFailure", "(Ljava/lang/Object;)V")
+	}
+	c.Insert(sm.switchAt, false, 0, func(s *cf.Snippet) {
+		if hoisted {
+			check(s)
+		}
+		s.Local(cf.ALOAD, sm.cont)
+		s.FieldInsn(cf.GETFIELD, sm.cls, "label", "I")
+		s.TableSwitch(0, dflt, append([]*cf.Label{sm.first}, sm.resumes...))
+		s.Place(sm.first)
+		if !hoisted {
+			check(s)
+		}
+	})
+	for _, p := range sm.checked {
+		if p.inTry || !hoisted {
+			c.Insert(p.resumed, true, 0, func(s *cf.Snippet) {
+				if p.inTry {
+					// As kotlinc's, which starts the handlers' ranges
+					// after the call there.
+					s.Op(cf.NOP)
+				}
+				if !hoisted {
+					check(s)
+				}
+			})
+		}
+	}
+	if len(sm.resumes) == 0 {
+		// Without suspension points, COROUTINE_SUSPENDED isn't kept:
+		// kotlinc pops it.
+		c.Delete(sm.suspAt, sm.switchAt-sm.suspAt)
+		c.Insert(sm.suspAt, true, 1, func(s *cf.Snippet) { s.Op(cf.POP) })
+		c.Unassign(sm.susp)
+	}
+	g.nextLineAtResume(sm)
+	c.Relayout()
+	g.check()
 	if !sm.lambda {
 		g.continuationClass(sm)
+	}
+}
+
+// nextLineAtResume gives the code after each suspension point, where the
+// call's result goes on, the line kotlinc's does (see
+// transformCallAndReturnStateLabel), for the debugger to step over the
+// call whether it suspended or not (KT-48311). If a line comes before
+// any branch or call, it moves there, unless the result is stored, cast
+// or passed on first: then the code keeps the line before, that of the
+// return of COROUTINE_SUSPENDED. With no such line, it is the call's own
+// (see suspendCheck).
+func (g *gen) nextLineAtResume(sm *stateMachine) {
+	c := g.code
+	for _, p := range sm.checked {
+		next, op := c.DefinitelyHitLine(p.join)
+		switch {
+		case next < 0 || next == p.join:
+		case op != cf.ASTORE && op != cf.CHECKCAST && op != cf.INVOKESTATIC && op != cf.INVOKEVIRTUAL && op != cf.INVOKEINTERFACE:
+			c.SetLine(p.join, c.LineAt(next))
+			c.DropLine(next)
+		default:
+			c.DropLine(p.join)
+		}
 	}
 }
 
@@ -1105,10 +1165,11 @@ func (g *gen) saveLocals(p *suspendPoint) {
 
 // clearFields emits, after the references point p saves, the stores of
 // null in the reference fields after theirs that the state machine has
-// used so far, and, where a backward branch may reach p, a goto to a stub
-// for the others, which endSuspend generates if a point before it uses
-// them: as kotlinc's, a point clears the fields its predecessors used and
-// it doesn't, so that the suspended coroutine doesn't keep their objects.
+// used so far, and marks where those of the others go, which endSuspend
+// inserts if a point before it uses them, as a backward branch may make
+// one after it: as kotlinc's, a point clears the fields its predecessors
+// used and it doesn't, so that the suspended coroutine doesn't keep their
+// objects.
 func (g *gen) clearFields(p *suspendPoint) {
 	sm, c := g.sm, g.code
 	used := sm.initRefs
@@ -1125,30 +1186,17 @@ func (g *gen) clearFields(p *suspendPoint) {
 		c.FieldInsn(cf.PUTFIELD, sm.cls, "L$"+strconv.Itoa(k), objectDesc)
 		p.cleanups = append(p.cleanups, cleanup{k, pos, c.Pos() - pos})
 	}
-	p.stubFrom = max(used, p.refs)
-	if len(g.loops) == 0 && g.backEdges == 0 && g.tail == nil || !c.Reachable() {
-		return
+	p.clearFrom, p.clearAt, p.clearDepth = max(used, p.refs), -1, c.Depth()
+	if c.Reachable() {
+		p.clearAt = c.Pos()
 	}
-	// The call's arguments on the stack go to locals meanwhile: the jump
-	// back from the stub is a backward branch, at which HotSpot compiles
-	// on stack replacement only with an empty stack (see spillStack).
-	args, ok := c.Spill()
-	if !ok {
-		return // an object that new created isn't constructed yet
-	}
-	p.stub = c.NewFrameLabel(nil, c.Assigned())
-	p.gotoPos = c.Pos()
-	c.Detour(p.stub)
-	p.back = c.NewFrameLabel(nil, c.Assigned())
-	c.Place(p.back)
-	c.Unspill(args)
 }
 
 // resolveClears keeps, of the stores of null that each point emits, those
 // of the fields that a point before it, its predecessors, may have left an
 // object in, as kotlinc's calculateVariablesToCleanup: the fields from
 // the point's own references to the most of its predecessors', or of the
-// initial ones if none precedes it. It generates the stubs of the fields
+// initial ones if none precedes it. It inserts the stores of the fields
 // past those the point's own stores cover.
 func (g *gen) resolveClears(sm *stateMachine) {
 	c := g.code
@@ -1167,23 +1215,19 @@ func (g *gen) resolveClears(sm *stateMachine) {
 		}
 		for _, cl := range p.cleanups {
 			if cl.k >= need {
-				c.Patch(cl.pos, cl.n)
+				c.Delete(cl.pos, cl.n)
 			}
 		}
-		if p.stub == nil {
+		if p.clearAt < 0 || need <= p.clearFrom {
 			continue
 		}
-		if need <= p.stubFrom {
-			c.Patch(p.gotoPos, 3)
-			continue
-		}
-		c.Place(p.stub)
-		for k := p.stubFrom; k < need; k++ {
-			c.Local(cf.ALOAD, sm.cont)
-			c.Op(cf.ACONST_NULL)
-			c.FieldInsn(cf.PUTFIELD, sm.cls, "L$"+strconv.Itoa(k), objectDesc)
-		}
-		c.Jump(cf.GOTO, p.back)
+		c.Insert(p.clearAt, false, p.clearDepth, func(s *cf.Snippet) {
+			for k := p.clearFrom; k < need; k++ {
+				s.Local(cf.ALOAD, sm.cont)
+				s.Op(cf.ACONST_NULL)
+				s.FieldInsn(cf.PUTFIELD, sm.cls, "L$"+strconv.Itoa(k), objectDesc)
+			}
+		})
 	}
 }
 
@@ -1291,9 +1335,13 @@ func (g *gen) suspendCheck(p *suspendPoint) {
 		join = cf.NewJoin(objectDesc) // the unboxed value, of its underlying type
 	}
 	start := c.Pos()
+	p.callEnd = start
 	c.Op(cf.DUP)
 	c.Local(cf.ALOAD, sm.susp)
 	c.Jump(cf.IF_ACMPNE, join)
+	// As kotlinc's, the function's line, for the debugger to stop before
+	// the function returns.
+	c.ForceLine(sm.codeLine)
 	c.Local(cf.ALOAD, sm.susp)
 	c.Op(cf.ARETURN)
 	resume := c.NewFrameLabel(nil, sm.entry)
@@ -1322,15 +1370,10 @@ func (g *gen) suspendCheck(p *suspendPoint) {
 	for _, t := range g.tries {
 		t.gaps = append(t.gaps, gap)
 	}
-	p.resumed = c.Pos()
-	// As kotlinc 2.5's, a suspend lambda none of whose points is in a
-	// try checks the result before its dispatch, not at each resume
-	// point (see endSuspend).
-	hoisted := sm.lambda && !g.inTry()
-	sm.hoisted = append(sm.hoisted, hoisted)
-	if !hoisted {
-		g.throwOnFailure(sm.result)
-	}
+	// The check of the result goes here, unless the dispatch checks it
+	// (see endSuspend).
+	p.resumed, p.inTry = c.Pos(), g.inTry()
+	sm.checked = append(sm.checked, p)
 	c.Local(cf.ALOAD, sm.result)
 	if raw {
 		// Resumed with the value boxed; the call returns it unboxed.
@@ -1340,6 +1383,9 @@ func (g *gen) suspendCheck(p *suspendPoint) {
 	c.Place(join)
 	p.join = c.Pos()
 	p.end = c.TraceMark()
+	// The call's line, for the code that goes on with the result, which
+	// endSuspend changes as kotlinc does (see nextLineAtResume).
+	c.ForceLine(p.line)
 }
 
 // suspendFinish puts the values that were on the stack before the call of

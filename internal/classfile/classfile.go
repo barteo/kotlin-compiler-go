@@ -1074,7 +1074,7 @@ func (c *Class) appendCode(b []byte, m *member) []byte {
 		panic(err)
 	}
 	if c.Line > 0 && len(code.lines) == 0 && len(code.buf) > 0 && m.access&(AccSynthetic|AccBridge) == 0 {
-		code.lines = []lineEntry{{0, c.Line}}
+		code.lines = []lineEntry{{pc: 0, line: c.Line}}
 	}
 	b = u2(b, uint16(code.max))
 	b = u2(b, uint16(code.maxLocals))

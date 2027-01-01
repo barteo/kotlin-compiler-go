@@ -144,7 +144,8 @@ func inlineDebug(t *testing.T, dir string) []string {
 // classes have, the function's lines and the lambda's. (kotlinc's copy of
 // later's lambda is a class, BKt$main$$inlined$later$1, where kc's is
 // main$lambda$0; its main also has the last lines of the expression
-// bodies, A.kt:6, 12 and 17.)
+// bodies, A.kt:6, 12 and 17. Its state machine's line, at the dispatch,
+// is A.kt:16, where kc's is the lambda's, A.kt:14.)
 func TestCopiedLambdaLines(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -160,7 +161,7 @@ func TestCopiedLambdaLines(t *testing.T) {
 		"l/BKt.main$lambda$0":                          "A.kt:4 A.kt:5 B.kt:10 B.kt:11",
 		"l/BKt$main$$inlined$obj$1.<init>":             "A.kt:8",
 		"l/BKt$main$$inlined$obj$1.run":                "A.kt:10 A.kt:11 B.kt:15",
-		"l/BKt$main$$inlined$deferred$1.invokeSuspend": "A.kt:15 A.kt:16 B.kt:18",
+		"l/BKt$main$$inlined$deferred$1.invokeSuspend": "A.kt:14 A.kt:15 A.kt:16 B.kt:18",
 		"l/BKt$main$$inlined$deferred$1.<init>":        "A.kt:14",
 		"l/BKt$main$$inlined$deferred$1.create":        "A.kt:14",
 		"l/BKt$main$$inlined$deferred$1.invoke(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;": "A.kt:14",
