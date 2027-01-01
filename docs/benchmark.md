@@ -166,8 +166,6 @@ on one thread.
   spent 3.2 s doing so, alongside code generation. Its total is the sum
   of its other phases. Its profiled runs were slower than the timed ones
   of the same session (7.12 s against 6.00 s).
-- On the previous run's faster machine, the totals were 61.8 s and
-  5.33 s (12x).
 
 ## What the numbers don't show
 
