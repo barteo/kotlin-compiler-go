@@ -248,12 +248,13 @@ func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool,
 	inspectFun(d, visit)
 }
 
-// singletonRef reports whether x is a reference to a function that binds
-// nothing, whose class in an inline function is a singleton that the
-// function's copies use, as kotlinc's (see copyLambda).
-func singletonRef(x *syntax.Lambda) bool {
-	return x.Ref != nil && x.KFun != nil && x.Ref.Bound == nil && !x.This && len(x.Captures) == 0 && x.KProp == nil &&
-		x.KFunClass != "" && x.SAM == nil && !x.Suspend && !x.Composable && x.Class == "" && x.SerialClass == ""
+// funRef reports whether x is a reference to a function, bound or not,
+// whose class in an inline function the function's copies create objects
+// of, as kotlinc's (see copyLambda): one that binds nothing is a
+// singleton, and one that binds a receiver takes it, as the copy has it.
+func funRef(x *syntax.Lambda) bool {
+	return x.Ref != nil && x.KFun != nil && x.KProp == nil && x.KFunClass != "" && x.SAM == nil && !x.Suspend && !x.Composable &&
+		x.Class == "" && x.SerialClass == ""
 }
 
 // regenerable reports whether lambda x, in an inline function, is a

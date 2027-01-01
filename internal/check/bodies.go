@@ -52,7 +52,6 @@ func (c *Checker) checkBodies() {
 	}
 	c.unplacedSAMObjects()
 	c.settleSAMImpls()
-	c.propRefs()
 	c.inlineFileChecks()
 	c.inlinedLambdaAnnotations()
 	c.indyLambdaAnnotations()

@@ -1,0 +1,8 @@
+StdlibLambdaClassNestingKt$serial$1$L class=StdlibLambdaClassNestingKt$serial$1 method=invoke local=true anonymous=false
+StdlibLambdaClassNestingKt$serialObject$1$1 class=StdlibLambdaClassNestingKt$serialObject$1 method=invoke local=false anonymous=true
+StdlibLambdaClassNestingKt$plain$1$1 class=StdlibLambdaClassNestingKt method=plain local=false anonymous=true
+StdlibLambdaClassNestingKt$inlined$1$1 class=StdlibLambdaClassNestingKt method=inlined local=false anonymous=true
+StdlibLambdaClassNestingKt$main$1$o$1 class=StdlibLambdaClassNestingKt$main$1 method=invokeSuspend local=false anonymous=true
+StdlibLambdaClassNestingKt$main$1$InSuspend class=StdlibLambdaClassNestingKt$main$1 method=invokeSuspend local=true anonymous=false
+StdlibLambdaClassNestingKt$local$Local class=StdlibLambdaClassNestingKt method=local local=true anonymous=false
+StdlibLambdaClassNestingKt$main$1$nested$1$1 class=StdlibLambdaClassNestingKt$main$1$nested$1 method=invokeSuspend local=false anonymous=true

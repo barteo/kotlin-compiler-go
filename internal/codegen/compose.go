@@ -48,8 +48,10 @@ import (
 // member's takes the underlying value, as its static method does.
 //
 // A composable lambda's method takes the Composer and the change flags
-// after its parameters, as Objects, as its function type's interface's
-// invoke does. Compose's runtime runs one that returns Unit in a restart
+// after its parameters, as kotlinc's: a Composer and ints, which its call
+// site's instantiated method type adapts to its function type's
+// interface's invoke (see indyTypes), or as Objects where it keeps the
+// interface's types. Compose's runtime runs one that returns Unit in a restart
 // group of its own: a composable remembers the lambda's object in a
 // ComposableLambda, which it updates with the lambda's new object when
 // it recomposes,
@@ -92,6 +94,10 @@ import (
 
 // composerClass is the class of $composer.
 const composerClass = "androidx/compose/runtime/Composer"
+
+// composerSym is the Composer's class, for the types of a composable
+// lambda's method's parameters.
+var composerSym = &types.ClassSym{Name: composerClass, Interface: true}
 
 // composablesKt is the facade of the runtime's composables, and of its
 // intrinsics: currentComposer, whose getter only throws, and key().
@@ -589,24 +595,31 @@ func (g *gen) lambdaKey(x *syntax.Lambda) int32 {
 // $composer and $changed, and the prologue of one that can skip its body
 // (see skip.go), which returns Unit and has no parameter of a type known
 // to be unstable, or else the replace group of one that returns a value.
-func (g *gen) composeLambdaStart(x *syntax.Lambda, slots []int) {
-	c := &composeFn{composer: g.code.AllocLocal(types.ComposerDesc), dontMemoize: x.DontMemoize, ref: x.ComposableRef()}
+func (g *gen) composeLambdaStart(x *syntax.Lambda, slots []int, typed bool) {
+	c := &composeFn{composer: slots[0], dontMemoize: x.DontMemoize, ref: x.ComposableRef()}
 	if c.ref {
 		c.refParams = x.ParamSyms()
 		if x.Ref != nil {
 			c.refBound = x.Ref.Bound
 		}
 	}
-	g.code.Local(cf.ALOAD, slots[0])
-	g.code.Checkcast(composerClass)
-	g.code.Local(cf.ASTORE, c.composer)
+	if !typed {
+		// The method takes them as Objects.
+		c.composer = g.code.AllocLocal(types.ComposerDesc)
+		g.code.Local(cf.ALOAD, slots[0])
+		g.code.Checkcast(composerClass)
+		g.code.Local(cf.ASTORE, c.composer)
+	}
 	g.code.NameLocal(c.composer, "$composer")
 	for i, s := range slots[1:] {
-		ch := g.code.AllocLocal("I")
-		g.code.Local(cf.ALOAD, s)
-		g.code.Checkcast("java/lang/Number")
-		g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/Number", "intValue", "()I")
-		g.code.Local(cf.ISTORE, ch)
+		ch := s
+		if !typed {
+			ch = g.code.AllocLocal("I")
+			g.code.Local(cf.ALOAD, s)
+			g.code.Checkcast("java/lang/Number")
+			g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/Number", "intValue", "()I")
+			g.code.Local(cf.ISTORE, ch)
+		}
 		g.code.NameLocal(ch, "$changed"+suffix(i))
 		c.changed = append(c.changed, ch)
 	}

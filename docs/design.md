@@ -335,7 +335,9 @@ parts:
   `field` or is `external`. Delegated properties are rewritten by the
   parser into `x$delegate` and accessors calling `getValue`/`setValue`
   with a `KProperty` from `$$delegatedProperties`, left out where an
-  inline `getValue` doesn't read it (`by lazy`). A property delegated to
+  inline `getValue` or `setValue` doesn't read it (`by lazy`), a
+  library's by its bytecode and the program's own by its body, which
+  every file's checking has then resolved (`check.propRefs`). A property delegated to
   a property reference, `val x by s::p` (`check/refdelegate.go`), has no
   delegate, as `kotlinc`'s: its accessors read and write `p` on the
   receiver, kept in `x$receiver` unless they can evaluate it again, and
@@ -358,7 +360,9 @@ parts:
   With `-Xlambdas=class`, `-Xsam-conversions=class` or
   `@JvmSerializableLambda`, a lambda or reference is a class of its own
   instead (`codegen/lambdaclass.go`), whose method for a generic
-  interface takes the instantiated types and has an erased bridge. So is,
+  interface takes the instantiated types and has an erased bridge; the
+  classes declared in its body nest in it, with its `invoke` or
+  `invokeSuspend` as their enclosing method (`ClassDecl.EnclosingLambda`). So is,
   as in `kotlinc`, a lambda whose interface method `LambdaMetafactory`
   can't implement with the lambda's types, where it takes or returns
   `Nothing`, `Nothing?` or a value class over a non-null reference, or
@@ -396,8 +400,10 @@ parts:
   `external` work as with `kotlinc`, and consts are folded and inlined.
   Interface bodies are default methods, and with `-jvm-default=enable`,
   the default as in `kotlinc`, static methods of `DefaultImpls` classes
-  too; `no-compatibility` leaves those out, and `disable` puts the
-  bodies there alone.
+  too, which call them through the interface's `access$name$jd`, but
+  for an inline member's, a copy of its body called on the instance
+  (`inlineDefaultCall`); `no-compatibility` leaves those out, and
+  `disable` puts the bodies there alone.
 - **Metadata** (`codegen/meta.go`, `kmeta/encode.go`) is written for
   facades, classes and synthetic classes, so `kotlinc` and
   `kotlin-reflect` see `kc`'s classes as Kotlin.
@@ -469,7 +475,8 @@ with them those of the object expressions in their members
 The body's lambdas are classes, as `kotlinc`'s: in an inline function,
 private ones too, and in the members of its object expressions
 (`inlineScope`), named as `kotlinc` numbers them (`LambdaNames`). A copy
-creates objects of the function's own class (`copyLambda`), unless the
+creates objects of the function's own class (`copyLambda`), also of its
+function references', bound or not (`funRef`), unless the
 lambda invokes a crossinline parameter that the call passes a lambda,
 or uses a reified type parameter (`usesReified`): `nameObjects` then
 names a class that the copy regenerates from the template
@@ -749,7 +756,9 @@ With `-compose`, `-serialization`, `-parcelize` and `-metro`, `kc` compiles as `
 - **Compose** (`codegen/compose.go`, `skip.go`, `stability.go`,
   `singletons.go`): `$composer`, `$changed` and `$default` parameters,
   restart groups that skip unchanged arguments, and composable lambdas,
-  with those capturing nothing in `ComposableSingletons`. As with
+  with those capturing nothing in `ComposableSingletons`, whose methods,
+  marked `@Composable`, take the lambda's types, the Composer and the
+  `$changed` ints, as `kotlinc`'s (`indyTypes`). As with
   `kotlinc`, open members, local composables and value classes' getters
   get no restart group, references to composables are remembered function
   references, of a `KComposableFunctionN` where no function type is

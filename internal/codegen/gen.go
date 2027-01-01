@@ -278,6 +278,10 @@ type fileState struct {
 	// objLambdas are the lambdas whose classes read their object's
 	// instance rather than capture it: see lambdaClass.
 	objLambdas map[*syntax.Lambda]bool
+	// lambdaMethods are the methods of the lambdas' classes that hold
+	// their bodies, by class: the enclosing methods of the classes
+	// declared in them (see innerClasses).
+	lambdaMethods map[string]cf.EnclosingMethod
 	// marks numbers the inlined lambdas of each method, whose markers
 	// name them: see lambdaMarker.
 	marks map[*cf.Code]map[*syntax.Lambda]int
@@ -798,6 +802,19 @@ func (g *gen) innerClasses() {
 			e.Access = c.Access&^cf.AccSuper | cf.AccStatic
 		}
 		c.InnerClasses = append(c.InnerClasses, e)
+		if m, ok := g.lambdaEnclosing(cd); ok {
+			// Declared in a lambda that is a class of its own, whose
+			// method it is in, as kotlinc's.
+			lc := g.shared.classes[m.Class]
+			le := cf.InnerClassEntry{Inner: m.Class, Access: lc.Access&^(cf.AccSuper|cf.AccPublic) | cf.AccStatic}
+			c.InnerClasses = append(c.InnerClasses[:len(c.InnerClasses)-1], le, e) // the lambda's first, as kotlinc's
+			lc.InnerClasses = append(lc.InnerClasses, e)
+			c.Enclosing = &m
+			if cd.Local {
+				walkPlugin(cd, e)
+			}
+			continue
+		}
 		if oc := g.shared.classes[cd.EnclosingCls]; oc != nil {
 			oc.InnerClasses = append(oc.InnerClasses, e)
 		}
@@ -826,6 +843,34 @@ func (g *gen) innerClasses() {
 			}
 		}
 	}
+}
+
+// lambdaEnclosing returns the method of the lambda's class that cd, an
+// object expression's or a local class, is declared in, if it is declared
+// in a lambda that is a class of its own (see ClassDecl.EnclosingLambda).
+func (g *gen) lambdaEnclosing(cd *syntax.ClassDecl) (cf.EnclosingMethod, bool) {
+	l := cd.EnclosingLambda
+	if l == nil {
+		return cf.EnclosingMethod{}, false
+	}
+	name := l.Class
+	if name == "" {
+		name = l.SerialClass
+	}
+	m, ok := g.shared.lambdaMethods[name]
+	if !ok || g.shared.classes[m.Class] == nil {
+		return cf.EnclosingMethod{}, false
+	}
+	return m, true
+}
+
+// lambdaBodyMethod records that method name, of descriptor desc, of lambda
+// class c holds the lambda's body (see lambdaEnclosing).
+func (g *gen) lambdaBodyMethod(c *cf.Class, name, desc string) {
+	if g.shared.lambdaMethods == nil {
+		g.shared.lambdaMethods = map[string]cf.EnclosingMethod{}
+	}
+	g.shared.lambdaMethods[c.Name] = cf.EnclosingMethod{Class: c.Name, Name: name, Desc: desc}
 }
 
 // nestedAccess returns the access flags of the InnerClasses entry of nd,

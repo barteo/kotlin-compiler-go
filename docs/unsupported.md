@@ -580,17 +580,15 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Classes and members**
 
-- Composable lambdas' methods take and return `Object`.
 - With `-Xsam-conversions=class`, the method of a reference's class takes
   the interface's instantiated types for a function the compiler builds
   in, such as `s::plus` of a `String`, where `kotlinc`'s takes the
   function's own.
-- A class or object expression in a lambda that is a class of its own is
-  nested in the lambda's enclosing class, not in the lambda's class, and
-  a lambda in the arguments of an object expression's superclass
-  constructor is created in the object's constructor, not in the
-  function around it, which reflection's enclosing method and class
-  show.
+- An object expression's superclass-constructor arguments, but for
+  constants and reads of variables, are evaluated in its constructor,
+  where `kotlinc` evaluates them where the object is created and passes
+  the values to the constructor, so a lambda among them is created in
+  the constructor, which reflection's enclosing method shows.
 - Where `kc` inlines an inline function from source, a
   `@JvmSerializableLambda` lambda in it gets a class of the caller's,
   where `kotlinc` uses the function's own. A
@@ -614,8 +612,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   in accessors it makes local functions (`f$lambda$0`). A delegate's
   receiver that a local class captures is kept in `x$receiver`, where
   `kotlinc` reads the capture. A local delegated property's accessors are
-  inlined where used. The program's own inline `getValue` always gets a
-  `KProperty`.
+  inlined where used.
 
 **Inlining**
 
@@ -651,17 +648,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `kotlinc` regenerates it too. So is a crossinline suspend lambda that
   an object captures (`Flow.map`): a `SuspendLambda` passed to the copy
   of the template.
-- A copy of the program's inline function makes classes of its own for
-  the function's bound references (`Caller$f$1`), where `kotlinc` uses
-  the function's (`LibKt$boundRef$1`). A copy of its suspend lambda
+- A copy of the program's inline function's suspend lambda
   (`Caller$f$$inlined$susp$1`) is of the caller's source file, whose
   SMAP maps the function's lines, where `kotlinc`'s is of the function's.
 - In a copy of a library's object or lambda class, `x as? T` of a reified
   `T` calls a private synthetic method of the class (`safeAs$0`), where
   `kotlinc` writes the check in place.
-- The `DefaultImpls` method of the program's interface inline member
-  (under `-jvm-default=enable`) calls the default method through a
-  synthetic `access$name$jd`; `kotlinc` copies the body there.
 
 **Debug information and metadata**
 

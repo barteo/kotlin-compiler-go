@@ -398,11 +398,11 @@ func (k *kprops) use(r *syntax.PropRef, calls ...syntax.Expr) {
 }
 
 // readsProperty reports whether getValue or setValue f uses its
-// KProperty parameter: unless it is an inline function of the class
-// path whose body doesn't read it.
+// KProperty parameter: unless it is an inline function, of the class
+// path or the program, whose body doesn't read it.
 func readsProperty(f *types.FunSym) bool {
 	if f.Inline == nil {
-		return true
+		return srcReadsProperty(f)
 	}
 	b, err := f.Inline.Body()
 	if err != nil {
@@ -416,6 +416,27 @@ func readsProperty(f *types.FunSym) bool {
 		i++ // after the dispatch receiver
 	}
 	return i >= len(b.Params) || b.Reads(i)
+}
+
+// srcReadsProperty reports whether f, a getValue or setValue that isn't
+// the class path's, uses its KProperty parameter: unless it is the
+// program's inline function whose body doesn't mention it. It is called
+// once every file's bodies are checked.
+func srcReadsProperty(f *types.FunSym) bool {
+	fd, ok := f.Decl.(*syntax.FunDecl)
+	if !ok || fd.Sym != f || !fd.Inline || len(f.Params) < 2 || fd.Body == nil && fd.ExprBody == nil {
+		return true
+	}
+	p, reads := f.Params[1], false
+	find := func(n any) bool {
+		if id, ok := n.(*syntax.Ident); ok && id.Sym == p {
+			reads = true
+		}
+		return !reads
+	}
+	syntax.Inspect(fd.Body, find)
+	syntax.Inspect(fd.ExprBody, find)
+	return reads
 }
 
 // delegateUsesTypeParam reports the delegate x, of type t, of extension
