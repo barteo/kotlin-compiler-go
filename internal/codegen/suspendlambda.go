@@ -569,6 +569,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 		g.markAssertField(name)
 	}
 	g.suspendLambdaBody(c, x, ps, sm, "invokeSuspend", &reified)
+	g.lambdaBodyMethod(c, "invokeSuspend", "(Ljava/lang/Object;)Ljava/lang/Object;")
 	if g.publicInline && capturesCrossinline(x) {
 		// As kotlinc's, for its inliner, which copies the class with the
 		// caller's lambdas inlined: the body without the state machine,

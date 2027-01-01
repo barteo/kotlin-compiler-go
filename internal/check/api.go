@@ -493,6 +493,11 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 	returnValueStatuses(checkers)
 	var errs, warns []*syntax.Error
 	for _, c := range checked {
+		if !opts.Signatures {
+			// Once every file's bodies are checked: the program's inline
+			// getValue and setValue are read (see readsProperty).
+			c.propRefs()
+		}
 		c.shadowedErrors()
 		c.dslErrors()
 		c.versionOverloads()

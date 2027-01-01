@@ -605,7 +605,8 @@ func (g *gen) staticStub(fd *syntax.FunDecl, comp *types.ClassSym, d string, var
 // writes it: for each member with a body, its own and those it inherits
 // from Kotlin interfaces, a static method that takes the interface first
 // and calls the interface's static access$name$jd, which calls the member
-// with invokespecial; and for each of its own functions with default
+// with invokespecial, or for its own inline members, holds a copy of the
+// body called on the instance (inlineDefaultCall); and for each of its own functions with default
 // values, a name$default method that calls the interface's.
 func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 	if c := g.shared.impls[cd.Sym]; c != nil && !cd.Sym.JVMCompat {
@@ -634,7 +635,10 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 	}
 	self := "L" + iface.Name + ";"
 	c := g.implsOf(cd.Sym, iface)
-	body := func(m defaultBody) {
+	body := func(m defaultBody, own bool) {
+		// The program's own inline member is inlined into the method, as
+		// kotlinc's, which has no accessor to call.
+		inline := own && inlineDefaultImpl(m)
 		// As kotlinc writes them, the accessor returns a result that the
 		// interface's type arguments make a primitive as it is, and the
 		// DefaultImpls method its box.
@@ -649,17 +653,19 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 		d := "(" + self + md[1:]
 		ret := cf.RetDesc(md)
 		jd := "access$" + m.name + "$jd"
-		code := iface.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccSynthetic, jd, "("+self+jdd[1:])
-		g.code = code
-		code.Local(cf.ALOAD, code.AllocLocal(self))
-		g.inheritedArgs(jdd, m.desc)
-		code.InvokeSpecialInterface(iface.Name, m.name, m.desc)
-		g.convertDesc(cf.RetDesc(m.desc), cf.RetDesc(jdd))
-		code.Op(returnOpOf(cf.RetDesc(jdd)))
-		if err := code.Err(); err != nil {
-			panic(err)
+		if !inline {
+			code := iface.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccSynthetic, jd, "("+self+jdd[1:])
+			g.code = code
+			code.Local(cf.ALOAD, code.AllocLocal(self))
+			g.inheritedArgs(jdd, m.desc)
+			code.InvokeSpecialInterface(iface.Name, m.name, m.desc)
+			g.convertDesc(cf.RetDesc(m.desc), cf.RetDesc(jdd))
+			code.Op(returnOpOf(cf.RetDesc(jdd)))
+			if err := code.Err(); err != nil {
+				panic(err)
+			}
 		}
-		code = c.NewMethod(cf.AccPublic|cf.AccStatic|m.synthetic(), m.name, d)
+		code := c.NewMethod(cf.AccPublic|cf.AccStatic|m.synthetic(), m.name, d)
 		c.LastMethod().NameParams(thisParam)
 		if !m.hidden && m.fun != nil {
 			g.signInherited(c.LastMethod(), cd.Sym, m.owner, m.fun, md)
@@ -702,6 +708,15 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 				g.checkParam(ps[i], p.Type, p.Name)
 			}
 		}
+		if inline {
+			g.inlineDefaultCall(c, m.decl, ps)
+			g.convertDesc(desc(m.decl.Sym.Ret), ret)
+			code.Op(returnOpOf(ret))
+			if err := code.Err(); err != nil {
+				panic(err)
+			}
+			return
+		}
 		for i, pd := range pds {
 			code.Local(loadOpOf(pd), slots[i])
 		}
@@ -715,7 +730,7 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 	nown := 0 // its own bodies, which come first in ms
 	for _, m := range own {
 		if !m.abstract {
-			body(m)
+			body(m, true)
 			nown++
 		}
 		if m.decl != nil && m.decl.Sym.ComposeDefaults && !m.abstract {
@@ -724,7 +739,7 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 			for _, s := range composeStubs(m.decl.Sym) {
 				stub := m
 				stub.name, stub.desc, stub.fun, stub.params = s.name, s.desc, nil, nil
-				body(stub)
+				body(stub, false)
 			}
 		}
 		if m.decl != nil && hasDefaults(m.decl.Params) && !m.decl.Sym.Composable {
@@ -744,9 +759,56 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 		}
 	}
 	for _, m := range ms[nown:] {
-		body(m)
+		body(m, false)
 	}
 	return c
+}
+
+// inlineDefaultImpl reports whether the DefaultImpls method of m, a
+// member of the program's interface with a body, is a copy of its body,
+// as kotlinc writes that of an inline function: one whose arguments a
+// call passes as they are, not an extension's, nor one with context
+// parameters, reified type parameters or a vararg.
+func inlineDefaultImpl(m defaultBody) bool {
+	fd := m.decl
+	if fd == nil || !fd.Inline || m.accessor != nil {
+		return false
+	}
+	f := fd.Sym
+	if f.Ext || len(f.Contexts) > 0 || f.Suspend || f.Composable || reifiedInline(fd) || len(m.params) != len(f.Params) {
+		return false
+	}
+	for _, p := range f.Params {
+		if p.Vararg {
+			return false
+		}
+	}
+	return true
+}
+
+// inlineDefaultCall generates, in the DefaultImpls method of class c whose
+// locals ps hold its parameters after the instance, the copy of fd, the
+// interface's inline member, called on the instance with them, leaving its
+// result.
+func (g *gen) inlineDefaultCall(c *cf.Class, fd *syntax.FunDecl, ps []int) {
+	f := fd.Sym
+	cls, implsThis := g.cls, g.implsThis
+	g.cls, g.implsThis = c, true
+	defer func() { g.cls, g.implsThis = cls, implsThis }()
+	args := make([]syntax.Expr, len(f.Params))
+	for i, p := range f.Params {
+		g.setSlot(p, ps[i])
+		id := &syntax.Ident{Name: p.Name, Sym: p}
+		id.P = fd.P
+		id.SetType(p.Type)
+		args[i] = id
+	}
+	fun := &syntax.Ident{Name: fd.Name}
+	fun.P = fd.P
+	x := &syntax.Call{Fun: fun, Sym: f, Args: args}
+	x.P = fd.P
+	x.SetType(f.Ret)
+	g.inlineSource(x, fd)
 }
 
 // declaredDescs returns the JVM names and descriptors of the members,

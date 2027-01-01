@@ -1123,6 +1123,12 @@ type ClassDecl struct {
 	// function, it is declared in (nil outside a function).
 	EnclosingCls string
 	EnclosingFun *types.FunSym
+	// EnclosingLambda is set by the checker on one declared in the code
+	// of a lambda that is a class of its own, a suspend lambda or a
+	// serializable one (Lambda.Class or SerialClass), outside the lambdas
+	// and local functions in it that aren't inlined: that lambda, whose
+	// class's method it is in.
+	EnclosingLambda *Lambda
 	// EnclosingInit is set by the checker on one declared in the
 	// constructor code of a class that isn't an object, outside a
 	// function: a property initializer or an init block. Its enclosing

@@ -407,7 +407,7 @@ func (g *gen) newLambda(x *syntax.Lambda) {
 		g.samWrap(w)
 		return
 	}
-	if g.shared.regen[x] == "" && (regenerable(x) || singletonRef(x)) && g.copyDeclaring(x) != nil && g.copyLambda(x) {
+	if g.shared.regen[x] == "" && (regenerable(x) || funRef(x)) && g.copyDeclaring(x) != nil && g.copyLambda(x) {
 		return
 	}
 	if g.shared.regen[x] != "" {
@@ -763,6 +763,11 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 		access &^= cf.AccFinal // interface methods can't be final
 	}
 	lg.code = g.cls.NewMethod(access, name, implDesc)
+	if x.Composable && typed {
+		// As kotlinc's, whose plugin marks the method it lowers the
+		// lambda to.
+		g.cls.LastMethod().Annotate(cf.Annotation{Type: "Landroidx/compose/runtime/Composable;"}, false)
+	}
 	if g.shared.opts.JavaParameters {
 		g.cls.LastMethod().NameParams(g.lambdaParams(x)...)
 	}
@@ -803,7 +808,7 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 		lg.code.Local(storeOp(p.Type), g.slot(p))
 	}
 	if x.Composable {
-		lg.composeLambdaStart(x, slots[len(syms):])
+		lg.composeLambdaStart(x, slots[len(syms):], typed)
 	}
 	if x.Ret.K == types.Unit {
 		lg.block(x.Body, types.UnitType, false)
@@ -833,12 +838,29 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 // that takes or returns a value class's value or Unit, Nothing or null
 // as a value, or a type that names a reified type parameter, which
 // copies of an inline function substitute; and for a SAM conversion,
-// where the interface's method takes a primitive the lambda doesn't.
+// where the interface's method takes a primitive the lambda doesn't. A
+// composable lambda's takes the Composer and the change flags after its
+// parameters, as a Composer and ints, as kotlinc's.
 func indyTypes(x *syntax.Lambda, erased []types.Type, unit bool) (in []types.Type, out types.Type, ok bool) {
 	syms := x.ParamSyms()
-	if x.Composable || x.Suspend || len(syms) != len(erased) || x.SAM == nil && !unit {
+	extra := 0 // the Composer and the change flags
+	if x.Composable {
+		extra = len(erased) - len(syms)
+		if extra < 1 || x.SAM != nil {
+			return nil, out, false
+		}
+	}
+	if x.Suspend || len(syms) != len(erased)-extra || x.SAM == nil && !unit {
 		return nil, out, false
 	}
+	defer func() {
+		if ok && extra > 0 {
+			in = append(in, types.ClassType(composerSym))
+			for range extra - 1 {
+				in = append(in, types.IntType)
+			}
+		}
+	}()
 	special := func(t types.Type) bool {
 		switch t.K {
 		case types.Unit, types.Nothing, types.Null, types.Invalid:
@@ -1243,6 +1265,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	unit := x.SAM == nil && kprop == nil && strings.HasPrefix(iface, types.KotlinFunctionPackage)
 	reified := false
 	g.classMethod(c, x, own, samDesc, in, out, unit, &reified)
+	g.lambdaBodyMethod(c, own, samDesc)
 	if serial {
 		// The lambda's annotations, as kotlinc's: @JvmSerializableLambda,
 		// of SOURCE retention, isn't written.
@@ -1722,7 +1745,7 @@ func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string,
 		code.Local(storeOp(p.Type), g.slot(p))
 	}
 	if l.Composable {
-		lg.composeLambdaStart(l, slots[len(syms):])
+		lg.composeLambdaStart(l, slots[len(syms):], false)
 	}
 	if l.KFun != nil && l.Suspend && l.KFun.Sym != nil && l.KFun.Sym.Suspend {
 		// A reference to a suspend function, whose invoke passes the

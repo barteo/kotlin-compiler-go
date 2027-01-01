@@ -468,6 +468,7 @@ func (c *Checker) localNested(d *syntax.ClassDecl) {
 func (c *Checker) enclosing(d *syntax.ClassDecl) {
 	defer c.leaveHeader()()
 	d.EnclosingCls, d.EnclosingFun, d.InlineFun = c.file.Class(), c.fn, nil
+	d.EnclosingLambda = c.enclosingLambda()
 	if c.fn != nil {
 		if fd, ok := c.fn.Decl.(*syntax.FunDecl); ok && fd.Inline {
 			d.InlineFun = c.fn
@@ -487,6 +488,25 @@ func (c *Checker) enclosing(d *syntax.ClassDecl) {
 	if od, ok := o.Decl.(*syntax.ClassDecl); ok && o.Anonymous && d.InlineFun == nil {
 		d.InlineFun = od.InlineFun
 	}
+}
+
+// enclosingLambda returns the lambda whose class's method the code is
+// in, if the code is in a lambda that is a class of its own, outside the
+// lambdas in it that aren't inlined and its local functions.
+func (c *Checker) enclosingLambda() *syntax.Lambda {
+	if c.lambdaClass == "" {
+		return nil
+	}
+	for i := len(c.lambdas) - 1; i >= 0; i-- {
+		l := c.lambdas[i]
+		if l.Class == c.lambdaClass || l.SerialClass == c.lambdaClass {
+			return l
+		}
+		if !l.Inline {
+			return nil // a local function's frame too
+		}
+	}
+	return nil
 }
 
 // leaveHeader makes the state, in the arguments of a superclass's
