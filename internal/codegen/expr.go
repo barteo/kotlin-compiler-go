@@ -331,7 +331,16 @@ func (g *gen) expr(x syntax.Expr) {
 			// inline function: see inlineMu.
 			g.lockInline()
 			x.Inline = false
-			g.lambda(x)
+			if x.Suspend && x.Class == "" {
+				// A suspend lambda, which the checker names only where it
+				// isn't inlined: a SuspendLambda class of the code's own.
+				x.Class = g.newLambdaName()
+				g.useLambdaName(x.Class)
+				g.lambda(x)
+				x.Class = ""
+			} else {
+				g.lambda(x)
+			}
 			x.Inline = true
 			g.unlockInline()
 			return

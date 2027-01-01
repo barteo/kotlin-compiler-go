@@ -25,6 +25,10 @@ suspend inline fun twice(crossinline block: suspend (Int) -> Int): Int =
         block(block(1))
     }
 
+// A suspend lambda parameter that the function invokes: a copy runs the
+// caller's lambda in place, without the continuation its invoke takes.
+suspend inline fun sumOfBoth(block: suspend (Int) -> Int): Int = block(1) + block(2)
+
 inline fun later(crossinline block: (Int) -> Int): suspend () -> Int = {
     delay(1)
     block(2)

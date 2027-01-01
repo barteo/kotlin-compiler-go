@@ -113,8 +113,48 @@ func (g *gen) nameCopy(x *syntax.Lambda, s *srcInline) func() {
 		g.shared.lambdaCopies[key] = name
 	}
 	saved := x.Class
+	if g.shared.templates == nil {
+		g.shared.templates = map[any]template{}
+	}
+	if _, ok := g.shared.templates[x]; !ok {
+		// The copy is of the function's file, with its lines (see
+		// regenSrc).
+		last := x.P.Line
+		if x.Body != nil {
+			last = max(last, x.Body.End.Line)
+		}
+		g.shared.templates[x] = template{name: saved, file: g.shared.opts.Inlines[s.d], direct: createdBy(s.d, x), last: last}
+	}
 	x.Class = name // the copy holds inlineMu
 	return func() { x.Class = saved }
+}
+
+// createdBy reports whether inline function d's own code creates lambda
+// x's object, not that of a lambda or object in it: inlined lambdas'
+// code is d's.
+func createdBy(d *syntax.FunDecl, x *syntax.Lambda) bool {
+	found := false
+	inspectFun(d, func(n any) bool {
+		switch y := n.(type) {
+		case *syntax.Lambda:
+			found = found || y == x
+			return !found && y.Inline
+		case *syntax.ObjectExpr:
+			return false
+		}
+		return !found
+	})
+	return found
+}
+
+// suspendCopySrc returns the source of the class of suspend lambda x
+// where it is a copy's (see nameCopy), or nil.
+func (g *gen) suspendCopySrc(x *syntax.Lambda) *regenSrc {
+	r := g.regenOf(x)
+	if r == nil || r.t.name == x.Class || g.noLines > 0 {
+		return nil
+	}
+	return r
 }
 
 // samRefSingleton reports whether suspend lambda x is a reference, to a
@@ -285,6 +325,9 @@ func (g *gen) suspendLambdaBody(c *cf.Class, x *syntax.Lambda, ps []lambdaParam,
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: types.AnyType.Nullable(), unit: true}
 	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: "invokeSuspend$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, reifiedUse: reified, lambdaReified: g.reifiedSubst()}
+	if r := g.suspendCopySrc(x); r != nil {
+		lg.regen, lg.lines = r, nil // a copy's class: see regenSrc
+	}
 	lg.code = c.NewMethod(cf.AccPublic|cf.AccFinal, method, "(Ljava/lang/Object;)Ljava/lang/Object;")
 	lg.retType = x.Ret
 	code := lg.code
@@ -535,6 +578,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	if g.directInline() && g.copyDeclaring(x) == nil {
 		g.keepSMAP(c) // as lambdaClass's
 	}
+	g.suspendCopySrc(x).apply(c)
 	arity := len(params) + 1
 	c.Interfaces = []string{types.KotlinFunctionPackage + "Function" + strconv.Itoa(arity)}
 	spread := arity > types.MaxArity // FunctionN, whose invoke takes an array
@@ -562,6 +606,11 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 		counts[k]++
 	}
 	sm := &stateMachine{name: "invokeSuspend", cls: name, lambda: true, cont: 0, completion: -1, line: x.P.Line, skip: map[int]bool{}}
+	if g.suspendCopySrc(x) != nil && g.lines != nil {
+		// As kotlinc's copy's, the line before the copy's call in the
+		// caller's file, which the class's SMAP doesn't map.
+		sm.line = g.lines.call - 1
+	}
 	var reified bool
 	// Its assertions read its own $assertionsDisabled, as kotlinc's:
 	// see assertionsClinit.

@@ -262,6 +262,15 @@ type inliner struct {
 	// keeps so all the same: see wholeSlot.
 	refWebs  *inline.RefLocals
 	slotWide map[int]bool
+
+	// bound are the body's parameters that are the copier's own locals,
+	// by index, whose arguments the copier doesn't push: the this and
+	// parameters of a template's method, which its copy's method is, as
+	// kotlinc copies it in place (see bindParams), whose locals keep
+	// their names; boundSlots are their slots in the body. bound is nil
+	// for any other copy.
+	bound      map[int]int
+	boundSlots map[int]bool
 }
 
 // nullable reports whether a marked operation's type is nullable: the
@@ -435,8 +444,22 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 	in.webs()
 	in.refWebs = b.RefLocals()
 	in.slotWide = map[int]bool{}
+	// The last of the descriptor's parameters, before a template's
+	// field parameters (see inline.Param.Field).
+	lastParam := len(b.Params) - 1
+	for lastParam > 0 && b.Params[lastParam].Field != "" {
+		lastParam--
+	}
 	for i := len(b.Params) - 1; i >= 0; i-- {
 		p := b.Params[i]
+		if l, ok := in.bound[i]; ok {
+			k := kind(p.Desc)
+			in.locals[localKey{p.Slot, k, -1}] = l
+			if k == 'A' {
+				in.typed[p.Slot] = true
+			}
+			continue
+		}
 		if i >= len(b.Params)-absent {
 			in.unstored(p.Slot)
 			continue
@@ -467,7 +490,7 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 			continue
 		}
 		k := kind(p.Desc)
-		isCont := (x != nil && x.Sym.Suspend || in.suspend) && i == len(b.Params)-1 && p.Desc == types.ContinuationDesc
+		isCont := (x != nil && x.Sym.Suspend || in.suspend) && i == lastParam && p.Desc == types.ContinuationDesc
 		if k == 'A' && isCont {
 			in.slotWide[p.Slot] = true // the caller's continuation, which stays in one local
 		}
@@ -543,8 +566,8 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 	}
 	// The copy's temporaries are dead after it: the suspension points
 	// after it don't save them.
-	for _, l := range in.locals {
-		if name, _ := c.Named(l); name == "" && l != in.cont {
+	for key, l := range in.locals {
+		if name, _ := c.Named(l); name == "" && l != in.cont && !in.boundSlots[key.slot] {
 			c.Retire(l)
 		}
 	}
@@ -658,7 +681,11 @@ func (in *inliner) inlineLambdas() {
 // takes or returns the primitive, as kotlinc's inliner does.
 func (in *inliner) unbox(inv int, p *inline.Param, l *syntax.Lambda) {
 	params := l.ParamSyms()
-	if boxes := p.Boxes[inv]; len(boxes) == len(params) {
+	boxes := p.Boxes[inv]
+	if l.Suspend && len(boxes) == len(params)+1 {
+		boxes = boxes[:len(params)] // not the continuation's
+	}
+	if len(boxes) == len(params) {
 		var prims []string
 		for k, bi := range boxes {
 			if bi < 0 {
@@ -1084,8 +1111,10 @@ func (in *inliner) debugInfo() (lines map[int]int, starts, ends map[int][]cf.Loc
 	}
 	starts, ends = map[int][]cf.LocalVar{}, map[int][]cf.LocalVar{}
 	for _, v := range b.Vars {
-		// An inline suspend function's $completion isn't in its copy.
-		if in.lambdaSlot(v.Slot) || v.Name == "" || v.Name == "$completion" {
+		// An inline suspend function's $completion isn't in its copy; in
+		// a suspend member's twin copied in place, a local it is stored
+		// in is, as in kotlinc's copy.
+		if in.lambdaSlot(v.Slot) || v.Name == "" || v.Name == "$completion" && (in.bound == nil || v.Slot == in.contParam) {
 			continue
 		}
 		starts[v.Start] = append(starts[v.Start], v)
@@ -1099,8 +1128,8 @@ func (in *inliner) debugInfo() (lines map[int]int, starts, ends map[int][]cf.Loc
 // inlined functions.
 func (in *inliner) nameLocal(v cf.LocalVar) {
 	name := v.Name
-	if !strings.HasPrefix(name, "$i$f$") {
-		name += "$iv"
+	if !strings.HasPrefix(name, "$i$f$") && in.bound == nil {
+		name += "$iv" // not in a template's method copied in place
 	}
 	l, ok := in.varLocal(v)
 	if !ok {
@@ -1157,11 +1186,22 @@ func (in *inliner) mapLine(l int) int {
 		return out
 	}
 	g, b := in.g, in.b
-	file, src := cf.SMAPFile{Name: b.Source, Path: b.Class}, l
-	if smap := b.SMAP(); smap != nil && l > smap.Lines() {
+	file, src, call := cf.SMAPFile{Name: b.Source, Path: b.Class}, l, g.libLine
+	smap := b.SMAP()
+	if in.bound != nil && g.regenLine != 0 {
+		// A template's method copied in place into its copy, of the
+		// template's file (see templateLines): its own lines are the
+		// class's, and those of the code inlined into it are mapped
+		// again, for the same calls, as they come, as kotlinc's inliner
+		// maps them.
+		if smap == nil || l <= smap.Lines() {
+			return l
+		}
+		file, src, call = smap.ResolveCall(l)
+	} else if smap != nil && l > smap.Lines() {
 		file, src = smap.Resolve(l)
 	}
-	out := g.mapLine(file, src, g.libLine)
+	out := g.mapLine(file, src, call)
 	if in.mapped == nil {
 		in.mapped = map[int]int{}
 	}
@@ -1696,9 +1736,20 @@ func (in *inliner) invoke(i int) {
 		return
 	}
 	if l := in.invokes[i]; l != nil {
+		g := in.g
+		if l.Suspend {
+			// A suspend lambda's invoke takes the continuation last, which
+			// its inlined body, code of the caller's state machine, doesn't
+			// use; kotlinc's keeps it in a local $completion all the same
+			// (see inlineLambdaAs).
+			if g.noLines == 0 {
+				g.refCompletion = true
+			} else {
+				c.Op(cf.POP)
+			}
+		}
 		// A jump out of the lambda leaves the body's trys around the
 		// invoke, whose finally blocks it runs: withLock's unlock().
-		g := in.g
 		fs, _ := b.Finallies(ins.Off)
 		n := len(g.tries)
 		for k := len(fs) - 1; k >= 0; k-- {
@@ -1888,6 +1939,8 @@ func (g *gen) inlineLambda(l *syntax.Lambda) { g.inlineLambdaAs(l, nil, "") }
 // lambda's result is left as, or V for none.
 func (g *gen) inlineLambdaAs(l *syntax.Lambda, prims []string, ret string) {
 	c := g.code
+	refCont := g.refCompletion
+	g.refCompletion = false
 	if !c.Reachable() {
 		return
 	}
@@ -1901,6 +1954,12 @@ func (g *gen) inlineLambdaAs(l *syntax.Lambda, prims []string, ret string) {
 	// to its parameter's type there and stored in the parameter's local,
 	// as kotlinc's copy does: a primitive that the body leaves unboxed as
 	// it is.
+	if refCont {
+		k := c.AllocLocal(types.ContinuationDesc)
+		c.Checkcast(continuationName)
+		c.Local(cf.ASTORE, k)
+		c.NameLocal(k, "$completion")
+	}
 	params := l.ParamSyms()
 	for k := len(params) - 1; k >= 0; k-- {
 		p := params[k]
@@ -1913,6 +1972,11 @@ func (g *gen) inlineLambdaAs(l *syntax.Lambda, prims []string, ret string) {
 		}
 		g.setSlot(p, c.AllocLocal(desc(p.Type)))
 		g.named(p)
+		if n, ok := strings.CutPrefix(p.Name, "$p"); ok && l.Ref != nil && g.noLines == 0 {
+			// A callable reference's parameter, which kotlinc's inlined
+			// adapter names p0, p1, ...
+			c.NameLocal(g.slot(p), g.ivName("p"+n))
+		}
 		c.Local(storeOp(p.Type), g.slot(p))
 	}
 	// The lambda is the caller's code: its calls of inline functions

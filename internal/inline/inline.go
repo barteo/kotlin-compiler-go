@@ -1503,7 +1503,9 @@ func (b *Body) flow(escaped map[int]string) error {
 				if v.size != int8(cf.KindOf(ds[k]).Size) {
 					return fmt.Errorf("inconsistent stack at %d", in.Off)
 				}
-				if v.param < 0 || b.Params[v.param].Arity < 0 || b.Params[v.param].Field != "" {
+				// A template's field parameter too, which its method passes
+				// to a class nested in it (see Regen).
+				if v.param < 0 || b.Params[v.param].Arity < 0 {
 					escape(v, "the body passes it on or stores it")
 					continue
 				}

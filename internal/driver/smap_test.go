@@ -159,7 +159,7 @@ func TestCopiedLambdaLines(t *testing.T) {
 		"l/BKt$main$$inlined$later$1.invoke()Ljava/lang/Integer;":                                   "A.kt:4 A.kt:5 B.kt:10 B.kt:11",
 		"l/BKt$main$$inlined$obj$1.<init>":                                                          "A.kt:8",
 		"l/BKt$main$$inlined$obj$1.run":                                                             "A.kt:10 A.kt:11 B.kt:15",
-		"l/BKt$main$$inlined$deferred$1.invokeSuspend":                                              "A.kt:15 A.kt:16 B.kt:16 B.kt:18",
+		"l/BKt$main$$inlined$deferred$1.invokeSuspend":                                              "A.kt:15 A.kt:16 B.kt:18", // as kotlinc: the state machine on line 16 (the call's, less one) of A.kt
 		"l/BKt$main$$inlined$deferred$1.<init>":                                                     "",
 		"l/BKt$main$$inlined$deferred$1.create":                                                     "",
 		"l/BKt$main$$inlined$deferred$1.invoke(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;": "",

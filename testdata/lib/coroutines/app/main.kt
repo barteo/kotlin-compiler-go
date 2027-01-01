@@ -33,6 +33,7 @@ fun main() = runBlocking {
     println(greeting())
     println(runCatching { written { delay(1); error("boom") } }.exceptionOrNull()?.message)
     println(twice { delay(1); it + 10 })
+    println(sumOfBoth { delay(1); it * 10 })
     println(later { it * 7 }())
     println(echoed { delay(1); println("echo $it") }.toList())
     println(halved(8))

@@ -1060,6 +1060,14 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 		}
 	}
 	params := l.ParamSyms()
+	// A suspend lambda's invoke takes the continuation, which kotlinc's
+	// copy keeps in a local $completion, before the parameters', though
+	// the body doesn't use it (see inlineLambdaAs).
+	completion := -1
+	if l.Suspend && g.sm != nil && g.noLines == 0 {
+		completion = c.AllocLocal(types.ContinuationDesc)
+	}
+	var slots []int
 	for i, a := range x.Args {
 		p := params[i]
 		if prim, ok := g.webNode(a); ok {
@@ -1068,10 +1076,24 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 		} else {
 			g.exprAs(a, p.Type)
 		}
-		g.setSlot(p, c.AllocLocal(desc(p.Type)))
-		if size(p.Type) > 0 {
-			c.Local(storeOp(p.Type), g.slot(p))
+		slots = append(slots, c.AllocLocal(desc(p.Type)))
+		if completion < 0 && size(p.Type) > 0 {
+			c.Local(storeOp(p.Type), slots[i])
 		}
+	}
+	if completion >= 0 {
+		g.currentContinuation()
+		c.Checkcast(continuationName)
+		c.Local(cf.ASTORE, completion)
+		c.NameLocal(completion, "$completion")
+		for i := len(x.Args) - 1; i >= 0; i-- {
+			if size(params[i].Type) > 0 {
+				c.Local(storeOp(params[i].Type), slots[i])
+			}
+		}
+	}
+	for i := range x.Args {
+		g.setSlot(params[i], slots[i])
 	}
 	fn := ctx.fn
 	// In a nested lambda's or object's code, the lambda's body reads what

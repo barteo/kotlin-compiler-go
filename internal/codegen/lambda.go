@@ -977,6 +977,33 @@ func boxedJVM(t types.Type) types.Type {
 // lambda of a function type with more than MaxArity parameters, which
 // extends kotlin.jvm.internal.Lambda for its arity, and whose invoke
 // takes the arguments in an array.
+// newLambdaName returns the name of a new class of a lambda of the code
+// being generated that the checker didn't name: Outer$1 in a lambda's
+// class, else Outer$method$1.
+func (g *gen) newLambdaName() string {
+	name := ""
+	if g.lam != nil && g.lam.class {
+		key := g.cls.Name + ".class"
+		for name == "" || g.lambdaNameUsed(name) {
+			g.shared.count[key]++
+			name = g.cls.Name + "$" + strconv.Itoa(g.shared.count[key])
+		}
+		return name
+	}
+	// A function's default values' lambdas are named after the
+	// function, as its body's are.
+	base := strings.TrimSuffix(strings.TrimSuffix(g.prefix, "$lambda"), "$default")
+	if p, ok := accessorProperty(base); ok {
+		base = p // as kotlinc, after the property
+	}
+	key := g.cls.Name + ".class." + base
+	for name == "" || g.file.Named[name] || g.lambdaNameUsed(name) {
+		g.shared.count[key]++
+		name = g.cls.Name + "$" + base + "$" + strconv.Itoa(g.shared.count[key])
+	}
+	return name
+}
+
 func (g *gen) lambdaClass(x *syntax.Lambda) {
 	var name string
 	serial := serialLambda(x) || g.classLambda(x)
@@ -988,24 +1015,8 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		name = x.SerialClass
 	} else if n := g.classLambdaName(x); n != "" {
 		name = n
-	} else if g.lam != nil && g.lam.class {
-		key := g.cls.Name + ".class"
-		for name == "" || g.lambdaNameUsed(name) {
-			g.shared.count[key]++
-			name = g.cls.Name + "$" + strconv.Itoa(g.shared.count[key])
-		}
 	} else {
-		// A function's default values' lambdas are named after the
-		// function, as its body's are.
-		base := strings.TrimSuffix(strings.TrimSuffix(g.prefix, "$lambda"), "$default")
-		if p, ok := accessorProperty(base); ok {
-			base = p // as kotlinc, after the property
-		}
-		key := g.cls.Name + ".class." + base
-		for name == "" || g.file.Named[name] || g.lambdaNameUsed(name) {
-			g.shared.count[key]++
-			name = g.cls.Name + "$" + base + "$" + strconv.Itoa(g.shared.count[key])
-		}
+		name = g.newLambdaName()
 	}
 	g.useLambdaName(name)
 	self := "L" + name + ";"

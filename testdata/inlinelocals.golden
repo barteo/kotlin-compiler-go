@@ -1,9 +1,2 @@
 # Classes whose copies' locals differ from kotlinc's in
 # testdata/run/stdlibInlineLocals.kt (see TestInlineLocals), each with why.
-
-# Templates that kc regenerates (sortedBy's comparator, groupingBy's
-# Grouping) copy each method of the template as an inline body, whose
-# parameters and this go to locals of the copy's own, this$iv, a$iv;
-# kotlinc copies the method in place, with its own parameters.
-StdlibInlineLocalsKt$byLength$$inlined$sortedBy$1
-StdlibInlineLocalsKt$counts$$inlined$groupingBy$1

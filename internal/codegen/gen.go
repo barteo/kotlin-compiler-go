@@ -98,6 +98,15 @@ type gen struct {
 	// regen is set in the code of a class that a copy of an inline
 	// function regenerates: see regenSrc.
 	regen *regenSrc
+	// regenLine is set in the methods of a library template's copy (see
+	// regenUse) that keeps the template's lines: the line in the caller
+	// of the copy's call, whose line before kotlinc gives their state
+	// machines.
+	regenLine int
+	// refCompletion is set where a suspend lambda or callable reference
+	// is inlined with the invoke's continuation on the stack, which
+	// inlineLambdaAs keeps in a local.
+	refCompletion bool
 	// marksFinally is set in the method of an inline function, whose
 	// finally blocks are marked for inliners, and finallyDepth is how
 	// many of their copies the code being generated is in: see
@@ -558,8 +567,15 @@ func (g *gen) newClass(access uint16, name, super string) *cf.Class {
 // GenerateFile generates the facade class (if the file has top-level
 // functions or properties) and one class per class declaration.
 func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
+	var g *gen
 	defer func() {
 		if r := recover(); r != nil {
+			if g != nil && g.shared.inlineDepth > 0 {
+				// Taken where no defer releases it: other files' code
+				// would wait for it for ever.
+				g.shared.inlineDepth = 1
+				g.unlockInline()
+			}
 			err = fmt.Errorf("%s: code generation failed: %v", f.Path, r)
 			if os.Getenv("KC_PANIC") != "" {
 				err = fmt.Errorf("%w\n%s", err, debug.Stack())
@@ -572,7 +588,7 @@ func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
 	if opts.Cache == nil {
 		opts.Cache = &Cache{}
 	}
-	g := newGen(f, opts)
+	g = newGen(f, opts)
 	if fc := g.facade(); fc != nil {
 		g.shared.classes[fc.Name] = fc
 		o := Output{Name: fc.Name} // written below

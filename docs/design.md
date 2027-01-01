@@ -519,8 +519,22 @@ closure's. The copy then regenerates the class (`codegen/regen.go`),
 `Caller$f$$inlined$name$N`: the template's other fields, `this$0` and
 the captures, `$x$inlined`, are its fields, its constructor's call takes
 the captures in place of the lambdas, and its methods are the template's
-copied as inline bodies whose field parameters are the lambdas, in a gen
-that reads the captures from the fields, as a lambda class's methods do.
+copied in place as inline bodies whose field parameters are the lambdas,
+in a gen that reads the captures from the fields, as a lambda class's
+methods do: the body's `this` and parameters it doesn't assign are the
+method's own (`bindParams`). A suspend member, such as `Flow.map`'s
+`collect` and its collector's `emit`, is regenerated from its
+`name$$forInline` twin, without the continuation the twin creates: a
+state machine of its own, with a continuation class numbered in the
+order the copy creates its classes, if the twin or the inlined lambdas
+suspend. A lambda field that a method passes to a class nested in the
+template (`unsafeTransform`'s collector) makes that class a template of
+the method's body too, regenerated with the same lambda and named after
+the copy, `Copy$2` for `Template$2`. The copy is of the template's source
+file: its methods keep the template's own lines, the lines inlined into
+the template are mapped again as the copy meets them, and the caller's
+lambdas' past them, as `kotlinc`'s `SourceMapCopier`; its state machines
+have the line before the call in the caller's file, as `kotlinc`'s.
 
 Copying a body (`codegen/inline.go`):
 
@@ -646,8 +660,8 @@ traces name their lines:
   does: it reuses the file's last or first range for the same call, and
   extends the class's last range by up to 10 lines. A library body's
   lines past its own file's end go through the body's SMAP (`ParseSMAP`).
-  A class that a copy regenerates (`regenSrc`) is of the template's file
-  and keeps its lines: its SMAP's first file is the template, up to the
+  A class that a copy regenerates (`regenSrc`), a suspend lambda's too,
+  is of the template's file and keeps its lines: its SMAP's first file is the template, up to the
   file's last line, or the class's if another class creates it, and the
   caller's lambdas inlined there map past it, with no KotlinDebug
   stratum. A class the function's own code creates has an SMAP of its
