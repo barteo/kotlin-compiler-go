@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,9 +12,9 @@ import (
 // TestReifiedTwinCast checks the copies of a library's object whose
 // suspend member lacks a reified cast that its m$$forInline twin has, as
 // kotlinc leaves the cast of a crossinline lambda's result out of the
-// member: kc regenerates the class from the twin, and reports a copy
-// whose type argument is a reified type parameter, which would keep the
-// markers. A member with all of its twin's casts is copied.
+// member: kc regenerates the class from the twin, and copies it with its
+// twins where the type argument is a reified type parameter, which keeps
+// the markers. A member with all of its twin's casts is copied.
 func TestReifiedTwinCast(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -55,9 +56,54 @@ inline fun <reified T> kept(crossinline f: () -> Any?): S = object : S {
 	if err := Compile([]string{lost}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp}); err != nil {
 		t.Errorf("lost: %v", err)
 	}
-	reified := write("Reified.kt", "import tw.*\n\ninline fun <reified R> r(): S = lost<R>(\"s\") { 42 }\n")
-	err = Compile([]string{reified}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: cp})
-	if err == nil || !strings.Contains(err.Error(), "can't inline 'lost' for a reified type parameter") {
-		t.Errorf("reified: %v, want the copy that keeps markers reported", err)
+	// The method of r, whose type argument is its own reified type
+	// parameter, copies the class with its twins, as kotlinc's inliner
+	// does, so that its copiers, kc or kotlinc, regenerate it with the
+	// cast in turn.
+	reified := write("Reified.kt", "package rr\n\nimport tw.*\n\ninline fun <reified R> r(): S = lost<R>(\"s\") { 42 }\n")
+	rOut := filepath.Join(dir, "r")
+	if err := Compile([]string{reified}, Options{OutDir: rOut, Jobs: 1, ClassPath: cp}); err != nil {
+		t.Fatalf("reified: %v", err)
+	}
+	main := write("Main.kt", `import rr.*
+import kotlin.coroutines.*
+
+fun run(s: suspend () -> Any?): Any? {
+    var res: Any? = null
+    s.startCoroutine(Continuation(EmptyCoroutineContext) { res = it.getOrThrow() })
+    return res
+}
+
+fun main() {
+    println(run { r<String>().s() })
+    println(run { r<Int>().s() })
+}
+`)
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("java not found on PATH")
+	}
+	mcp := append([]string{rOut}, cp...)
+	for _, by := range []string{"kc", "kotlinc"} {
+		out := filepath.Join(dir, "main-"+by)
+		if by == "kc" {
+			err = Compile([]string{main}, Options{OutDir: out, Jobs: 1, ClassPath: mcp})
+		} else if b, kerr := compileKotlinc(t, kotlinc, nil, "-nowarn", "-cp", strings.Join(mcp, string(os.PathListSeparator)), "-d", out, main); kerr != nil {
+			err = fmt.Errorf("%v\n%s", kerr, b)
+		}
+		if err != nil {
+			t.Errorf("main by %s: %v", by, err)
+			continue
+		}
+		cmd := exec.Command(java, "-Xverify:all", "-cp", strings.Join(append([]string{out}, mcp...), string(os.PathListSeparator)), "MainKt")
+		cmd.Env = kotlincEnv(nil)
+		got, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Errorf("main by %s: %v\n%s", by, err, got)
+			continue
+		}
+		if want := "[s, null]\n[null, 42]\n"; string(got) != want {
+			t.Errorf("main by %s printed:\n%s\nwant:\n%s", by, got, want)
+		}
 	}
 }

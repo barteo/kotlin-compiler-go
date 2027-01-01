@@ -700,7 +700,7 @@ func (c *Checker) reifiedArgs(x *syntax.Call, f *types.FunSym, sub types.Subst, 
 		// The copy keeps the markers, for the caller's copiers.
 		if b, _ := inlineBody(f, false); b != nil {
 			if n := b.TwinTemplate(); n != "" {
-				c.unsupported(x.P, "inline-only call", "can't inline '%s' for a reified type parameter: the suspend methods of class %s have reified operations only in their $$forInline twins, which kc doesn't copy", f.Name, n)
+				c.unsupported(x.P, "inline-only call", "can't inline '%s' for a reified type parameter: the suspend methods of class %s have reified operations only in their $$forInline twins, and kc can't copy the classes it creates", f.Name, n)
 			}
 		}
 	}

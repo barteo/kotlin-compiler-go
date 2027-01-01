@@ -334,13 +334,10 @@ func (in *inliner) instantiate(t *inline.Template) bool {
 		}
 	}
 	reifiable := t.Reifiable(reified)
-	if t.Twins != nil {
-		// A class regenerated from its suspend members' twins, whose
-		// markers it can't keep: the checker saw no type argument that is
-		// a reified type parameter.
-		if reifiable {
-			panic("a template regenerated from its twins keeps reified operations")
-		}
+	if t.Twins != nil && !reifiable {
+		// A class regenerated from its suspend members' twins. One that
+		// keeps its markers is copied with its twins instead (see
+		// inline.Template.Instantiate).
 		in.regenClass(&regenUse{r: t.Twins, name: name, ctor: in.desc(t.Twins.Ctor), made: true}, sigs)
 		if in.renamed == nil {
 			in.renamed = map[string]string{}
@@ -1568,11 +1565,13 @@ func (in *inliner) insn(i int) {
 	case cf.INVOKEVIRTUAL <= op && op <= cf.INVOKEINTERFACE:
 		in.invoke(i)
 	case op == cf.INVOKEDYNAMIC:
-		// String concatenation and lambdas (see inline.Analyze): the same
-		// call site, with the bootstrap method in this class, and a
+		// The same call site, with the bootstrap method in this class,
+		// as kotlinc's inliner copies it (see inline.Analyze), and a
 		// lambda's method, if the body's class's private one, this
-		// class's copy of it.
+		// class's copy of it. A serializable lambda's site is made again
+		// by this class's $deserializeLambda$.
 		bsm, p := ins.Bootstrap, &in.g.cls.Pool
+		impl := (*cf.Handle)(nil)
 		handle := func(h *cf.Handle) uint16 {
 			owner, desc := in.cls(h.Owner), in.desc(h.Desc)
 			if h.Iface {
@@ -1587,8 +1586,13 @@ func (in *inliner) insn(i int) {
 				args = append(args, p.MethodType(in.desc(a.Str)))
 			case cf.ConstMethodHandle:
 				if l := b.Lambdas[i]; l != nil && k == 1 {
-					args = append(args, in.copyLambdaMethod(l, a.Handle))
+					h, ref := in.copyLambdaMethod(l, a.Handle)
+					impl = &h
+					args = append(args, ref)
 					break
+				}
+				if k == 1 {
+					impl = &cf.Handle{Kind: a.Handle.Kind, Owner: in.cls(a.Handle.Owner), Name: a.Handle.Name, Desc: in.desc(a.Handle.Desc), Iface: a.Handle.Iface}
 				}
 				args = append(args, handle(a.Handle))
 			case cf.ConstInt:
@@ -1607,7 +1611,11 @@ func (in *inliner) insn(i int) {
 				panic("invokedynamic with a dynamic constant argument") // see inline.Analyze
 			}
 		}
-		c.InvokeDynamic(p.Bootstrap(handle(&bsm.Handle), args...), ins.Name, in.desc(ins.Desc))
+		site, desc := p.Bootstrap(handle(&bsm.Handle), args...), in.desc(ins.Desc)
+		if inline.SerializableSite(bsm) {
+			in.serialSite(site, ins.Name, desc, in.desc(bsm.Args[0].Str), impl)
+		}
+		c.InvokeDynamic(site, ins.Name, desc)
 	case op == cf.NEW:
 		c.New(in.cls(ins.Class))
 	case op == cf.NEWARRAY:
@@ -1976,17 +1984,22 @@ func (g *gen) inlineReturn(x *syntax.Jump) {
 	c.Jump(cf.GOTO, ctx.end)
 }
 
-// copyLambdaMethod makes this class's copy of l, the private static
-// method h of a library inline function's class that a lambda's call site
-// in its body implements the lambda with, and returns its method handle:
-// a private static synthetic method, named as the class's own lambdas'
-// methods are, that copies l's body.
-func (in *inliner) copyLambdaMethod(l *inline.Body, h *cf.Handle) uint16 {
+// copyLambdaMethod makes this class's copy of l, the private method h of
+// a library inline function's class that a lambda's call site in its
+// body implements the lambda with, and returns its handle, and that
+// handle in the class's pool: a private static synthetic method, named as
+// the class's own lambdas' methods are, that copies l's body. An
+// instance method's copy takes its receiver first, as the call site
+// captures it.
+func (in *inliner) copyLambdaMethod(l *inline.Body, h *cf.Handle) (cf.Handle, uint16) {
 	g := in.g
 	key := g.cls.Name + "." + g.prefix
 	name := g.prefix + "$" + strconv.Itoa(g.shared.count[key])
 	g.shared.count[key]++
 	desc := in.desc(h.Desc)
+	if l.This {
+		desc = "(L" + in.cls(h.Owner) + ";" + desc[1:]
+	}
 	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: name,
 		lam: &lambdaCtx{slots: map[*types.VarSym]int{}}, noLines: g.noLines, lines: g.lines.inLambda(),
 		lambdaReified: g.reifiedSubst(), libLine: g.libLine, libFn: g.libFn, reified: in.reified, reifiedTypes: g.reifiedTypes}
@@ -2014,8 +2027,30 @@ func (in *inliner) copyLambdaMethod(l *inline.Body, h *cf.Handle) uint16 {
 	}
 	lg.check()
 	p := &g.cls.Pool
-	if g.inInterface() {
-		return p.MethodHandle(cf.RefInvokeStatic, p.InterfaceMethod(g.cls.Name, name, desc))
+	ref := cf.Handle{Kind: cf.RefInvokeStatic, Owner: g.cls.Name, Name: name, Desc: desc, Iface: g.inInterface()}
+	if ref.Iface {
+		return ref, p.MethodHandle(cf.RefInvokeStatic, p.InterfaceMethod(g.cls.Name, name, desc))
 	}
-	return p.MethodHandle(cf.RefInvokeStatic, p.Method(g.cls.Name, name, desc))
+	return ref, p.MethodHandle(cf.RefInvokeStatic, p.Method(g.cls.Name, name, desc))
+}
+
+// serialSite records the copy of a serializable lambda's call site, of
+// bootstrap method bsm, interface method name and type samDesc,
+// descriptor desc and implementation method impl, for this class's
+// $deserializeLambda$, as kc records its own (see serialsam.go). The
+// captured values aren't checked for null when read back: their Kotlin
+// types aren't known.
+func (in *inliner) serialSite(bsm uint16, name, desc, samDesc string, impl *cf.Handle) {
+	g := in.g
+	var caps []serialCapture
+	for _, d := range cf.DescParams(desc) {
+		caps = append(caps, serialCapture{desc: d})
+	}
+	line := 0
+	if in.x != nil {
+		line = g.lineOf(in.x.Pos())
+	}
+	g.addSerialSite(serialSite{iface: className(cf.RetDesc(desc)), samName: name, samDesc: samDesc,
+		impl: impl.Name, implDesc: impl.Desc, implClass: impl.Owner, implKind: impl.Kind,
+		captures: caps, bsm: bsm, line: line})
 }

@@ -443,11 +443,10 @@ Java classes directly for the rest. Also:
 
 ## Inlining
 
-- A library's inline function whose body has an `invokedynamic` call
-  that `kotlinc` never writes (other than `StringConcatFactory`'s and
-  non-serializable `LambdaMetafactory`'s of static methods) can't be
-  inlined: it is called as a function, or reported where it must be
-  inlined (reified, inline-only).
+- A library's inline function whose `invokedynamic` call takes a
+  dynamic constant, or a method handle of a non-public member of its
+  class other than a lambda's method, which no Kotlin compiler writes,
+  can't be inlined.
 - A lambda for a crossinline parameter of the program's inline function
   is copied into the nested lambdas, suspend lambdas and object
   expressions that invoke it, as `kotlinc` does, but is a function
@@ -677,10 +676,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   line for its end.
 - In a copy of a library's object or lambda class, `x as? T` of a reified
   `T` calls a private synthetic method of the class (`safeAs$0`), where
-  `kotlinc` writes the check in place. A copy for a reified type
-  parameter of an inline function's own, whose suspend member lacks a
-  cast to `T` of its `name$$forInline` twin (`f() as? T` of a
-  crossinline lambda's result), is reported as not supported.
+  `kotlinc` writes the check in place.
 - The `DefaultImpls` method of the program's interface inline member
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.

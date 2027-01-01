@@ -61,6 +61,10 @@ type Template struct {
 	// kotlinc's inliner does, with the twins' bodies in state machines of
 	// its own in place of the members (see twinRegen).
 	Twins *Regen
+	// twinsLost is set on a template with Twins whose nested classes kc
+	// can't copy: a copy that keeps its markers, which copies the twins
+	// with the members, can't be made.
+	twinsLost bool
 }
 
 type nestedTemplate struct {
@@ -127,12 +131,14 @@ func (b *Body) LoadTemplates(read func(class string) ([]byte, error)) error {
 
 // TwinTemplate returns the name of a template that the body, or a
 // private method it inlines, creates whose copies code generation
-// regenerates from its suspend members' twins (see Template.Twins), or
-// "". Such a copy keeps no markers: a copy whose type arguments are
-// reified type parameters of the copier can't be one.
+// regenerates from its suspend members' twins (see Template.Twins) and
+// whose nested classes kc can't copy, or "". A copy whose type arguments
+// are reified type parameters of the copier, which keeps the markers,
+// copies the class with its twins, as kotlinc's inliner does, so later
+// copiers regenerate it in turn: such a template can't be copied so.
 func (b *Body) TwinTemplate() string {
 	for _, i := range slices.Sorted(maps.Keys(b.Templates)) {
-		if t := b.Templates[i]; t.Twins != nil {
+		if t := b.Templates[i]; t.Twins != nil && t.twinsLost {
 			return t.Name
 		}
 	}
@@ -165,6 +171,12 @@ func loadTemplate(name string, read func(class string) ([]byte, error), path []s
 			continue
 		}
 		n, err := loadTemplate(c.class, read, path)
+		if err != nil && t.Twins != nil {
+			// Its copies are regenerated, which create classes of their
+			// own; only one that keeps its markers copies them.
+			t.nested, t.copied, t.twinsLost = nil, nil, true
+			return t, nil
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -333,10 +345,8 @@ func readTemplate(name string, data []byte) (*Template, []nestedRef, error) {
 			}
 		}
 	}
-	if t.Twins != nil {
-		// The copy creates continuations of its own.
-		return t, nil, nil
-	}
+	// A copy regenerated from the twins creates continuations of its own,
+	// and one that keeps the markers copies them (see Instantiate).
 	return t, nested, nil
 }
 
@@ -779,12 +789,19 @@ func (t *Template) instantiate1(name string, classes, sigs, names map[string]str
 			out[k] = cf.NOP
 		}
 	}
-	// The methods for as? casts, and the twins, last first.
-	if len(t.drop) > 0 || len(safe) > 0 {
+	// The methods for as? casts, and the twins, last first. A class with
+	// Twins is copied only keeping its markers (code generation
+	// regenerates its other copies): the copy keeps the twins, as
+	// kotlinc's does, for its copiers to regenerate it from.
+	drop := t.drop
+	if t.Twins != nil {
+		drop = nil
+	}
+	if len(drop) > 0 || len(safe) > 0 {
 		at := t.methodsAt + shift
-		binary.BigEndian.PutUint16(out[at:], binary.BigEndian.Uint16(out[at:])+uint16(len(safe))-uint16(len(t.drop)))
+		binary.BigEndian.PutUint16(out[at:], binary.BigEndian.Uint16(out[at:])+uint16(len(safe))-uint16(len(drop)))
 		out = slices.Insert(out, t.methodsEnd+shift, methods...)
-		for _, r := range slices.Backward(t.drop) {
+		for _, r := range slices.Backward(drop) {
 			out = slices.Delete(out, r[0]+shift, r[1]+shift)
 		}
 	}

@@ -521,13 +521,18 @@ Copying a body (`codegen/inline.go`):
 - **Frames.** Each of the body's frames becomes a label with that frame,
   the caller's values below the body's on the stack.
 - **Handlers** are copied with mapped ranges.
-- **Call sites** of `StringConcatFactory` and `LambdaMetafactory` are
-  copied, but a lambda whose method is a private static one of the
-  body's class, which the caller can't call, gets a private copy of the
-  method in the caller's class, named as its own lambdas' (`Body.Lambdas`,
-  `inliner.copyLambdaMethod`). `kotlinc` copies the call site as it is,
-  which fails with `IllegalAccessError`. `kotlinc` 2.x never writes one
-  in an inline function, only other compilers do.
+- **Call sites** are copied with their bootstrap methods and static
+  arguments (`inline.copyableSite`), but a lambda whose method is a
+  private one of the body's class, which the caller can't call, gets a
+  private static copy of the method in the caller's class, named as its
+  own lambdas', an instance method's taking its receiver first
+  (`Body.Lambdas`, `inliner.copyLambdaMethod`). `kotlinc` copies the call
+  site as it is, which fails with `IllegalAccessError`; `kotlinc` 2.x
+  never writes one in an inline function, only other compilers do. A
+  serializable lambda's site is recorded for the caller class's
+  `$deserializeLambda$`. A site with a dynamic constant argument, or a
+  method handle of another non-public member of the body's class, isn't
+  copied: the function is called.
 - **Reified operations** that markers flag use the call's type argument.
   An object using the type parameters (`filterIsInstance`'s
   `{ it is R }`) is a template class (`inline.Template`) that each copy
@@ -546,7 +551,9 @@ Copying a body (`codegen/inline.go`):
   lambda's result), has a `Template.Twins`, a `Regen` without lambdas:
   the copy is regenerated as above, each such member a state machine of
   its own whose body is the twin's, copied as an inline suspend
-  function's without the continuation the twin creates.
+  function's without the continuation the twin creates. A copy that
+  keeps its markers is the class's bytes with the twins kept, as
+  `kotlinc`'s, from which its copiers regenerate it in turn.
 
 An inlined lambda's body is generated at each invoke, with no capture
 boundary; `return@label` jumps to its end, and a plain `return`, `break`

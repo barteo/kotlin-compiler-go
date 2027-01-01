@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
+	"github.com/barteo/kotlin-compiler-go/internal/inline"
 )
 
 // indyLib declares the library's functions, whose metadata kc writes;
@@ -29,9 +30,23 @@ inline fun pub(): F = TODO()
 inline fun twice(f: () -> Unit): Runnable = TODO()
 inline fun later(crossinline f: () -> Unit): Runnable = TODO()
 inline fun <reified T> named(x: Any): Runnable = TODO()
+fun interface SF : java.io.Serializable { fun get(): String }
+inline fun ser(s: String): SF = TODO()
+inline fun sw(x: Any?): Int = TODO()
+
+class Box(val v: Int) {
+    inline fun show(): Runnable = TODO()
+}
 `
 
 const indyApp = `import ilib.*
+import java.io.*
+
+fun roundTrip(x: Any): Any {
+    val b = ByteArrayOutputStream()
+    ObjectOutputStream(b).use { it.writeObject(x) }
+    return ObjectInputStream(ByteArrayInputStream(b.toByteArray())).use { it.readObject() }
+}
 
 fun find(xs: List<Int>): String {
     xs.forEach { x -> twice { if (x > 1) return "found $x" } }
@@ -53,6 +68,9 @@ fun main() {
     named<String>("s").run()
     named<Int>("s").run()
     println(find(listOf(1, 2, 3)))
+    println((roundTrip(ser("x")) as SF).get())
+    Box(9).show().run()
+    println("${sw("s")} ${sw(3)} ${sw(2.0)} ${sw(null)}")
 }
 `
 
@@ -174,10 +192,112 @@ func indyLibrary(t *testing.T, dir string) {
 		code.Invoke(cf.INVOKESTATIC, "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;")
 		code.Op(cf.ARETURN)
 	})
+	const altMetafactory = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;" +
+		"[Ljava/lang/Object;)Ljava/lang/invoke/CallSite;"
+	method(public, "ser", "(Ljava/lang/String;)Lilib/SF;", func(code *cf.Code) {
+		code.Local(cf.ALOAD, 0)
+		code.InvokeDynamic(p.Bootstrap(
+			p.MethodHandle(cf.RefInvokeStatic, p.Method("java/lang/invoke/LambdaMetafactory", "altMetafactory", altMetafactory)),
+			p.MethodType("()Ljava/lang/String;"),
+			p.MethodHandle(cf.RefInvokeStatic, p.Method(name, "lambda$ser$0", "(Ljava/lang/String;)Ljava/lang/String;")),
+			p.MethodType("()Ljava/lang/String;"), p.Int(1)), // FLAG_SERIALIZABLE
+			"get", "(Ljava/lang/String;)Lilib/SF;")
+		code.Op(cf.ARETURN)
+	})
+	method(private, "lambda$ser$0", "(Ljava/lang/String;)Ljava/lang/String;", func(code *cf.Code) {
+		code.Local(cf.ALOAD, 0)
+		code.Sconst("!")
+		code.Invoke(cf.INVOKEVIRTUAL, "java/lang/String", "concat", "(Ljava/lang/String;)Ljava/lang/String;")
+		code.Op(cf.ARETURN)
+	})
+	// sw switches on x's type with SwitchBootstraps.typeSwitch, a call
+	// site the copy makes as it is.
+	method(public, "sw", "(Ljava/lang/Object;)I", func(code *cf.Code) {
+		code.Local(cf.ALOAD, 0)
+		code.Iconst(0)
+		code.InvokeDynamic(p.Bootstrap(
+			p.MethodHandle(cf.RefInvokeStatic, p.Method("java/lang/runtime/SwitchBootstraps", "typeSwitch", altMetafactory)),
+			p.Class("java/lang/String"), p.Class("java/lang/Integer")),
+			"typeSwitch", "(Ljava/lang/Object;I)I")
+		code.Op(cf.IRETURN)
+	})
 	method(private, "lambda$later$0", "(Lkotlin/jvm/functions/Function0;)V", func(code *cf.Code) {
 		code.Local(cf.ALOAD, 0)
 		code.InvokeInterface("kotlin/jvm/functions/Function0", "invoke", "()Ljava/lang/Object;")
 		code.Op(cf.POP)
+		code.Op(cf.RETURN)
+	})
+	if err := os.WriteFile(path, c.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	indyBox(t, dir)
+}
+
+// indyBox writes ilib/Box.class into dir, over kc's, with kc's metadata:
+// a class whose inline member show makes a lambda of a private instance
+// method of the class, which the call site binds to the receiver.
+func indyBox(t *testing.T, dir string) {
+	t.Helper()
+	path := filepath.Join(dir, "ilib", "Box.class")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := cf.ParseDetails(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const name = "ilib/Box"
+	c := cf.NewClass(cf.AccPublic|cf.AccFinal|cf.AccSuper, name, "java/lang/Object")
+	for _, a := range d.Annotations {
+		if a.Type == "Lkotlin/Metadata;" {
+			c.Annotate(a, true)
+		}
+	}
+	p := &c.Pool
+	c.AddField(cf.AccPrivate|cf.AccFinal, "v", "I")
+	method := func(access uint16, mname, desc string, body func(*cf.Code)) {
+		code := c.NewMethod(access, mname, desc)
+		code.AllocLocal("L" + name + ";")
+		for _, d := range cf.DescParams(desc) {
+			code.AllocLocal(d)
+		}
+		body(code)
+		if err := code.Err(); err != nil {
+			t.Fatalf("%s: %v", mname, err)
+		}
+	}
+	method(cf.AccPublic, "<init>", "(I)V", func(code *cf.Code) {
+		code.Local(cf.ALOAD, 0)
+		code.Invoke(cf.INVOKESPECIAL, "java/lang/Object", "<init>", "()V")
+		code.Local(cf.ALOAD, 0)
+		code.Local(cf.ILOAD, 1)
+		code.FieldInsn(cf.PUTFIELD, name, "v", "I")
+		code.Op(cf.RETURN)
+	})
+	method(cf.AccPublic|cf.AccFinal, "getV", "()I", func(code *cf.Code) {
+		code.Local(cf.ALOAD, 0)
+		code.FieldInsn(cf.GETFIELD, name, "v", "I")
+		code.Op(cf.IRETURN)
+	})
+	const metafactory = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;" +
+		"Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;"
+	method(cf.AccPublic|cf.AccFinal, "show", "()Ljava/lang/Runnable;", func(code *cf.Code) {
+		code.Local(cf.ALOAD, 0)
+		code.InvokeDynamic(p.Bootstrap(
+			p.MethodHandle(cf.RefInvokeStatic, p.Method("java/lang/invoke/LambdaMetafactory", "metafactory", metafactory)),
+			p.MethodType("()V"), p.MethodHandle(7, p.Method(name, "lambda$show$0", "()V")), p.MethodType("()V")), // REF_invokeSpecial
+			"run", "(Lilib/Box;)Ljava/lang/Runnable;")
+		code.Op(cf.ARETURN)
+	})
+	method(cf.AccPrivate|cf.AccSynthetic, "lambda$show$0", "()V", func(code *cf.Code) {
+		code.FieldInsn(cf.GETSTATIC, "java/lang/System", "out", "Ljava/io/PrintStream;")
+		code.Sconst("box ")
+		code.Local(cf.ALOAD, 0)
+		code.Invoke(cf.INVOKEVIRTUAL, name, "getV", "()I")
+		code.Invoke(cf.INVOKESTATIC, "java/lang/String", "valueOf", "(I)Ljava/lang/String;")
+		code.Invoke(cf.INVOKEVIRTUAL, "java/lang/String", "concat", "(Ljava/lang/String;)Ljava/lang/String;")
+		code.Invoke(cf.INVOKEVIRTUAL, "java/io/PrintStream", "println", "(Ljava/lang/String;)V")
 		code.Op(cf.RETURN)
 	})
 	if err := os.WriteFile(path, c.Bytes(), 0o644); err != nil {
@@ -237,10 +357,10 @@ func TestInlineIndyLambdas(t *testing.T) {
 			t.Fatalf("%s: %v", m.Name, err)
 		}
 		for _, in := range insns {
-			if cf.INVOKEVIRTUAL <= in.Op && in.Op <= cf.INVOKEINTERFACE && in.Owner == "ilib/LibKt" {
+			if cf.INVOKEVIRTUAL <= in.Op && in.Op <= cf.INVOKEINTERFACE && (in.Owner == "ilib/LibKt" || in.Owner == "ilib/Box" && in.Name == "show") {
 				t.Errorf("%s calls %s rather than inline it", m.Name, in.Name)
 			}
-			if in.Op == cf.INVOKEDYNAMIC && in.Bootstrap.Name == "metafactory" && in.Bootstrap.Args[1].Handle.Owner == "ilib/LibKt" &&
+			if in.Op == cf.INVOKEDYNAMIC && inline.LambdaSite(in.Bootstrap) && strings.HasPrefix(in.Bootstrap.Args[1].Handle.Owner, "ilib/") &&
 				in.Bootstrap.Args[1].Handle.Name != "helper" {
 				t.Errorf("%s makes a lambda of the library's private %s", m.Name, in.Bootstrap.Args[1].Handle.Name)
 			}
@@ -252,6 +372,7 @@ func TestInlineIndyLambdas(t *testing.T) {
 	want := []string{
 		"find$lambda$0()V", "main$lambda$0()V", "main$lambda$1(Ljava/lang/String;)V", "main$lambda$2(I)Ljava/lang/Integer;",
 		"main$lambda$3()V", "main$lambda$5(Lkotlin/jvm/functions/Function0;)V", "main$lambda$6()V", "main$lambda$7()V",
+		"main$lambda$8(Ljava/lang/String;)Ljava/lang/String;", "main$lambda$9(Lilib/Box;)V",
 	}
 	if !slices.Equal(copies, want) {
 		t.Errorf("copies of the lambdas' methods:\n got %v\nwant %v", copies, want)
@@ -265,7 +386,7 @@ func TestInlineIndyLambdas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("java: %v\n%s", err, out)
 	}
-	const wantOut = "a\nhi\n42\n7\ntwice\n2\nlater 10\nlater 20\ntrue\na\nfalse\na\nfound 2\n"
+	const wantOut = "a\nhi\n42\n7\ntwice\n2\nlater 10\nlater 20\ntrue\na\nfalse\na\nfound 2\nx!\nbox 9\n0 1 2 -1\n"
 	if string(out) != wantOut {
 		t.Errorf("output:\n%s\nwant:\n%s", out, wantOut)
 	}
