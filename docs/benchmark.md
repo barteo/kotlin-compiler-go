@@ -130,17 +130,6 @@ Peak memory (resident set size), `kc` as a process:
   machine was noisy as well: the same build's task on the generated
   project took 6.12 s in the table's run and 6.77 s and 7.25 s, as
   medians, in two others an hour later.
-- To measure a change to `kc`, time both builds on one machine, in turn.
-  On this one, as a process, `kc -j 1` took 6.24 s on the generated
-  project at `5b55a32`, 6.77 s at main's `d94c037` and 6.07 s at this
-  build (medians of 15 runs each); on kotlinpoet 326 ms, 365 ms and
-  341 ms (30 runs each). As the generated project's Gradle task, on
-  `kc -serve`, they took 6.58 s, 7.27 s and 6.77 s (medians of 20 builds
-  each, in blocks of 5 after one left out). Main, without this branch's
-  speedups, is about 10% slower than `5b55a32`; with them, this build is
-  from 3% faster to 5% slower than `5b55a32`, and as fast as the branch
-  before the merge (`8cefd3b`: 6.09 s as a process on the generated
-  project, in the same runs).
 - `kc -j 1` checks and generates code on one goroutine. A few goroutines
   of its own write the class files, and the class path is indexed and
   the standard library's default imports read alongside parsing.
