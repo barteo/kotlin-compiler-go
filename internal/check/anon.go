@@ -207,6 +207,7 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what string, name func() string
 	// A class Kotlin doesn't allow here is reported, and checked as the
 	// nested class it would be, as kotlinc checks it.
 	c.localMembers(d, what, len(c.tparams) > 0)
+	c.u.anonClasses.Store(true)
 	inInline := (c.fn != nil && c.fn.Decl != nil && syntax.SourceInline(c.fn) != nil || c.inInlineFun) && d.Local
 	if inInline {
 		// Reported, with its functions, as kotlinc does; its code is

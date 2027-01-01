@@ -544,7 +544,7 @@ func (c *Checker) checkRef1(x *syntax.Lambda, w lambdaWant) ([]types.Type, types
 	spread := -1 // pass this parameter, an array, to a vararg
 	// call calls fn with the parameters ps[from:].
 	call := func(fn syntax.Expr, ps []types.Type, from int) syntax.Expr {
-		cl := &syntax.Call{Fun: fn, RefArgs: ps[from:], FromRef: true, RefNameP: r.NameP}
+		cl := &syntax.Call{Fun: fn, FromRef: true, Ref: &syntax.RefCall{Args: ps[from:], NameP: r.NameP}}
 		cl.P = p
 		for i := from; i < len(ps); i++ {
 			a := ident(refParam(i))

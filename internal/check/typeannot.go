@@ -189,22 +189,36 @@ func (c *Checker) signatureTypeAnnotations(owner *types.ClassSym, refs ...*synta
 // typeSite, or typeBoundSite for a type parameter's bounds.
 func (c *Checker) typeAnnotationsAt(owner *types.ClassSym, site annotSite, refs ...*syntax.TypeRef) {
 	for _, ref := range refs {
-		if ref == nil || ref.Known != nil {
-			continue
-		}
-		if len(ref.Annotations) > 0 {
-			if _, done := c.u.typeAnnotsDone.LoadOrStore(ref, true); !done {
-				c.checkTypeUseAnnotations(ref.Annotations, owner, site)
-			}
-		}
-		in := nestedSite(site, ref)
-		for _, a := range ref.Args {
-			c.typeAnnotationsAt(owner, in, a.Type)
-		}
-		c.typeAnnotationsAt(owner, in, ref.Params...)
-		c.typeAnnotationsAt(owner, in, ref.Contexts...)
-		c.typeAnnotationsAt(owner, in, ref.Ret, ref.Recv, ref.Outer, ref.And)
+		c.typeAnnotationsOf(owner, site, ref)
 	}
+}
+
+// typeAnnotationsOf is typeAnnotationsAt for one type, which calls
+// itself for the types in it: with a list of them, each call would make
+// one.
+func (c *Checker) typeAnnotationsOf(owner *types.ClassSym, site annotSite, ref *syntax.TypeRef) {
+	if ref == nil || ref.Known != nil {
+		return
+	}
+	if len(ref.Annotations) > 0 {
+		if _, done := c.u.typeAnnotsDone.LoadOrStore(ref, true); !done {
+			c.checkTypeUseAnnotations(ref.Annotations, owner, site)
+		}
+	}
+	in := nestedSite(site, ref)
+	for _, a := range ref.Args {
+		c.typeAnnotationsOf(owner, in, a.Type)
+	}
+	for _, p := range ref.Params {
+		c.typeAnnotationsOf(owner, in, p)
+	}
+	for _, t := range ref.Contexts {
+		c.typeAnnotationsOf(owner, in, t)
+	}
+	c.typeAnnotationsOf(owner, in, ref.Ret)
+	c.typeAnnotationsOf(owner, in, ref.Recv)
+	c.typeAnnotationsOf(owner, in, ref.Outer)
+	c.typeAnnotationsOf(owner, in, ref.And)
 }
 
 // paramTypeAnnotations checks those of parameters ps' types.

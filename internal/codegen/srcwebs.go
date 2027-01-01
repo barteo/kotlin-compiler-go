@@ -125,7 +125,7 @@ func findSrcWebs(d *syntax.FunDecl) []*srcWeb {
 	}
 	isInvoke := func(x *syntax.Call) bool {
 		id, ok := x.Fun.(*syntax.Ident)
-		if !ok || !x.Invoke || x.Stmts != nil || x.Value != nil || x.ArgMap != nil || len(x.Ctx) > 0 || x.CastFrom.K != types.Invalid || id.Sym == nil || !invocable[id.Sym] {
+		if !ok || !x.Invoke || x.Stmts != nil || x.Value != nil || x.ArgMap != nil || len(x.Ctx) > 0 || x.CastFrom != nil || id.Sym == nil || !invocable[id.Sym] {
 			return false
 		}
 		for _, a := range x.Args {
@@ -591,7 +591,7 @@ func (g *gen) keptWebs(x *syntax.Call, d *syntax.FunDecl) srcWebPrims {
 			}
 		}
 		if w.returns {
-			if x.CastFrom.K != types.Invalid {
+			if x.CastFrom != nil {
 				ok = false
 			} else {
 				is(x.T)

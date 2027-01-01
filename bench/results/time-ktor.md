@@ -6,8 +6,8 @@ Cold kotlinc starts one JVM per module; warm kotlinc runs all three in one JVM.
 These are compiler timings, excluding Gradle, tests and AtomicFU bytecode transformation.
 
 - Machine: Linux x86_64, 4 CPUs
-- Revision: 5f63941
-- go version go1.27.2 linux/amd64
+- Revision: 844c50ea
+- go version go1.27.5 linux/amd64
 - openjdk version "21.0.13.1" 2026-11-17
 - info: kotlinc-jvm 2.5.0 (JRE 21.0.13.1+2-1-24.04.1-Ubuntu)
 - kotlinc JVM options: -Xmx8g
@@ -18,24 +18,24 @@ These are compiler timings, excluding Gradle, tests and AtomicFU bytecode transf
 
 | Command | Wall time | vs `kc -j 1` | CPU time (user+sys) | Peak memory |
 |:---|---:|---:|---:|---:|
-| `kc -j 1` | 677 ± 26 ms | — | 1,324 ms | 104 MB |
-| `kc -j 4` | 471 ± 19 ms | 1.4x faster | 1,351 ms | 113 MB |
-| `kotlinc (cold JVM)` | 36,551 ± 733 ms | 54.0x slower | 107,586 ms | 952 MB |
+| `kc -j 1` | 763 ± 42 ms | — | 1,313 ms | 110 MB |
+| `kc -j 4` | 540 ± 19 ms | 1.4x faster | 1,450 ms | 120 MB |
+| `kotlinc (cold JVM)` | 43,269 ± 910 ms | 56.7x slower | 129,443 ms | 966 MB |
 
-- kotlinc in a warm JVM (median of the last 5 of 10 complete builds): 5062 ms
-- Class files: kc 671, kotlinc 668
+- kotlinc in a warm JVM (median of the last 5 of 10 complete builds): 5590 ms
+- Class files: kc 677, kotlinc 668
 
 ## In Gradle
 
-Gradle 8.14.3, rebuilding the 3 compile tasks (`--rerun-tasks`) in one warm daemon: kotlinc in the warm
+Gradle 8.14.9, rebuilding the 3 compile tasks (`--rerun-tasks`) in one warm daemon: kotlinc in the warm
 Kotlin daemon, and kc through `tools/gradle/use-kc.init.gradle.kts`, on the `kc -serve`
 processes the daemon keeps (`KC_JOBS` sets `-j`). Medians of 10 rounds, after 2 left out.
 
 | Compiler | The 3 compile tasks | vs kotlinc | Whole build |
 |:---|---:|---:|---:|
-| kotlinc | 6,151 ms | 1.0x | 6,925 ms |
-| kc -j 1 | 494 ms | 12.4x | 1,413 ms |
-| kc -j 4 | 378 ms | 16.3x | 1,200 ms |
+| kotlinc | 6,377 ms | 1.0x | 7,354 ms |
+| kc -j 1 | 594 ms | 10.7x | 1,520 ms |
+| kc -j 4 | 420 ms | 15.2x | 1,376 ms |
 
 The compile tasks are timed in the daemon, from the start of each task to its end; the
 whole build is the gradle command, with its configuration and the jar tasks.

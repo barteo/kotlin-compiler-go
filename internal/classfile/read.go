@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -543,7 +544,7 @@ func (r *reader) fail() {
 type pool struct {
 	b    []byte
 	tags []byte
-	offs []int // offset of each entry's data, after the tag
+	offs []int32 // offset of each entry's data, after the tag
 	// bootstrap is the class's BootstrapMethods: each a method handle and
 	// its static arguments, constants of the pool.
 	bootstrap [][]uint16
@@ -574,7 +575,7 @@ func (p *pool) rawUTF8(i uint16) ([]byte, error) {
 	if int(i) >= len(p.tags) || p.tags[i] != tagUtf8 {
 		return nil, fmt.Errorf("constant %d is not a Utf8 entry", i)
 	}
-	off := p.offs[i]
+	off := int(p.offs[i])
 	n := int(binary.BigEndian.Uint16(p.b[off:]))
 	return p.b[off+2 : off+2+n], nil
 }
@@ -620,12 +621,15 @@ func readPool(r *reader) (*pool, error) {
 	if r.u4() != 0xCAFEBABE {
 		return nil, errors.New("not a class file")
 	}
+	if len(r.b) > math.MaxInt32 {
+		return nil, errors.New("class file too large") // for the offsets
+	}
 	r.skip(4) // minor and major version
 	n := int(r.u2())
-	p := &pool{b: r.b, tags: make([]byte, n), offs: make([]int, n)}
+	p := &pool{b: r.b, tags: make([]byte, n), offs: make([]int32, n)}
 	for i := 1; i < n && r.err == nil; i++ {
 		tag := r.u1()
-		p.tags[i], p.offs[i] = tag, r.pos
+		p.tags[i], p.offs[i] = tag, int32(r.pos)
 		switch tag {
 		case tagUtf8:
 			r.skip(int(r.u2()))

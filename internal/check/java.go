@@ -2287,7 +2287,8 @@ func (c *Checker) funLevels(name string, ext bool, fits func(types.Type) bool) [
 		}
 		return out
 	}
-	levels := [][]*types.FunSym{keep(c.funImports[name])}
+	levels := make([][]*types.FunSym, 1, 3) // with the two below
+	levels[0] = keep(c.funImports[name])
 	ext1 := c.u.ext
 	if !ext1.kotlin {
 		return levels
@@ -2376,10 +2377,21 @@ func (c *Checker) extCalleesFor(name string, rt types.Type, x *syntax.Call) []ca
 	}
 	var unfit []callee
 	fits := func(fs []*types.FunSym) []callee {
-		var out []callee
-		for _, f := range fs {
+		// The callees are made once those that fit are counted: a callee
+		// is large, and an append that grows copies them all.
+		var buf [16]int32
+		fit := buf[:0]
+		for i, f := range fs {
 			if f.Ext && c.recvFits(rt, f.Recv) {
-				out = append(out, callee{f: f, tparams: f.TypeParams, ext: rt})
+				fit = append(fit, int32(i))
+			}
+		}
+		var out []callee
+		if len(fit) > 0 {
+			out = make([]callee, len(fit))
+			for i, j := range fit {
+				f := fs[j]
+				out[i] = callee{f: f, tparams: f.TypeParams, ext: rt}
 			}
 		}
 		if slices.ContainsFunc(out, func(cl callee) bool { return c.hiddenFun(cl.f) }) {
@@ -4933,7 +4945,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			} else if id, ok := x.Fun.(*syntax.Ident); ok && x.FromRef {
 				// ::Inner without an outer instance in scope: K2's
 				// reference finds no constructor it can bind.
-				c.errorf(x.RefNameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", id.Name)
+				c.errorf(x.Ref.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", id.Name)
 			} else if !qualified && c.outerInaccessible(cls.Outer) {
 				c.errorf(p, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", cls.Outer.DisplayName())
 			} else if rt := c.innermostRecv(); !qualified && c.aliasCtors[x] != nil && rt.K != types.Invalid {

@@ -21,17 +21,27 @@ func (m MemberRef) AnnotateType(a TypeAnnotation, visible bool) { m.m.anns.addTy
 type TypeAnnotator func(sig string, add func(TypeAnnotation, bool))
 
 // AnnotateTypes adds a TypeAnnotator of the class.
-func (c *Class) AnnotateTypes(f TypeAnnotator) { c.anns.typesLater = append(c.anns.typesLater, f) }
+func (c *Class) AnnotateTypes(f TypeAnnotator) { c.anns.annotateLater(f) }
 
 // AnnotateTypes adds a TypeAnnotator of the member.
 func (m MemberRef) AnnotateTypes(f TypeAnnotator) {
-	m.m.anns.typesLater = append(m.m.anns.typesLater, f)
+	m.m.anns.annotateLater(f)
+}
+
+func (a *annotations) annotateLater(f TypeAnnotator) {
+	if a.types == nil {
+		a.types = &typeAnnotations{}
+	}
+	a.types.later = append(a.types.later, f)
 }
 
 // annotateTypes runs a's TypeAnnotators, once, with signature sig.
 func (a *annotations) annotateTypes(sig string) {
-	later := a.typesLater
-	a.typesLater = nil
+	if a.types == nil {
+		return
+	}
+	later := a.types.later
+	a.types.later = nil
 	for _, f := range later {
 		f(sig, a.addType)
 	}
@@ -40,7 +50,7 @@ func (a *annotations) annotateTypes(sig string) {
 // signature returns the class's generic signature, or the signature its
 // superclass and interfaces make if it has none.
 func (c *Class) signature() string {
-	if c.Signature != "" || len(c.anns.typesLater) == 0 {
+	if c.Signature != "" || c.anns.types == nil || len(c.anns.types.later) == 0 {
 		return c.Signature
 	}
 	sig := "L" + c.Super + ";"
@@ -71,16 +81,22 @@ func (c *Class) FindField(name, desc string) (MemberRef, bool) {
 }
 
 func (a *annotations) addType(t TypeAnnotation, visible bool) {
+	if a.types == nil {
+		a.types = &typeAnnotations{}
+	}
 	if visible {
-		a.typeVisible = append(a.typeVisible, t)
+		a.types.visible = append(a.types.visible, t)
 	} else {
-		a.typeInvisible = append(a.typeInvisible, t)
+		a.types.invisible = append(a.types.invisible, t)
 	}
 }
 
 // appendTypeAnnotationAttrs appends the type annotation attributes of as
 // and returns how many it appended.
 func (c *Class) appendTypeAnnotationAttrs(b []byte, as annotations) ([]byte, int) {
+	if as.types == nil {
+		return b, 0
+	}
 	n := 0
 	enc := func(name string, list []TypeAnnotation) {
 		if len(list) == 0 {
@@ -95,8 +111,8 @@ func (c *Class) appendTypeAnnotationAttrs(b []byte, as annotations) ([]byte, int
 		endAttr(b, at, c.Utf8(name))
 		n++
 	}
-	enc("RuntimeVisibleTypeAnnotations", as.typeVisible)
-	enc("RuntimeInvisibleTypeAnnotations", as.typeInvisible)
+	enc("RuntimeVisibleTypeAnnotations", as.types.visible)
+	enc("RuntimeInvisibleTypeAnnotations", as.types.invisible)
 	return b, n
 }
 

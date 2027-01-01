@@ -38,12 +38,23 @@ type scope struct {
 	vars    []*types.VarSym
 	funs    []*types.FunSym   // local functions
 	classes []*types.ClassSym // local classes
-	aliases []*types.AliasSym // local typealiases
+	// aliases is the local typealiases, nil if there are none, behind a
+	// pointer to keep a scope, of which every block has one, within 144
+	// bytes: see TestSizes.
+	aliases *[]*types.AliasSym
 	narrows []narrow
 	depth   int // the number of lambdas the scope is in
 	// aliased has the locals declared outside the scope that it makes
 	// aliases of other values (see branchAlias), which its end undoes.
 	aliased []*types.VarSym
+}
+
+// localAliases returns the scope's local typealiases.
+func (s *scope) localAliases() []*types.AliasSym {
+	if s.aliases == nil {
+		return nil
+	}
+	return *s.aliases
 }
 
 // declareFun declares a local function. If the scope has one with the
@@ -179,7 +190,7 @@ func (s *scope) findClassifierPast(name string, skip func(*types.ClassSym) bool)
 				return classifier{cls: k}
 			}
 		}
-		for _, a := range sc.aliases {
+		for _, a := range sc.localAliases() {
 			if a.Name == name {
 				return classifier{alias: a}
 			}

@@ -444,30 +444,59 @@ func (p *Pool) InvokeDynamic(bsm uint16, name, desc string) uint16 {
 
 type member struct {
 	access, name, desc uint16
+	constant           uint16 // a field's ConstantValue, or 0
+	deprecated         bool   // the Deprecated attribute
 	nameStr            string // the name, for AddDelegates, HasMethod and FieldSignature
 	descriptor         string
 	excNames           []string // the Exceptions, by internal name
 	code               *Code
-	constant           uint16   // a field's ConstantValue, or 0
 	exceptions         []uint16 // a method's Exceptions
 	anns               annotations
 	params             []annotations // the parameters', by index
 	synthetic          int           // leading parameters without annotations: see SyntheticParams
-	paramNames         []ParamName   // the MethodParameters set by NameParams, by index
-	deflt              *ElementValue // an annotation method's AnnotationDefault
-	deprecated         bool          // the Deprecated attribute
+	rare               *memberRare   // nil for most
 	signature          string        // the Signature attribute, if any
+}
+
+// memberRare is what few members have, kept apart to keep a member, of
+// which a class file has many, small.
+type memberRare struct {
+	paramNames []ParamName   // the MethodParameters set by NameParams, by index
+	deflt      *ElementValue // an annotation method's AnnotationDefault
+}
+
+// rarely returns m's memberRare, making it.
+func (m *member) rarely() *memberRare {
+	if m.rare == nil {
+		m.rare = &memberRare{}
+	}
+	return m.rare
 }
 
 // annotations are the annotations of a class, member or parameter: those
 // visible to reflection and those that aren't.
 type annotations struct {
 	visible, invisible []Annotation
-	// typeVisible and typeInvisible are the type annotations, and
-	// typesLater the TypeAnnotators that add more once the class is
-	// written.
-	typeVisible, typeInvisible []TypeAnnotation
-	typesLater                 []TypeAnnotator
+	// types is the type annotations, nil if there are none: few
+	// declarations have any.
+	types *typeAnnotations
+}
+
+// typeAnnotations are the type annotations of a class or member: those
+// visible to reflection, those that aren't, and later the TypeAnnotators
+// that add more once the class is written.
+type typeAnnotations struct {
+	visible, invisible []TypeAnnotation
+	later              []TypeAnnotator
+}
+
+// copy returns a copy of a that shares none of what is added to a later.
+func (a annotations) copy() annotations {
+	if a.types != nil {
+		t := *a.types
+		a.types = &t
+	}
+	return a
 }
 
 func (a *annotations) add(an Annotation, visible bool) {
@@ -650,7 +679,7 @@ func (m MemberRef) AnnotateParam(i int, a Annotation, visible bool) {
 func (m MemberRef) SyntheticParams(n int) { m.m.synthetic = n }
 
 // SetDefault gives an annotation class's method its default value.
-func (m MemberRef) SetDefault(v ElementValue) { m.m.deflt = &v }
+func (m MemberRef) SetDefault(v ElementValue) { m.m.rarely().deflt = &v }
 
 // Deprecate gives the member the Deprecated attribute.
 // AddAccess adds access flags to the member.
@@ -769,11 +798,11 @@ func (c *Class) appendMemberAttrs(b []byte, m *member) ([]byte, int) {
 		b, k = c.appendMethodParameters(b, m)
 		n += k
 	}
-	if m.deflt != nil {
+	if m.rare != nil && m.rare.deflt != nil {
 		name := c.Utf8("AnnotationDefault")
 		var at int
 		b, at = beginAttr(b)
-		b = c.elementValue(b, *m.deflt)
+		b = c.elementValue(b, *m.rare.deflt)
 		endAttr(b, at, name)
 		n++
 	}

@@ -217,8 +217,8 @@ func (c *Checker) intersectionResult(x *syntax.Call, t types.Type) types.Type {
 		}
 		return u, true
 	})
-	if needsCast(declared, r) {
-		x.CastFrom = declared
+	if needsCast(declared, r) && declared.K != types.Invalid {
+		x.CastFrom = &declared
 	}
 	return r
 }

@@ -35,6 +35,7 @@ func inferredAbbrevs(checkers []*Checker) {
 		return
 	}
 	p.c = checkers[0]
+	p.walk = p.c.u.anonClasses.Load()
 	for _, c := range checkers {
 		for x, a := range c.aliasCtors {
 			p.ctors[x] = a
@@ -64,6 +65,10 @@ type abbrevPass struct {
 	params map[*types.VarSym]*types.Abbrev
 	// c is a checker of the program, which finds supertypes.
 	c *Checker
+	// walk is set if the program has a local class or an object
+	// expression that was checked: only then does the code need walking
+	// for theirs, the declarations of the others having no symbols.
+	walk bool
 }
 
 // decl records the abbreviations of the inferred types of declaration d
@@ -101,6 +106,9 @@ func (p *abbrevPass) class(d *syntax.ClassDecl) {
 	for _, m := range d.Members {
 		p.decl(m)
 	}
+	if !p.walk {
+		return
+	}
 	syntax.InspectClass(d, func(n any) bool {
 		p.local(n)
 		return true
@@ -110,6 +118,9 @@ func (p *abbrevPass) class(d *syntax.ClassDecl) {
 // locals records those of the members of the local classes and object
 // expressions in code n.
 func (p *abbrevPass) locals(n any) {
+	if !p.walk {
+		return
+	}
 	switch n := n.(type) {
 	case nil:
 		return

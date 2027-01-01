@@ -68,6 +68,10 @@ func (c *Code) NameLocalAs(slot int, name, desc string) {
 	if c.assigned.has(slot) {
 		start = len(c.buf)
 	}
+	if c.vars == nil {
+		// Most locals are named: room for those there are, and a few.
+		c.vars = make([]localVar, 0, len(c.locals)+2)
+	}
 	c.vars = append(c.vars, localVar{start: start, end: -1, slot: slot, name: name, desc: desc})
 }
 

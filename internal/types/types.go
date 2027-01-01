@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/inline"
@@ -1737,17 +1738,32 @@ func GetterName(p string) string {
 	if isPrefixed(p) {
 		return p
 	}
-	return "get" + capitalize(p)
+	return accessor("get", p)
 }
 
 func SetterName(p string) string {
 	if isPrefixed(p) {
 		return "set" + p[2:]
 	}
-	return "set" + capitalize(p)
+	return accessor("set", p)
 }
 
-func capitalize(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+// accessor returns prefix and s capitalized, made at once: the checker
+// asks for a getter's name of every property it looks for.
+func accessor(prefix, s string) string {
+	if s == "" || s[0] >= utf8.RuneSelf {
+		return prefix + strings.ToUpper(s[:1]) + s[1:]
+	}
+	c := s[0]
+	if 'a' <= c && c <= 'z' {
+		c -= 'a' - 'A'
+	}
+	var buf [64]byte
+	b := append(buf[:0], prefix...)
+	b = append(b, c)
+	b = append(b, s[1:]...)
+	return string(b)
+}
 
 func isPrefixed(p string) bool {
 	return len(p) > 2 && strings.HasPrefix(p, "is") && 'A' <= p[2] && p[2] <= 'Z'
