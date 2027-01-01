@@ -670,9 +670,13 @@ a state machine, built in the single pass of code generation, without
 transforming bytecode afterwards:
 
 - On entry it finds or creates its continuation (a `ContinuationImpl`
-  with `label` and spill fields). If `label` isn't 0 it jumps to a
-  `tableswitch` at the end of the method, since resume points aren't known
-  before the body is generated.
+  with `label` and spill fields), then dispatches on `label` with a
+  `tableswitch`, as `kotlinc`'s. The resume points aren't known before
+  the body is generated, so the switch is inserted there once the method
+  is complete: `Code.Insert` and `Code.Delete` queue edits, and
+  `Code.Relayout` applies them in one pass, moving branches, switches'
+  padding, labels, frames, handlers and the line and local variable
+  tables (`internal/classfile/relayout.go`).
 - A suspension point spills the stack (`Code.Spill`), saves locals in
   fields (`L$0`, `I$0`...), sets `label` and calls. An assembler hook,
   `Code.OnCall`, adds the suspension check after the next call
@@ -683,7 +687,7 @@ transforming bytecode afterwards:
 
 A point saves what `kotlinc` saves. Dead references go through
 `SpillingKt.nullOutSpilledVariable`, and a liveness analysis at the end
-turns the calls for live ones into `nop`s (`internal/classfile/live.go`:
+deletes the calls for live ones (`internal/classfile/live.go`:
 the sets of live locals, one per instruction that reads or writes a
 local or jumps, are rows of one array). Temporaries are saved only
 where they may be read again: those of a statement are dead after it,
@@ -693,12 +697,16 @@ also leaves out, as `kotlinc`, those that hold null there, restored as
 null. As `kotlinc`'s, a point also stores null in the reference fields
 that the points before it may have filled and it doesn't use, so that
 the suspended coroutine doesn't keep their objects: it emits the stores
-for the fields used so far, and, in a loop or a `tailrec` function, a `goto` to a stub at the end
-of the method for the fields only later points use; once the method is
-complete, the points before each are found in the same traces
-(`Code.Preceding`), and the stores and gotos it doesn't need become
-`nop`s. Continuation classes carry
-`@DebugMetadata`. A suspend lambda is its own continuation, a
+for the fields used so far; once the method is complete, the points
+before each are found in the same traces (`Code.Preceding`), the stores
+it doesn't need are deleted, and those of the fields that only later
+points fill, in a loop or a `tailrec` function, are inserted. The line
+table has `kotlinc`'s entries for the debugger (KT-48311, KT-51936): the
+function's line at the dispatch, at each return of
+`COROUTINE_SUSPENDED` and at the throw of an unknown label, and, where
+the code after a point goes on, the next line, moved there, or the
+point's. `TestStateMachineLayout` compares these with `kotlinc`'s.
+Continuation classes carry `@DebugMetadata`. A suspend lambda is its own continuation, a
 `SuspendLambda` subclass. Suspension points in inlined code belong to the
 caller's state machine; library inline suspend functions are copied from
 their `name$$forInline` methods, whose `InlineMarker` calls bracket each
