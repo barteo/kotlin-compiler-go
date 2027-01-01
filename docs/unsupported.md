@@ -659,8 +659,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`K$go$$inlined$action$2`), where `kotlinc` names it after the
   outermost call (`K$go$$inlined$twice$1`). The classes of a copy are of
   the caller's source file, whose SMAP maps the function's lines;
-  `kotlinc`'s are of the function's. A copy of an expression body has no
-  line for its end.
+  `kotlinc`'s are of the function's.
 - In a copy of a library's object or lambda class, `x as? T` of a reified
   `T` calls a private synthetic method of the class (`safeAs$0`), where
   `kotlinc` writes the check in place.
@@ -670,12 +669,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Debug information and metadata**
 
-- Line tables don't mark a line again after an inlined call, as
-  `kotlinc`'s do, which `@DebugMetadata`'s next lines after suspension
-  points (`nl`) show; nor the line of a `catch` or of a `try`
-  expression's end. The state machine of a suspend lambda in a copy of an
-  inline function has the lambda's line, where `kotlinc`'s has one of its
-  body's.
 - A template class that a library inline function's copy copies for its
   reified type parameters, or in a public inline function's method,
   keeps the library's SMAP and gets no `$i$a$` markers.
