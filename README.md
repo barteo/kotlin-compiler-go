@@ -1,8 +1,8 @@
 # kotlin-compiler-go: a Kotlin compiler in Go
 
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
-it compiles about 10x faster than `kotlinc` in a warm Gradle daemon, and
-uses a seventh to a ninth of the memory. The libraries it builds pass their own test
+it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
+uses a seventh to a tenth of the memory. The libraries it builds pass their own test
 suites ([Survey of real code](docs/survey.md)). It passes all 7,335
 `kotlinc` box tests that it runs, and agrees with `kotlinc` on every one
 of the 10,926 diagnostics tests it runs ([Conformance](docs/conformance.md)).
@@ -242,7 +242,7 @@ There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/us
 KC=$PWD/bin/kc ./gradlew assembleDebug --init-script /path/to/kotlin-compiler-go/tools/gradle/use-kc.init.gradle.kts
 ```
 
-The tasks compile on `kc -serve` processes that the Gradle daemon keeps for its later tasks and builds, as it keeps `kotlinc` warm in the Kotlin daemon. A server keeps the JDK's index and what it read of each module's libraries for that module's next compile, and reads the build's own outputs on the class path, the jars and directories under the root project's directory, anew each time. A task goes to the server that compiled it last if that one is free, and a new server starts when all are busy, so there are as many as the build ran tasks at once, each of about 200 MB for Ktor's modules. A server that fails, or that runs a `kc` binary since replaced, is replaced, and a task whose server didn't answer runs `kc` as a process of its own. On Ktor's three modules the compile tasks take 528 ms this way at `-j 1` and 348 ms at `-j 4`, against 5.39 s with warm `kotlinc` ([bench/results/time-ktor.md](bench/results/time-ktor.md), from `bench/ktor-time.sh`). `KC_SERVE=0` runs a process per task.
+The tasks compile on `kc -serve` processes that the Gradle daemon keeps for its later tasks and builds, as it keeps `kotlinc` warm in the Kotlin daemon. A server keeps the JDK's index and what it read of each module's libraries for that module's next compile, and reads the build's own outputs on the class path, the jars and directories under the root project's directory, anew each time. A task goes to the server that compiled it last if that one is free, and a new server starts when all are busy, so there are as many as the build ran tasks at once, each of about 200 MB for Ktor's modules. A server that fails, or that runs a `kc` binary since replaced, is replaced, and a task whose server didn't answer runs `kc` as a process of its own. On Ktor's three modules the compile tasks take 594 ms this way at `-j 1` and 420 ms at `-j 4`, against 6.38 s with warm `kotlinc` ([bench/results/time-ktor.md](bench/results/time-ktor.md), from `bench/ktor-time.sh`). `KC_SERVE=0` runs a process per task.
 
 If `kc` fails on a module, `kotlinc` compiles that module and the build log says so. A module that uses a compiler plugin `kc` doesn't apply, such as one that generates code the program needs, is also left to `kotlinc`, with a warning that names the plugin, and so is one with a free compiler argument that `kc` doesn't know and that may change its class files, such as `-Xno-optimized-callable-references`. `kc` has no language versions and no progressive mode: a module that sets one is compiled without it, and the build log says so once. `kc` compiles whole modules, so the tasks are not incremental. A new `kc` binary recompiles every module, and a build without the init script recompiles with `kotlinc`.
 
