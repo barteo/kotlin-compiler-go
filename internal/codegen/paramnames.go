@@ -58,6 +58,18 @@ func frameParams(x *syntax.Lambda) []cf.ParamName {
 	return ps
 }
 
+// frameParamsOf are the entries of the parameters of the constructor of
+// lambda x's class, which frameDesc describes, in its order.
+func (g *gen) frameParamsOf(x *syntax.Lambda) []cf.ParamName {
+	var ps []cf.ParamName
+	g.eachFrame(x, false, func() {
+		ps = append(ps, cf.ParamName{Name: g.thisField(), Flags: cf.AccSynthetic})
+	}, func(v *types.VarSym) {
+		ps = append(ps, captureParam(v))
+	})
+	return ps
+}
+
 // lambdaParams are the entries of the parameters of the method of
 // lambda x created with invokedynamic, as kotlinc's: its captures, this,
 // then its own parameters, its receiver <this>, a destructured one
@@ -82,13 +94,15 @@ func (g *gen) lambdaParams(x *syntax.Lambda) []cf.ParamName {
 	return ps
 }
 
-// suspendFrameParams is frameParams for the class of a suspend lambda,
-// which takes the enclosing object after the captures.
-func suspendFrameParams(x *syntax.Lambda) []cf.ParamName {
-	ps := frameParams(x)
-	if x.This {
-		ps = append(ps[1:], ps[0])
-	}
+// suspendFrameParams is frameParamsOf for the class of a suspend lambda,
+// in eachSuspendFrame's order.
+func (g *gen) suspendFrameParams(x *syntax.Lambda) []cf.ParamName {
+	var ps []cf.ParamName
+	g.eachSuspendFrame(x, func() {
+		ps = append(ps, cf.ParamName{Name: g.thisField(), Flags: cf.AccSynthetic})
+	}, func(v *types.VarSym) {
+		ps = append(ps, captureParam(v))
+	})
 	return ps
 }
 
@@ -115,7 +129,11 @@ func (g *gen) nameFun(mr cf.MemberRef, f *types.FunSym, fd *syntax.FunDecl, para
 // lf. As kotlinc, its receiver's name is the method's, $ written _u24.
 func (g *gen) nameLocalFun(mr cf.MemberRef, lf *syntax.LocalFun) {
 	f := lf.Decl.Sym
-	g.nameFunRecv(mr, f, lf.Decl, "$this$"+strings.ReplaceAll(lf.Method, "$", "_u24"), f.Params, frameParams(lf.Frame))
+	frame := frameParams(lf.Frame)
+	if g.valueFrame() {
+		frame = g.frameParamsOf(lf.Frame) // the value where it first uses it
+	}
+	g.nameFunRecv(mr, f, lf.Decl, "$this$"+strings.ReplaceAll(lf.Method, "$", "_u24"), f.Params, frame)
 }
 
 // nameFunRecv is nameFun, with the receiver named recv if it isn't empty.

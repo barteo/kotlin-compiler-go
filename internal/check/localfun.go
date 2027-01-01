@@ -240,7 +240,13 @@ func (c *Checker) propagateCaptures() {
 				if l.Inline || l == lc.frame {
 					continue
 				}
-				for _, v := range lc.frame.Captures {
+				for i, v := range lc.frame.Captures {
+					if i == lc.frame.ThisAt && lc.frame.This && !l.This {
+						// In the function's order: this where it
+						// first uses it.
+						c.setThis(l)
+						changed = true
+					}
 					if !slices.Contains(l.Captures, v) {
 						c.addCapture(l, v)
 						changed = true

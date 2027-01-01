@@ -740,12 +740,15 @@ func (g *gen) signLocal(mr cf.MemberRef, lf *syntax.LocalFun, desc string) {
 // enclosing object and the captures of a local function's frame.
 func (g *gen) frameParts(x *syntax.Lambda) []sigPart {
 	var parts []sigPart
-	if x.This && !g.shared.objLambdas[x] {
-		parts = append(parts, sigPart{t: g.thisClass().This()})
-	}
-	for _, v := range x.Captures {
+	g.eachFrame(x, false, func() {
+		if g.valueFrame() {
+			parts = append(parts, sigPart{t: g.thisClass().Underlying.Type})
+		} else {
+			parts = append(parts, sigPart{t: g.thisClass().This()})
+		}
+	}, func(v *types.VarSym) {
 		parts = append(parts, capturePart(v))
-	}
+	})
 	return parts
 }
 

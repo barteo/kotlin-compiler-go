@@ -346,15 +346,12 @@ own tests.
   they are evaluated before all the value arguments, and in any call
   before the values of a vararg written ahead of them; `kotlinc`
   evaluates them in the order written.
-- Local `external` functions inside an interface's members when the
-  interface's methods are JVM default methods (`-jvm-default=enable`,
-  the default, or `no-compatibility`), which are reported as unsupported: kotlinc writes
-  them as native interface methods, which the JVM refuses to load.
-- Several labels on a `for` loop, `l1@ l2@ for (...)`: `kotlinc`'s
-  frontend doesn't report them, as it does on other loops and
-  expressions (`MULTIPLE_LABELS_ARE_FORBIDDEN`), but its JVM backend
-  fails on them. `kc` reports an error of its own, where the module has
-  no other errors.
+- `kc` reports an error of its own for two things `kotlinc` accepts but
+  can't compile: local `external` functions in the members of an
+  interface with JVM default methods (the default `-jvm-default`), which
+  it writes as native interface methods the JVM refuses to load, and
+  several labels on a `for` loop, `l1@ l2@ for (...)`, on which its JVM
+  backend fails.
 - Builder inference follows K2's PCLA, but for these shapes:
   - A call that fails K2's shared constraint system, a generic
     extension called on an unresolved receiver with a lambda
@@ -583,22 +580,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Classes and members**
 
-- Lambdas whose parameters or results are `Nothing`, `null` or value
-  classes over reference types, and conversions to fun interfaces that
-  take or return value classes, are `invokedynamic` lambdas whose methods
-  take and return `Object`, where `kotlinc` compiles them to classes.
-  Composable lambdas' methods are erased too. A value class's lambda
-  takes its `this` boxed. A local function in an `init` block, and a
-  lambda in a property's initializer, take the values of the `val`
-  constructor parameters they use, where `kotlinc`'s read their fields.
-- With `-Xsam-conversions=class`, the class of a lambda converted to a
-  generic interface (`Supplier<Int>`) declares no type parameter, where
-  `kotlinc`'s declares an unused `<T>` in its generic signature. The
-  method of a reference's class takes the function's own parameter types,
-  as `kotlinc`'s, but for a function the compiler builds in, such as
-  `s::plus` of a `String`, where it takes the interface's instantiated
-  types.
-  A class or object expression in a lambda that is a class of its own is
+- Composable lambdas' methods take and return `Object`.
+- With `-Xsam-conversions=class`, the method of a reference's class takes
+  the interface's instantiated types for a function the compiler builds
+  in, such as `s::plus` of a `String`, where `kotlinc`'s takes the
+  function's own.
+- A class or object expression in a lambda that is a class of its own is
   nested in the lambda's enclosing class, not in the lambda's class, and
   a lambda in the arguments of an object expression's superclass
   constructor is created in the object's constructor, not in the

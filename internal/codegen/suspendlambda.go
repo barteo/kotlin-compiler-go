@@ -74,15 +74,12 @@ func (g *gen) suspendLambda(x *syntax.Lambda) {
 	}
 	c.New(x.Class)
 	c.Op(cf.DUP)
-	for _, v := range x.Captures {
-		g.loadStorage(v)
-	}
-	if x.This {
+	g.eachSuspendFrame(x, func() {
 		g.loadThis()
-		if g.thisClass().Value {
+		if g.thisClass().Value && !g.valueFrame() {
 			g.boxValue(g.thisClass().This())
 		}
-	}
+	}, g.loadStorage)
 	if x.SAM == nil && x.KFun == nil {
 		c.Op(cf.ACONST_NULL)
 	}
@@ -164,25 +161,29 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 	} else if x.KFun != nil {
 		c.Interfaces = append(c.Interfaces, adapter)
 	}
-	owner := ""
+	owner, thisField := "", g.thisField()
 	if x.This {
-		owner = "L" + g.thisClass().Name + ";"
+		owner = g.frameThisDesc()
 	}
-	for _, v := range x.Captures {
+	g.eachSuspendFrame(x, func() {
+		c.AddField(cf.AccFinal|cf.AccSynthetic, thisField, owner)
+	}, func(v *types.VarSym) {
 		c.AddField(cf.AccFinal|cf.AccSynthetic, "$"+v.Name, storageDesc(v))
-	}
-	if x.This {
-		c.AddField(cf.AccFinal|cf.AccSynthetic, "this$0", owner)
-	}
+	})
 
 	// The constructor takes the captures.
 	ctor := g.suspendLambdaCtor(x)
 	ctor = ctor[:strings.Index(ctor, types.ContinuationDesc)] + ")V"
 	code := c.NewMethod(access, "<init>", ctor)
-	c.LastMethod().NameParams(suspendFrameParams(x)...)
+	c.LastMethod().NameParams(g.suspendFrameParams(x)...)
 	code.AllocLocal(self)
 	slots, thisSlot, bound := map[*types.VarSym]int{}, -1, -1
-	for _, v := range x.Captures {
+	g.eachSuspendFrame(x, func() {
+		thisSlot = code.AllocLocal(owner)
+		code.Local(cf.ALOAD, 0)
+		code.Local(loadOpOf(owner), thisSlot)
+		code.FieldInsn(cf.PUTFIELD, name, thisField, owner)
+	}, func(v *types.VarSym) {
 		slot := code.AllocLocal(storageDesc(v))
 		if slots[v] = slot; ref && v == x.Ref.Bound {
 			bound = slot
@@ -190,13 +191,7 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 		code.Local(cf.ALOAD, 0)
 		code.Local(loadOpOf(storageDesc(v)), slot)
 		code.FieldInsn(cf.PUTFIELD, name, "$"+v.Name, storageDesc(v))
-	}
-	if x.This {
-		thisSlot = code.AllocLocal(owner)
-		code.Local(cf.ALOAD, 0)
-		code.Local(cf.ALOAD, thisSlot)
-		code.FieldInsn(cf.PUTFIELD, name, "this$0", owner)
-	}
+	})
 	code.Local(cf.ALOAD, 0)
 	if ref {
 		var ctx func() // the context arguments it binds, as lambdaClass's
@@ -333,11 +328,11 @@ func (g *gen) suspendLambdaBody(c *cf.Class, x *syntax.Lambda, ps []lambdaParam,
 		sm.skip[slot] = true
 	}
 	if x.This {
-		owner := "L" + g.thisClass().Name + ";"
-		lc.this = code.AllocLocal(owner)
+		owner := g.frameThisDesc()
+		lc.this, lc.valueThis = code.AllocLocal(owner), g.valueFrame()
 		code.Local(cf.ALOAD, 0)
-		code.FieldInsn(cf.GETFIELD, name, "this$0", owner)
-		code.Local(cf.ASTORE, lc.this)
+		code.FieldInsn(cf.GETFIELD, name, g.thisField(), owner)
+		code.Local(storeOpOf(owner), lc.this)
 		sm.skip[lc.this] = true
 	}
 	if !sm.forInline {
@@ -391,9 +386,9 @@ func (g *gen) suspendSAMMethod(c *cf.Class, x *syntax.Lambda, typed, cont string
 		method = suspendRefMethod(x)
 		mname = method
 	}
-	owner := ""
+	owner, thisField := "", g.thisField()
 	if x.This {
-		owner = "L" + g.thisClass().Name + ";"
+		owner = g.frameThisDesc()
 	}
 	params := x.ParamSyms()
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: types.AnyType.Nullable(), unit: true}
@@ -433,10 +428,10 @@ func (g *gen) suspendSAMMethod(c *cf.Class, x *syntax.Lambda, typed, cont string
 		skip[slot] = true
 	}
 	if x.This {
-		lc.this = code.AllocLocal(owner)
+		lc.this, lc.valueThis = code.AllocLocal(owner), g.valueFrame()
 		code.Local(cf.ALOAD, 0)
-		code.FieldInsn(cf.GETFIELD, name, "this$0", owner)
-		code.Local(cf.ASTORE, lc.this)
+		code.FieldInsn(cf.GETFIELD, name, thisField, owner)
+		code.Local(storeOpOf(owner), lc.this)
 		skip[lc.this] = true
 	}
 	fd := &syntax.FunDecl{P: x.P, Name: mname, Body: x.Body, Continuation: name + "$" + mname + "$1",
@@ -495,13 +490,25 @@ func suspendRefMethod(x *syntax.Lambda) string {
 // the lambda uses this, and the continuation the lambda is created for.
 func (g *gen) suspendLambdaCtor(x *syntax.Lambda) string {
 	d := "("
+	g.eachSuspendFrame(x, func() { d += g.frameThisDesc() }, func(v *types.VarSym) { d += storageDesc(v) })
+	return d + types.ContinuationDesc + ")V"
+}
+
+// eachSuspendFrame calls capture for each capture of suspend lambda x,
+// and this for the enclosing object it uses, in the order of its class's
+// constructor's parameters: the enclosing object last, or, a value
+// class's value (see valueFrame), where x first uses it, as kotlinc's.
+func (g *gen) eachSuspendFrame(x *syntax.Lambda, this func(), capture func(*types.VarSym)) {
+	if x.This && g.valueFrame() {
+		g.eachFrame(x, false, this, capture)
+		return
+	}
 	for _, v := range x.Captures {
-		d += storageDesc(v)
+		capture(v)
 	}
 	if x.This {
-		d += "L" + g.thisClass().Name + ";"
+		this()
 	}
-	return d + types.ContinuationDesc + ")V"
 }
 
 // lambdaParam is a parameter of a suspend lambda, in the field of its
@@ -531,9 +538,9 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	if spread {
 		c.Interfaces[0] = types.KotlinFunctionPackage + "FunctionN"
 	}
-	owner := ""
+	owner, thisField := "", g.thisField()
 	if x.This {
-		owner = "L" + g.thisClass().Name + ";"
+		owner = g.frameThisDesc()
 	}
 
 	// invokeSuspend, which tells the fields the class has.
@@ -584,38 +591,31 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	}
 	c.AddField(0, "label", "I")
 	g.debugMetadata(c, sm, "invokeSuspend", name)
-	for _, v := range x.Captures {
+	g.eachSuspendFrame(x, func() {
+		c.AddField(cf.AccFinal|cf.AccSynthetic, thisField, owner)
+	}, func(v *types.VarSym) {
 		c.AddField(cf.AccFinal|cf.AccSynthetic, "$"+v.Name, storageDesc(v))
-	}
-	if x.This {
-		c.AddField(cf.AccFinal|cf.AccSynthetic, "this$0", owner)
-	}
+	})
 
 	// The constructor.
 	ctor := g.suspendLambdaCtor(x)
 	code := c.NewMethod(access, "<init>", ctor)
-	c.LastMethod().NameParams(suspendFrameParams(x)...)
+	c.LastMethod().NameParams(g.suspendFrameParams(x)...)
 	code.AllocLocal(self)
 	slots := map[*types.VarSym]int{}
-	for _, v := range x.Captures {
-		slots[v] = code.AllocLocal(storageDesc(v))
-	}
 	this := -1
-	if x.This {
-		this = code.AllocLocal(owner)
-	}
+	g.eachSuspendFrame(x, func() { this = code.AllocLocal(owner) }, func(v *types.VarSym) { slots[v] = code.AllocLocal(storageDesc(v)) })
 	k := code.AllocLocal(types.ContinuationDesc)
 	code.NameLocal(k, "$completion")
-	for _, v := range x.Captures {
+	g.eachSuspendFrame(x, func() {
+		code.Local(cf.ALOAD, 0)
+		code.Local(loadOpOf(owner), this)
+		code.FieldInsn(cf.PUTFIELD, name, thisField, owner)
+	}, func(v *types.VarSym) {
 		code.Local(cf.ALOAD, 0)
 		code.Local(loadOpOf(storageDesc(v)), slots[v])
 		code.FieldInsn(cf.PUTFIELD, name, "$"+v.Name, storageDesc(v))
-	}
-	if this >= 0 {
-		code.Local(cf.ALOAD, 0)
-		code.Local(cf.ALOAD, this)
-		code.FieldInsn(cf.PUTFIELD, name, "this$0", owner)
-	}
+	})
 	code.Local(cf.ALOAD, 0)
 	code.Iconst(int32(arity))
 	code.Local(cf.ALOAD, k)
@@ -628,14 +628,13 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	newInstance := func(code *cf.Code, k int) {
 		code.New(name)
 		code.Op(cf.DUP)
-		for _, v := range x.Captures {
+		g.eachSuspendFrame(x, func() {
+			code.Local(cf.ALOAD, 0)
+			code.FieldInsn(cf.GETFIELD, name, thisField, owner)
+		}, func(v *types.VarSym) {
 			code.Local(cf.ALOAD, 0)
 			code.FieldInsn(cf.GETFIELD, name, "$"+v.Name, storageDesc(v))
-		}
-		if x.This {
-			code.Local(cf.ALOAD, 0)
-			code.FieldInsn(cf.GETFIELD, name, "this$0", owner)
-		}
+		})
 		code.Local(cf.ALOAD, k)
 		code.Invoke(cf.INVOKESPECIAL, name, "<init>", ctor)
 	}
