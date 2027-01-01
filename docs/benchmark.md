@@ -74,11 +74,6 @@ with the commands above and `MAVEN_REPO` set to Google's mirror of Maven
 Central, on 31 December 2026, with `kc` at `844c50e`: main at `d94c037`
 merged into the branch that won back the time `kc` lost since `5b55a32`.
 
-This machine was slower than the previous run's, at `8cefd3b` on 27
-December: the same `kc` binaries took 37–43% longer, and `kotlinc` 9–55%
-longer (see the notes). Compare the ratios with earlier runs, not the
-times.
-
 Wall time in Gradle 8.14.9, with the Kotlin Gradle plugin 2.5.0: the
 compile tasks, rebuilt in one warm daemon, with `kc` on the `kc -serve`
 processes the daemon keeps (`KC_JOBS` sets `-j`) and with warm `kotlinc`
