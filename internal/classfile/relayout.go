@@ -415,12 +415,17 @@ func (c *Code) Relayout() {
 	}
 	sort.SliceStable(c.placed, func(i, j int) bool { return c.placed[i].pos < c.placed[j].pos })
 	lines := c.lines[:0]
+	prev := -1 // the offset of the entry before, before relayout
 	for _, l := range c.lines {
+		pc := l.pc
 		l.pc = mapAt(l.pc)
-		if k := len(lines); k > 0 && lines[k-1].pc == l.pc {
+		// An entry that starts where the next one does goes, but one that
+		// LineKept added before it at the same offset.
+		if k := len(lines); k > 0 && lines[k-1].pc == l.pc && !(lines[k-1].kept && prev == pc) {
 			lines = lines[:k-1]
 		}
 		lines = append(lines, l)
+		prev = pc
 	}
 	c.lines = lines
 	for i := range c.vars {

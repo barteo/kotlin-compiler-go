@@ -263,11 +263,13 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	callerLines := g.lines
 	lines, mapped := (*lineMap)(nil), false
 	if file, ok := g.inlineFile(d); ok && g.noLines == 0 {
-		depth := 1
+		depth, first := 1, 0
 		if callerLines != nil {
-			depth = callerLines.depth + 1
+			depth, first = callerLines.depth+1, callerLines.first
+		} else {
+			first = g.lineBeforeCopy(syntax.StartPos(x))
 		}
-		lines, mapped = &lineMap{file: file, call: g.callLine(x.Pos()), depth: depth}, true
+		lines, mapped = &lineMap{file: file, call: g.callLine(x.Pos()), depth: depth, first: first}, true
 	}
 	name := func(slot int, n string) {
 		if mapped && n != "" && n != "_" && !strings.HasPrefix(n, "<") {
@@ -491,6 +493,14 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 		} else {
 			g.exprAs(d.ExprBody, f.Ret)
 		}
+		if mapped && c.Reachable() {
+			// The return, which kotlinc's inliner makes a NOP, with the
+			// line the function's method gives it.
+			g.valueLines(d.End)
+			if c.LineHere() {
+				c.Op(cf.NOP)
+			}
+		}
 	}
 	g.closeGroups(ctx.groups)
 	if mapped {
@@ -502,7 +512,9 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	c.Place(ctx.end)
 	endMark()
 	c.EndScope(nameScope)
-	g.line(x.Pos())
+	if g.noLines == 0 {
+		c.LineAfterInline(g.lineOf(x.Pos()))
+	}
 	g.unspill(spilled, retDesc(ret))
 	if webs.ret.K != types.Invalid && c.Reachable() {
 		g.inlinedPrim = &webs.ret // the call's coercion takes it: see coerce
@@ -1065,7 +1077,7 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 	defer func() {
 		g.noLines, g.lines = savedNoLines, savedLines
 		if savedLines != nil {
-			c.Line(line) // after the lambda's lines, the copy's again
+			c.LineKept(line) // after the lambda's lines, the copy's again, as kotlinc's MethodInliner
 		}
 	}()
 	for _, p := range params[:len(x.Args)] {
@@ -1095,6 +1107,7 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 	} else {
 		g.block(l.Body, l.Ret, true)
 	}
+	g.inlinedLambdaEnd(l)
 	g.composeInlineEnd(lc)
 	restore()
 	back()

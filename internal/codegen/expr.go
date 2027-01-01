@@ -338,7 +338,7 @@ func (g *gen) expr(x syntax.Expr) {
 		}
 		if x.Inline {
 			// Inlined where the function invokes it: the argument is unused.
-			g.code.Op(cf.ACONST_NULL)
+			g.code.Unused()
 			return
 		}
 		g.lambda(x)
@@ -443,11 +443,11 @@ func (g *gen) ident(x *syntax.Ident) {
 	if l, _ := g.forwarded(x); l != nil {
 		// An inlined lambda passed on to an inline function, which
 		// inlines it: the argument is unused.
-		g.code.Op(cf.ACONST_NULL)
+		g.code.Unused()
 		return
 	}
 	if g.passedOn[x] {
-		g.code.Op(cf.ACONST_NULL) // the copy reads the parameter itself: see passedOnArg
+		g.code.Unused() // the copy reads the parameter itself: see passedOnArg
 		return
 	}
 	if x.Object != nil {
@@ -1465,6 +1465,7 @@ func (g *gen) member(x *syntax.Member) {
 	case x.Getter != nil:
 		rt := x.X.Type().NonNull()
 		g.safeCall(x, types.JVMRet(x.Getter), x.T, func() {
+			g.line(x.P) // the getter's call, after a receiver on other lines, as kotlinc's
 			if x.Getter.Impl {
 				g.invokeFun(nil, x.Getter, nil)
 				return
@@ -2142,7 +2143,7 @@ func (g *gen) call1(x *syntax.Call) {
 	}
 	if unconverted(x) != syntax.Expr(x) {
 		if l, _ := g.forwarded(x); l != nil {
-			g.code.Op(cf.ACONST_NULL) // see ident
+			g.code.Unused() // see ident
 			return
 		}
 		if fv := g.shared.inlinedConvs[x]; fv != nil {
@@ -2165,9 +2166,36 @@ func (g *gen) call1(x *syntax.Call) {
 	g.ungroupedCall(x)
 }
 
+// inlinedBuiltin reports whether x, a call that kc generates in place,
+// calls one of the standard library's inline functions, as println and
+// String.uppercase, which kotlinc's inliner copies.
+func inlinedBuiltin(x *syntax.Call) bool {
+	switch x.Builtin {
+	case types.Println, types.Print, types.StrIsEmpty, types.StrUppercase, types.StrLowercase, types.StrSubstring,
+		types.StrToCharArray, types.NewString, types.CharMethod, types.NewInstance, types.MapSet, types.EntryKey,
+		types.EntryValue, types.Require, types.Check, types.ErrorCall, types.Todo, types.RequireNotNull,
+		types.CheckNotNull, types.ThenToString, types.ToTypedArray:
+		return true
+	case types.ToInt, types.ToLong, types.ToDouble, types.ToFloat, types.ToByte, types.ToShort, types.ToChar:
+		// String.toInt() and the like, and Char(code); a number's
+		// conversions are its members.
+		if m, ok := x.Fun.(*syntax.Member); ok {
+			return m.X.Type().NonNull() == types.StringType
+		}
+		_, ok := x.Fun.(*syntax.Ident)
+		return ok
+	}
+	return false
+}
+
 // ungroupedCall generates call x, but for the group of an inline
 // function's call.
 func (g *gen) ungroupedCall(x *syntax.Call) {
+	if g.shared.opts.Stdlib && inlinedBuiltin(x) {
+		// The standard library's inline function, which kotlinc's inliner
+		// copies: the code after it marks its line again.
+		defer func() { g.code.LineAfterInline(g.code.LastLine()) }()
+	}
 	if s, ok := constTrim(x, 0); ok {
 		g.code.Sconst(s) // as kotlinc's, a constant
 		return
@@ -3197,6 +3225,7 @@ func (g *gen) jump(x *syntax.Jump) {
 			g.loadThis() // a value class's constructor returns the value
 			t = g.owner.Underlying.Type
 		}
+		g.valueLines(x.P)
 		if ended {
 			g.code.Op(returnOp(t))
 			return

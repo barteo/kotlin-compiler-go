@@ -70,6 +70,17 @@ func (g *gen) line(p syntax.Pos) {
 	}
 }
 
+// valueLines marks the lines kotlinc's codegen marks after it generates a
+// value that is stored or returned, before the store or the return: the
+// variable's initializer's and declaration's, an assignment's or a
+// return's. They are those of the code before but where the value
+// spans lines, or ends with an inlined call (see LineAfterInline).
+func (g *gen) valueLines(ps ...syntax.Pos) {
+	for _, p := range ps {
+		g.line(p)
+	}
+}
+
 func (g *gen) stmt(s syntax.Stmt) {
 	if g.sm != nil {
 		// In a state machine, the temporaries of a statement are dead
@@ -126,6 +137,7 @@ func (g *gen) stmt(s syntax.Stmt) {
 			g.named(s.Sym)
 			if s.Init != nil {
 				g.webExpr(s.Init, p)
+				g.valueLines(syntax.StartPos(s.Init), s.P)
 				g.code.Local(storeOp(p), g.slot(s.Sym))
 			}
 			break
@@ -144,6 +156,7 @@ func (g *gen) stmt(s syntax.Stmt) {
 		if !s.Mutable && g.knownNonNull(s.Init) {
 			g.markNonNull(s.Sym)
 		}
+		g.valueLines(syntax.StartPos(s.Init), s.P)
 		if size(s.Sym.Type) > 0 {
 			g.code.Local(storeOp(s.Sym.Type), g.slot(s.Sym))
 		}
@@ -1218,10 +1231,14 @@ func (g *gen) assign(s *syntax.Assign) {
 		g.pop(call.T)
 		return
 	}
+	// A local's store, which kotlinc marks the line of (visitSetValue).
+	id, local := s.Target.(*syntax.Ident)
+	local = local && id.Sym != nil && id.Sym.Kind == types.Local && !id.Sym.Boxed()
 	if id, ok := s.Target.(*syntax.Ident); ok && id.Sym != nil && s.Op == syntax.ASSIGN {
 		if p, ok := g.webPrim(id.Sym); ok {
 			// A web's, kept as the primitive (see srcWeb).
 			g.webExpr(s.Value, p)
+			g.valueLines(syntax.StmtPos(s))
 			g.code.Local(storeOp(p), g.slot(id.Sym))
 			return
 		}
@@ -1234,6 +1251,9 @@ func (g *gen) assign(s *syntax.Assign) {
 	lv.prepare()
 	if s.Op == syntax.ASSIGN {
 		g.exprAs(s.Value, lv.t)
+		if local {
+			g.valueLines(syntax.StmtPos(s))
+		}
 		lv.store()
 		return
 	}
@@ -1250,6 +1270,9 @@ func (g *gen) assign(s *syntax.Assign) {
 		g.code.Op(arithOp(op, compoundOp(s.Op)))
 		g.convert(op, lv.t.Flex().NonNull())
 		g.coerce(lv.t.Flex().NonNull(), lv.t)
+	}
+	if local {
+		g.valueLines(syntax.StmtPos(s))
 	}
 	lv.store()
 }

@@ -1624,6 +1624,7 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 	} else {
 		g.line(syntax.StartPos(fd.ExprBody))
 		g.exprAs(fd.ExprBody, types.JVMRet(sym))
+		g.valueLines(fd.End) // the return's, which kotlinc has at the body's end
 		g.ret(types.JVMRet(sym))
 	}
 	g.composeEnd(fd)
@@ -3127,6 +3128,7 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 		} else {
 			g.line(syntax.StartPos(fd.ExprBody))
 			g.exprAs(fd.ExprBody, types.JVMRet(f))
+			g.valueLines(fd.End)
 			g.ret(types.JVMRet(f))
 		}
 		g.check()

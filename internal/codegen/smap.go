@@ -23,6 +23,11 @@ type lineMap struct {
 	// depth is the number of copies the code is in: its locals' names
 	// end with as many $iv.
 	depth int
+	// first is the line of the class's file that kotlinc gives the state
+	// machines of the copy's suspend lambdas, as its regenerated classes
+	// have it: the caller's line before the outermost call (see
+	// lineBeforeCopy).
+	first int
 }
 
 // inLambda returns the map of the method of a lambda in the code m maps:
@@ -215,4 +220,19 @@ func (g *gen) lambdaMarker(fn string, l *syntax.Lambda) func() {
 	// A lambda written in the copy of an inline function has its name
 	// there, with $iv for each copy it is in.
 	return g.markLocal("$i$a$-" + fn + "-" + g.ivName(name[strings.LastIndexByte(name, '/')+1:]))
+}
+
+// lineBeforeCopy returns the line that kotlinc's copies of the suspend
+// lambdas of a call at p of an inline function give their state machines:
+// the last line of the file its codegen marked before the call's, not
+// one of code it inlined, or in a suspend function with none, that of the
+// function, which it marks on entry.
+func (g *gen) lineBeforeCopy(p syntax.Pos) int {
+	if l := g.code.LineBefore(g.lineOf(p), g.file.Lines); l > 0 {
+		return l
+	}
+	if g.sm != nil && !g.sm.lambda {
+		return g.sm.line
+	}
+	return 0
 }

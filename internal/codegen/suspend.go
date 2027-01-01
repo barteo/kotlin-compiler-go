@@ -362,6 +362,10 @@ func (g *gen) stateMachineEntry(sm *stateMachine) {
 		sm.codeLine = sm.line
 		if l := g.lines; l != nil {
 			sm.codeLine = g.mapLine(l.file, sm.line, l.call)
+			if sm.lambda && l.first > 0 {
+				// A suspend lambda of a copy of an inline function.
+				sm.codeLine = l.first
+			}
 		}
 	}
 	// As kotlinc's, the function's line, for the debugger to stop on
@@ -678,6 +682,7 @@ func (g *gen) continuationClass(sm *stateMachine) {
 	*g = saved
 
 	g.localClass(c, g.cls, sm.name, sm.desc, sm.line, g.inlineXI(kmeta.WriteLocalSynthetic(), kmeta.XI|kmeta.XIPublicABI|kmeta.XILocal))
+	c.Line = 0 // as kotlinc's, the constructor and invokeSuspend have no lines
 	c.InnerClasses[len(c.InnerClasses)-1].Access |= access
 	g.cls.InnerClasses[len(g.cls.InnerClasses)-1].Access |= access
 }
@@ -935,6 +940,11 @@ func (g *gen) suspendStart(x *syntax.Call, f *types.FunSym) *suspendPoint {
 	if sm == nil {
 		panic("suspend call " + f.Name + " outside suspend code")
 	}
+	if x != nil {
+		// As kotlinc's, the call's line before the values on the stack
+		// go to locals, and its arguments (KT-66413).
+		g.line(syntax.StartPos(x))
+	}
 	p := &suspendPoint{call: x, f: f}
 	switch {
 	case sm.forInline:
@@ -1102,6 +1112,12 @@ func (g *gen) saveLocals(p *suspendPoint) {
 	c := g.code
 	if sm.cls == "" {
 		return
+	}
+	// As kotlinc's (addLineNumberForSuspensionPointsAtTheSameLine), the
+	// line of the point before, if no line comes after it: the point
+	// before goes on at this one's line.
+	if n := len(sm.saved); n > 0 && g.noLines == 0 && c.NextLine(sm.saved[n-1].callEnd) < 0 {
+		c.LineAgain(sm.saved[n-1].line)
 	}
 	// As kotlinc does, the named variables in scope are saved, and the
 	// temporaries that aren't dead: references first, then primitives,

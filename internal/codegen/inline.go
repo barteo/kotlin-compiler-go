@@ -168,12 +168,15 @@ type localKey struct {
 
 // inliner copies one body into the code being generated.
 type inliner struct {
-	g      *gen
-	mapped map[int]int // the body's lines mapped so far: see mapLine
-	c      *cf.Code
-	b      *inline.Body
-	x      *syntax.Call
-	locals map[localKey]int
+	// callLine is the caller's line at the call, which an inline-only
+	// function's code has.
+	callLine int
+	g        *gen
+	mapped   map[int]int // the body's lines mapped so far: see mapLine
+	c        *cf.Code
+	b        *inline.Body
+	x        *syntax.Call
+	locals   map[localKey]int
 	// refs holds the type of the reference in each of the body's slots,
 	// where it is known to be more specific than Object.
 	refs   map[int]cf.VType
@@ -518,6 +521,7 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 		in.end = cf.NewJoin(ret)
 	}
 	line := c.LastLine()
+	in.callLine = line
 	in.gaps = &tryCtx{loops: len(g.loops)}
 	g.tries = append(g.tries, in.gaps)
 	scope := c.Scope()
@@ -532,7 +536,7 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 	g.tries = g.tries[:len(g.tries)-1]
 	c.Place(in.end)
 	c.EndScope(scope)
-	c.Line(line) // after the copy's lines and its inlined lambdas', the call's again
+	c.LineAfterInline(line) // after the copy's lines and its inlined lambdas', the call's again
 	g.unspill(spilled, ret)
 	if in.retPrim.K != types.Invalid && c.Reachable() {
 		g.inlinedPrim = &in.retPrim // see coerce
@@ -1667,6 +1671,14 @@ func (in *inliner) lambdaSlot(slot int) bool {
 func (in *inliner) toEnd(i int) {
 	if i < len(in.b.Insns)-1 || in.copying {
 		in.c.Jump(cf.GOTO, in.end)
+		return
+	}
+	if in.c.LineHere() {
+		// kotlinc's inliner makes a return a NOP and a jump to the end,
+		// which it drops here; the NOP stays where a line of the body
+		// (as the one it marks again after an inlined call) would have
+		// no code of its own.
+		in.c.Op(cf.NOP)
 	}
 }
 
@@ -1705,8 +1717,11 @@ func (in *inliner) invoke(i int) {
 			g.inlineLambdaAs(l, in.unboxedArgs[i], in.unboxedRet[i])
 		}
 		g.copyDead = g.copyDead[:len(g.copyDead)-1]
-		if g.libLine > 0 {
-			c.Line(line) // after the lambda's lines, the body's again
+		switch {
+		case g.libLine > 0:
+			c.LineKept(line) // after the lambda's lines, the body's again, as kotlinc's MethodInliner
+		case g.libLine < 0:
+			c.LineKept(in.callLine) // an inline-only function's, whose lines are the call's
 		}
 		g.tries = g.tries[:n]
 		return
@@ -1923,12 +1938,32 @@ func (g *gen) inlineLambdaAs(l *syntax.Lambda, prims []string, ret string) {
 	} else {
 		g.block(l.Body, l.Ret, true)
 	}
+	g.inlinedLambdaEnd(l)
 	g.composeInlineEnd(ctx)
 	g.inlineResult(ctx)
 	restore()
 	g.inl = g.inl[:len(g.inl)-1]
 	c.Place(ctx.end)
 	g.unspill(spilled, resultDesc)
+}
+
+// inlinedLambdaEnd marks the end of an inlined lambda's code as kotlinc's
+// copy has it: the line of its method's return, the closing brace of a
+// lambda that returns Unit or else its last expression's, on a NOP if no
+// code would carry it, where kotlinc's inliner leaves the return's NOP.
+func (g *gen) inlinedLambdaEnd(l *syntax.Lambda) {
+	c := g.code
+	if !c.Reachable() || g.noLines > 0 || l.Body == nil {
+		return
+	}
+	if l.Ret.K == types.Unit {
+		g.line(l.Body.End)
+	} else if n := len(l.Body.Stmts); n > 0 {
+		g.line(syntax.StmtPos(l.Body.Stmts[n-1]))
+	}
+	if c.LineHere() {
+		c.Op(cf.NOP)
+	}
 }
 
 // inlineResult boxes the result of an inlined lambda, of its result type

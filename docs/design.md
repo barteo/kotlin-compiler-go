@@ -630,7 +630,11 @@ traces name their lines:
   once, when it reaches it. An inline-only function's lines aren't kept.
   An inlined lambda whose code starts on the line before it first gets
   a line of `kotlinc`'s `fake.kt`. `TestSMAP` compares the SMAPs with
-  `kotlinc`'s.
+  `kotlinc`'s. After a copy or an inlined lambda the caller's line is
+  marked again, as `kotlinc`'s codegen and `MethodInliner` do
+  (`Code.LineAfterInline`, `LineKept`), as are a `catch` clause's line,
+  a `finally` block's and an expression body's end; `TestLineTables`
+  compares the line tables with `kotlinc`'s.
 - **Markers.** A copy has a local `$i$f$name` that is 0 for its length,
   as does an inline function's own method. Each inlined lambda has
   `$i$a$-fn-Class`, where `Class` is the name `kotlinc` would give the
@@ -705,7 +709,9 @@ table has `kotlinc`'s entries for the debugger (KT-48311, KT-51936): the
 function's line at the dispatch, at each return of
 `COROUTINE_SUSPENDED` and at the throw of an unknown label, and, where
 the code after a point goes on, the next line, moved there, or the
-point's. `TestStateMachineLayout` compares these with `kotlinc`'s.
+point's. A point with no line since the one before gets that one's
+line, as `kotlinc`'s `addLineNumberForSuspensionPointsAtTheSameLine`
+gives it. `TestStateMachineLayout` compares these with `kotlinc`'s.
 Continuation classes carry `@DebugMetadata`. A suspend lambda is its own continuation, a
 `SuspendLambda` subclass. Suspension points in inlined code belong to the
 caller's state machine; library inline suspend functions are copied from
