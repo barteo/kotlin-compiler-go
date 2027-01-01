@@ -35,17 +35,6 @@ type tvar struct {
 	lower   []types.Type
 	upper   []types.Type
 	lits    []*syntax.IntLit // integer literals passed for the variable: Int, or Long if needed
-	// built is set on a builder's variable once its lambda's run has
-	// inferred it (see stubInference): K2 keeps it a variable of the
-	// call's system until that completes, so the bounds it is in aren't
-	// proper for fixing another variable before a later lambda (see
-	// fixRelated).
-	built bool
-	// builtLow is set on a variable in the result type of a lambda that
-	// ends with such a builder's call, R of first = { buildList { } }
-	// for a () -> List<R>: K2 keeps it open for the call's later
-	// lambdas, which it checks in the shared system (see openLambdas).
-	builtLow bool
 	// args are the arguments passed for a parameter of the variable's
 	// type itself, as e of fun <E : B> f(e: E): one whose type isn't
 	// within the bound is K2's ARGUMENT_TYPE_MISMATCH.
@@ -70,24 +59,6 @@ type tvar struct {
 	// for T of contains(element: T): in K2 the argument's type is
 	// captured, which is never what the call infers (see onlyInputOK).
 	inCapt []types.Type
-	fixed  bool
-	// star is set when the variable stands for a captured star
-	// projection, as T in KClass<T>.java for a KClass<*>: without other
-	// bounds, it is its declared bound.
-	star bool
-	// starArg is set when star is for a star projection of an argument's
-	// type, which is then known whatever variables the variable is equal
-	// to; not for the parameters of a delegate's operators.
-	starArg bool
-	// selfStarArg is set when the variable is the capture of a star
-	// projection of an argument's type, not within a type argument, for a
-	// type parameter with a self type for its bound: B of Box<*> for
-	// Box<B : Parent<B>>, whose value kc approximates (see captured).
-	selfStarArg bool
-	// proj is set when it stands for a captured out or in projection, as
-	// T in Array<T> for an Array<out Enum<*>>: the capture is within T's
-	// bounds, even where its approximation isn't.
-	proj bool
 	// call is the call whose type parameter the variable stands for, and
 	// viaFix is set once it is constrained by a type another variable is
 	// fixed to: of an argument's call, such a variable out of its bound
@@ -99,13 +70,6 @@ type tvar struct {
 	// another variable.
 	ownLower   bool
 	outerBound types.Type
-	// captBound is set if the variable's bound is a captured type, of out
-	// X or *, only Nothing is a subtype of.
-	captBound bool
-	// captRec is set with captBound where the class's type parameter
-	// that is captured has a bound over itself, B : Foo<B> of a Foo<*>:
-	// K2 then finds the member unusable, MEMBER_PROJECTED_OUT.
-	captRec bool
 	// capt is the projection the variable is equal to, as T of Array<T>
 	// is the capture of an Array<out Int>'s argument: the variable is
 	// fixed to it, which Subst approximates as Kotlin does, out Int in
@@ -153,41 +117,68 @@ type tvar struct {
 	// capture of an out projection (see recvNullableCapture): the call
 	// is the receiver's error alone, not the variable's too.
 	recvNullCapt bool
-	// boundUp are the upper bounds that come from another variable's
-	// declared bound, which, as K2's DeclaredUpperBoundConstraintPosition,
-	// don't make the variable ready to fix.
-	boundUp []types.Type
-	// declUp are the upper bounds added from the declared bounds of the
-	// call's own type parameters, R <: T of <T : A, R : T>: a variable
-	// with no other constraints can't be inferred, as K2 has it.
-	declUp []types.Type
+	// The four flags that follow are here, with the flags above and away
+	// from the bounds they are about (declUp, wantUp, typeArgUp and
+	// flexLower, below), to keep a tvar within 640 bytes: see TestSizes.
+	//
 	// throwUp is set on a variable of a Java method's Throwable-bounded
 	// type parameter that only a converted fun interface mentions (see
 	// inferThrowableBounds): its declared bound is then a constraint it
 	// is fixed to, as K2's ThrowableUpperBoundAllowingToFixIntoIt.
 	throwUp bool
-	// inflexUp are the upper bounds Foo! that a V! <: Foo gave in a
-	// non-trivial direct incorporation, which the variable's lower
-	// bounds are then constrained by as Foo, as K2's
-	// forceInflexibilityForUpperTypeAtDirectIncorporation: a
-	// MyComparable? passed for T of a Java <T extends Comparable<? super
-	// T>> assertThat(T) gives T <: MyComparable!, which then rejects the
-	// candidate.
-	inflexUp []types.Type
-	// strictWant are the upper bounds added from the type expected of the
-	// call where it isn't an argument, as a declaration's: K2 adds that
-	// constraint only if it is compatible, with a nullable lower bound
-	// from the variable's flexible type, Foo? <: V!, kept as it is unless
-	// the constraint is an equality, so val s: Set<String> =
-	// java.util.HashSet(setOf(null)) is a mismatch, where
-	// takeSet(java.util.HashSet(setOf(null))) and val b: JavaBox<String> =
-	// JavaBox(s) aren't. The variable is fixed without them then (see
-	// fix).
-	strictWant []types.Type
-	// strictWantLow are the lower bounds added from it, which with
-	// strictWant make equality constraints, V = Foo of a JavaBox<Foo>
-	// expected, which Foo? <: V? holds with.
-	strictWantLow []types.Type
+	// wantArg is set when one of wantUp is a type argument's, T of a
+	// Supplier<T> for a Supplier<String>: K2's equality constraint,
+	// which a lambda's result can't make T otherwise.
+	wantArg bool
+	// flexNull is set when null is passed for the variable's flexible
+	// type, V!: as K2's nullability constraint, it makes the variable
+	// Nothing? only if no other bound decides it, as T of a Java
+	// JavaBox<T>(T) for JavaBox(null) is.
+	flexNull bool
+	// strictFlex is set for the variables of a typealias's constructor,
+	// whose Foo? <: V! K2 keeps as Foo? <: V: kotlin.collections.HashSet(
+	// setOf(null)) is a HashSet<Nothing?> where a Set<String> is expected,
+	// though java.util.HashSet(setOf(null)) isn't.
+	strictFlex bool
+	// The flags that follow are here too, away from what they are about,
+	// to keep a tvar within 640 bytes: see TestSizes.
+	//
+	// built is set on a builder's variable once its lambda's run has
+	// inferred it (see stubInference): K2 keeps it a variable of the
+	// call's system until that completes, so the bounds it is in aren't
+	// proper for fixing another variable before a later lambda (see
+	// fixRelated).
+	built bool
+	// builtLow is set on a variable in the result type of a lambda that
+	// ends with such a builder's call, R of first = { buildList { } }
+	// for a () -> List<R>: K2 keeps it open for the call's later
+	// lambdas, which it checks in the shared system (see openLambdas).
+	builtLow bool
+	fixed    bool
+	// star is set when the variable stands for a captured star
+	// projection, as T in KClass<T>.java for a KClass<*>: without other
+	// bounds, it is its declared bound.
+	star bool
+	// starArg is set when star is for a star projection of an argument's
+	// type, which is then known whatever variables the variable is equal
+	// to; not for the parameters of a delegate's operators.
+	starArg bool
+	// selfStarArg is set when the variable is the capture of a star
+	// projection of an argument's type, not within a type argument, for a
+	// type parameter with a self type for its bound: B of Box<*> for
+	// Box<B : Parent<B>>, whose value kc approximates (see captured).
+	selfStarArg bool
+	// proj is set when it stands for a captured out or in projection, as
+	// T in Array<T> for an Array<out Enum<*>>: the capture is within T's
+	// bounds, even where its approximation isn't.
+	proj bool
+	// captBound is set if the variable's bound is a captured type, of out
+	// X or *, only Nothing is a subtype of.
+	captBound bool
+	// captRec is set with captBound where the class's type parameter
+	// that is captured has a bound over itself, B : Foo<B> of a Foo<*>:
+	// K2 then finds the member unusable, MEMBER_PROJECTED_OUT.
+	captRec bool
 	// selectUp is set when the variable is the type of a branch of an if
 	// or a when whose result's variable is its upper bound too, which it
 	// can be inferred with (see selectBound).
@@ -197,6 +188,26 @@ type tvar struct {
 	// variable, which can't be inferred either, as K of id(materialize())
 	// (see fix).
 	uninferred bool
+	// boundUp are the upper bounds that come from another variable's
+	// declared bound, which, as K2's DeclaredUpperBoundConstraintPosition,
+	// don't make the variable ready to fix.
+	boundUp []types.Type
+	// declUp are the upper bounds added from the declared bounds of the
+	// call's own type parameters, R <: T of <T : A, R : T>: a variable
+	// with no other constraints can't be inferred, as K2 has it.
+	declUp []types.Type
+	// inflexUp are the upper bounds Foo! that a V! <: Foo gave in a
+	// non-trivial direct incorporation, which the variable's lower
+	// bounds are then constrained by as Foo, as K2's
+	// forceInflexibilityForUpperTypeAtDirectIncorporation: a
+	// MyComparable? passed for T of a Java <T extends Comparable<? super
+	// T>> assertThat(T) gives T <: MyComparable!, which then rejects the
+	// candidate.
+	inflexUp []types.Type
+	// strict are the bounds from the type expected of the call where it
+	// isn't an argument, which K2 adds only if compatible (see
+	// strictWants), behind a pointer as few variables have them.
+	strict *strictWants
 	// tailLow are the variables that a lambda's result variable has as
 	// lower bounds from the last expression of its body, checked before
 	// the variable's expected type was known: T of materializeNumber() in
@@ -212,20 +223,11 @@ type tvar struct {
 	// type, it infers nothing, but a lambda's result that contradicts it
 	// is reported against it (see postponedLambda).
 	noInferUp []types.Type
-	// wantArg is set when one of wantUp is a type argument's, T of a
-	// Supplier<T> for a Supplier<String>: K2's equality constraint,
-	// which a lambda's result can't make T otherwise.
-	wantArg bool
 	// argCall is set when the type expected of the call is the type of a
 	// parameter it is passed for: the call, whose mismatch a lambda's
 	// result that contradicts wantUp is, as K2 reports it:
 	// takeString(run { 1 }).
 	argCall syntax.Expr
-	// flexNull is set when null is passed for the variable's flexible
-	// type, V!: as K2's nullability constraint, it makes the variable
-	// Nothing? only if no other bound decides it, as T of a Java
-	// JavaBox<T>(T) for JavaBox(null) is.
-	flexNull bool
 	// typeArgUp are the upper bounds added from a parameter's type that
 	// the call's explicit type arguments give: as K2's constraints
 	// derived through those arguments' variables, they don't keep a
@@ -239,11 +241,6 @@ type tvar struct {
 	// equalityWins), so JavaBox(s) for a String? s is a JavaBox<String>
 	// where one is expected.
 	flexLower []types.Type
-	// strictFlex is set for the variables of a typealias's constructor,
-	// whose Foo? <: V! K2 keeps as Foo? <: V: kotlin.collections.HashSet(
-	// setOf(null)) is a HashSet<Nothing?> where a Set<String> is expected,
-	// though java.util.HashSet(setOf(null)) isn't.
-	strictFlex bool
 	// argUp are the upper bounds added in a type argument while an
 	// argument is constrained by its parameter's type, not one that
 	// explicit type arguments give: with them, a variable whose nullable
@@ -258,6 +255,49 @@ type tvar struct {
 	// neither Foo? <: V! nor null passed for V! with them, so that call
 	// is a mismatch for a String? s, and so is kg<String>(JavaBox(null)).
 	strictArg []types.Type
+}
+
+// strictWants are a variable's bounds from the type expected of its call
+// (see tvar.strict).
+type strictWants struct {
+	// want are the upper bounds added from the type expected of the
+	// call where it isn't an argument, as a declaration's: K2 adds that
+	// constraint only if it is compatible, with a nullable lower bound
+	// from the variable's flexible type, Foo? <: V!, kept as it is unless
+	// the constraint is an equality, so val s: Set<String> =
+	// java.util.HashSet(setOf(null)) is a mismatch, where
+	// takeSet(java.util.HashSet(setOf(null))) and val b: JavaBox<String> =
+	// JavaBox(s) aren't. The variable is fixed without them then (see
+	// fix).
+	want []types.Type
+	// low are the lower bounds added from it, which with
+	// want make equality constraints, V = Foo of a JavaBox<Foo>
+	// expected, which Foo? <: V? holds with.
+	low []types.Type
+}
+
+// strictWants returns the variable's strictWants, which it then has.
+func (tv *tvar) strictWants() *strictWants {
+	if tv.strict == nil {
+		tv.strict = &strictWants{}
+	}
+	return tv.strict
+}
+
+// strictWant returns strict.want, or nil.
+func (tv *tvar) strictWant() []types.Type {
+	if tv.strict == nil {
+		return nil
+	}
+	return tv.strict.want
+}
+
+// strictWantLow returns strict.low, or nil.
+func (tv *tvar) strictWantLow() []types.Type {
+	if tv.strict == nil {
+		return nil
+	}
+	return tv.strict.low
 }
 
 // namedAt sets where the name of the call whose type parameters' variables
@@ -291,10 +331,6 @@ type inferError struct {
 
 type system struct {
 	c *Checker
-	// nontrivial is set while a lower bound that isn't a variable is
-	// constrained by an upper bound of the same variable, K2's
-	// non-trivial direct incorporation (see tvar.inflexUp).
-	nontrivial bool
 	// equality counts the invariant type arguments being constrained,
 	// K2's equality constraints, of which a V! = Foo gives no
 	// tvar.inflexUp.
@@ -304,10 +340,6 @@ type system struct {
 	vals     types.Subst // fixed variables
 	fixups   []func(*system)
 	errs     []inferError
-	// inCaptMismatch is set where the capture of an argument's call's
-	// in K is below a proper out X, which K2 reports at the call (see
-	// subArgs), not at the argument.
-	inCaptMismatch bool
 	// lambdas are lambda arguments not checked yet. A generic call that is
 	// an argument of another call leaves those whose parameter types are
 	// still unknown to the outer call.
@@ -326,6 +358,11 @@ type system struct {
 	// the other: see afterOpenLambda.
 	openLambdas []*syntax.Lambda
 	ok          bool // false once a constraint cannot hold
+	// nontrivial is set while a lower bound that isn't a variable is
+	// constrained by an upper bound of the same variable, K2's
+	// non-trivial direct incorporation (see tvar.inflexUp). It is here, with
+	// the other flags, to keep a system within 448 bytes: see TestSizes.
+	nontrivial bool
 	// apart is set for a call in a builder's lambda whose constraints
 	// contradict the builder's run (see joinChecked): the run is solved
 	// without it, and it is completed on its own with the result.
@@ -334,6 +371,21 @@ type system struct {
 	// error: a builder's, whose lambda isn't inferred, as K2 fixes them
 	// (see lambdaResult.nothingTail).
 	nothingFix bool
+	// The three flags that follow are here, with the flags above, to
+	// keep a system within 448 bytes: see TestSizes.
+	//
+	// inCaptMismatch is set where the capture of an argument's call's
+	// in K is below a proper out X, which K2 reports at the call (see
+	// subArgs), not at the argument.
+	inCaptMismatch bool
+	// pcla is set on a builder's run's trial system (see stubRun.fixAll),
+	// which tells a variable out of its bound by UPPER_BOUND_VIOLATED.
+	pcla bool
+	// wholeForks is set where a fork's branch is taken only if the whole
+	// system then holds (see solves): in a builder's run, whose forks K2
+	// resolves once its lambda is analyzed. Elsewhere the first branch
+	// that its own constraints allow is.
+	wholeForks bool
 	depth      int
 	// nest counts the type arguments that sub is inside of: only a top-level
 	// argument's projection is captured.
@@ -363,9 +415,6 @@ type system struct {
 	// argOf is set on the system of a call that is an argument whose
 	// parameter's type is the type expected of it.
 	argOf syntax.Expr
-	// pcla is set on a builder's run's trial system (see stubRun.fixAll),
-	// which tells a variable out of its bound by UPPER_BOUND_VIOLATED.
-	pcla bool
 	// argCall is the call, an argument, whose expected type is added
 	// while expecting is set and it is (see tvar.argCall).
 	argCall syntax.Expr
@@ -379,11 +428,6 @@ type system struct {
 	strictArgs int
 	// forks are the fork points not resolved yet (see fork).
 	forks []fork
-	// wholeForks is set where a fork's branch is taken only if the whole
-	// system then holds (see solves): in a builder's run, whose forks K2
-	// resolves once its lambda is analyzed. Elsewhere the first branch
-	// that its own constraints allow is.
-	wholeForks bool
 	// dep is the builder's run whose variables the call's receiver,
 	// arguments or expected type mention (see dependentRun): finish then
 	// completes it as K2's postponed call.
@@ -516,8 +560,9 @@ func (s *system) clone() *system {
 		c.typeArgUp = slices.Clip(tv.typeArgUp)
 		c.flexLower = slices.Clip(tv.flexLower)
 		c.inflexUp = slices.Clip(tv.inflexUp)
-		c.strictWant = slices.Clip(tv.strictWant)
-		c.strictWantLow = slices.Clip(tv.strictWantLow)
+		if tv.strict != nil {
+			c.strict = &strictWants{want: slices.Clip(tv.strict.want), low: slices.Clip(tv.strict.low)}
+		}
 		c.argUp, c.argTopUp = slices.Clip(tv.argUp), slices.Clip(tv.argTopUp)
 		c.strictArg = slices.Clip(tv.strictArg)
 		c.inCapt = slices.Clone(tv.inCapt)
@@ -1072,7 +1117,8 @@ func (s *system) unfixedVar(t types.Type) *tvar {
 
 func (s *system) addLower(tv *tvar, t types.Type) {
 	if s.wantStrict > 0 {
-		tv.strictWantLow = append(tv.strictWantLow, t)
+		sw := tv.strictWants()
+		sw.low = append(sw.low, t)
 	}
 	if s.fixing != nil && s.fixing != tv {
 		tv.viaFix = true
@@ -1222,7 +1268,8 @@ func (s *system) addUpper(tv *tvar, t types.Type) {
 	}
 	tv.upper = append(tv.upper, t)
 	if s.wantStrict > 0 {
-		tv.strictWant = append(tv.strictWant, t)
+		sw := tv.strictWants()
+		sw.want = append(sw.want, t)
 	}
 	if s.declaring > 0 {
 		tv.declUp = append(tv.declUp, t)
@@ -1620,14 +1667,14 @@ func (s *system) fix(tv *tvar) {
 		uppers = upperStubs
 	}
 	notTaken := func(f types.Type) bool {
-		return f.N && !f.HasVars() && slices.ContainsFunc(tv.strictWant, func(u types.Type) bool {
+		return f.N && !f.HasVars() && slices.ContainsFunc(tv.strictWant(), func(u types.Type) bool {
 			u = s.apply(u)
 			// Not of an equality constraint (see tvar.strictWantLow).
-			return !u.HasVars() && !c.subtype(f, u) && !slices.ContainsFunc(tv.strictWantLow, func(l types.Type) bool { return c.sameType(s.apply(l), u) })
+			return !u.HasVars() && !c.subtype(f, u) && !slices.ContainsFunc(tv.strictWantLow(), func(l types.Type) bool { return c.sameType(s.apply(l), u) })
 		})
 	}
 	wantDropped := false
-	if len(tv.strictWant) > 0 && (tv.flexNull && notTaken(types.NullType) || slices.ContainsFunc(tv.flexLower, func(f types.Type) bool {
+	if len(tv.strictWant()) > 0 && (tv.flexNull && notTaken(types.NullType) || slices.ContainsFunc(tv.flexLower, func(f types.Type) bool {
 		return notTaken(types.ApproxFlexNothing(s.apply(f)))
 	})) {
 		// A nullable lower bound from the variable's flexible type, or a
@@ -1636,7 +1683,7 @@ func (s *system) fix(tv *tvar) {
 		// the call's type is the mismatch.
 		wantDropped = true
 		uppers = slices.DeleteFunc(uppers, func(u types.Type) bool {
-			return slices.ContainsFunc(tv.strictWant, func(w types.Type) bool { return c.sameType(s.apply(w), u) })
+			return slices.ContainsFunc(tv.strictWant(), func(w types.Type) bool { return c.sameType(s.apply(w), u) })
 		})
 	}
 	if len(uppers) > 0 && len(tv.lits) == 0 && len(lowers) == 1 && lowers[0].K == types.Null {
@@ -1778,7 +1825,7 @@ func (s *system) fix(tv *tvar) {
 				// breaks instead: T : Any of kj(JavaBox(null)), whose T
 				// can't be inferred.
 				if slices.Contains(tv.typeArgUp, u) || slices.Contains(tv.strictArg, u) || slices.Contains(tv.boundUp, u) ||
-					wantDropped && slices.Contains(tv.strictWant, u) {
+					wantDropped && slices.Contains(tv.strictWant(), u) {
 					return false
 				}
 				u = s.apply(u)

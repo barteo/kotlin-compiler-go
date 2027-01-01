@@ -435,11 +435,11 @@ func (c *Code) Relayout() {
 	for i := range c.boxes {
 		c.boxes[i].pos = mapAt(c.boxes[i].pos)
 	}
-	c.lastLabel = mapAt(c.lastLabel)
+	c.lastLabel = int32(mapAt(int(c.lastLabel)))
 	moveUninit(c.stack, mapAt)
 	moveUninit(c.locals, mapAt)
 	// Liveness was for the old layout.
-	c.traces, c.live, c.tracing = nil, nil, false
+	c.lt = nil
 }
 
 // moveUninit moves the offsets of the new instructions of uninitialized

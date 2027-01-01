@@ -824,7 +824,7 @@ func invisibleAbstractJava(sc *types.ClassSym, pkg string) []*types.FunSym {
 	seen := map[string]bool{}
 	for s := sc; s != nil; s = s.Super {
 		s.Ensure()
-		for _, name := range slices.Sorted(maps.Keys(s.Methods)) {
+		for _, name := range sortedKeys(s.Methods) {
 			for _, g := range s.Methods[name] {
 				if g.Static || g.Owner != s || seen[name+g.Desc] {
 					continue
@@ -2181,7 +2181,7 @@ func (c *Checker) inheritedBridges(d *syntax.ClassDecl) {
 		if !s.Interface || cls.Super.IsSubclassOf(s) {
 			return true
 		}
-		for _, name := range slices.Sorted(maps.Keys(s.Methods)) {
+		for _, name := range sortedKeys(s.Methods) {
 			for _, g := range s.Methods[name] {
 				if g.Static || g.Platform || g.Ext || c.ownMethod(d, this, g) {
 					continue
@@ -2216,7 +2216,7 @@ func (c *Checker) inheritedBridges(d *syntax.ClassDecl) {
 				props[name] = a
 			}
 		}
-		for _, name := range slices.Sorted(maps.Keys(props)) {
+		for _, name := range sortedKeys(props) {
 			od := props[name]
 			if seen[od.getter] || cls.Prop(name) != nil && cls.Prop(name).Owner == cls {
 				continue
@@ -2387,7 +2387,7 @@ func (c *Checker) checkImplemented(d *syntax.ClassDecl, reported map[string]bool
 invisible:
 	for sc := cls.Super; sc != nil; sc = sc.Super {
 		sc.Ensure()
-		for _, key := range slices.Sorted(maps.Keys(sc.InvisibleMembers)) {
+		for _, key := range sortedKeys(sc.InvisibleMembers) {
 			if seen[key] {
 				continue
 			}
@@ -2436,7 +2436,7 @@ invisible:
 			return true
 		}
 		// By name: the errors' order doesn't depend on the maps'.
-		for _, name := range slices.Sorted(maps.Keys(s.Methods)) {
+		for _, name := range sortedKeys(s.Methods) {
 			fs := s.Methods[name]
 			if (d.Data || cls.FullValue && cls.Final) && anyMember[name] {
 				continue // a data class generates them
@@ -2489,7 +2489,7 @@ invisible:
 				}
 			}
 		}
-		for _, name := range slices.Sorted(maps.Keys(s.ExtMethods)) {
+		for _, name := range sortedKeys(s.ExtMethods) {
 			for _, g := range s.ExtMethods[name] {
 				if g.Abstract && !c.implemented(cls, this, g) && !c.javaImplements(cls, g) {
 					missing(g.Owner, name)
@@ -2499,7 +2499,7 @@ invisible:
 		if !s.External {
 			// The program's extension properties, which the class path's
 			// are among the methods of.
-			for _, name := range slices.Sorted(maps.Keys(s.ExtProps)) {
+			for _, name := range sortedKeys(s.ExtProps) {
 				for _, g := range s.ExtProps[name] {
 					ensureFun(g)
 					if g.Abstract && !c.extPropImpl(cls, this, s, name, g) && !c.javaImplements(cls, g) {
@@ -2538,7 +2538,7 @@ invisible:
 				}
 			}
 		}
-		for _, name := range slices.Sorted(maps.Keys(s.KProps)) {
+		for _, name := range sortedKeys(s.KProps) {
 			for kp := range kpropAlts(s.KProps[name]) {
 				if kp.Getter.Abstract {
 					if q := c.implementingProp(cls, s, name, kp.Getter.Contexts); (q == nil || q.Abstract) && !concreteInSuper(cls, nil, kp.Getter.JVM()+types.FunDesc(kp.Getter)) && !c.kpropImplemented(cls, s, name, kp.Getter) &&

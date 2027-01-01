@@ -293,6 +293,9 @@ type kprops struct {
 // functions that don't read the parameter, as Lazy's getValue, null is
 // passed instead.
 func (c *Checker) propRefs() {
+	if c.localDelegates {
+		c.file.LocalDelegates = true // localRefs names them: see localsMeta
+	}
 	k := &kprops{owner: c.file.Class()}
 	for _, d := range c.file.Decls {
 		c.declRefs(d, k)

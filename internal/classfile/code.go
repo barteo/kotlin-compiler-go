@@ -153,21 +153,21 @@ type Label struct {
 	fixups []fixup
 	frame  *state // nil until an edge reaches it
 	top    *vtype // see NewJoin
-	fixed  bool   // the frame is given: see NewFrameLabel
 	// min is a fixed label's given locals, which every edge must cover.
 	// With below set (see Below), its frame also has the locals under
 	// below that every edge before its placement assigns: ext, once
 	// reached.
-	min     bitset
-	below   int
-	ext     bitset
-	reached bool
-	jumped  bool // a jump targets it, so it needs a frame in StackMapTable
+	min   bitset
+	below int
+	ext   bitset
 	// edge is 1 + the offset of the first branch to it or of the code
 	// that falls into it, 0 if none yet; caught is set if it is a handler.
 	// They tell Place which boxes MarkBox marked are on every path to it.
-	edge   int
-	caught bool
+	edge    int
+	caught  bool
+	fixed   bool // the frame is given: see NewFrameLabel
+	reached bool
+	jumped  bool // a jump targets it, so it needs a frame in StackMapTable
 }
 
 // fixup is a branch offset to patch once its label is placed: at patch,
@@ -221,50 +221,50 @@ func (l *Label) Below(n int) { l.below = n }
 // reused for another type, so merging two paths never needs the class
 // hierarchy.
 type Code struct {
-	pool       *Pool
-	buf        []byte
-	stack      []vtype // one entry per value
-	depth      int     // the stack's size in slots
-	max        int
-	locals     []vtype // declared type of each slot; Top for the second slot of a Long or Double
-	assigned   bitset
-	maxLocals  int
-	params     int     // slots taken by this and the parameters
-	entry      []vtype // the locals of the method's implicit first frame
-	class      string
-	uninitThis bool // in a constructor, before the super constructor call
+	pool      *Pool
+	buf       []byte
+	stack     []vtype // one entry per value
+	depth     int     // the stack's size in slots
+	max       int
+	locals    []vtype // declared type of each slot; Top for the second slot of a Long or Double
+	assigned  bitset
+	maxLocals int
+	entry     []vtype // the locals of the method's implicit first frame
+	class     string
 	// thisCopies are the locals that Spill stored this in before the super
 	// constructor call: uninitializedThis in the frames there, as local 0.
 	thisCopies []int
-	reachable  bool
 	placed     []*Label // labels reached by an edge, in placement order
 	handlers   []handler
-	frames     int // StackMapTable entries, set by appendFrames
 	err        error
 	lines      []lineEntry
 	vars       []localVar
 	scopes     []int    // the marks of the scopes open here (see Scope)
 	descs      []string // the type descriptor of each slot allocated by AllocLocal
-	hasThis    bool     // an instance method, whose local 0 is named this
 	name       string   // the method's name
 	desc       string   // and descriptor
 	afterCall  func()   // see OnCall
 	// hidden is Class.Hidden.
 	hidden func(name string) bool
-	// Liveness (see live.go): the trace of the code, the locals live at
-	// each traced instruction, and the temporaries known to be dead.
-	tracing bool
-	traces  []traceEntry
-	live    []bitset
+	// Liveness (see live.go): the trace of the code, if it is traced, and
+	// the temporaries known to be dead.
+	lt      *liveTrace
 	retired bitset
 	// boxes are the boxes of primitives that MarkBox marked whose values
 	// are still on the stack, by their entries there, in order; lastLabel
 	// is the offset of the last label placed, reachable or not (see
 	// RemoveBox).
-	boxes     []boxMark
-	lastLabel int
+	boxes []boxMark
 	// edits are the edits that Relayout applies (see relayout.go).
 	edits []edit
+	// The small fields are together, and no wider than they need to be,
+	// to keep a Code within 512 bytes: see TestSizes.
+	lastLabel  int32
+	params     int32 // slots taken by this and the parameters
+	frames     int32 // StackMapTable entries, set by appendFrames
+	uninitThis bool  // in a constructor, before the super constructor call
+	reachable  bool
+	hasThis    bool // an instance method, whose local 0 is named this
 }
 
 // boxMark is a box of a primitive that MarkBox marked: the offset of its
@@ -288,6 +288,7 @@ func newCode(pool *Pool, class string, access uint16, name, desc string) *Code {
 	}
 	block := make([]vtype, n+room)
 	c.locals, c.stack = block[:0:n], block[n:n:n+room]
+	c.descs = make([]string, 0, n) // AllocLocal's, of as many
 	if access&AccStatic == 0 {
 		t := object(class)
 		if name == "<init>" {
@@ -301,8 +302,8 @@ func newCode(pool *Pool, class string, access uint16, name, desc string) *Code {
 			c.locals = append(c.locals, vtype{})
 		}
 	}
-	c.params = len(c.locals)
-	for i := range c.params {
+	c.params = int32(len(c.locals))
+	for i := range int(c.params) {
 		c.assigned.set(i)
 	}
 	c.entry = c.frameLocals(c.assigned, c.uninitThis)
@@ -387,12 +388,12 @@ func (c *Code) AllocLocal(desc string) int {
 	}
 	c.descs[slot] = desc
 	switch {
-	case slot >= c.params:
+	case slot >= int(c.params):
 		c.locals = append(c.locals, t)
 		if n == 2 {
 			c.locals = append(c.locals, vtype{})
 		}
-	case slot+n > c.params || c.locals[slot].size() != n:
+	case slot+n > int(c.params) || c.locals[slot].size() != n:
 		c.fail("local %d (%s) does not match the parameters", slot, desc)
 	}
 	c.maxLocals += n
@@ -945,7 +946,7 @@ func (c *Code) checkFrame(l *Label) {
 // l's merged state.
 func (c *Code) Place(l *Label) {
 	l.pos = len(c.buf)
-	c.lastLabel = l.pos
+	c.lastLabel = int32(l.pos)
 	for _, f := range l.fixups {
 		c.patch(f, l.pos)
 	}
@@ -1374,7 +1375,7 @@ func (c *Code) Uncast(at, end int, top VType) bool {
 	if n := len(c.lines); n > 0 && c.lines[n-1].pc > at {
 		return false
 	}
-	if n := len(c.traces); n > 0 && c.traces[n-1].pos > at {
+	if tr := c.traced(); len(tr) > 0 && int(tr[len(tr)-1].pos) > at {
 		return false
 	}
 	for _, v := range c.vars {
@@ -1498,10 +1499,10 @@ func (c *Code) RemovePlaceholder() bool {
 // liveness trace after it. The lines and the ranges of named locals after
 // it move with the code.
 func (c *Code) cut(m boxMark, n int) bool {
-	if !c.reachable || c.lastLabel > m.pos {
+	if !c.reachable || int(c.lastLabel) > m.pos {
 		return false
 	}
-	if k := len(c.traces); k > 0 && c.traces[k-1].pos > m.pos {
+	if tr := c.traced(); len(tr) > 0 && int(tr[len(tr)-1].pos) > m.pos {
 		return false
 	}
 	for _, h := range c.handlers {

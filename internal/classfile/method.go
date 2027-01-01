@@ -228,8 +228,12 @@ func NewMethodReader(data []byte) (*MethodReader, error) {
 			r.skip(int(r.u4()))
 		}
 	}
-	mr := &MethodReader{data: data, pool: p, class: class, methods: map[methodKey]*methodEntry{}}
-	for range r.u2() {
+	// The entries of the methods are made at once, and the index for as
+	// many: a facade class has thousands.
+	n := int(r.u2())
+	entries := make([]methodEntry, 0, n)
+	mr := &MethodReader{data: data, pool: p, class: class, methods: make(map[methodKey]*methodEntry, n), order: make([]*methodEntry, 0, n)}
+	for range n {
 		access := r.u2()
 		name := must(p.utf8(r.u2()))
 		desc := must(p.utf8(r.u2()))
@@ -240,11 +244,13 @@ func NewMethodReader(data []byte) (*MethodReader, error) {
 			}
 			size := int(r.u4())
 			if string(attr) == "Code" {
-				e := &methodEntry{name: name, desc: desc, access: access, start: r.pos, end: r.pos + size}
 				key := methodKey{name, desc}
 				if mr.methods[key] != nil {
 					return nil, fmt.Errorf("%s.%s%s: duplicate method code", class, name, desc)
 				}
+				// One for a method at most, so they stay where they are.
+				entries = append(entries, methodEntry{name: name, desc: desc, access: access, start: r.pos, end: r.pos + size})
+				e := &entries[len(entries)-1]
 				mr.methods[key] = e
 				mr.order = append(mr.order, e)
 			}
@@ -459,7 +465,7 @@ func (p *pool) entry(i uint16, tag byte) (int, error) {
 	if int(i) >= len(p.tags) || p.tags[i] != tag {
 		return 0, fmt.Errorf("constant %d is not of type %d", i, tag)
 	}
-	return p.offs[i], nil
+	return int(p.offs[i]), nil
 }
 
 func (p *pool) u2At(off int) uint16 { return binary.BigEndian.Uint16(p.b[off:]) }
@@ -476,7 +482,7 @@ func (p *pool) ref(i uint16) (owner, name, desc string, iface bool, err error) {
 	default:
 		return "", "", "", false, fmt.Errorf("constant %d is not a member reference", i)
 	}
-	off := p.offs[i]
+	off := int(p.offs[i])
 	if owner, err = p.class(p.u2At(off)); err != nil {
 		return
 	}
@@ -529,14 +535,14 @@ func (p *pool) invokeDynamic(i uint16) (name, desc string, bsm *Bootstrap, err e
 		switch p.tags[a] {
 		case tagMethodHandle:
 			c.Kind = ConstMethodHandle
-			h, err := p.handle(p.offs[a])
+			h, err := p.handle(int(p.offs[a]))
 			if err != nil {
 				return "", "", nil, err
 			}
 			c.Handle = &h
 		case tagMethodType:
 			c.Kind = ConstMethodType
-			if c.Str, err = p.utf8(p.u2At(p.offs[a])); err != nil {
+			if c.Str, err = p.utf8(p.u2At(int(p.offs[a]))); err != nil {
 				return
 			}
 		}
@@ -600,7 +606,7 @@ func (p *pool) constant(i uint16) (kind ConstKind, n int64, f float64, s string,
 	if int(i) >= len(p.tags) || i == 0 {
 		return 0, 0, 0, "", fmt.Errorf("constant %d out of range", i)
 	}
-	off := p.offs[i]
+	off := int(p.offs[i])
 	switch p.tags[i] {
 	case tagInteger:
 		return ConstInt, int64(int32(binary.BigEndian.Uint32(p.b[off:]))), 0, "", nil

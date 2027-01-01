@@ -397,8 +397,8 @@ func preferred(n int, args []syntax.Expr, cand func(i int) *callee) int {
 // (or be the vararg). It returns nil for a one-to-one match, and false if
 // the arguments don't fit.
 func mapArgs(f *types.FunSym, x *syntax.Call) ([]int, bool) {
-	if x.Names == nil && x.RefArgs != nil {
-		if names := refNames(f, x.RefArgs); names != nil {
+	if x.Names == nil && x.Ref != nil && x.Ref.Args != nil {
+		if names := refNames(f, x.Ref.Args); names != nil {
 			named := *x
 			named.Names = names
 			return mapNamed(f, &named)
@@ -1966,13 +1966,15 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		cl.amap, cl.names = amap, x.Names
 		byArity = append(byArity, cl)
 	}
-	if amb := slices.DeleteFunc(slices.Clone(byArity), ambiguousGenericContext); len(amb) > 0 && len(amb) < len(byArity) {
+	if slices.ContainsFunc(byArity, ambiguousGenericContext) {
 		// As in K2, a context argument that two implicit values fit
 		// for a parameter of the candidate's type parameters, context(t:
 		// T) under context(s: String, i: Int), makes it inapplicable,
 		// before its arguments are looked at: foo2(42) is then the other
 		// foo2(String)'s, a type mismatch.
-		byArity = append(byArity[:0], amb...)
+		if amb := slices.DeleteFunc(slices.Clone(byArity), ambiguousGenericContext); len(amb) > 0 {
+			byArity = append(byArity[:0], amb...)
+		}
 	}
 	if len(byArity) == 1 && x.Names != nil && c.passedTwiceCands(x, cands, byArity[0].f) {
 		n := len(c.errs)

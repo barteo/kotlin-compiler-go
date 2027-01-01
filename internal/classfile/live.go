@@ -26,19 +26,44 @@ const (
 	traceMark                    // does nothing: a point Preceding asks about
 )
 
+// A traceEntry is small and has no pointers, as a traced method has one
+// for most of its instructions: its labels are liveTrace.labels[lab:lab+nlab].
 type traceEntry struct {
-	pos    int
-	kind   traceKind
-	slot   int
-	labels []*Label
+	pos  int32
+	slot int32
+	lab  int32
+	nlab uint16
+	kind traceKind
+}
+
+// liveTrace is the trace of a Code that TraceLiveness asked for: its
+// entries, their labels, and the locals live at each entry, once
+// liveness has computed them.
+type liveTrace struct {
+	entries []traceEntry
+	labels  []*Label
+	live    []bitset
 }
 
 // TraceLiveness makes the code record what LiveAt needs.
-func (c *Code) TraceLiveness() { c.tracing = true }
+func (c *Code) TraceLiveness() {
+	if c.lt == nil {
+		c.lt = &liveTrace{}
+	}
+}
+
+// traced returns the code's trace, nil if it has none.
+func (c *Code) traced() []traceEntry {
+	if c.lt == nil {
+		return nil
+	}
+	return c.lt.entries
+}
 
 func (c *Code) trace(kind traceKind, slot int, labels ...*Label) {
-	if c.tracing {
-		c.traces = append(c.traces, traceEntry{pos: len(c.buf), kind: kind, slot: slot, labels: labels})
+	if lt := c.lt; lt != nil {
+		lt.entries = append(lt.entries, traceEntry{pos: int32(len(c.buf)), kind: kind, slot: int32(slot), lab: int32(len(lt.labels)), nlab: uint16(len(labels))})
+		lt.labels = append(lt.labels, labels...)
 	}
 }
 
@@ -46,28 +71,28 @@ func (c *Code) trace(kind traceKind, slot int, labels ...*Label) {
 // save. LiveAt doesn't take it as a read: if none follows, null is saved,
 // also at the points before.
 func (c *Code) LocalToSave(slot int) {
-	tracing := c.tracing
-	c.tracing = false
+	lt := c.lt
+	c.lt = nil
 	c.Local(ALOAD, slot)
-	c.tracing = tracing
+	c.lt = lt
 }
 
 // traceEnd records a return or a throw, which Op has emitted: at its
 // opcode, not after it, where a jump target may start.
 func (c *Code) traceEnd() {
-	if c.tracing {
-		c.traces = append(c.traces, traceEntry{pos: len(c.buf) - 1, kind: traceEnd, slot: -1})
+	if lt := c.lt; lt != nil {
+		lt.entries = append(lt.entries, traceEntry{pos: int32(len(c.buf) - 1), kind: traceEnd, slot: -1})
 	}
 }
 
 // TraceMark records a node of the control flow graph at the current
 // position, whose index Preceding takes, or -1 if the code doesn't trace.
 func (c *Code) TraceMark() int {
-	if !c.tracing || !c.reachable {
+	if c.lt == nil || !c.reachable {
 		return -1
 	}
 	c.trace(traceMark, -1)
-	return len(c.traces) - 1
+	return len(c.lt.entries) - 1
 }
 
 // Preceding returns, for each mark of begins, the indexes of the marks of
@@ -84,7 +109,7 @@ func (c *Code) Preceding(begins, ends []int) [][]int {
 		}
 	}
 	out := make([][]int, len(begins))
-	seen := make([]int, len(c.traces)) // the end that visited it, plus one
+	seen := make([]int, len(c.traced())) // the end that visited it, plus one
 	for j, e := range ends {
 		if e < 0 {
 			continue
@@ -112,11 +137,11 @@ func (c *Code) Preceding(begins, ends []int) [][]int {
 // successors returns the edges of the traced instructions: those of
 // instruction i are succ[first[i]:first[i+1]].
 func (c *Code) successors() (first, succ []int32) {
-	tr := c.traces
+	tr := c.traced()
 	n := len(tr)
 	// at returns the first traced instruction at or after offset pos.
 	at := func(pos int) int {
-		return sort.Search(n, func(i int) bool { return tr[i].pos >= pos })
+		return sort.Search(n, func(i int) bool { return int(tr[i].pos) >= pos })
 	}
 	first = make([]int32, n+1)
 	succ = make([]int32, 0, n+n/2)
@@ -125,7 +150,7 @@ func (c *Code) successors() (first, succ []int32) {
 		if e.kind != traceGoto && e.kind != traceEnd && i+1 < n {
 			succ = append(succ, int32(i+1))
 		}
-		for _, l := range e.labels {
+		for _, l := range c.lt.labels[e.lab : e.lab+int32(e.nlab)] {
 			if l.pos < 0 {
 				continue // never placed: a jump that was turned into nops
 			}
@@ -134,7 +159,7 @@ func (c *Code) successors() (first, succ []int32) {
 			}
 		}
 		for _, h := range c.handlers {
-			if h.start <= e.pos && e.pos < h.end {
+			if h.start <= int(e.pos) && int(e.pos) < h.end {
 				if t := at(h.handler.pos); t < n {
 					succ = append(succ, int32(t))
 				}
@@ -150,23 +175,27 @@ func (c *Code) successors() (first, succ []int32) {
 // a store to it. Exceptions thrown in a handler's range go to the
 // handler. The code must be complete.
 func (c *Code) LiveAt(pos, slot int) bool {
-	if c.live == nil {
+	lt := c.lt
+	if lt == nil {
+		return false // nothing is traced
+	}
+	if lt.live == nil {
 		c.liveness()
 	}
-	i := sort.Search(len(c.traces), func(i int) bool { return c.traces[i].pos >= pos })
-	return i < len(c.live) && c.live[i].has(slot)
+	i := sort.Search(len(lt.entries), func(i int) bool { return int(lt.entries[i].pos) >= pos })
+	return i < len(lt.live) && lt.live[i].has(slot)
 }
 
 // liveness computes the locals live before each traced instruction.
 func (c *Code) liveness() {
-	tr := c.traces
+	tr := c.lt.entries
 	n := len(tr)
 	// The successors of instruction i are succ[first[i]:first[i+1]], and
 	// words is the number of words a set of the traced locals takes.
 	first, succ := c.successors()
 	words := 1
 	for _, e := range tr {
-		words = max(words, e.slot/64+1)
+		words = max(words, int(e.slot)/64+1)
 	}
 	// The sets, and the one being computed, share one array.
 	all := make([]uint64, (n+2)*words)
@@ -187,7 +216,7 @@ func (c *Code) liveness() {
 			e := tr[i]
 			switch e.kind {
 			case traceDef:
-				out.clear(e.slot)
+				out.clear(int(e.slot))
 			case traceUse, traceUseDef:
 				out[e.slot/64] |= 1 << (e.slot % 64)
 			}
@@ -197,7 +226,7 @@ func (c *Code) liveness() {
 			}
 		}
 	}
-	c.live = live
+	c.lt.live = live
 }
 
 func (b *bitset) or(o bitset) {

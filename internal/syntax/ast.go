@@ -135,6 +135,17 @@ type File struct {
 	// CompanionStatics is set by the checker on a file that declares
 	// companion blocks or companion extensions.
 	CompanionStatics bool
+	// LocalDelegates is set by the checker on a file with local delegated
+	// properties, val x by d in a body, whose metadata code generation
+	// looks for in such a file only.
+	LocalDelegates bool
+	// NoLocalMods is set on a file that Parse found no local type alias
+	// in, and no local variable with modifiers: with NoLocals, its code
+	// declares nothing whose modifiers are to check.
+	NoLocalMods bool
+	// NoContract is set on a file that Parse found the name contract
+	// nowhere in: it has no contract { } for the checker to look for.
+	NoContract bool
 	// Anon are the classes of the file's object expressions, which the
 	// checker adds.
 	Anon []*ClassDecl
@@ -242,12 +253,12 @@ type TypeRef struct {
 	Names []string
 	// Suspend is set on a suspend function type: suspend (A) -> R.
 	Suspend bool
-	// Contexts are the context parameters' types of a context function
-	// type, context(A, B) R.(C) -> T, which on the JVM takes them first.
-	Contexts []*TypeRef
 	// Composable is set on a type annotated @Composable, as Compose's
 	// composable function types are.
 	Composable bool
+	// Contexts are the context parameters' types of a context function
+	// type, context(A, B) R.(C) -> T, which on the JVM takes them first.
+	Contexts []*TypeRef
 	// Outer is set on a type of an inner class written with the outer
 	// class's type arguments, Outer<A>.Inner: Outer<A>. Name is then the
 	// qualified name, Outer.Inner, and Args the inner class's own.
@@ -392,8 +403,8 @@ type Modifiers struct {
 	Companion, Data, Enum, Sealed bool
 	Operator, Infix               bool // only on functions
 	Vararg                        bool // only on parameters
-	VarargP                       Pos
 	Expect, Actual                bool
+	VarargP                       Pos
 	ExpectP, ActualP              Pos
 	Annotation                    bool // only on classes
 	Value                         bool // only on classes
@@ -406,8 +417,7 @@ type Modifiers struct {
 	Error                         bool // only on classes and objects: an error class (rich errors)
 	// External is set on an external function or accessor, a native
 	// method without a body, and on the declarations it is an error on.
-	External  bool
-	ExternalP Pos
+	External bool
 	// JvmInline is set if the declaration is annotated @JvmInline, which a
 	// value class needs on the JVM.
 	JvmInline  bool
@@ -415,7 +425,8 @@ type Modifiers struct {
 	Visibility Visibility
 	// Explicit is set if the declaration has a visibility modifier: an
 	// override without one has the overridden member's visibility.
-	Explicit bool
+	Explicit  bool
+	ExternalP Pos // of external; after the flags, which then take no padding
 	// Annotations are the declaration's annotations, with their
 	// use-site targets (@get:JvmName applies to a property's getter).
 	Annotations []Annotation
@@ -1802,23 +1813,23 @@ type Expr interface {
 type exprBase struct {
 	P Pos
 	T types.Type
-	// Paren is set on a safe call, or an index of one, written in
-	// parentheses, which end its chain: (a?.b)[i] indexes a nullable
-	// value, where a?.b[i] is a?.b?.get(i). See Parenthesized.
-	Paren bool
 	// LabelP is where a label that nothing can jump to starts, l@ in
 	// l@ x = 1, which kotlinc reports on an assignment's target
 	// (WRAPPED_LHS_IN_ASSIGNMENT_WARNING); zero if there is none.
 	LabelP Pos
-	// InParens is set on any expression written in parentheses, (x),
-	// which kotlinc reports on an assignment's target too. See
-	// Parenthesized and InParens.
-	InParens bool
 	// ParenP is where the outermost parentheses around the expression
 	// open, if InParens is set: kotlinc reports some warnings of an
 	// expression whose operand is written in parentheses at the (, as
 	// RETURN_VALUE_NOT_USED of (l)[0]. See OperandStart.
 	ParenP Pos
+	// Paren is set on a safe call, or an index of one, written in
+	// parentheses, which end its chain: (a?.b)[i] indexes a nullable
+	// value, where a?.b[i] is a?.b?.get(i). See Parenthesized.
+	Paren bool
+	// InParens is set on any expression written in parentheses, (x),
+	// which kotlinc reports on an assignment's target too. See
+	// Parenthesized and InParens.
+	InParens bool
 }
 
 // InParens reports whether x is written in parentheses (see
@@ -2249,29 +2260,15 @@ type Call struct {
 	// trailing lambda alone, without parentheses, x.f { }, or an infix
 	// call whose right operand is a lambda not in parentheses, x f { }.
 	ModifierForm bool
-	// Dropped is set by the checker on such a call that takes no lambda
-	// there: the lambda, which isn't an argument, and is reported
-	// wherever the call is checked.
-	Dropped Expr
-	Recv    bool // r.(f)(b), which is (f)(r, b): Fun is a value of a function type with a receiver
+	Recv         bool // r.(f)(b), which is (f)(r, b): Fun is a value of a function type with a receiver
 	// Safe is set on r?.(f)(b), a Recv call only if r isn't null, whose
 	// ?. is at SafeDot. The checker rewrites it into Stmts: val t = r;
 	// if (t != null) (f)(t, b) else null, ending with an ExprStmt of the
 	// value, as kotlinc evaluates f and b only if r isn't null.
-	Safe    bool
-	SafeDot Pos
-	Stmts   []Stmt
-	// Outer is set by the checker on a call of an inner class's
-	// constructor: the instance of the outer class it is in, which the
-	// constructor takes first.
-	Outer Expr
+	Safe bool
 	// Tail is set by the checker on a tailrec function's call of itself
 	// in tail position, which jumps back to the start of its body.
-	Tail bool
-	// CastFrom is set by the checker on a call whose result, of that
-	// type, is cast to T: that of a member of a value of several types,
-	// each of which declares it with another result.
-	CastFrom types.Type
+	Tail     bool
 	Operator bool // a call that an operator makes: Sym must be operator
 	// Group is set by the checker on a call in composable code of an
 	// inline function that isn't composable, whose inlined lambda calls
@@ -2280,6 +2277,25 @@ type Call struct {
 	// Ungrouped is set on such a call that the checker writes for code
 	// a compiler plugin generates without one, which never gets a group.
 	Ungrouped bool
+	// FromRef is set by the checker on the call a callable reference's
+	// lambda makes.
+	FromRef  bool
+	trailing bool // has a trailing lambda, or passes the last argument last
+	// Dropped is set by the checker on such a call that takes no lambda
+	// there: the lambda, which isn't an argument, and is reported
+	// wherever the call is checked.
+	Dropped Expr
+	SafeDot Pos
+	Stmts   []Stmt
+	// Outer is set by the checker on a call of an inner class's
+	// constructor: the instance of the outer class it is in, which the
+	// constructor takes first.
+	Outer Expr
+	// CastFrom is set by the checker on a call whose result, of that
+	// type, is cast to T: that of a member of a value of several types,
+	// each of which declares it with another result. It is a pointer, as
+	// it is rarely set, to keep Call, the most common node, small.
+	CastFrom *types.Type
 	// As is set on a call that a compiler plugin writes in place of
 	// another, as Metro's of a generated graph's constructor in place of
 	// createGraph<G>(): the type of the call it replaces, which it has.
@@ -2319,17 +2335,9 @@ type Call struct {
 	// one that is implicit. The arguments are evaluated in the order
 	// written, after the receiver.
 	CtxAt []int
-	// RefArgs is set by the checker on the call a callable reference's
-	// lambda makes: the types of its arguments, the reference's
-	// parameters, which go to the callee's as Kotlin adapts a reference
-	// (see refNames).
-	RefArgs []types.Type
-	// FromRef is set by the checker on the call a callable reference's
-	// lambda makes.
-	FromRef bool
-	// RefNameP is set with FromRef: where the reference's name is
-	// written, ::f, at which kotlinc reports some errors of its call.
-	RefNameP Pos
+	// Ref is set by the checker, with FromRef, on the call a callable
+	// reference's lambda makes.
+	Ref *RefCall
 	// Value is set by the checker on a call that a compiler plugin
 	// replaces with an expression, which is generated instead: the
 	// serialization plugin's serializer<T>() of a known T.
@@ -2339,7 +2347,18 @@ type Call struct {
 	// their type arguments, which serializer<T>() in its copy becomes, as
 	// the serialization plugin replaces it.
 	Serializers map[string]Expr
-	trailing    bool // has a trailing lambda, or passes the last argument last
+}
+
+// RefCall is what the call a callable reference's lambda makes keeps of
+// the reference (see Call.Ref).
+type RefCall struct {
+	// Args are the types of the call's arguments, the reference's
+	// parameters, which go to the callee's as Kotlin adapts a reference
+	// (see refNames).
+	Args []types.Type
+	// NameP is where the reference's name is written, ::f, at which
+	// kotlinc reports some errors of its call.
+	NameP Pos
 }
 
 // Trailing reports whether the last argument is passed to the last
@@ -2411,11 +2430,13 @@ type Lambda struct {
 	// left out, { a, b }: as FIR, it has its parameters, but their
 	// number isn't checked against the expected type's.
 	NoArrow bool
-	Body    *Block
-	Label   string // its label, lit@{ }, or the name of the function it is passed to, for return@label
 	// SuspendMod is set on a lambda written with the suspend modifier,
 	// suspend { x: Int -> x }, a suspend lambda whatever its expected type.
 	SuspendMod bool
+	This       bool // it uses the enclosing class's this
+	Suspend    bool // a suspend lambda: its expected type is a suspend function type
+	Body       *Block
+	Label      string // its label, lit@{ }, or the name of the function it is passed to, for return@label
 
 	// Set by the checker.
 	// Ctx are the context parameters of a lambda whose expected type is
@@ -2425,17 +2446,15 @@ type Lambda struct {
 	It       *types.VarSym   // the implicit parameter
 	Ret      types.Type      // the body's result type, as the function type sees it
 	Captures []*types.VarSym // locals and parameters of enclosing functions it uses
-	This     bool            // it uses the enclosing class's this
 	// ThisAt is the number of the captures it used before it first used
 	// this: where the method of a lambda created with invokedynamic
 	// takes this among them, as kotlinc's, in the order of first use.
 	ThisAt int
 	// Outer is set on the frame of an object expression's class: the
 	// capture that stands for the enclosing class's this.
-	Outer   *types.VarSym
-	SAM     *types.FunSym // the Java interface method it implements, if converted; T is then the interface
-	Suspend bool          // a suspend lambda: its expected type is a suspend function type
-	Class   string        // the class of a suspend lambda that isn't inlined
+	Outer *types.VarSym
+	SAM   *types.FunSym // the Java interface method it implements, if converted; T is then the interface
+	Class string        // the class of a suspend lambda that isn't inlined
 	// SerialClass is set on a lambda annotated @JvmSerializableLambda:
 	// the name of its class, which extends kotlin.jvm.internal.Lambda,
 	// Serializable, as kotlinc's. It is also set on one converted to a
@@ -2518,13 +2537,7 @@ type Lambda struct {
 	// with its receiver and return types, if written; AnonUnit on one
 	// with a block body and no return type, which returns Unit.
 	Anon     bool
-	AnonRecv *TypeRef
-	AnonRet  *TypeRef
 	AnonUnit bool
-	// AnonTParams are the names of an anonymous function's type
-	// parameters, an error: kotlinc keeps them in scope of its types and
-	// body, as kc does, as error types.
-	AnonTParams []string
 	// AnonNamed is set on an anonymous function written with a name,
 	// fun f() {}, an error: kotlinc's tree has a local function there,
 	// in an error expression, whose type is an error.
@@ -2532,6 +2545,12 @@ type Lambda struct {
 	// AnonExpr is set on an anonymous function with an expression body,
 	// fun (): Unit = x, whose value isn't coerced to Unit.
 	AnonExpr bool
+	AnonRecv *TypeRef
+	AnonRet  *TypeRef
+	// AnonTParams are the names of an anonymous function's type
+	// parameters, an error: kotlinc keeps them in scope of its types and
+	// body, as kc does, as error types.
+	AnonTParams []string
 	// AnonCtx are the context parameters of an anonymous function,
 	// context(a: A) fun () = a, whose symbols are Ctx's. The checker
 	// names a lambda's it makes too, without types: see suspendConverted.

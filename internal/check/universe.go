@@ -25,8 +25,11 @@ type Universe struct {
 	// in progress that were reported where they are, so that one can tell
 	// whether an inference ran into such a cycle.
 	reentries atomic.Int64
-	prefixes  map[string]bool // the packages and their prefixes: a and a.b for a.b
-	ext       *classTable
+	// anonClasses is set once a local class or an object expression is
+	// checked: without one, abbrevPass has none to look for in code.
+	anonClasses atomic.Bool
+	prefixes    map[string]bool // the packages and their prefixes: a and a.b for a.b
+	ext         *classTable
 	// local holds what ext's caches would but for the program's symbols,
 	// which the library, shared by checks one after another, mustn't
 	// keep: see caches.

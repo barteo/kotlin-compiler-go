@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -71,7 +70,7 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 	}
 	c.declareContexts(d, sym)
 	if !block {
-		c.memberModifiers(d.Modifiers, owner, d.P, "function '"+d.Name+"'")
+		c.memberModifiers(&d.Modifiers, owner, d.P, "function", d.Name)
 	}
 	if d.Find("", "JvmStatic") != nil {
 		switch {
@@ -118,6 +117,7 @@ func (c *Checker) resolveFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		c.errorf(modPos(d.Written, "private", d.P), "PRIVATE_FUNCTION_WITH_NO_BODY", "private function '%s' in an interface must have a body", d.Name)
 	}
 	c.paramClashes(d.Contexts, d.Params)
+	sym.Params = slices.Grow(sym.Params, len(d.Params))
 	for _, p := range d.Params {
 		p.Sym = c.paramSym(p, c.resolveType(p.Type), p)
 		sym.Params = append(sym.Params, p.Sym)
@@ -258,16 +258,16 @@ func (c *Checker) checkVarargs(ps []*syntax.Param) {
 }
 
 // memberModifiers checks the inheritance modifiers of a declaration.
-func (c *Checker) memberModifiers(m syntax.Modifiers, owner *types.ClassSym, p syntax.Pos, what string) {
+func (c *Checker) memberModifiers(m *syntax.Modifiers, owner *types.ClassSym, p syntax.Pos, kind, name string) {
 	switch {
 	case owner == nil && (m.Open || m.Abstract || m.Override):
 		c.errorf(p, "WRONG_MODIFIER_TARGET", "modifiers open, abstract and override are only allowed on members of classes")
 	case owner != nil && m.Abstract && !owner.Abstract:
-		name := "ABSTRACT_PROPERTY_IN_NON_ABSTRACT_CLASS"
-		if strings.HasPrefix(what, "function ") {
-			name = "ABSTRACT_FUNCTION_IN_NON_ABSTRACT_CLASS"
+		diag := "ABSTRACT_PROPERTY_IN_NON_ABSTRACT_CLASS"
+		if kind == "function" {
+			diag = "ABSTRACT_FUNCTION_IN_NON_ABSTRACT_CLASS"
 		}
-		c.errorf(p, name, "abstract %s in non-abstract class '%s'", what, owner.DisplayName())
+		c.errorf(p, diag, "abstract %s '%s' in non-abstract class '%s'", kind, name, owner.DisplayName())
 	}
 }
 
@@ -393,7 +393,7 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		defer func() { c.tparams = nil }()
 	}
 	if !block {
-		c.memberModifiers(d.Modifiers, owner, d.P, "property '"+d.Name+"'")
+		c.memberModifiers(&d.Modifiers, owner, d.P, "property", d.Name)
 	}
 	if block {
 		c.inlineProp(d, nil)
@@ -808,7 +808,7 @@ func (c *Checker) resolveClass(d *syntax.ClassDecl) {
 				Module: c.internal(&cp.Modifiers, cls, ""), JVMGetter: accessorName(&cp.Modifiers, "get", cp.Name, cls),
 				JVMSetter: accessorName(&cp.Modifiers, "set", cp.Name, cls)}
 			cp.PropSym.JvmField = cp.Find("", "JvmField") != nil && !cp.PropSym.Private
-			c.memberModifiers(cp.Modifiers, cls, cp.P, "property '"+cp.Name+"'")
+			c.memberModifiers(&cp.Modifiers, cls, cp.P, "property", cp.Name)
 			if cp.Abstract {
 				c.errorf(cp.P, "ABSTRACT_PROPERTY_IN_PRIMARY_CONSTRUCTOR_PARAMETERS", "a constructor property cannot be abstract")
 			}

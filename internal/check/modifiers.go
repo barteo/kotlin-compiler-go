@@ -645,6 +645,9 @@ func (m *modChecker) sealedSupers(cd *syntax.ClassDecl) {
 // body checks the code of a function, an accessor or an init block, in
 // which classes are local and declarations have parent targets parent.
 func (m *modChecker) body(b *syntax.Block, x syntax.Expr, s modScope, parent tgt) {
+	if m.plain() {
+		return
+	}
 	in := s
 	in.parent = parent
 	in.local = true
@@ -654,8 +657,16 @@ func (m *modChecker) body(b *syntax.Block, x syntax.Expr, s modScope, parent tgt
 	m.expr(x, in)
 }
 
+// plain reports whether the file's code has none of what visit looks
+// for: local declarations and object expressions, and local variables
+// with modifiers.
+func (m *modChecker) plain() bool {
+	f := m.c.file
+	return f.NoLocals && f.NoLocalMods
+}
+
 func (m *modChecker) expr(x syntax.Expr, s modScope) {
-	if x != nil {
+	if x != nil && !m.plain() {
 		syntax.Inspect(x, m.visit(s))
 	}
 }

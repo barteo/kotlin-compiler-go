@@ -181,7 +181,7 @@ type state struct {
 // assigned local, Top for the others, without trailing Tops. Local 0 is
 // UninitializedThis before a constructor calls its super constructor.
 func (c *Code) frameLocals(assigned bitset, uninitThis bool) []vtype {
-	return c.appendFrameLocals(nil, assigned, uninitThis)
+	return c.appendFrameLocals(make([]vtype, 0, len(c.locals)), assigned, uninitThis)
 }
 
 // appendFrameLocals appends what frameLocals returns to out, and returns
@@ -280,6 +280,6 @@ func (c *Code) appendFrames(out []byte) []byte {
 		}
 		prev, prevLocals = f.pos, f.locals
 	}
-	c.frames = n
+	c.frames = int32(n)
 	return out
 }

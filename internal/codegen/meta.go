@@ -918,7 +918,7 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 // packageMeta converts the file's top-level declarations.
 func (g *gen) packageMeta() *kmeta.PackageData {
 	out := &kmeta.PackageData{ModuleName: g.module()}
-	out.Locals = localsMeta(nil, g.file.Decls)
+	out.Locals = g.localsMeta(nil, g.file.Decls)
 	for _, d := range g.file.Decls {
 		switch d := d.(type) {
 		case *syntax.FunDecl:
@@ -1113,7 +1113,7 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		Name:         classID(cls),
 		TypeParams:   tps,
 		ModuleName:   g.module(),
-		Locals:       localsMeta(s, cd.Members),
+		Locals:       g.localsMeta(s, cd.Members),
 		Requirements: requirements(cd.AllAnnotations()),
 	}
 	switch {
@@ -1631,7 +1631,10 @@ func delegatedPropReturnValue(name string, target *types.FunSym) types.ReturnVal
 // decls, numbered <v#N> by the checker, which kotlin-reflect looks up to
 // make their KProperty objects: kotlinc writes them as local properties
 // with no JVM signatures.
-func localsMeta(s *metaScope, decls []syntax.Decl) []*kmeta.Property {
+func (g *gen) localsMeta(s *metaScope, decls []syntax.Decl) []*kmeta.Property {
+	if !g.file.LocalDelegates {
+		return nil // the checker numbered none: there is nothing to find
+	}
 	byN := map[int]*kmeta.Property{}
 	// The bodies the checker numbers them in, with the type parameters
 	// their types may use.

@@ -823,7 +823,10 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 	// K2 resolves both x.plusAssign(v) and x.plus(v), and takes
 	// x = x.plus(v) where only plus applies, of a val x too, whose
 	// reassignment it reports: l += 1 of an ArrayList<String>.
-	onlyOp := !fits && hasAssign && hasOp && c.onlyOpApplies(s.P, recv, assignName, opName, s.Value)
+	onlyOp, assigned, assignedType := false, (*syntax.Call)(nil), types.Type{}
+	if !fits && hasAssign && hasOp {
+		onlyOp, assigned, assignedType = c.onlyOpApplies(s, recv, assignName, opName)
+	}
 	switch {
 	case fits:
 		c.errorf(s.P, "ASSIGN_OPERATOR_AMBIGUITY", "assignment operators ambiguity: '%s' and '%s' both apply", assignName, opName)
@@ -831,7 +834,10 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 		c.ambiguousOpArg(s.Value)
 		return false
 	case hasAssign && !onlyOp:
-		call, t := c.opCall(s.P, recv, assignName, []syntax.Expr{s.Value}, noWant)
+		call, t := assigned, assignedType
+		if call == nil {
+			call, t = c.opCall(s.P, recv, assignName, []syntax.Expr{s.Value}, noWant)
+		}
 		c.wantUnit(s.P, assignName, t)
 		s.Stmts = []syntax.Stmt{&syntax.ExprStmt{X: call}}
 		return true
@@ -892,18 +898,25 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 }
 
 // onlyOpApplies reports whether recv.opName(v) resolves without errors
-// and recv.assignName(v) doesn't, both checked quietly. A v with a
-// lambda or an object, which are checked once, is taken as fitting both.
-// One with a call, or with a simple name that only an expected type
-// resolves (see csrAtomArg), is checked on a copy of its tree, as a call's
-// resolution stays in the tree, and as K2 judges the calls by their
-// candidates: errors in v don't fail them, but an ambiguity does, which
-// isn't reported where v's type is an error. So listOfSets += setOf(A),
-// for a val MutableList<Set<E>> whose plusAssign of an element and of a
-// collection both take the Set, is listOfSets = listOfSets + setOf(A),
-// whose plus of a collection is more specific
-// (kt83304mutableCollectionOperators.kt).
-func (c *Checker) onlyOpApplies(p syntax.Pos, recv syntax.Expr, assignName, opName string, v syntax.Expr) bool {
+// and recv.assignName(v) doesn't, for the value v of s, both checked
+// quietly. A v with a lambda or an object, which are checked once, is
+// taken as fitting both. One with a call, or with a simple name that only
+// an expected type resolves (see csrAtomArg), is checked on a copy of its
+// tree, as a call's resolution stays in the tree, and as K2 judges the
+// calls by their candidates: errors in v don't fail them, but an
+// ambiguity does, which isn't reported where v's type is an error. So
+// listOfSets += setOf(A), for a val MutableList<Set<E>> whose plusAssign
+// of an element and of a collection both take the Set, is
+// listOfSets = listOfSets + setOf(A), whose plus of a collection is more
+// specific (kt83304mutableCollectionOperators.kt).
+//
+// Where recv.assignName(v) doesn't fail, which is most often, its call is
+// the one the assignment makes. A compilation, which records nothing
+// (see recorder), then checks it once: for good, and returns it with its
+// type. Only if it fails is what it reported dropped, as a quiet check's
+// is, and a v with a call replaced in s by the copy made of it before.
+func (c *Checker) onlyOpApplies(s *syntax.Assign, recv syntax.Expr, assignName, opName string) (only bool, assigned *syntax.Call, assignedType types.Type) {
+	p, v := s.P, s.Value
 	once, copied := false, false
 	syntax.Inspect(v, func(n any) bool {
 		switch n := n.(type) {
@@ -919,26 +932,52 @@ func (c *Checker) onlyOpApplies(p syntax.Pos, recv syntax.Expr, assignName, opNa
 		return !once
 	})
 	if once {
-		return false
+		return false, nil, types.Type{}
 	}
-	fails := func(name string) (failed bool) {
+	// failed reports whether the call of v, or of its copy, that added
+	// the errors from the n-th on failed, with h hidden ambiguities
+	// before it, and start the position v starts at.
+	failed := func(v syntax.Expr, start syntax.Pos, n, h int) bool {
+		if !copied {
+			return len(c.errs) > n
+		}
+		return c.hiddenAmbiguities > h || slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+			return e.Pos == start || !inSpan(v, e.Pos)
+		})
+	}
+	fails := func(name string) (f bool) {
 		c.quietly(func() {
 			n, h := len(c.errs), c.hiddenAmbiguities
-			if !copied {
-				c.opCall(p, recv, name, []syntax.Expr{v}, noWant)
-				failed = len(c.errs) > n
-				return
+			vc := v
+			if copied {
+				vc = cloneTreeAt(v)
 			}
-			vc := cloneTreeAt(v)
 			start := syntax.StartPos(vc)
 			c.opCall(p, recv, name, []syntax.Expr{vc}, noWant)
-			failed = c.hiddenAmbiguities > h || slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
-				return e.Pos == start || !inSpan(vc, e.Pos)
-			})
+			f = failed(vc, start, n, h)
 		})
-		return failed
+		return f
 	}
-	return fails(assignName) && !fails(opName)
+	if c.u.rec != nil {
+		return fails(assignName) && !fails(opName), nil, types.Type{}
+	}
+	var unchecked syntax.Expr
+	if copied {
+		unchecked = cloneTreeAt(v)
+	}
+	kept := c.tentatively(func() bool {
+		n, h := len(c.errs), c.hiddenAmbiguities
+		start := syntax.StartPos(v)
+		assigned, assignedType = c.opCall(p, recv, assignName, []syntax.Expr{v}, noWant)
+		return !failed(v, start, n, h)
+	})
+	if kept {
+		return false, assigned, assignedType
+	}
+	if copied {
+		s.Value, v = unchecked, unchecked
+	}
+	return !fails(opName), nil, types.Type{}
 }
 
 // inSpan reports whether p is within x's source, from its start to the

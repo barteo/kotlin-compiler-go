@@ -60,13 +60,14 @@ func (c *Checker) localTypeAlias(s *syntax.LocalTypeAlias) {
 				c.localRedeclaration(k.Decl.(*syntax.ClassDecl).P, d.Name)
 			}
 		}
-		for _, b := range c.scope.aliases {
+		for _, b := range c.scope.localAliases() {
 			if b.Name == d.Name {
 				c.localRedeclaration(d.P, d.Name)
 				c.localRedeclaration(b.Decl.(*syntax.TypeAliasDecl).P, d.Name)
 			}
 		}
-		c.scope.aliases = append(c.scope.aliases, a)
+		as := append(c.scope.localAliases(), a)
+		c.scope.aliases = &as
 	}
 	c.resolveAlias(a)
 	c.localAliasChecks(d)

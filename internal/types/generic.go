@@ -420,8 +420,12 @@ func AcceptsNull(t Type) bool {
 // smart cast of a T to V gives it, which is a V.
 func HeldAs(t Type) Type {
 	if t.K != TypeParam {
-		return t
+		return t // apart from the rest, so that it is inlined
 	}
+	return heldAs(t)
+}
+
+func heldAs(t Type) Type {
 	b := t.NonNull()
 	null := false // whether a bound is nullable
 	for b.K == TypeParam {

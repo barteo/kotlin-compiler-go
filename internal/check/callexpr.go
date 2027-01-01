@@ -1084,7 +1084,7 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 			return c.safeInvoke(x, fn, want, sink)
 		}
 	}
-	if nullExts == nil && !fn.Safe && (c.extPropInvoked(fn, rt, cls, x) || c.extPropMisinvoked(fn, rt, cls, x)) {
+	if nullExts == nil && !fn.Safe && c.extPropCalled(fn, rt, cls, x) {
 		// An extension property of function type, called: x.f(y).
 		fn.X = checked(fn.X, rt)
 		fn.T = c.member(fn)
@@ -1277,16 +1277,24 @@ func (c *Checker) extPropInvokedType(fn *syntax.Member, rt types.Type, cls *type
 }
 
 // extPropMisinvoked reports whether call x of fn, x.f(args) on a receiver
-// of type rt, invokes an extension property's value of function type that
-// doesn't take the arguments, with no function f of the receiver to call
-// instead: kotlinc reports the arguments' errors, as for { 8 }.p("") of a
-// val (() -> Int).p: (Int) -> String.
-func (c *Checker) extPropMisinvoked(fn *syntax.Member, rt types.Type, cls *types.ClassSym, x *syntax.Call) bool {
-	pt, ok := c.extPropInvokedType(fn, rt, cls, x)
-	if ok || pt.K == types.Invalid || !pt.Flex().IsFunc() || c.extCallees(fn.Name, rt) != nil {
+// of type rt, which extPropInvokedType found not to invoke an extension
+// property's value, with pt the type it returned, invokes one of function
+// type that doesn't take the arguments, with no function f of the
+// receiver to call instead: kotlinc reports the arguments' errors, as for
+// { 8 }.p("") of a val (() -> Int).p: (Int) -> String.
+func (c *Checker) extPropMisinvoked(pt types.Type, fn *syntax.Member, rt types.Type, cls *types.ClassSym, x *syntax.Call) bool {
+	if pt.K == types.Invalid || !pt.Flex().IsFunc() || c.extCallees(fn.Name, rt) != nil {
 		return false
 	}
 	return !(cls != nil && c.hasProp(cls, fn.Name) || c.hasFun(rt, fn.Name, x))
+}
+
+// extPropCalled reports whether call x of fn invokes an extension
+// property's value or misinvokes one: extPropInvoked or extPropMisinvoked,
+// looking for the property once, as every call of a member asks.
+func (c *Checker) extPropCalled(fn *syntax.Member, rt types.Type, cls *types.ClassSym, x *syntax.Call) bool {
+	pt, ok := c.extPropInvokedType(fn, rt, cls, x)
+	return ok || c.extPropMisinvoked(pt, fn, rt, cls, x)
 }
 
 // propertyCalled reports call x of fn, on a receiver of type rt, that no

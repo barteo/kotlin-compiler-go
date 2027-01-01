@@ -21,7 +21,7 @@ func (c *Class) AddDelegates(part *Class) error {
 		}
 		c.AddConstField(f.access, f.nameStr, f.descriptor, c.Pool.copyConst(&part.Pool, f.constant))
 		d := c.fields[len(c.fields)-1]
-		d.anns = f.anns
+		d.anns = f.anns.copy()
 		d.deprecated = f.deprecated
 	}
 	for _, m := range part.methods {
@@ -31,9 +31,11 @@ func (c *Class) AddDelegates(part *Class) error {
 		}
 		code := c.NewMethod(m.access, m.nameStr, m.descriptor)
 		d := c.methods[len(c.methods)-1]
-		d.anns = m.anns
+		d.anns = m.anns.copy()
 		d.params = m.params
-		d.paramNames = m.paramNames
+		if m.rare != nil && m.rare.paramNames != nil {
+			d.rarely().paramNames = m.rare.paramNames
+		}
 		d.deprecated = m.deprecated
 		if len(m.excNames) > 0 {
 			c.Throws(m.excNames...)

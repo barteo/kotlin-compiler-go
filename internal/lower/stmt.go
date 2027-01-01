@@ -406,6 +406,7 @@ func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
 		syntax.NoContexts(&m, "type aliases", l)
 		d := l.typeAlias(n, m)
 		d.Annotations = append(as, d.Annotations...)
+		l.localMods = true
 		return record(l, &syntax.LocalTypeAlias{Decl: d}, n)
 	}
 
@@ -647,6 +648,7 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 	if hasKw {
 		vs.Lateinit, vs.LateinitP = m.Lateinit, kwPos
 		vs.Mods = m.Written
+		l.localMods = l.localMods || len(m.Written) > 0
 		syntax.Annotate(&l.annotated, vs, m.Annotations)
 	}
 	syntax.Annotate(&l.annotated, vs, as)
