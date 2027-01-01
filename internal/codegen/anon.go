@@ -75,6 +75,12 @@ func (g *gen) objectExpr(x *syntax.ObjectExpr) {
 	if reified && g.shared.opts.Stdlib {
 		g.code.Invoke(cf.INVOKESTATIC, intrinsics, "needClassReification", "()V")
 	}
+	if g.directInline() && g.shared.copies[cd.Sym] == nil {
+		if g.shared.keepSMAP == nil {
+			g.shared.keepSMAP = map[*types.ClassSym]bool{}
+		}
+		g.shared.keepSMAP[cd.Sym] = true // see classes
+	}
 	name := cd.Sym.Name
 	g.code.New(name)
 	g.code.Op(cf.DUP)
@@ -111,24 +117,40 @@ type renamed struct {
 	name string
 	copy *objectCopy
 	fun  *syntax.FunDecl
+	lam  *syntax.Lambda // a lambda whose class the copy regenerates
 }
 
 // nameObjects names the copies of the classes of the object expressions
-// in inline function d that keep accepts, for a copy of d, as kotlinc
-// names them: Caller$method$$inlined$d$1. kotlinc regenerates an object's
-// class at each call site if the call has reified type arguments, or if
-// the object captures a crossinline parameter that the call passes a
-// lambda: the copies are classes of their own, even if kc's, unlike
-// kotlinc's, still take the lambda as a function object. The classes are renamed
-// until the copy ends (see restoreNames), so that its code, from the
-// locals that hold the objects, uses the copies. The copies hold
-// inlineMu, as does the classes' own file while it reads their names (see
-// GenerateFile).
-func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool) {
+// in inline function d that keep accepts, and of its lambdas that
+// keepLambda accepts, for a copy of d, as kotlinc names them:
+// Caller$method$$inlined$d$1, numbered together in the order they are
+// written. kotlinc regenerates an object's class at each call site if the
+// call has reified type arguments, or if the object captures a
+// crossinline parameter that the call passes a lambda: the copies are
+// classes of their own, even if kc's, unlike kotlinc's, still take the
+// lambda as a function object. A lambda's class is regenerated where its
+// code uses the reified type arguments or captures such a parameter;
+// otherwise the copy creates an object of the function's own class (see
+// copyLambda). The classes of the objects and the lambdas in a copied
+// class or lambda that it regenerates are named after it, Copy$1. The
+// classes are renamed until the copy ends (see restoreNames), so that its
+// code, from the locals that hold the objects, uses the copies. The copies
+// hold inlineMu, as does the classes' own file while it reads their names
+// (see GenerateFile).
+func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool, keepLambda func(*syntax.Lambda) bool) {
 	if g.shared.copies == nil {
 		g.shared.copies = map[*types.ClassSym]*objectCopy{}
 	}
-	base := g.cls.Name + "$" + g.copyMethod() + "$$inlined$" + d.Name
+	base := g.cls.Name + "$" + g.copyMethod() + "$$inlined$" + g.copyName(d)
+	if g.shared.templates == nil {
+		g.shared.templates = map[any]template{}
+	}
+	file := g.shared.opts.Inlines[d]
+	tmpl := func(n any, name string, last int, direct bool) {
+		if _, ok := g.shared.templates[n]; !ok {
+			g.shared.templates[n] = template{name: name, file: file, direct: direct, last: last}
+		}
+	}
 	var rename func(cd *syntax.ClassDecl, from, to string)
 	rename = func(cd *syntax.ClassDecl, from, to string) {
 		g.shared.renamed = append(g.shared.renamed, renamed{cls: cd.Sym, name: cd.Sym.Name, copy: g.shared.copies[cd.Sym]})
@@ -155,39 +177,141 @@ func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool)
 			}
 		}
 	}
-	// The classes of the object expressions in the object's members are
-	// copied with it, and named after its copy: Copy$1.
-	var copied func(cd *syntax.ClassDecl, name string)
-	copied = func(cd *syntax.ClassDecl, name string) {
-		rename(cd, cd.Sym.Name, name)
-		g.shared.copies[cd.Sym] = &objectCopy{}
+	// nested names the classes of the object expressions, and the
+	// regenerated lambdas, in the code of a copied class or lambda, after
+	// it: Copy$1.
+	var copied func(cd *syntax.ClassDecl, name string, direct bool)
+	var copiedLambda func(l *syntax.Lambda, name string, direct bool)
+	nested := func(name string, inspect func(func(any) bool), object bool) {
 		n := 0
-		syntax.InspectClass(cd, func(m any) bool {
-			if x, ok := m.(*syntax.ObjectExpr); ok && x.Decl.Sym != nil {
-				n++
-				copied(x.Decl, name+"$"+strconv.Itoa(n))
+		inspect(func(m any) bool {
+			switch x := m.(type) {
+			case *syntax.ObjectExpr:
+				if x.Decl.Sym != nil {
+					n++
+					copied(x.Decl, name+"$"+strconv.Itoa(n), false)
+				}
+			case *syntax.Lambda:
+				if regenerable(x) && (keepLambda(x) || object && x.This) {
+					n++
+					copiedLambda(x, name+"$"+strconv.Itoa(n), false)
+					return false
+				}
 			}
 			return true
 		})
 	}
-	visit := func(n any) bool {
-		x, ok := n.(*syntax.ObjectExpr)
-		if !ok || x.Decl.Sym == nil || !keep(x) {
-			return true
+	copied = func(cd *syntax.ClassDecl, name string, direct bool) {
+		tmpl(cd.Sym, cd.Sym.Name, cd.End.Line, direct)
+		rename(cd, cd.Sym.Name, name)
+		g.shared.copies[cd.Sym] = &objectCopy{}
+		nested(name, func(f func(any) bool) { syntax.InspectClass(cd, f) }, true)
+	}
+	copiedLambda = func(l *syntax.Lambda, name string, direct bool) {
+		if g.shared.regen == nil {
+			g.shared.regen = map[*syntax.Lambda]string{}
 		}
+		last := l.P.Line
+		if l.Body != nil {
+			last = max(last, l.Body.End.Line)
+		}
+		tmpl(l, g.shared.opts.Lambdas[l], last, direct)
+		g.shared.renamed = append(g.shared.renamed, renamed{lam: l, name: g.shared.regen[l]})
+		g.shared.regen[l] = name
+		nested(name, func(f func(any) bool) {
+			syntax.Inspect(l.Body, f)
+		}, false)
+	}
+	next := func() string {
 		var name string
 		for name == "" || g.file.Named[name] {
 			g.shared.count[base]++
 			name = base + "$" + strconv.Itoa(g.shared.count[base])
 		}
-		copied(x.Decl, name)
+		return name
+	}
+	visit := func(n any) bool {
+		switch x := n.(type) {
+		case *syntax.ObjectExpr:
+			if x.Decl.Sym == nil || !keep(x) {
+				return true
+			}
+			copied(x.Decl, next(), true)
+		case *syntax.Lambda:
+			if regenerable(x) && keepLambda(x) {
+				copiedLambda(x, next(), true)
+				return false
+			}
+		}
 		return true
 	}
-	for _, p := range d.Params {
-		syntax.Inspect(p.Default, visit)
+	inspectFun(d, visit)
+}
+
+// singletonRef reports whether x is a reference to a function that binds
+// nothing, whose class in an inline function is a singleton that the
+// function's copies use, as kotlinc's (see copyLambda).
+func singletonRef(x *syntax.Lambda) bool {
+	return x.Ref != nil && x.KFun != nil && x.Ref.Bound == nil && !x.This && len(x.Captures) == 0 && x.KProp == nil &&
+		x.KFunClass != "" && x.SAM == nil && !x.Suspend && !x.Composable && x.Class == "" && x.SerialClass == ""
+}
+
+// regenerable reports whether lambda x, in an inline function, is a
+// plain lambda, of a function type or converted to a fun interface, whose
+// class the function's copies regenerate or create objects of (see
+// copyLambda).
+func regenerable(x *syntax.Lambda) bool {
+	return !x.Inline && x.Ref == nil && x.KFun == nil && x.KProp == nil && !x.Suspend && !x.Composable &&
+		x.Class == "" && x.SerialClass == "" && x.KFunClass == "" && !varArity(x)
+}
+
+// usesReified reports whether the code of lambda x operates on the
+// reified type parameters of inline function d, as kotlinc's markers do:
+// its copies with type arguments for them regenerate the lambda's class.
+func usesReified(x *syntax.Lambda, d *syntax.FunDecl) bool {
+	if d.Sym == nil {
+		return false
 	}
-	syntax.Inspect(d.Body, visit)
-	syntax.Inspect(d.ExprBody, visit)
+	var mentions func(t types.Type) bool
+	mentions = func(t types.Type) bool {
+		if t.IsParam() {
+			p := t.Param()
+			return p.Reified && p.Owner == d.Sym
+		}
+		for i := range t.A.Len() {
+			if mentions(t.A.Get(i).T) {
+				return true
+			}
+		}
+		return false
+	}
+	found := false
+	var visit func(n any) bool
+	visit = func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.ObjectExpr:
+			if n.Decl != nil {
+				syntax.InspectClass(n.Decl, visit)
+			}
+		case *syntax.Is:
+			found = found || mentions(n.Target)
+		case *syntax.As:
+			found = found || mentions(n.Target)
+		case *syntax.ClassLit:
+			found = found || !n.Bound && mentions(n.Class)
+		case *syntax.Call:
+			for _, t := range n.Reified {
+				found = found || mentions(t)
+			}
+		case *syntax.Member:
+			for _, t := range n.Reified {
+				found = found || mentions(t)
+			}
+		}
+		return !found
+	}
+	syntax.Inspect(x.Body, visit)
+	return found
 }
 
 // restoreNames restores the names, and copies, of the classes renamed
@@ -195,6 +319,14 @@ func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool)
 func (g *gen) restoreNames(n int) {
 	r := g.shared.renamed
 	for i := len(r) - 1; i >= n; i-- {
+		if r[i].lam != nil {
+			if r[i].name == "" {
+				delete(g.shared.regen, r[i].lam)
+			} else {
+				g.shared.regen[r[i].lam] = r[i].name
+			}
+			continue
+		}
 		if r[i].fun != nil {
 			r[i].fun.Continuation = r[i].name
 			continue
@@ -220,8 +352,14 @@ func (g *gen) copyObject(cd *syntax.ClassDecl) bool {
 	}
 	defer g.restoreSlots(saved)
 	used := false
-	// The class's file is the caller's, whose SMAP maps the copy's lines.
+	// The class is of the function's file, as its template, whose SMAP
+	// maps the lines of the caller's code it inlines (see regenSrc); one
+	// that kc copied without a template is of the caller's, whose SMAP maps
+	// the copy's lines.
 	cg := &gen{file: g.file, shared: g.shared, copied: g.copyStack(), lambdaReified: g.reifiedSubst(), reifiedUse: &used, noLines: g.noLines, lines: g.lines.inLambda()}
+	if r := g.regenOf(cd.Sym); r != nil {
+		cg.regen, cg.lines = r, nil
+	}
 	out := cg.classes(cd, nil)
 	c := g.shared.classes[cd.Sym.Name]
 	h := kmeta.WriteClass(cg.classMeta(cd))
