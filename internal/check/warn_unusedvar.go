@@ -18,13 +18,14 @@ import (
 // structure makes it certain: the value is overwritten, or the variable
 // goes out of scope or the function returns, before any statement that
 // reads the variable, going through if, when and try statements, and
-// loops without break or continue, whose body runs again from its start.
-// In a try, a catch may be entered after any statement, and the finally
-// block from anywhere. For a variable that a lambda, a local function or
-// a local class uses, kotlinc judges the writes before the first of
-// them, which reads the variable if it uses it other than by assigning
-// it; kc judges these writes too, but not in loops, where the capture may
-// come before them. One that only assigns the variable can't read a
+// loops, whose body runs again from its start, and their breaks and
+// continues, wherever they are (see jumpsUnread). In a try, a catch may
+// be entered after any statement, and pass the value on after the try,
+// and the finally block from anywhere. For a variable that a lambda, a
+// local function or a local class uses, kotlinc judges the writes before
+// the first of them, which reads the variable if it uses it other than
+// by assigning it; kc judges these writes too, but not in a loop around
+// the capture, which may come before them. One that only assigns the variable can't read a
 // value, so the writes outside it are judged as if it weren't there, and
 // a write in a lambda, which may run any time after it is created, only
 // where nothing reads the variable after the lambda begins. A lambda
@@ -67,6 +68,17 @@ type unusedVars struct {
 	postfix     []*syntax.Unary
 	// destr maps the variables of a destructuring declaration to it.
 	destr map[*syntax.VarStmt]*syntax.Destructure
+	// jumpLoc is the innermost statement of a break or continue, and
+	// valueLoc that of an if, a when or a try used as a value.
+	jumpLoc  map[*syntax.Jump]stmtLoc
+	valueLoc map[syntax.Expr]stmtLoc
+	// cur and curSym are the variable whose value unreadAfter follows,
+	// visiting the jumps whose paths it follows, and budget the number
+	// it may still follow.
+	cur      *localVar
+	curSym   *types.VarSym
+	visiting map[any]bool
+	budget   int
 }
 
 // unusedVarWarnings reports the file's unused local variables and
@@ -75,7 +87,8 @@ func (c *Checker) unusedVarWarnings() {
 	u := &unusedVars{vars: map[*types.VarSym]*localVar{}, blockParent: map[*syntax.Block]any{},
 		stmtLoc: map[syntax.Stmt]stmtLoc{}, exprStmt: map[syntax.Expr]stmtLoc{}, writeLoc: map[syntax.Expr]stmtLoc{},
 		lambdaLoc: map[*syntax.Lambda]stmtLoc{},
-		tries:     map[*syntax.Block][]*syntax.Try{}, destr: map[*syntax.VarStmt]*syntax.Destructure{}}
+		tries:     map[*syntax.Block][]*syntax.Try{}, destr: map[*syntax.VarStmt]*syntax.Destructure{},
+		jumpLoc: map[*syntax.Jump]stmtLoc{}, valueLoc: map[syntax.Expr]stmtLoc{}}
 	declare := func(sym *types.VarSym, name string, decl any, b *syntax.Block) {
 		if sym == nil || name == "_" || strings.HasPrefix(name, "<") || strings.HasPrefix(name, "$") || u.vars[sym] != nil {
 			return
@@ -116,6 +129,12 @@ func (c *Checker) unusedVarWarnings() {
 						}
 					case *syntax.Lambda:
 						u.lambdaLoc[x] = stmtLoc{n, i}
+					case *syntax.Jump:
+						if x.Kind == syntax.BREAK || x.Kind == syntax.CONTINUE {
+							u.jumpLoc[x] = stmtLoc{n, i}
+						}
+					case *syntax.If, *syntax.When, *syntax.Try:
+						u.valueLoc[x.(syntax.Expr)] = stmtLoc{n, i}
 					}
 					return true
 				})
@@ -345,6 +364,9 @@ func (c *Checker) unusedVarWarnings() {
 		if w, ok := loc.block.Stmts[loc.index].(*syntax.While); ok && readsVar(w.Cond, id.Sym) {
 			continue // the condition reads it again: while (i++ < 3)
 		}
+		if st := loc.block.Stmts[loc.index]; breaksOut(st) && !u.following(id.Sym, v, func() bool { return u.jumpsUnread(st, id.Sym) }) {
+			continue // a break after it: if (i++ > 3) break
+		}
 		if u.unreadAfter(id.Sym, v, loc) {
 			c.warnf(id.Pos(), "ASSIGNED_VALUE_IS_NEVER_READ", "assigned value is never read")
 		}
@@ -383,6 +405,17 @@ func (u *unusedVars) beforeCapture(v *localVar, p syntax.Pos, loc stmtLoc) bool 
 	}
 	for b := loc.block; b != v.block; {
 		switch n := u.blockParent[b].(type) {
+		case *syntax.While, *syntax.For:
+			// The capture comes after the loop, not in a later run of
+			// its body.
+			if hasCapture(n, v.capture) {
+				return false
+			}
+			l, ok := u.stmtOf(n)
+			if !ok {
+				return false
+			}
+			b = l.block
 		case *syntax.If, *syntax.When, *syntax.Try:
 			l, ok := u.stmtOf(n)
 			if !ok {
@@ -394,6 +427,26 @@ func (u *unusedVars) beforeCapture(v *localVar, p syntax.Pos, loc stmtLoc) bool 
 		}
 	}
 	return true
+}
+
+// hasCapture reports whether node n has the lambda, local function or
+// local class that begins at p.
+func hasCapture(n any, p syntax.Pos) bool {
+	found := false
+	syntax.Inspect(n, func(m any) bool {
+		switch m := m.(type) {
+		case *syntax.Lambda:
+			found = found || syntax.StartPos(m) == p
+		case *syntax.ObjectExpr:
+			found = found || syntax.StartPos(m) == p
+		case *syntax.LocalFun:
+			found = found || m.Decl.P == p
+		case *syntax.LocalClass:
+			found = found || m.Decl.P == p
+		}
+		return !found
+	})
+	return found
 }
 
 // inCapture reports whether the statement at loc, in variable v's
@@ -611,24 +664,79 @@ const (
 // overwrite it or leave the function, or v goes out of scope, before
 // any reads it.
 func (u *unusedVars) unreadAfter(sym *types.VarSym, v *localVar, loc stmtLoc) bool {
-	// An exception, after any statement, may carry the value to a catch or
-	// finally block in v's scope: the catches must overwrite it, or leave,
-	// before they may read it, and the finally block too, or not read it.
-	// Leaving them goes through the finally block and out of the try, to
-	// the next try in v's scope, or out of v's scope.
-	for _, t := range u.tries[loc.block] {
-		if slices.Contains(u.tries[v.block], t) {
-			continue
-		}
-		for _, ct := range t.Catches {
-			if !u.blockKills(ct.Body, sym) {
+	return u.following(sym, v, func() bool {
+		// An exception, after any statement, may carry the value to a
+		// catch or finally block in v's scope: the catches must
+		// overwrite it, or leave, before they may read it, or pass it on
+		// through the finally block and out of the try, and the finally
+		// block must not read it. Leaving them goes through the finally
+		// block and out of the try, to the next try in v's scope, or out
+		// of v's scope.
+		for _, t := range u.tries[loc.block] {
+			if slices.Contains(u.tries[v.block], t) {
+				continue
+			}
+			if t.Finally != nil && u.blockEffect(t.Finally, sym) == reads {
 				return false
 			}
+			passed := false
+			for _, ct := range t.Catches {
+				switch u.blockEffect(ct.Body, sym) {
+				case reads:
+					return false
+				case passes:
+					if !passed && !u.unreadAfterTry(sym, v, t) {
+						return false
+					}
+					passed = true
+				}
+			}
 		}
-		if t.Finally != nil && u.blockEffect(t.Finally, sym) == reads {
+		return u.scanFrom(sym, v, loc)
+	})
+}
+
+// following runs f, following the value of variable sym, v: it starts
+// to follow its jumps unless it already does.
+func (u *unusedVars) following(sym *types.VarSym, v *localVar, f func() bool) bool {
+	if u.curSym == sym && u.cur == v {
+		return f()
+	}
+	cur, curSym, visiting, budget := u.cur, u.curSym, u.visiting, u.budget
+	u.cur, u.curSym, u.visiting, u.budget = v, sym, map[any]bool{}, 1000
+	defer func() { u.cur, u.curSym, u.visiting, u.budget = cur, curSym, visiting, budget }()
+	return f()
+}
+
+// unreadAfterTry reports whether the value of variable sym, v, that a
+// catch of try t passes on is never read: through its finally block and
+// after it.
+func (u *unusedVars) unreadAfterTry(sym *types.VarSym, v *localVar, t *syntax.Try) bool {
+	if u.visiting[t] {
+		return true // a loop back to where the walk already follows it
+	}
+	if u.budget <= 0 {
+		return false
+	}
+	u.budget--
+	u.visiting[t] = true
+	defer delete(u.visiting, t)
+	if t.Finally != nil {
+		switch u.blockEffect(t.Finally, sym) {
+		case kills:
+			return true
+		case reads:
 			return false
 		}
 	}
+	l, ok := u.exprStmt[t]
+	return ok && u.unreadAfter(sym, v, l)
+}
+
+// scanFrom reports whether the value of variable sym, v, after the
+// statement at loc is certainly never read, by the statements after it
+// in its block and around it.
+func (u *unusedVars) scanFrom(sym *types.VarSym, v *localVar, loc stmtLoc) bool {
 	// The lambdas in v's scope that the statement is in: a return@label to
 	// one of them after it skips what follows there.
 	var lams []*syntax.Lambda
@@ -838,6 +946,11 @@ func (u *unusedVars) jumpTo(loc stmtLoc, j *syntax.Jump, sym *types.VarSym, v *l
 			return stmtLoc{}, false, true // a lambda's
 		}
 		l, ok := u.stmtOf(p)
+		if x, isExpr := p.(syntax.Expr); !ok && isExpr {
+			// An if, a when or a try used as a value: the jump leaves
+			// the statement it is in.
+			l, ok = u.valueLoc[x]
+		}
 		if !ok {
 			return stmtLoc{}, false, true
 		}
@@ -875,7 +988,7 @@ func (u *unusedVars) loopBody(n any) *syntax.Block {
 
 // effect returns what statement st does with the value of variable sym.
 func (u *unusedVars) effect(st syntax.Stmt, sym *types.VarSym) int {
-	if breaksOut(st) {
+	if breaksOut(st) && !u.jumpsUnread(st, sym) {
 		return reads
 	}
 	switch st := st.(type) {
@@ -919,6 +1032,9 @@ func (u *unusedVars) effect(st syntax.Stmt, sym *types.VarSym) int {
 			if (x.Kind == syntax.RETURN || x.Kind == syntax.THROW) && varUses(x.X, sym) == 0 {
 				return kills
 			}
+			if x.Kind == syntax.BREAK || x.Kind == syntax.CONTINUE {
+				return kills // to where the value isn't read: see jumpsUnread
+			}
 		case *syntax.If:
 			if x.Else != nil && !readsVar(x.Cond, sym) && u.blockKills(x.Then, sym) && u.blockKills(x.Else, sym) {
 				return kills
@@ -928,7 +1044,7 @@ func (u *unusedVars) effect(st syntax.Stmt, sym *types.VarSym) int {
 				return kills
 			}
 		case *syntax.Try:
-			if u.tryKills(x, sym) {
+			if u.tryKills(x, sym) || u.tryPassesOn(x, sym) {
 				return kills
 			}
 		}
@@ -975,6 +1091,26 @@ func (u *unusedVars) tryKills(x *syntax.Try, sym *types.VarSym) bool {
 		return true
 	}
 	return u.blockKills(x.Body, sym) && catchesKill && (x.Finally == nil || !readsVar(x.Finally, sym))
+}
+
+// tryPassesOn reports whether try statement x's block overwrites
+// variable sym, which unreadAfter follows, and its catches, entered
+// before, overwrite it or pass it on to where it is never read.
+func (u *unusedVars) tryPassesOn(x *syntax.Try, sym *types.VarSym) bool {
+	if u.curSym == nil || sym != u.curSym || !u.blockKills(x.Body, sym) {
+		return false
+	}
+	for _, ct := range x.Catches {
+		switch u.blockEffect(ct.Body, sym) {
+		case reads:
+			return false
+		case passes:
+			if !u.unreadAfterTry(sym, u.cur, x) {
+				return false
+			}
+		}
+	}
+	return x.Finally == nil || !readsVar(x.Finally, sym)
 }
 
 // tryLeaves reports whether try statement x's block and each of its
@@ -1031,6 +1167,52 @@ func breaksOut(n any) bool {
 		return !found
 	})
 	return found
+}
+
+// jumpsUnread reports whether the breaks and continues that leave
+// statement st take the value of variable sym, which unreadAfter
+// follows, where it is never read. A jump back to where the walk
+// already follows it adds no read.
+func (u *unusedVars) jumpsUnread(st any, sym *types.VarSym) bool {
+	if u.curSym == nil || sym != u.curSym {
+		return false
+	}
+	unread := true
+	inner := map[syntax.Stmt]bool{}
+	syntax.Inspect(st, func(m any) bool {
+		switch m := m.(type) {
+		case *syntax.While:
+			inner[m] = true
+		case *syntax.For:
+			inner[m] = true
+		case *syntax.Jump:
+			if (m.Kind == syntax.BREAK || m.Kind == syntax.CONTINUE) && (m.Loop == nil || !inner[m.Loop]) {
+				unread = u.jumpUnread(m, sym)
+			}
+		}
+		return unread
+	})
+	return unread
+}
+
+// jumpUnread reports whether break or continue j takes the value of
+// variable sym, which unreadAfter follows, where it is never read.
+func (u *unusedVars) jumpUnread(j *syntax.Jump, sym *types.VarSym) bool {
+	if u.visiting[j] {
+		return true
+	}
+	loc, ok := u.jumpLoc[j]
+	if !ok || j.Loop == nil || u.budget <= 0 {
+		return false
+	}
+	u.budget--
+	u.visiting[j] = true
+	defer delete(u.visiting, j)
+	next, unread, done := u.jumpTo(loc, j, sym, u.cur)
+	if done {
+		return unread
+	}
+	return u.scanFrom(sym, u.cur, next)
 }
 
 // varUses returns the number of uses of variable sym in node n.

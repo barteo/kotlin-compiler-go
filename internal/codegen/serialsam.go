@@ -50,9 +50,14 @@ type serialCapture struct {
 type serialSite struct {
 	iface, samName, samDesc string
 	impl, implDesc          string
-	captures                []serialCapture
-	bsm                     uint16
-	line                    int // the conversion's
+	// implClass and implKind are the implementation method's class
+	// and handle kind where they aren't the class's own static method,
+	// as of a lambda that a library's inline function makes.
+	implClass string
+	implKind  byte
+	captures  []serialCapture
+	bsm       uint16
+	line      int // the conversion's
 }
 
 // serialBootstrap returns the bootstrap method of a serializable call
@@ -207,12 +212,16 @@ func (g *gen) deserializeLambda(c *cf.Class, sites []serialSite) {
 			}
 			code.Local(cf.ALOAD, lam)
 			code.Invoke(cf.INVOKEVIRTUAL, serializedLambda, "getImplMethodKind", "()I")
-			code.Iconst(int32(cf.RefInvokeStatic))
+			kind, implClass := int32(cf.RefInvokeStatic), c.Name
+			if s.implClass != "" {
+				kind, implClass = int32(s.implKind), s.implClass
+			}
+			code.Iconst(kind)
 			code.Jump(cf.IF_ICMPNE, next)
 			check("getFunctionalInterfaceClass", s.iface, next)
 			check("getFunctionalInterfaceMethodName", s.samName, next)
 			check("getFunctionalInterfaceMethodSignature", s.samDesc, next)
-			check("getImplClass", c.Name, next)
+			check("getImplClass", implClass, next)
 			check("getImplMethodSignature", s.implDesc, next)
 			site := "("
 			for j, k := range s.captures {

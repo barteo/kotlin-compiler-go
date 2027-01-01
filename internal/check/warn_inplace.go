@@ -23,11 +23,11 @@ import (
 //
 // kc judges a function only where it can count as kotlinc does: a
 // parameter that is the receiver of an extension function's call or a
-// context argument, or called in a loop that also jumps, in a lambda
-// that jumps or in a when without else that isn't exhaustive, is
-// left alone, and so is a function that never returns normally, which
-// kotlinc reports as not calling f at all, but where its body doesn't
-// use f and ends in a throw or a call of TODO().
+// context argument, or called where a lambda jumps out of itself but by
+// return@label, or in a when whose conditions use it, is left alone,
+// and so is a function that never returns normally, which kotlinc
+// reports as not calling f at all, but where its body doesn't use f and
+// ends in a throw or a call of TODO().
 func (c *Checker) inPlaceWarnings() {
 	var decls func(ds []syntax.Decl)
 	decls = func(ds []syntax.Decl) {
@@ -73,9 +73,9 @@ func (c *Checker) inPlaceFun(d *syntax.FunDecl) {
 			continue
 		}
 		if uses := s.leaks[p.Sym]; len(uses) > 0 {
-			c.warnf(e.P, "LEAKED_IN_PLACE_LAMBDA", "leaked in-place lambda '%s: %s'", p.Name, p.Sym.Type)
+			c.warnf(e.P, "LEAKED_IN_PLACE_LAMBDA", "leaked in-place lambda '%s: %s'.", p.Name, p.Sym.Type)
 			for _, u := range uses {
-				c.warnf(u, "LEAKED_IN_PLACE_LAMBDA", "leaked in-place lambda '%s: %s'", p.Name, p.Sym.Type)
+				c.warnf(u, "LEAKED_IN_PLACE_LAMBDA", "leaked in-place lambda '%s: %s'.", p.Name, p.Sym.Type)
 			}
 		}
 		required, ok := invocationRanges[e.Kind]
@@ -91,7 +91,7 @@ func (c *Checker) inPlaceFun(d *syntax.FunDecl) {
 		if !ok || found.contains(required) {
 			continue
 		}
-		c.warnf(e.P, "WRONG_INVOCATION_KIND", "wrong invocation kind '%s' for '%s: %s' specified, the actual invocation kind is '%s'", e.Kind, p.Name, p.Sym.Type, found.coerced())
+		c.warnf(e.P, "WRONG_INVOCATION_KIND", "wrong invocation kind '%s' for '%s: %s' specified, the actual invocation kind is '%s'.", e.Kind, p.Name, p.Sym.Type, found.coerced())
 	}
 }
 
@@ -391,7 +391,7 @@ func countInvocations(body *syntax.Block, p *types.VarSym) (occurrences, bool) {
 	}
 	exits := k.exits
 	if end.live {
-		exits = append(exits, end.o)
+		exits = append(exits, end)
 	}
 	if len(exits) == 0 {
 		// A function that never returns normally and never uses p
@@ -415,11 +415,11 @@ func countInvocations(body *syntax.Block, p *types.VarSym) (occurrences, bool) {
 		}
 		return occurrences{}, false
 	}
-	r := exits[0]
-	for _, e := range exits[1:] {
+	r := flowCount{}
+	for _, e := range exits {
 		r = r.join(e)
 	}
-	return r, true
+	return r.o, true
 }
 
 // flowCount is the number of calls on the paths that reach a point of the
@@ -427,6 +427,11 @@ func countInvocations(body *syntax.Block, p *types.VarSym) (occurrences, bool) {
 type flowCount struct {
 	live bool
 	o    occurrences
+	// dead marks the count of paths that reach the point only by edges
+	// kotlinc's graph marks dead, as the false branch of while (true)
+	// or the back edge of do {} while (false): kotlinc takes it only
+	// where no other path reaches.
+	dead bool
 }
 
 func (f flowCount) join(g flowCount) flowCount {
@@ -435,15 +440,25 @@ func (f flowCount) join(g flowCount) flowCount {
 		return g
 	case !g.live:
 		return f
+	case f.dead && !g.dead:
+		return g
+	case g.dead && !f.dead:
+		return f
 	}
-	return flowCount{true, f.o.join(g.o)}
+	return flowCount{true, f.o.join(g.o), f.dead}
 }
 
 func (f flowCount) plus(o occurrences) flowCount {
 	if !f.live {
 		return f
 	}
-	return flowCount{true, f.o.plus(o)}
+	return flowCount{true, f.o.plus(o), f.dead}
+}
+
+// deadEdge returns f reached by an edge kotlinc marks dead.
+func (f flowCount) deadEdge() flowCount {
+	f.dead = f.live
+	return f
 }
 
 // invocationCounter counts the calls of p along the structure of a
@@ -452,16 +467,34 @@ type invocationCounter struct {
 	p      *types.VarSym
 	unsure bool
 	// exits are the counts at the returns from the function.
-	exits []occurrences
+	exits []flowCount
 	// tries are the try blocks around the code: the counts at the returns
-	// and throws in each, which go through its finally block.
+	// in each, which go through its finally block.
 	tries []*tryCount
+	// loops are the loops around the code, in the function or lambda
+	// counted: the counts at their breaks and continues.
+	loops []*loopFrame
+	// lambda is the lambda called in place whose body kc counts, if any:
+	// the counts at its returns, return@label.
+	lambda *lambdaFrame
 }
 
 type tryCount struct {
-	returns []occurrences
-	// hi is the most calls on a path that may throw in the try.
-	hi int8
+	returns []flowCount
+	// fin is the calls of its finally block.
+	fin occurrences
+}
+
+type loopFrame struct {
+	loop syntax.Stmt
+	// tries is the number of try blocks around the loop.
+	tries     int
+	brk, cont flowCount
+}
+
+type lambdaFrame struct {
+	l    *syntax.Lambda
+	rets flowCount
 }
 
 // mentions reports whether node reads p.
@@ -499,22 +532,58 @@ func (k *invocationCounter) block(b *syntax.Block, f flowCount) flowCount {
 	return k.stmts(b.Stmts, f)
 }
 
-// ret records a return from the function at count o.
-func (k *invocationCounter) ret(o occurrences) {
+// ret records a return from the function at count f.
+func (k *invocationCounter) ret(f flowCount) {
 	if n := len(k.tries); n > 0 {
 		t := k.tries[n-1]
-		t.returns = append(t.returns, o)
+		t.returns = append(t.returns, f)
 		return
 	}
-	k.exits = append(k.exits, o)
+	k.exits = append(k.exits, f)
 }
 
-// throws records a path that may throw at count o: in a try, its catch
-// blocks may run.
-func (k *invocationCounter) throws(o occurrences) {
-	if n := len(k.tries); n > 0 {
-		k.tries[n-1].hi = max(k.tries[n-1].hi, o.hi)
+// jump records jump j, reached at f: a return from the function or from
+// the lambda counted, a break or continue of a loop counted, or a throw.
+func (k *invocationCounter) jump(j *syntax.Jump, f flowCount) {
+	switch j.Kind {
+	case syntax.THROW:
+		return
+	case syntax.RETURN:
+		switch {
+		case j.Lambda == nil && j.Label == "" && k.lambda == nil:
+			k.ret(f)
+			return
+		case j.Lambda != nil && k.lambda != nil && j.Lambda == k.lambda.l:
+			k.lambda.rets = k.lambda.rets.join(f.plus(k.finallies(0)))
+			return
+		}
+	case syntax.BREAK, syntax.CONTINUE:
+		for _, l := range k.loops {
+			if l.loop != j.Loop || j.Loop == nil {
+				continue
+			}
+			g := f.plus(k.finallies(l.tries))
+			if j.Kind == syntax.BREAK {
+				l.brk = l.brk.join(g)
+			} else {
+				l.cont = l.cont.join(g)
+			}
+			return
+		}
 	}
+	// A return from an enclosing function or lambda, or a jump out of a
+	// lambda: kc doesn't follow it.
+	k.unsure = true
+}
+
+// finallies returns the calls of the finally blocks of the try blocks
+// from the nth around the code, that a jump out of them runs.
+func (k *invocationCounter) finallies(n int) occurrences {
+	var o occurrences
+	for _, t := range k.tries[n:] {
+		o = o.plus(t.fin)
+	}
+	return o
 }
 
 // node returns the count after statement or expression n, reached at f.
@@ -522,9 +591,8 @@ func (k *invocationCounter) node(n any, f flowCount) flowCount {
 	if !f.live || k.unsure {
 		return f
 	}
-	k.throws(f.o)
 	if !k.mentions(n) {
-		k.plainReturns(n, f.o)
+		k.plainJumps(n, f)
 		f.live = completes(n)
 		return f
 	}
@@ -569,13 +637,8 @@ func (k *invocationCounter) node(n any, f flowCount) flowCount {
 		return k.call(n, f)
 	case *syntax.Jump:
 		f = k.node(n.X, f)
-		switch {
-		case n.Kind == syntax.RETURN && n.Lambda == nil && n.Label == "":
-			k.ret(f.o)
-		case n.Kind == syntax.THROW:
-			k.throws(f.o)
-		default:
-			k.unsure = true
+		if f.live {
+			k.jump(n, f)
 		}
 		return flowCount{}
 	case *syntax.While:
@@ -592,26 +655,35 @@ func (k *invocationCounter) node(n any, f flowCount) flowCount {
 	return f
 }
 
-// plainReturns records the returns from the function in n, code that
-// doesn't read p, all at count o.
-func (k *invocationCounter) plainReturns(n any, o occurrences) {
+// plainJumps records the jumps out of n, code that doesn't read p, all
+// at count f.
+func (k *invocationCounter) plainJumps(n any, f flowCount) {
+	// inner are the lambdas and loops in n, whose jumps stay in n.
+	inner := map[any]bool{}
 	syntax.Inspect(n, func(m any) bool {
 		switch m := m.(type) {
 		case *syntax.LocalFun, *syntax.ObjectExpr, *syntax.LocalClass:
 			return false
 		case *syntax.Lambda:
-			return m.Inline && !m.Crossinline && m.Ref == nil
+			inner[m] = true
+			// The returns of an anonymous function leave it.
+			return m.Inline && !m.Crossinline && m.Ref == nil && !m.Anon
+		case *syntax.While:
+			inner[m] = true
+		case *syntax.For:
+			inner[m] = true
 		case *syntax.Jump:
-			if m.Kind == syntax.RETURN && m.Lambda == nil {
-				if m.Label != "" {
-					k.unsure = true
+			switch m.Kind {
+			case syntax.RETURN:
+				if m.Lambda != nil && inner[m.Lambda] {
+					return true
 				}
-				k.ret(o)
+			case syntax.BREAK, syntax.CONTINUE:
+				if m.Loop != nil && inner[m.Loop] {
+					return true
+				}
 			}
-		case syntax.Expr:
-			if t := m.Type(); t.K == types.Nothing && !t.N {
-				k.throws(o)
-			}
+			k.jump(m, f)
 		}
 		return true
 	})
@@ -693,37 +765,57 @@ func hasJump(n any) bool {
 }
 
 // loop counts loop n, while (cond) body or do body while (cond), or a
-// for loop without cond, whose range doesn't read p.
+// for loop without cond, whose range doesn't read p: it runs the body
+// until the count at the loop's head no longer grows.
 func (k *invocationCounter) loop(n syntax.Stmt, cond syntax.Expr, body *syntax.Block, do bool, f flowCount) flowCount {
-	// while (true) is a loop as any to kotlinc, whose graph has the
-	// condition's false branch: it may not run (KT-64500).
-	if hasJump(body) || hasJump(cond) || do && cond != nil && isTrue(unchecked(cond)) {
-		k.unsure = true
-		return f
+	always := cond != nil && isTrue(unchecked(cond))
+	never := cond != nil && isFalseLit(unchecked(cond))
+	head := f
+	for range 8 {
+		l := &loopFrame{loop: n, tries: len(k.tries)}
+		k.loops = append(k.loops, l)
+		var exit, back flowCount
+		if do {
+			end := k.block(body, head)
+			exit = k.node(cond, end.join(l.cont))
+			back = exit
+		} else {
+			exit = head
+			if cond != nil {
+				exit = k.node(cond, head)
+			}
+			in := exit
+			if never {
+				in = in.deadEdge()
+			}
+			back = k.block(body, in).join(l.cont)
+		}
+		k.loops = k.loops[:len(k.loops)-1]
+		if k.unsure {
+			return f
+		}
+		// The edges a constant condition doesn't take are dead to
+		// kotlinc, which then counts while (true) as a loop that may
+		// not run where nothing else leaves it (KT-64500).
+		if always {
+			exit = exit.deadEdge()
+		}
+		if never {
+			back = back.deadEdge()
+		}
+		next := head.join(back)
+		if next == head {
+			return exit.join(l.brk)
+		}
+		head = next
 	}
-	// One run of the body and the condition after it, from no calls.
-	saved := k.exits
-	one := k.node(cond, k.block(body, flowCount{live: true}))
-	if do {
-		one = k.block(body, flowCount{live: true})
-		one = k.node(cond, one)
-	}
-	k.exits = saved
-	if !one.live || k.unsure {
-		k.unsure = true
-		return f
-	}
-	if do {
-		// The body runs at least once.
-		f = f.plus(one.o)
-	} else {
-		f = k.node(cond, f)
-	}
-	if one.o.hi > 0 {
-		f.o.hi = many
-	}
-	k.throws(f.o)
+	k.unsure = true
 	return f
+}
+
+func isFalseLit(x syntax.Expr) bool {
+	lit, ok := x.(*syntax.BoolLit)
+	return ok && !lit.Val
 }
 
 // when counts when x: only one whose conditions don't read p, and with
@@ -744,11 +836,11 @@ func (k *invocationCounter) when(x *syntax.When, f flowCount) flowCount {
 			}
 		}
 	}
-	if !hasElse && x.NoMatch == "" {
-		k.unsure = true
-		return f
-	}
 	out := flowCount{}
+	if !hasElse && x.NoMatch == "" {
+		// No branch may match.
+		out = f
+	}
 	for _, br := range x.Branches {
 		out = out.join(k.block(br.Body, f))
 	}
@@ -818,20 +910,19 @@ func (k *invocationCounter) args(x *syntax.Call, f flowCount, calls []occurrence
 			l := a.(*syntax.Lambda)
 			r, ok := argRange(x, i)
 			j := argIndex(x, i)
-			if !ok || isInlineFun(x.Sym) && crossinlineParam(x.Sym, j) || hasJump(l.Body) {
+			if !ok || isInlineFun(x.Sym) && crossinlineParam(x.Sym, j) || l.Anon && hasJump(l.Body) {
 				k.unsure = true
 				return f
 			}
-			saved := k.tries
-			k.tries = nil
-			in := k.block(l.Body, flowCount{live: true})
-			k.tries = saved
+			tries, loops, lambda := k.tries, k.loops, k.lambda
+			k.tries, k.loops, k.lambda = nil, nil, &lambdaFrame{l: l}
+			in := k.block(l.Body, flowCount{live: true}).join(k.lambda.rets)
+			k.tries, k.loops, k.lambda = tries, loops, lambda
 			if !in.live {
 				k.unsure = true
 				return f
 			}
 			calls = append(calls, times(in.o, r))
-			k.throws(f.o.plus(times(in.o, r)))
 		default:
 			f = k.node(a, f)
 		}
@@ -843,7 +934,6 @@ func (k *invocationCounter) args(x *syntax.Call, f flowCount, calls []occurrence
 		f = f.plus(c)
 	}
 	if t := x.Type(); t.K == types.Nothing && !t.N {
-		k.throws(f.o)
 		return flowCount{}
 	}
 	return f
@@ -885,8 +975,9 @@ func times(o, r occurrences) occurrences {
 	return occurrences{0, many}
 }
 
-// try counts try x: its catch blocks may start at any count reached in
-// its body, and its finally block runs on the paths that leave it,
+// try counts try x: its catch blocks start, in kotlinc's graph, from
+// where its body starts or ends, not where it throws or jumps out, and
+// its finally block runs on the paths that leave it,
 // adding its calls to those that complete or return.
 func (k *invocationCounter) try(x *syntax.Try, f flowCount) flowCount {
 	var fin occurrences
@@ -905,14 +996,11 @@ func (k *invocationCounter) try(x *syntax.Try, f flowCount) flowCount {
 		}
 		fin = ff.o
 	}
-	t := &tryCount{hi: f.o.hi}
+	t := &tryCount{fin: fin}
 	k.tries = append(k.tries, t)
 	body := k.block(x.Body, f)
-	if body.live {
-		t.hi = max(t.hi, body.o.hi)
-	}
 	out := body
-	entry := flowCount{true, occurrences{f.o.lo, t.hi}}
+	entry := f.join(body)
 	for _, c := range x.Catches {
 		out = out.join(k.block(c.Body, entry))
 	}
@@ -920,8 +1008,6 @@ func (k *invocationCounter) try(x *syntax.Try, f flowCount) flowCount {
 	if k.unsure {
 		return f
 	}
-	// What the catch blocks don't catch leaves through the finally block.
-	k.throws(occurrences{0, t.hi}.plus(fin))
 	for _, r := range t.returns {
 		k.ret(r.plus(fin))
 	}

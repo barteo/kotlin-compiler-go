@@ -312,3 +312,51 @@ func TestAnalyzeInvalidName(t *testing.T) {
 		}
 	}
 }
+
+// TestCopyableSite checks which invokedynamic call sites a copy of a body
+// of class p/K makes in another class: any, as kotlinc's inliner, but one
+// with a dynamic constant argument, which kc can't write, or a method
+// handle of a non-public method of p/K that isn't a lambda's method,
+// which the copy copies.
+func TestCopyableSite(t *testing.T) {
+	read := func(name, desc string) (*cf.Method, error) {
+		switch name {
+		case "pub":
+			return &cf.Method{Class: "p/K", Name: name, Desc: desc, Access: cf.AccPublic | cf.AccStatic}, nil
+		case "priv":
+			return &cf.Method{Class: "p/K", Name: name, Desc: desc, Access: cf.AccPrivate | cf.AccStatic}, nil
+		}
+		return nil, cf.ErrNotFound
+	}
+	handle := func(owner, name string) cf.Const {
+		return cf.Const{Kind: cf.ConstMethodHandle, Handle: &cf.Handle{Kind: cf.RefInvokeStatic, Owner: owner, Name: name, Desc: "()V"}}
+	}
+	mt := cf.Const{Kind: cf.ConstMethodType, Str: "()V"}
+	lmf := cf.Handle{Kind: cf.RefInvokeStatic, Owner: "java/lang/invoke/LambdaMetafactory", Name: "metafactory"}
+	other := cf.Handle{Kind: cf.RefInvokeStatic, Owner: "q/Boot", Name: "bootstrap"}
+	for _, c := range []struct {
+		name string
+		bsm  cf.Bootstrap
+		why  string
+	}{
+		{"lambda of a private method", cf.Bootstrap{Handle: lmf, Args: []cf.Const{mt, handle("p/K", "priv"), mt}}, ""},
+		{"serializable lambda", cf.Bootstrap{Handle: cf.Handle{Kind: cf.RefInvokeStatic, Owner: lmf.Owner, Name: "altMetafactory"},
+			Args: []cf.Const{mt, handle("p/K", "priv"), mt, {Kind: cf.ConstInt, Int: 1}}}, ""},
+		{"other bootstrap", cf.Bootstrap{Handle: other, Args: []cf.Const{{Kind: cf.ConstClass, Str: "java/lang/String"}, handle("p/K", "pub")}}, ""},
+		{"private handle", cf.Bootstrap{Handle: other, Args: []cf.Const{handle("p/K", "priv")}}, "non-public method priv"},
+		{"private bootstrap", cf.Bootstrap{Handle: cf.Handle{Kind: cf.RefInvokeStatic, Owner: "p/K", Name: "priv"}}, "non-public method priv"},
+		{"dynamic constant", cf.Bootstrap{Handle: other, Args: []cf.Const{{Kind: cf.ConstOther}}}, "dynamic constant"},
+	} {
+		err := copyableSite("p/K", &c.bsm, read)
+		switch {
+		case c.why == "" && err != nil:
+			t.Errorf("%s: %v", c.name, err)
+		case c.why != "" && (err == nil || !strings.Contains(err.Error(), c.why)):
+			t.Errorf("%s: got %v, want an error with %q", c.name, err, c.why)
+		}
+	}
+	if !SerializableSite(&cf.Bootstrap{Handle: cf.Handle{Kind: cf.RefInvokeStatic, Owner: lmf.Owner, Name: "altMetafactory"},
+		Args: []cf.Const{mt, handle("p/K", "priv"), mt, {Kind: cf.ConstInt, Int: 5}}}) {
+		t.Errorf("altMetafactory with FLAG_SERIALIZABLE isn't serializable")
+	}
+}

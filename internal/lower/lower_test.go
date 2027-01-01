@@ -64,6 +64,47 @@ func isASCII(s string) bool {
 	return true
 }
 
+// TestParenPositions checks that lowering records where parentheses
+// open (syntax.exprBase.ParenP), nested ones too, as kc's parser does:
+// the return value checker reports (l)[0] there.
+func TestParenPositions(t *testing.T) {
+	src := `fun t(c: C, l: List<Int>, fn: () -> Int) {
+    (l)[0]
+    ((c))[0]
+    ( (c) [0] )
+    (fn)()
+    ((fn))()
+    (h())()
+    (c.g)()
+    (s())::class
+    (c).f()
+    l[(0)] + ((1))
+}
+`
+	want, errs := syntax.ParseAll("t.kt", src)
+	if len(errs) > 0 {
+		t.Fatal(errs[0])
+	}
+	got, _, lerrs := File(psi.Parse("t.kt", src))
+	if len(lerrs) > 0 {
+		t.Fatalf("lowering failed: %v", lerrs[0])
+	}
+	if d := syntax.Diff(want, got, false); d != "" {
+		t.Errorf("ASTs differ:\n%s", d)
+	}
+	var ps []string
+	syntax.Inspect(got.Decls[0].(*syntax.FunDecl).Body, func(n any) bool {
+		if x, ok := n.(syntax.Expr); ok && syntax.InParens(x) {
+			ps = append(ps, syntax.WrittenStart(x).String())
+		}
+		return true
+	})
+	slices.Sort(ps)
+	if g, w := strings.Join(ps, " "), "10:5 11:14 11:7 2:5 3:5 4:5 4:7 5:5 6:5 7:5 8:5 9:5"; g != w {
+		t.Errorf("got parentheses at %s, want %s", g, w)
+	}
+}
+
 // TestNamelessObject checks that an object declaration without its name
 // is kept, named as FIR names it, with the error reported in the file.
 func TestNamelessObject(t *testing.T) {

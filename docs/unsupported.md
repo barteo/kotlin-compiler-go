@@ -71,34 +71,12 @@ own tests.
     `warn` level (JSR-305's nicknames and defaults, androidx's
     `RecentlyNonNull` and `RecentlyNullable`, Chromium's annotations,
     jSpecify's with `-Xjspecify-annotations=warn`, and those that
-    `-Xjsr305` and `-Xnullability-annotations` set to `warn`): not of a
-    declaration whose type argument or function type doesn't take the
-    value (`val l: Lazy<String> = lazy { j.nullable() }`), of an
-    argument for a type parameter with a generic bound (`maxOf`), or of
-    `toString()` called on such a value, and no
-    `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS` of inferred type
-    arguments (`sorted()` of a `List<@Nullable String>`). The
-    nullability isn't carried through a generic class's constructor
-    (`Pair(x, 1)`), a spread argument, a type parameter that a lambda
-    both takes and returns (`fold`) or that another's bound gives
-    (`ifEmpty`), or builder inference (`buildList`). A receiver in
-    parentheses is reported at its first token inside them, not at the
-    `(`. A Java override's strict nullability
-    is merged with that of the methods it overrides only by the top of
-    its types, as is `WRONG_TYPE_FOR_JAVA_OVERRIDE` judged of a Kotlin
-    override.
+    `-Xjsr305` and `-Xnullability-annotations` set to `warn`): a Java
+    override's strict nullability is merged with that of the methods it
+    overrides only by the top of its types.
   - The warnings of Java collections' mutability annotations at the
-    `warn` level only of a call of a mutable collection's member on a
-    value they make read-only
-    (`RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`), of such
-    a value passed or assigned where a mutable one is expected, or
-    extended by a mutable collection's extension that has no read-only
-    overload (`TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`), and of a
-    Kotlin override that returns a read-only collection where the
-    method returns a mutable one (`WRONG_TYPE_FOR_JAVA_OVERRIDE`), each
-    also of a lambda's parameter that a Java SAM type's annotated type
-    argument types, and of a value of a type parameter captured with
-    such a bound.
+    `warn` level: not of a value whose type a generic call infers from
+    one they annotate, `run { J.unmodifiable() }.add(x)`.
   - The null checks, such as `UNNECESSARY_SAFE_CALL` and
     `USELESS_ELVIS`, and type checks and casts, such as
     `USELESS_IS_CHECK`, `USELESS_CAST` and `UNCHECKED_CAST`, not where a
@@ -135,26 +113,23 @@ own tests.
     `return`, with Unit.
   - `LEAKED_IN_PLACE_LAMBDA` and `WRONG_INVOCATION_KIND` not of a
     parameter that is the receiver of an extension function's call,
-    nor the invocation kind where its calls are in a loop that jumps, a
-    lambda that jumps, or a `when` without `else` that isn't
-    exhaustive, or in a function that never returns normally but by a
-    last `throw` or `TODO()` without using the parameter.
+    nor the invocation kind where a lambda jumps out of itself but by
+    `return@label`, or in a function that never returns normally but
+    by a last `throw` or `TODO()` without using the parameter.
   - With `-Wextra`: `UNREACHABLE_CODE` only after a statement that
     always jumps, in the right operand of `true ||` and `false &&` and
-    in the body of `while (false)`, not the dead code of a class's
-    initialization order, and once for each statement, where its dead
-    code starts, as `kotlinc`'s command line prints it;
+    in the body of `while (false)`, and once for each statement, where
+    its dead code starts, as `kotlinc`'s command line prints it;
     `ASSIGNED_VALUE_IS_NEVER_READ` and
     `VARIABLE_INITIALIZER_IS_REDUNDANT` only where no statement that
     may read the value comes before it is overwritten or out of scope,
-    through `if`, `when`, `try` and loops, and through a `break` or
-    `continue` only where it is a statement of its own (not in an `if`
-    or a `when`, nor after the value is written in the same statement),
-    a catch taken as entered after any statement of the `try`, and, for
-    a variable that a lambda not passed to an inline function, a local
-    function or a local class reads, only before the first of them and
-    outside loops, and in a lambda that only assigns it only where
-    nothing reads it after the lambda; a lambda passed to an inline
+    through `if`, `when`, `try`, loops and their `break` and `continue`
+    (not out of a lambda), a catch taken as entered after any statement
+    of the `try`, and, for a variable that a lambda not passed to an
+    inline function, a local function or a local class reads, only
+    before the first of them and not in a loop around it, and in a
+    lambda that only assigns it only where nothing reads it after the
+    lambda; a lambda passed to an inline
     function, not for a `crossinline` parameter, runs where it is
     passed, as in `kotlinc`'s graph, its value going on in the rest of
     that statement, left to right, then after it, and to the lambda's
@@ -468,11 +443,10 @@ Java classes directly for the rest. Also:
 
 ## Inlining
 
-- A library's inline function whose body has an `invokedynamic` call
-  that `kotlinc` never writes (other than `StringConcatFactory`'s and
-  non-serializable `LambdaMetafactory`'s of static methods) can't be
-  inlined: it is called as a function, or reported where it must be
-  inlined (reified, inline-only).
+- A library's inline function whose `invokedynamic` call takes a
+  dynamic constant, or a method handle of a non-public member of its
+  class other than a lambda's method, which no Kotlin compiler writes,
+  can't be inlined.
 - A lambda for a crossinline parameter of the program's inline function
   is copied into the nested lambdas, suspend lambdas and object
   expressions that invoke it, as `kotlinc` does, but is a function
@@ -702,10 +676,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   line for its end.
 - In a copy of a library's object or lambda class, `x as? T` of a reified
   `T` calls a private synthetic method of the class (`safeAs$0`), where
-  `kotlinc` writes the check in place. A copy for a reified type
-  parameter of an inline function's own, whose suspend member lacks a
-  cast to `T` of its `name$$forInline` twin (`f() as? T` of a
-  crossinline lambda's result), is reported as not supported.
+  `kotlinc` writes the check in place.
 - The `DefaultImpls` method of the program's interface inline member
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.

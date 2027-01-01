@@ -2,6 +2,7 @@ package check
 
 import (
 	"maps"
+	"slices"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -169,6 +170,7 @@ func (c *Checker) unknownSources(f *types.FunSym, t types.Type, src map[*types.T
 // none, as for the lambdas' parameters (noteLambdaWarnTypes). Nil if no
 // type parameter gets a type with the attribute.
 func (c *Checker) warnSubstOf(x *syntax.Call, f *types.FunSym, lambdas bool) types.Subst {
+	f = c.warnFun(x, f)
 	k := warnSubstKey{x, f, lambdas}
 	if s, ok := c.warnSubsts[k]; ok {
 		return s
@@ -191,7 +193,7 @@ type warnSubstKey struct {
 }
 
 func (c *Checker) warnSubstOfCall(x *syntax.Call, f *types.FunSym, lambdas bool) types.Subst {
-	if len(x.TypeArgs) > 0 || x.Invoke || x.Value != nil || x.Ctor != nil {
+	if len(x.TypeArgs) > 0 || x.Invoke || x.Value != nil || x.Ctor != nil && f.Name != "<init>" {
 		return nil
 	}
 	s := types.Subst{}
@@ -204,7 +206,7 @@ func (c *Checker) warnSubstOfCall(x *syntax.Call, f *types.FunSym, lambdas bool)
 		}
 		recv = m.X
 	case *syntax.Ident:
-		if f.Ext || f.Owner != nil && !f.Static {
+		if f.Ext || f.Owner != nil && !f.Static && x.Ctor == nil {
 			return nil
 		}
 	default:
@@ -243,8 +245,13 @@ func (c *Checker) warnSubstOfCall(x *syntax.Call, f *types.FunSym, lambdas bool)
 		if p == nil || !p.Type.HasParams() {
 			continue
 		}
-		if _, ok := a.(*syntax.Spread); ok {
-			c.unknownSources(f, p.Type, src)
+		if sp, ok := a.(*syntax.Spread); ok {
+			// *arr, an Array<out T> of its elements.
+			if at, ai := c.warnArgType(sp.X); p.Vararg && ai {
+				c.warnSources(f, p.Type, at, ai, false, src)
+			} else {
+				c.unknownSources(f, p.Type, src)
+			}
 			continue
 		}
 		if l, ok := unchecked(a).(*syntax.Lambda); ok {
@@ -253,7 +260,14 @@ func (c *Checker) warnSubstOfCall(x *syntax.Call, f *types.FunSym, lambdas bool)
 				continue
 			}
 			var last syntax.Expr
-			if lambdas && l.SAM == nil && l.Ref == nil && (!l.Anon || l.AnonExpr) && !c.lambdaReturns(l) {
+			switch {
+			case l.Ref != nil:
+				// A reference, whose function's result is the value:
+				// run(J::nullable) as run { J.nullable() }.
+				if lambdas && l.SAM == nil && !l.KFunAdapted && l.KProp == nil {
+					last = refResult(l)
+				}
+			case lambdas && l.SAM == nil && (!l.Anon || l.AnonExpr) && !c.lambdaReturns(l):
 				last = lastExpr(l.Body)
 			}
 			if last == nil {
@@ -288,6 +302,13 @@ func (c *Checker) warnSubstOfCall(x *syntax.Call, f *types.FunSym, lambdas bool)
 			}
 		}
 		if pick == nil && len(ss) == 1 && !ss[0].unknown {
+			pick = &ss[0]
+		}
+		if pick == nil && len(ss) > 1 && !slices.ContainsFunc(ss, func(s warnSource) bool {
+			// Values that all have the same type for warnings, as two
+			// j.nullable(), whose common supertype keeps it.
+			return s.unknown || !s.info || !c.sameType(s.t, ss[0].t)
+		}) {
 			pick = &ss[0]
 		}
 		if pick != nil {
@@ -327,6 +348,7 @@ func callParamOrVararg(x *syntax.Call, f *types.FunSym, k int) *types.VarSym {
 // in f's result type the type arguments of x's type in their place
 // (bindResultArgs).
 func (c *Checker) warnResultSubst(x *syntax.Call, f *types.FunSym) types.Subst {
+	f = c.warnFun(x, f)
 	s := c.warnSubstOf(x, f, true)
 	if s == nil {
 		return nil
@@ -375,7 +397,8 @@ func warnApply(s types.Subst, t types.Type) *types.Type {
 // l.subList(0, 1) for an l whose type for warnings is a List<String?>.
 // Nil if it has no such type of x's type's class.
 func (c *Checker) warnTypeOfGeneric(x *syntax.Call) *types.Type {
-	t := warnApply(c.warnResultSubst(x, x.Sym), x.Sym.Ret)
+	f := c.warnFun(x, x.Sym)
+	t := warnApply(c.warnResultSubst(x, f), f.Ret)
 	if t == nil || t.K != types.Class || x.T.K != types.Class || t.C != x.T.C {
 		return nil
 	}
@@ -553,4 +576,36 @@ func (c *Checker) delegateWarnType(n *syntax.VarStmt) {
 	if t := warnApply(c.warnSubst(n.Get.Sym, *wt), n.Get.Sym.Ret); t != nil {
 		c.noteWarnType(n.Sym, *t)
 	}
+}
+
+// warnFun returns f, the function call x calls, as warnSubstOf sees it:
+// a generic class's constructor as a function of the class's type
+// parameters that returns the class's type, Pair<A, B> of Pair(a, b).
+func (c *Checker) warnFun(x *syntax.Call, f *types.FunSym) *types.FunSym {
+	if x.Ctor == nil || f.Name != "<init>" || f.Owner == nil || len(f.Owner.TypeParams) == 0 || slices.Contains(f.TypeParams, f.Owner.TypeParams[0]) {
+		return f
+	}
+	if g, ok := c.ctorViews[f]; ok {
+		return g
+	}
+	g := *f
+	g.TypeParams = append(slices.Clip(f.Owner.TypeParams), f.TypeParams...)
+	g.Ret = ownType(f.Owner)
+	if c.ctorViews == nil {
+		c.ctorViews = map[*types.FunSym]*types.FunSym{}
+	}
+	c.ctorViews[f] = &g
+	return &g
+}
+
+// refResult returns the call or property read that callable reference l
+// makes, whose value is its result, or nil.
+func refResult(l *syntax.Lambda) syntax.Expr {
+	if l.Body == nil || len(l.Body.Stmts) != 1 {
+		return nil
+	}
+	if es, ok := l.Body.Stmts[0].(*syntax.ExprStmt); ok {
+		return es.X
+	}
+	return nil
 }

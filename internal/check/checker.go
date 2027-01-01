@@ -783,9 +783,19 @@ type warnNotes struct {
 	// warnSubstOf has worked out, with and without their lambdas'
 	// results, which a chain of calls asks for again for each call on it.
 	warnSubsts map[warnSubstKey]types.Subst
+	// ctorViews are generic classes' constructors as warnFun makes them
+	// functions of the classes' type parameters.
+	ctorViews map[*types.FunSym]*types.FunSym
 	// callTypeArgs are the explicit type arguments of the calls that
 	// have them, as written, for the warnings of warn_javaflow.go.
 	callTypeArgs map[*syntax.Call][]types.Type
+	// inferredArgs are the type arguments that calls without explicit
+	// ones infer for the type parameters of their parameters' types, T
+	// of maxOf(a: T, b: T), for the warnings of warn_javaargs.go.
+	inferredArgs map[*syntax.Call]inferred
+	// argCalls are the calls that are other calls' arguments, which the
+	// walk of warn_java.go meets after those (see noteArgCalls).
+	argCalls map[*syntax.Call]bool
 	// retypeArgs is a call resolved again, whose type arguments typeArgs
 	// gives as it resolved them, without reporting their errors again
 	// (see resolveWrongCount).
