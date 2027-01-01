@@ -84,7 +84,7 @@ func (g *gen) try(x *syntax.Try, t types.Type, value bool) {
 	}
 	save := func() {
 		if saved >= 0 && g.code.Reachable() {
-			g.code.Local(storeOp(t), saved)
+			g.code.Unmarked(func() { g.code.Local(storeOp(t), saved) }) // as kotlinc's, a store without a line
 		}
 	}
 	save()
@@ -92,7 +92,7 @@ func (g *gen) try(x *syntax.Try, t types.Type, value bool) {
 	all := ranges
 	g.normalExit(end)
 	ctx.protects = x.Finally != nil
-	for _, cb := range x.Catches {
+	for i, cb := range x.Catches {
 		h := cf.NewLabel()
 		// catch (e: E) for a reified E catches E's type argument; in an
 		// inline function's own code, its erasure, with kotlinc's marker
@@ -107,12 +107,19 @@ func (g *gen) try(x *syntax.Try, t types.Type, value bool) {
 		scope := g.code.Scope()
 		g.setSlot(cb.Sym, g.code.AllocLocal(desc(cb.Sym.Type)))
 		g.named(cb.Sym)
+		g.line(cb.P) // the clause's, as kotlinc's, for a breakpoint there
 		g.code.Local(cf.ASTORE, g.slot(cb.Sym))
 		g.block(cb.Body, t, value)
 		save()
 		g.code.EndScope(scope)
 		all = append(all, ctx.ranges(cstart, g.code.Pos())...)
-		g.normalExit(end)
+		if i < len(x.Catches)-1 || x.Finally != nil {
+			g.normalExit(end)
+		}
+		// The last catch block, with end right after it, falls through,
+		// as kotlinc's, whose optimizer drops the jump to the next
+		// instruction: the line after a suspension point at its end is
+		// then the one after the try.
 	}
 	g.tries = g.tries[:len(g.tries)-1]
 	if x.Finally != nil {
@@ -121,6 +128,13 @@ func (g *gen) try(x *syntax.Try, t types.Type, value bool) {
 		g.code.Place(h)
 		hstart := g.code.Pos()
 		exc := g.code.AllocLocal("Ljava/lang/Throwable;")
+		// The store has the line of the finally block's first statement,
+		// as kotlinc's, not that of the code before it.
+		if len(x.Finally.Stmts) > 0 {
+			g.line(syntax.StmtPos(x.Finally.Stmts[0]))
+		} else {
+			g.line(x.Finally.P)
+		}
 		g.code.Local(cf.ASTORE, exc)
 		if g.marksFinally {
 			// kotlinc's inliner tells a handler of a finally block by the
@@ -128,8 +142,10 @@ func (g *gen) try(x *syntax.Try, t types.Type, value bool) {
 			g.code.Catch(snap, [][2]int{{hstart, g.code.Pos()}}, h, "")
 		}
 		g.finallyBlock(func() { g.block(x.Finally, types.UnitType, false) })
-		g.code.Local(cf.ALOAD, exc)
-		g.code.Op(cf.ATHROW)
+		g.code.Unmarked(func() {
+			g.code.Local(cf.ALOAD, exc)
+			g.code.Op(cf.ATHROW)
+		})
 	}
 	g.code.Place(end)
 	if saved >= 0 && g.code.Reachable() {
@@ -157,8 +173,11 @@ func (g *gen) normalExit(end *cf.Label) {
 	if !g.code.Reachable() {
 		return
 	}
-	if g.tries[len(g.tries)-1].finally != nil {
+	if t := g.tries[len(g.tries)-1]; t.finally != nil {
 		g.inlineFinally(len(g.tries) - 1)
+		if t.source {
+			g.line(t.finally.End) // the block's end, as kotlinc marks it before the jump
+		}
 	}
 	g.code.Jump(cf.GOTO, end)
 }

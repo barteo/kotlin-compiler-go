@@ -164,7 +164,7 @@ func runProgram(t *testing.T, java, f, lib string, withLib bool) {
 }
 
 // checkLines checks the line tables of the classes in dir: each method
-// that isn't synthetic has one, its offsets are in the code, and its
+// that isn't synthetic has one, as kotlinc's, its offsets are in the code, and its
 // lines past the end of the file are in the class's SMAP.
 func checkLines(t *testing.T, dir string) {
 	t.Helper()
@@ -180,6 +180,7 @@ func checkLines(t *testing.T, dir string) {
 		if err != nil {
 			return err
 		}
+		coroutine := slices.ContainsFunc(ms, func(m *classfile.Method) bool { return m.Name == "invokeSuspend" })
 		for _, m := range ms {
 			if m.Code == nil {
 				continue
@@ -198,10 +199,13 @@ func checkLines(t *testing.T, dir string) {
 			// Classes copied from the standard library for inlined calls
 			// keep its code.
 			// As kotlinc's, a static initializer that only creates
-			// $$delegatedProperties has none, nor do SAM wrappers.
+			// $$delegatedProperties has none, nor do SAM wrappers, nor
+			// a coroutine's constructor, create and invoke, and a
+			// continuation's invokeSuspend.
 			copied := strings.Contains(m.Class, "$$inlined$")
 			sam := strings.Contains(m.Class, "$sam$")
-			if len(m.Lines) == 0 && m.Access&(classfile.AccSynthetic|classfile.AccBridge) == 0 && !copied && !sam && m.Name != "<clinit>" {
+			coroutine := coroutine && (m.Name == "<init>" || m.Name == "create" || m.Name == "invoke" || m.Name == "invokeSuspend")
+			if len(m.Lines) == 0 && m.Access&(classfile.AccSynthetic|classfile.AccBridge) == 0 && !copied && !sam && !coroutine && m.Name != "<clinit>" {
 				t.Errorf("%s.%s%s has no line numbers", m.Class, m.Name, m.Desc)
 			}
 		}
@@ -3920,8 +3924,8 @@ func coroutinePrograms() []string {
 // TestCoroutineShapes compiles the coroutine test programs with kc and
 // with kotlinc, and compares the classes of their coroutines: the
 // continuation classes of suspend functions and the classes of suspend
-// lambdas, by name, supertype, fields and @DebugMetadata (but for its
-// next lines, nl, which come from line tables). The differences
+// lambdas, by name, supertype, fields and @DebugMetadata, its next
+// lines (nl), which come from line tables, included. The differences
 // must be the ones testdata/coroutine-shapes.golden lists, each
 // explained there. The state machines that both compile must start as
 // kotlinc's do (see compareDispatches).
@@ -4035,13 +4039,6 @@ func coroutineShapes(t *testing.T, dir string) map[string]bool {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			if k == "nl" {
-				// The lines after the suspension points, which come from
-				// the line tables before the state machine, which differ
-				// after inlined calls: kotlinc marks the line again after
-				// each.
-				continue
-			}
 			out[fmt.Sprintf("%s debug %s=%s", c, k, strings.Join(info.DebugMetadata[k], ","))] = true
 		}
 		return nil

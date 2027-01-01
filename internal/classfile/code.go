@@ -262,6 +262,7 @@ type Code struct {
 	lastLabel  int32
 	params     int32 // slots taken by this and the parameters
 	frames     int32 // StackMapTable entries, set by appendFrames
+	reline     int32 // the line to mark again (see LineAfterInline), or 0
 	uninitThis bool  // in a constructor, before the super constructor call
 	reachable  bool
 	hasThis    bool // an instance method, whose local 0 is named this
@@ -417,6 +418,9 @@ func (c *Code) OnCall(fn func()) { c.afterCall = fn }
 func (c *Code) Op(op byte) {
 	if !c.reachable {
 		return
+	}
+	if c.reline != 0 {
+		c.relineAt(op)
 	}
 	c.buf = append(c.buf, op)
 	if e := &opEffects[op]; e.ok {
@@ -576,6 +580,9 @@ func (c *Code) PopTo(depth int) {
 }
 
 func (c *Code) op2(op byte, v uint16) {
+	if c.reline != 0 {
+		c.relineAt(op)
+	}
 	c.buf = append(c.buf, op, byte(v>>8), byte(v))
 }
 
@@ -587,6 +594,9 @@ func (c *Code) Iconst(v int32) {
 	case -1 <= v && v <= 5:
 		c.Op(byte(ICONST_0 + v))
 	case math.MinInt8 <= v && v <= math.MaxInt8:
+		if c.reline != 0 {
+			c.relineAt(BIPUSH)
+		}
 		c.buf = append(c.buf, BIPUSH, byte(v))
 		c.push(intType)
 	case math.MinInt16 <= v && v <= math.MaxInt16:
@@ -663,6 +673,9 @@ func (c *Code) LdcClass(name string) {
 
 func (c *Code) ldc(idx uint16, t vtype) {
 	if idx <= 255 {
+		if c.reline != 0 {
+			c.relineAt(LDC)
+		}
 		c.buf = append(c.buf, LDC, byte(idx))
 	} else {
 		c.op2(LDC_W, idx)
@@ -704,8 +717,14 @@ func (c *Code) Local(op byte, slot int) {
 		return
 	}
 	if slot > 255 {
+		if c.reline != 0 {
+			c.relineAt(op)
+		}
 		c.buf = append(c.buf, WIDE, op, byte(slot>>8), byte(slot))
 	} else {
+		if c.reline != 0 {
+			c.relineAt(op)
+		}
 		c.buf = append(c.buf, op, byte(slot))
 	}
 	if op >= ISTORE && op <= ASTORE && len(c.vars) > 0 {
@@ -719,8 +738,14 @@ func (c *Code) Iinc(slot int, inc int) {
 	}
 	c.trace(traceUseDef, slot)
 	if slot > 255 || inc < math.MinInt8 || inc > math.MaxInt8 {
+		if c.reline != 0 {
+			c.relineAt(IINC)
+		}
 		c.buf = append(c.buf, WIDE, IINC, byte(slot>>8), byte(slot), byte(inc>>8), byte(inc))
 		return
+	}
+	if c.reline != 0 {
+		c.relineAt(IINC)
 	}
 	c.buf = append(c.buf, IINC, byte(slot), byte(int8(inc)))
 }
@@ -741,6 +766,9 @@ func (c *Code) Jump(op byte, l *Label) {
 		c.trace(traceGoto, -1, l)
 	} else {
 		c.trace(traceBranch, -1, l)
+	}
+	if c.reline != 0 {
+		c.relineAt(op)
 	}
 	c.buf = append(c.buf, op, 0, 0)
 	c.branch(l, fixup{at: at, patch: at + 1})
@@ -824,6 +852,9 @@ func (c *Code) LookupSwitch(dflt *Label, keys []int32, targets []*Label) {
 func (c *Code) switchStart(op byte) int {
 	c.pop()
 	at := len(c.buf)
+	if c.reline != 0 {
+		c.relineAt(op)
+	}
 	c.buf = append(c.buf, op)
 	for len(c.buf)%4 != 0 {
 		c.buf = append(c.buf, 0)
@@ -1175,6 +1206,9 @@ func (c *Code) InvokeInterface(owner, name, desc string) {
 	}
 	_, slots, _ := scanDesc(desc)
 	idx := c.pool.InterfaceMethod(owner, name, desc)
+	if c.reline != 0 {
+		c.relineAt(INVOKEINTERFACE)
+	}
 	c.buf = append(c.buf, INVOKEINTERFACE, byte(idx>>8), byte(idx), byte(slots+1), 0)
 	c.call(INVOKEINTERFACE, name, desc)
 }
@@ -1186,6 +1220,9 @@ func (c *Code) InvokeDynamic(bsm uint16, name, desc string) {
 		return
 	}
 	idx := c.pool.InvokeDynamic(bsm, name, desc)
+	if c.reline != 0 {
+		c.relineAt(INVOKEDYNAMIC)
+	}
 	c.buf = append(c.buf, INVOKEDYNAMIC, byte(idx>>8), byte(idx), 0, 0)
 	c.call(INVOKEDYNAMIC, name, desc)
 }
@@ -1276,6 +1313,9 @@ const (
 func (c *Code) NewArray(atype byte) {
 	if !c.reachable {
 		return
+	}
+	if c.reline != 0 {
+		c.relineAt(NEWARRAY)
 	}
 	c.buf = append(c.buf, NEWARRAY, atype)
 	c.pop()
@@ -1521,14 +1561,17 @@ func (c *Code) cut(m boxMark, n int) bool {
 	// The lines of the code after it move with it: one that started
 	// right after it starts where it was, in place of its own.
 	lines := c.lines[:0]
+	prev := -1 // the offset of the entry before, before the cut
 	for _, e := range c.lines {
+		pc := e.pc
 		if e.pc > m.pos {
 			e.pc -= n
 		}
-		if k := len(lines); k > 0 && lines[k-1].pc == e.pc {
+		if k := len(lines); k > 0 && lines[k-1].pc == e.pc && !(lines[k-1].kept && prev == pc) {
 			lines = lines[:k-1]
 		}
 		lines = append(lines, e)
+		prev = pc
 	}
 	c.lines = lines
 	for i := range c.vars {

@@ -764,6 +764,8 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 
 	g.assertionsClinit(c)
 	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), x.P.Line, g.inlineXI(kmeta.WriteLambda(g.lambdaMeta(x)), kmeta.XIInlineLambda))
+	// As kotlinc's, the constructor, create and invoke have no lines.
+	c.Line = 0
 	c.InnerClasses[len(c.InnerClasses)-1].Access |= access
 	g.cls.InnerClasses[len(g.cls.InnerClasses)-1].Access |= access
 	return reified

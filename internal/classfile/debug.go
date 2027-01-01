@@ -7,10 +7,11 @@ import "slices"
 
 // lineEntry is an entry of the LineNumberTable. forced is set on one
 // that ForceLine added, which isn't the source's line: NextLine and
-// DefinitelyHitLine skip it.
+// DefinitelyHitLine skip it. kept is set on one that LineKept added,
+// which an entry at its offset follows rather than replaces.
 type lineEntry struct {
-	pc, line int
-	forced   bool
+	pc, line     int
+	forced, kept bool
 }
 
 // localVar is an entry of the LocalVariableTable: a named local, from the
@@ -25,13 +26,23 @@ type localVar struct {
 
 // Line records that the code from here on comes from source line n. A
 // line of 0 (a node without a position) and lines in unreachable code
-// are ignored.
+// are ignored. After LineAfterInline, n is recorded even if the code
+// before has it too.
 func (c *Code) Line(n int) {
 	if n <= 0 || !c.reachable {
 		return
 	}
+	if c.reline != 0 {
+		c.reline = 0
+		c.LineAgain(n)
+		return
+	}
 	pc := len(c.buf)
-	if k := len(c.lines); k > 0 && c.lines[k-1].pc == pc {
+	if k := len(c.lines); k > 0 && c.lines[k-1].pc == pc && !c.lines[k-1].kept {
+		if c.lines[k-1].forced && n == c.LastLine() {
+			// The source line doesn't repeat: the entry stays ForceLine's.
+			return
+		}
 		// The code at pc has line n instead, and the entry goes if the one
 		// before has n too.
 		c.lines[k-1] = lineEntry{pc: pc, line: n}
@@ -48,6 +59,86 @@ func (c *Code) Line(n int) {
 	c.lines = append(c.lines, lineEntry{pc: pc, line: n})
 }
 
+// LineAgain records that the code from here on comes from source line n,
+// even if the code before it does too: kotlinc's line after the code of an
+// inlined call or lambda, whose lines are the inlined function's, where
+// its inliner and codegen mark the line again without comparing it with
+// the line before. At the offset of an entry, it replaces its line.
+func (c *Code) LineAgain(n int) {
+	if n <= 0 || !c.reachable {
+		return
+	}
+	c.reline = 0
+	pc := len(c.buf)
+	if k := len(c.lines); k > 0 && c.lines[k-1].pc == pc && !c.lines[k-1].kept {
+		c.lines[k-1] = lineEntry{pc: pc, line: n}
+		return
+	}
+	c.lines = append(c.lines, lineEntry{pc: pc, line: n})
+}
+
+// LineKept is LineAgain for kotlinc's inliner's line after an inlined
+// lambda, which it marks whatever follows: a line marked next at the same
+// offset, the inlined function's own, follows it in the table rather than
+// replacing it.
+func (c *Code) LineKept(n int) {
+	if n <= 0 || !c.reachable {
+		return
+	}
+	c.LineAgain(n)
+	c.lines[len(c.lines)-1].kept = true
+}
+
+// LineAfterInline records that the code after an inlined call comes from
+// line n again, as kotlinc's codegen, which forgets its last line after
+// the call (markLineNumberAfterInlineIfNeeded), so that the next
+// expression it generates marks its line even if it is n: the next Line,
+// or else the next instruction, but for the pop of a discarded value and
+// a goto, which it marks no line for, has line n again.
+func (c *Code) LineAfterInline(n int) {
+	if n > 0 && c.reachable {
+		c.reline = int32(n)
+	}
+}
+
+// relineAt marks the pending line of LineAfterInline before instruction
+// op.
+func (c *Code) relineAt(op byte) {
+	switch op {
+	case POP, POP2, GOTO, GOTO_W:
+		return
+	}
+	n := int(c.reline)
+	c.reline = 0
+	c.LineAgain(n)
+}
+
+// Unused pushes null for an argument of an inlined call that the copy
+// doesn't read, as an inlined lambda: code that kotlinc doesn't generate,
+// which takes no line of LineAfterInline.
+func (c *Code) Unused() {
+	c.Unmarked(func() { c.Op(ACONST_NULL) })
+}
+
+// Unmarked generates code with f that kotlinc's codegen generates without
+// marking a line, as a try's store of its value: the line that
+// LineAfterInline left to mark goes to the code after it.
+func (c *Code) Unmarked(f func()) {
+	n := c.reline
+	c.reline = 0
+	f()
+	if c.reachable {
+		c.reline = n
+	}
+}
+
+// LineHere reports whether the line table has an entry at the current
+// offset: a line that no instruction has yet.
+func (c *Code) LineHere() bool {
+	k := len(c.lines)
+	return k > 0 && c.lines[k-1].pc == len(c.buf) && !c.lines[k-1].forced
+}
+
 // ForceLine records that the code from here on has line n, even if the
 // code before it does too: the line the debugger stops at where a suspend
 // function returns COROUTINE_SUSPENDED, as kotlinc's state machines give
@@ -60,7 +151,7 @@ func (c *Code) ForceLine(n int) {
 	if k := len(c.lines); k > 0 && c.lines[k-1].pc == pc {
 		c.lines = c.lines[:k-1]
 	}
-	c.lines = append(c.lines, lineEntry{pc, n, true})
+	c.lines = append(c.lines, lineEntry{pc: pc, line: n, forced: true})
 }
 
 // lineAt returns the index of the entry of the line table at offset pc,
@@ -125,6 +216,18 @@ func (c *Code) DefinitelyHitLine(pos int) (pc, op int) {
 		}
 	}
 	return -1, op
+}
+
+// LineBefore returns the source line recorded last but for line n, where
+// the last lines recorded are n, and lines past last, those of inlined
+// code, or 0: not one that ForceLine added.
+func (c *Code) LineBefore(n, last int) int {
+	for i := len(c.lines) - 1; i >= 0; i-- {
+		if e := c.lines[i]; !e.forced && e.line != n && e.line <= last {
+			return e.line
+		}
+	}
+	return 0
 }
 
 // LastLine returns the source line recorded last, or 0: not one that

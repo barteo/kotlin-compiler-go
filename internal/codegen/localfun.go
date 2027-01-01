@@ -127,6 +127,7 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 	} else {
 		lg.line(syntax.StartPos(fd.ExprBody))
 		lg.exprAs(fd.ExprBody, f.Ret)
+		lg.valueLines(fd.End)
 		lg.ret(f.Ret)
 	}
 	lg.endSuspend()
