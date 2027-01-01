@@ -466,6 +466,19 @@ reified type arguments copies the object expressions' classes too, and
 with them those of the object expressions in their members
 (`ClassDecl.InlineFun`).
 
+The body's lambdas are classes, as `kotlinc`'s: in an inline function,
+private ones too, and in the members of its object expressions
+(`inlineScope`), named as `kotlinc` numbers them (`LambdaNames`). A copy
+creates objects of the function's own class (`copyLambda`), unless the
+lambda invokes a crossinline parameter that the call passes a lambda,
+or uses a reified type parameter (`usesReified`): `nameObjects` then
+names a class that the copy regenerates from the template
+(`gen.shared.regen`), as it does an object expression that needs it,
+`Caller$method$$inlined$fn$N`, lambdas and objects numbered together in
+the order written, and the classes nested in them `Copy$1`. A nested
+copy's are named after the outermost call (`copyName`). A regenerated
+lambda is never a singleton.
+
 A suspend lambda in the body has a class of its own, which only the
 function's file generates: every copy, in any file, creates objects of
 it, so it is public unless the function is private. A copy with reified
@@ -626,6 +639,12 @@ traces name their lines:
   does: it reuses the file's last or first range for the same call, and
   extends the class's last range by up to 10 lines. A library body's
   lines past its own file's end go through the body's SMAP (`ParseSMAP`).
+  A class that a copy regenerates (`regenSrc`) is of the template's file
+  and keeps its lines: its SMAP's first file is the template, up to the
+  file's last line, or the class's if another class creates it, and the
+  caller's lambdas inlined there map past it, with no KotlinDebug
+  stratum. A class the function's own code creates has an SMAP of its
+  file's lines alone (`keepSMAP`), as `kotlinc`'s.
   As `kotlinc`'s `SourceMapCopier`, a copy maps each of the body's lines
   once, when it reaches it. An inline-only function's lines aren't kept.
   An inlined lambda whose code starts on the line before it first gets

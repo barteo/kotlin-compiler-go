@@ -532,6 +532,9 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
 	c.SourceFile = filepath.Base(g.file.Path) // for the methods' lines: see mapLine
+	if g.directInline() && g.copyDeclaring(x) == nil {
+		g.keepSMAP(c) // as lambdaClass's
+	}
 	arity := len(params) + 1
 	c.Interfaces = []string{types.KotlinFunctionPackage + "Function" + strconv.Itoa(arity)}
 	spread := arity > types.MaxArity // FunctionN, whose invoke takes an array

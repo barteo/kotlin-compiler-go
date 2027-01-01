@@ -881,7 +881,7 @@ func (c *Class) Bytes() []byte {
 		n++
 	}
 	anns := c.anns
-	if c.SMAP.Inlined() {
+	if c.SMAP.Written() {
 		smap := c.SMAP.String()
 		b = append(u2(b, c.Utf8("SourceDebugExtension")), byte(len(smap)>>24), byte(len(smap)>>16), byte(len(smap)>>8), byte(len(smap)))
 		b = append(b, smap...)

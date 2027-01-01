@@ -102,6 +102,93 @@ func (g *gen) smap() *cf.SMAP {
 	return c.SMAP
 }
 
+// A copy of an inline function regenerates the classes of its object
+// expressions and lambdas whose code its type arguments or inlined
+// lambdas change (see nameObjects) from their templates, the classes the
+// function's own code creates, as kotlinc's inliner copies them: of the
+// function's file, whose lines the template's code keeps, and whose SMAP,
+// the template's, maps the lines of the caller's code that it inlines,
+// past the template's, to the caller's file.
+
+// template is the class of an object expression or a lambda of an inline
+// function that its copies regenerate.
+type template struct {
+	name string       // the class's name
+	file *syntax.File // the function's file
+	// direct is set for a class that the function's own code creates,
+	// which kotlinc gives an SMAP of the file's lines (see keepSMAP); one
+	// that another class's code creates has none, and a copy's SMAP maps
+	// the lines up to the template's last.
+	direct bool
+	last   int // the last line of the class's code
+}
+
+// regenSrc is the source of a class that a copy regenerates: its
+// template's file, and the caller's, whose code, not in a copy, the
+// class's inlined lambdas are.
+type regenSrc struct {
+	t      template
+	caller cf.SMAPFile
+}
+
+// regenOf returns the source of the class that the copy being generated
+// regenerates for declaration n, an object expression's class or a
+// lambda, of its template (see fileState.templates), or nil if it has
+// none.
+func (g *gen) regenOf(n any) *regenSrc {
+	t, ok := g.shared.templates[n]
+	if !ok || t.file == nil {
+		return nil
+	}
+	caller := cf.SMAPFile{Name: filepath.Base(g.file.Path), Path: g.cls.Name}
+	if g.regen != nil {
+		// In a regenerated class's code: the caller's code is still
+		// that of the copy's caller.
+		caller = g.regen.caller
+	}
+	return &regenSrc{t: t, caller: caller}
+}
+
+// own returns the file of the class's own lines, as its SMAP names it.
+func (r *regenSrc) own() cf.SMAPFile {
+	return cf.SMAPFile{Name: filepath.Base(r.t.file.Path), Path: r.t.name}
+}
+
+// apply makes class c, just created, the regenerated class: of the
+// template's file, with its SMAP.
+func (r *regenSrc) apply(c *cf.Class) {
+	if r == nil {
+		return
+	}
+	f := r.own()
+	c.SourceFile = f.Name
+	lines := r.t.file.Lines
+	if !r.t.direct {
+		lines = r.t.last
+	}
+	c.SMAP = cf.NewSMAP(f.Name, f.Path, lines)
+	c.SMAP.Keep = r.t.direct
+}
+
+// regenerated reports whether class c is one that a copy regenerates
+// (see regenSrc.apply), whose SMAP's own file is the template's.
+func regenerated(c *cf.Class) bool {
+	return c.SMAP != nil && c.SMAP.Files[0].Path != c.Name
+}
+
+// callerLines returns the map of the lines of the caller's code that the
+// class inlines, where the copy's caller's code has lines l: mapped
+// through the class's SMAP, not for a call and in no copy (no $iv), as
+// kotlinc's inliner maps them.
+func (r *regenSrc) callerLines(l *lineMap) *lineMap {
+	if l == nil {
+		return &lineMap{file: r.caller}
+	}
+	m := *l
+	m.call, m.depth = 0, 0 // the class's code is in no copy
+	return &m
+}
+
 // mapLine returns the class's line for line of file f, copied for the
 // call on line call of the class's file.
 func (g *gen) mapLine(f cf.SMAPFile, line, call int) int {

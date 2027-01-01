@@ -1,6 +1,9 @@
 package codegen
 
-import "github.com/barteo/kotlin-compiler-go/internal/syntax"
+import (
+	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+)
 
 // With -Xlambdas=class (Options.LambdasClass), kotlinc compiles a lambda
 // of a function type to a class of its own, as it did before
@@ -62,3 +65,80 @@ func (g *gen) useLambdaName(name string) { g.shared.count["\x00class:"+name]++ }
 // inPrivateClass reports whether the code being generated is the method
 // of a lambda's class that isn't public ABI (see lambdaCtx.private).
 func (g *gen) inPrivateClass() bool { return g.lam != nil && g.lam.private }
+
+// directInline reports whether the code being generated is an inline
+// function's own, not that of a class in it: kotlinc writes an SMAP for
+// each class it creates, even one of no inlined code, for the copies that
+// regenerate it (see keepSMAP).
+func (g *gen) directInline() bool {
+	return (g.publicInline || g.privateInline) && g.lam == nil && (g.owner == nil || !g.owner.Anonymous)
+}
+
+// keepSMAP gives class c, created by the code of an inline function, the
+// SMAP of its own lines that kotlinc writes for it.
+func (g *gen) keepSMAP(c *cf.Class) {
+	if c.SMAP == nil {
+		c.SMAP = cf.NewSMAP(c.SourceFile, c.Name, g.file.Lines)
+	}
+	c.SMAP.Keep = true
+}
+
+// inlineScope reports whether the code being generated is in the body of
+// an inline function, or of an object expression's class in one, whose
+// lambdas are classes, as kotlinc's, which the function's copies create
+// objects of or regenerate (see copyLambda), and whether that function
+// isn't private, when the classes are public.
+func (g *gen) inlineScope() (in, public bool) {
+	switch {
+	case g.privateInline:
+		return true, false
+	case g.publicInline:
+		return true, true
+	}
+	if o := g.owner; o != nil && o.Anonymous {
+		if cd, ok := o.Decl.(*syntax.ClassDecl); ok && cd.InlineFun != nil {
+			return true, !cd.InlineFun.Private
+		}
+	}
+	return false, false
+}
+
+// copyLambda creates, in a copy of the program's inline function that
+// doesn't regenerate its class (see nameObjects), the object of lambda x
+// of the function: one of the class that the function's own code creates,
+// Owner$fn$1, as kotlinc's copies do, and reports whether it did. That
+// class's constructor takes what x captures, as the copy has it: the
+// receiver of an inline member is the enclosing object.
+func (g *gen) copyLambda(x *syntax.Lambda) bool {
+	name := g.shared.opts.Lambdas[x]
+	if x.KFunClass != "" {
+		name = x.KFunClass // a reference's
+	}
+	if name == "" {
+		return false
+	}
+	iface := x.T.C.Name
+	if x.SAM != nil {
+		iface = samIface(x)
+	}
+	if x.This && g.objectFrame() {
+		// As the function's own class, which reads the object's instance.
+		if g.shared.objLambdas == nil {
+			g.shared.objLambdas = map[*syntax.Lambda]bool{}
+		}
+		g.shared.objLambdas[x] = true
+		defer delete(g.shared.objLambdas, x)
+	}
+	capThis := x.This && !g.shared.objLambdas[x]
+	if !capThis && len(x.Captures) == 0 {
+		g.code.FieldInsn(cf.GETSTATIC, name, "INSTANCE", "L"+name+";")
+		g.code.Checkcast(iface)
+		return true
+	}
+	g.code.New(name)
+	g.code.Op(cf.DUP)
+	g.loadFrame(x)
+	g.code.Invoke(cf.INVOKESPECIAL, name, "<init>", "("+g.frameDesc(x)+")V")
+	g.code.Checkcast(iface)
+	return true
+}

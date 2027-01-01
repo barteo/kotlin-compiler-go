@@ -76,6 +76,20 @@ type srcInline struct {
 	webs srcWebPrims
 }
 
+// copyName returns the name that the classes a copy of inline function d
+// regenerates are named after: that of the outermost copy whose body the
+// call is in, as kotlinc, which copies the classes the function's own
+// method regenerated for d's copy, names them after the function that
+// its caller inlines, K$go$$inlined$twice$1 for action's object in twice.
+func (g *gen) copyName(d *syntax.FunDecl) string {
+	for _, s := range g.srcInl {
+		if !s.defaults {
+			return s.d.Name
+		}
+	}
+	return d.Name
+}
+
 // inlining reports whether a copy of d is being generated: an inline
 // function can't be copied into itself.
 func (g *gen) inlining(d *syntax.FunDecl) bool {
@@ -246,13 +260,17 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	defer g.restoreNames(len(g.shared.renamed))
 	f := d.Sym
 	lambdaParams := g.lambdaArgParams(x, d)
+	reified := len(g.reifiedArgs(x, f)) > 0
+	keepLambda := func(l *syntax.Lambda) bool {
+		return slices.ContainsFunc(l.Captures, func(v *types.VarSym) bool { return lambdaParams[v] }) || reified && usesReified(l, d)
+	}
 	switch {
-	case len(g.reifiedArgs(x, f)) > 0:
-		g.nameObjects(d, func(*syntax.ObjectExpr) bool { return true })
+	case reified:
+		g.nameObjects(d, func(*syntax.ObjectExpr) bool { return true }, keepLambda)
 	case len(lambdaParams) > 0:
 		g.nameObjects(d, func(o *syntax.ObjectExpr) bool {
 			return slices.ContainsFunc(o.Decl.Captures, func(v *types.VarSym) bool { return lambdaParams[v] }) && !nestsClasses(o.Decl)
-		})
+		}, keepLambda)
 	}
 	defer g.copySerializers(x, f)()
 	c := g.code
@@ -1064,10 +1082,16 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 		ctx = owner // a forwarded lambda: the code of that copy's caller
 	}
 	savedNoLines, savedLines, line := g.noLines, g.lines, c.LastLine()
+	// Code of a copy, or of a class a copy regenerates, whose template's
+	// lines the lambda's interrupt, as kotlinc's.
+	copied := savedLines != nil || remote && g.regen != nil
 	if remote {
 		// The nested code is in a class of the caller's file, whose
 		// lines are the lambda's, mapped as in the caller's code.
 		g.lines = ctx.lines
+		if g.regen != nil {
+			g.lines = g.regen.callerLines(ctx.lines)
+		}
 		savedCopied, savedThis, savedReified := g.copied, g.copyThis, g.lambdaReified
 		g.copied, g.copyThis, g.lambdaReified = append(slices.Clip(ctx.copies), ctx.outer...), g.shared.copyThis[l], ctx.callerReified
 		defer func() { g.copied, g.copyThis, g.lambdaReified = savedCopied, savedThis, savedReified }()
@@ -1076,14 +1100,14 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 	}
 	defer func() {
 		g.noLines, g.lines = savedNoLines, savedLines
-		if savedLines != nil {
+		if copied {
 			c.LineKept(line) // after the lambda's lines, the copy's again, as kotlinc's MethodInliner
 		}
 	}()
 	for _, p := range params[:len(x.Args)] {
 		g.named(p)
 	}
-	if savedLines != nil {
+	if copied {
 		defer g.lambdaMarker(fn, l)()
 	}
 	saved := g.srcInl

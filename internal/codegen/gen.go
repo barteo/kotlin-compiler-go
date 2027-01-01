@@ -91,6 +91,13 @@ type gen struct {
 	// private, which other files' copies call private members from
 	// through their accessors.
 	publicInline bool
+	// privateInline is set in the body of a private inline function,
+	// whose lambdas are classes too, as kotlinc's, but not public: see
+	// inlineScope.
+	privateInline bool
+	// regen is set in the code of a class that a copy of an inline
+	// function regenerates: see regenSrc.
+	regen *regenSrc
 	// marksFinally is set in the method of an inline function, whose
 	// finally blocks are marked for inliners, and finallyDepth is how
 	// many of their copies the code being generated is in: see
@@ -245,6 +252,16 @@ type fileState struct {
 	renamed     []renamed             // see nameObjects
 	slots       map[*types.VarSym]int // the variables' locals: see slot
 	copies      map[*types.ClassSym]*objectCopy
+	// regen are the names of the classes that a copy of an inline
+	// function regenerates for its lambdas, as kotlinc's: see nameObjects.
+	regen map[*syntax.Lambda]string
+	// templates are the classes of an inline function's object
+	// expressions and lambdas that its copies regenerate, by their
+	// declarations (*types.ClassSym or *syntax.Lambda): see regenOf.
+	templates map[any]template
+	// keepSMAP are the object expressions' classes that an inline
+	// function's own code creates, which get an SMAP: see directInline.
+	keepSMAP map[*types.ClassSym]bool
 	// copyThis are the captures that hold the this of the code around
 	// the copied lambdas that use it, by lambda (see copyLambdas).
 	copyThis map[*syntax.Lambda]*types.VarSym
@@ -921,6 +938,9 @@ func (g *gen) kotlinClasses(d string, t types.Type) {
 func (g *gen) classes(cd *syntax.ClassDecl, out []Output) []Output {
 	c := g.class(cd)
 	c.Line = cd.P.Line
+	if g.shared.keepSMAP[cd.Sym] {
+		g.keepSMAP(c) // an inline function's object: see directInline
+	}
 	writeAnnotations(c.Annotate, cd.AllAnnotations(), all)
 	classTypeAnnotations(c, cd)
 	if cd.Sym.Annotation {
@@ -1417,6 +1437,11 @@ func (g *gen) function(fd *syntax.FunDecl, access uint16) cf.MemberRef {
 		g.publicInline = true
 		defer func() { g.publicInline = saved }()
 	}
+	if (fd.Inline || inlineAccessor(fd)) && sym.Private {
+		saved := g.privateInline
+		g.privateInline = true
+		defer func() { g.privateInline = saved }()
+	}
 	if fd.Inline && !sym.Suspend && len(fd.Inlinable) == len(fd.Params) {
 		saved := g.inlineParams
 		g.inlineParams = map[*types.VarSym]bool{}
@@ -1747,6 +1772,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 	}
 	c.Signature = classSignature(cls, super, c.Interfaces)
 	c.SourceFile = filepath.Base(g.file.Path)
+	g.regen.apply(c)
 	c.Permitted = g.permitted(cls)
 	g.cls, g.owner = c, cls
 	for _, m := range cd.Members {
@@ -3074,6 +3100,11 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 		defer func() { g.publicInline = saved }()
 		g.lockInline() // the names of the body's objects' classes: see inlineMu
 		defer g.unlockInline()
+	}
+	if (fd.Inline || inlineAccessor(fd)) && f.Private {
+		saved := g.privateInline
+		g.privateInline = true
+		defer func() { g.privateInline = saved }()
 	}
 	g.prefix = f.Name + "$default$lambda"
 	g.retType = f.Ret

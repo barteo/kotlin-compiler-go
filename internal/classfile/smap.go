@@ -21,6 +21,10 @@ type SMAP struct {
 	// mapped. The first is the class's own file's lines, mapped to
 	// themselves.
 	Ranges []SMAPRange
+	// Keep is set on the map of a class that kotlinc writes one for even
+	// without inlined code: that of a class of an inline function's code,
+	// which its copies regenerate.
+	Keep bool
 }
 
 // SMAPFile is a source file of an SMAP.
@@ -60,6 +64,10 @@ func NewSMAP(file, path string, lines int) *SMAP {
 
 // Inlined reports whether the map has lines of inlined code.
 func (s *SMAP) Inlined() bool { return s != nil && len(s.Ranges) > 1 }
+
+// Written reports whether the class's SourceDebugExtension is written:
+// the map has lines of inlined code, or is to be kept.
+func (s *SMAP) Written() bool { return s.Inlined() || s != nil && s.Keep }
 
 // file returns the index of a source file, adding it.
 func (s *SMAP) file(f SMAPFile) int {

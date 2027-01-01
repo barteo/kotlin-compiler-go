@@ -695,10 +695,13 @@ func (g *gen) localClass(c *cf.Class, owner *cf.Class, method, desc string, line
 	c.InnerClasses = append(c.InnerClasses, e)
 	owner.InnerClasses = append(owner.InnerClasses, e)
 	c.Enclosing = &cf.EnclosingMethod{Class: owner.Name, Name: method, Desc: desc}
-	c.SourceFile = filepath.Base(g.file.Path)
-	if l := g.lines; l != nil {
+	if c.SourceFile == "" {
+		c.SourceFile = filepath.Base(g.file.Path) // not a regenerated class's: see regenSrc
+	}
+	if l := g.lines; l != nil && !regenerated(c) {
 		// A class of a copy's code: the line is the copy's, which the
-		// class's SMAP maps.
+		// class's SMAP maps. A class the copy regenerates has the
+		// template's lines (see regenSrc).
 		line = (&gen{file: g.file, cls: c}).mapLine(l.file, line, l.call)
 	}
 	c.Line = line

@@ -407,7 +407,14 @@ func (g *gen) newLambda(x *syntax.Lambda) {
 		g.samWrap(w)
 		return
 	}
-	if g.publicInline || x.KProp != nil || x.KFun != nil || varArity(x) || serialLambda(x) || samImpls(x) || g.classLambda(x) || g.samClassLambda(x) || indyConflict(x) {
+	if g.shared.regen[x] == "" && (regenerable(x) || singletonRef(x)) && g.copyDeclaring(x) != nil && g.copyLambda(x) {
+		return
+	}
+	if g.shared.regen[x] != "" {
+		g.lambdaClass(x)
+		return
+	}
+	if inl, _ := g.inlineScope(); inl && !x.Composable || g.publicInline || x.KProp != nil || x.KFun != nil || varArity(x) || serialLambda(x) || samImpls(x) || g.classLambda(x) || g.samClassLambda(x) || indyConflict(x) {
 		g.compatSingleton(x)
 		g.lambdaClass(x)
 		return
@@ -749,7 +756,7 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 	implDesc, instDesc = "("+g.frameDescIn(x, true)+sig[1:], inst
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: out, unit: unit}
 	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: name, lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
-		publicInline: g.publicInline, reifiedUse: g.reifiedUse, // copies of an inline function copy its lambdas
+		publicInline: g.publicInline, privateInline: g.privateInline, regen: g.regen, reifiedUse: g.reifiedUse, // copies of an inline function copy its lambdas
 		lambdaReified: g.reifiedSubst(), inlineSingletons: g.inlineSingletons}
 	access := uint16(cf.AccPrivate | cf.AccStatic | cf.AccFinal) // not synthetic, as kotlinc's
 	if g.inInterface() {
@@ -951,7 +958,9 @@ func boxedJVM(t types.Type) types.Type {
 func (g *gen) lambdaClass(x *syntax.Lambda) {
 	var name string
 	serial := serialLambda(x) || g.classLambda(x)
-	if x.KFunClass != "" && !g.declaredInCopy(x) {
+	if n := g.shared.regen[x]; n != "" {
+		name = n // a copy's: see nameObjects
+	} else if x.KFunClass != "" && !g.declaredInCopy(x) {
 		name = x.KFunClass
 	} else if x.SerialClass != "" && !g.declaredInCopy(x) {
 		name = x.SerialClass
@@ -1047,12 +1056,18 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		access = cf.AccSynthetic
 	}
 	conflict := indyConflict(x)
-	private := (serial || samImpls(x) || g.samClassLambda(x) || conflict) && (!g.publicInline || g.inPrivateClass())
+	inl, public := g.inlineScope()
+	private := (serial || samImpls(x) || g.samClassLambda(x) || conflict || inl && !public) && (!g.publicInline || g.inPrivateClass())
 	if private && !synthetic {
 		access = 0 // as kotlinc's
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
 	c.SourceFile = filepath.Base(g.file.Path) // for the methods' lines: see mapLine
+	if g.shared.regen[x] != "" {
+		g.regenOf(x).apply(c) // see regenSrc
+	} else if g.directInline() {
+		g.keepSMAP(c)
+	}
 	if kprop == nil {
 		c.Interfaces = []string{iface}
 	}
@@ -1141,11 +1156,16 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	}, func(v *types.VarSym) {
 		c.AddField(cf.AccFinal|cf.AccSynthetic, lambdaCaptureField(x, v), storageDesc(v))
 	})
-	single := !capThis && len(x.Captures) == 0
+	// A class a copy regenerates is not a singleton, as kotlinc's.
+	single := !capThis && len(x.Captures) == 0 && g.shared.regen[x] == ""
 
 	// The constructor takes the captures, in the order of frameDesc.
 	ctor := "(" + g.frameDesc(x) + ")V"
-	code := c.NewMethod(access&cf.AccPublic, "<init>", ctor)
+	ctorAccess := access & cf.AccPublic
+	if inl && !public {
+		ctorAccess = cf.AccPublic // as kotlinc's, in a class that isn't
+	}
+	code := c.NewMethod(ctorAccess, "<init>", ctor)
 	c.LastMethod().NameParams(g.frameParamsOf(x)...)
 	if s := methodSig(nil, g.frameParts(x), sigPart{t: types.UnitType}, ctor, 0, inParam); s != "" && x.KFun == nil && kprop == nil {
 		// As kotlinc's: the captures' types.
@@ -1632,9 +1652,15 @@ func lambdaCaptureField(x *syntax.Lambda, v *types.VarSym) string {
 // reads the captures from c's fields.
 func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string, in []types.Type, out types.Type, unit bool, reified *bool) {
 	name, self := c.Name, "L"+c.Name+";"
+	inl, public := g.inlineScope()
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: out, unit: unit, class: true, private: !g.publicInline || g.inPrivateClass()}
 	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: "invoke$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
-		publicInline: true, reifiedUse: reified, lambdaReified: g.reifiedSubst()}
+		publicInline: true, privateInline: inl && !public, reifiedUse: reified, lambdaReified: g.reifiedSubst()}
+	if g.shared.regen[l] != "" {
+		if r := g.regenOf(l); r != nil {
+			lg.regen, lg.lines = r, nil // a copy's class: see regenSrc
+		}
+	}
 	lg.code = c.NewMethod(cf.AccPublic|cf.AccFinal, method, samDesc)
 	lg.retType = l.Ret
 	code := lg.code
