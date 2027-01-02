@@ -8,6 +8,7 @@ file:
   public static final access$captured$lambda$0(D): java.lang.String
   public static final access$suspendy$lambda$0(D): java.lang.String
   private static final captured$lambda$0(D): java.lang.String
+  private static final describe$lambda$2(java.lang.reflect.Type): java.lang.CharSequence
   private static final f$lambda$0(int): java.lang.String
   private static final f$lambda$1(kotlin.Lazy<java.lang.String>): java.lang.String
   private static final f$lambda$2(D): java.lang.String
@@ -15,6 +16,7 @@ file:
   private static final f$lambda$4(D): java.lang.String
   private static final gen$lambda$0(java.lang.Object): java.lang.Object
   private static final gen$lambda$1(kotlin.Lazy<? extends T>): T
+  private static final main$lambda$1(java.lang.StackTraceElement): java.lang.CharSequence
   private static final suspendy$lambda$0(D): java.lang.String
   private static final thrower$lambda$0(D): java.lang.String
 C:

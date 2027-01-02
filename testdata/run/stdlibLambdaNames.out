@@ -1,0 +1,63 @@
+40
+4
+4
+try
+finally
+run
+6
+7
+5
+10
+10
+trace$lambda$0$0$0
+3
+5
+33
+StdlibLambdaNamesKt:
+  a$lambda$1
+  b$lambda$0$0$0
+  c$lambda$0
+  d$lambda$0$0
+  defaults$default
+  defaults$lambda$0
+  defaults$lambda$1$0
+  defaults$lambda$2
+  e$lambda$0$0
+  e$lambda$0$g
+  fin$lambda$0
+  h$lambda$0
+  h$lambda$1$0
+  lazy$lambda$0$0
+  lazy$lambda$0$1
+  m$g
+  m$g$2
+  m$g$2$lambda$3
+  m$g$lambda$1
+  m$lambda$0
+  nested$g
+  nested$g$h
+  nested$g$h$lambda$0
+  nested$g$lambda$1
+  sam$lambda$0$0
+  t$lambda$0$0
+  trace$lambda$0$0$0
+  x$g
+  x$g$lambda$0
+  x$lambda$1
+A:
+  _get_x_$lambda$0$0
+  _init_$lambda$0
+  _init_$lambda$2
+  _init_$lambda$3$0
+  lambda$1$0
+  m$lambda$0$0
+  w$lambda$0$0
+B:
+  _init_$g
+  _init_$lambda$0
+  g$lambda$1
+  lambda$0$0
+O:
+  _init_$lambda$0
+  c$lambda$0$0
+  u$lambda$0$0

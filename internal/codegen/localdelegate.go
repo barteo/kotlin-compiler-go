@@ -2,7 +2,6 @@ package codegen
 
 import (
 	"slices"
-	"strconv"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -42,15 +41,9 @@ func (g *gen) localAccessors(s *syntax.VarStmt) {
 	}
 	d, t := s.DelegateSym, s.Sym.Type
 	la := &localAccessor{owner: g.cls.Name, iface: g.inInterface()}
-	key := g.cls.Name + "." + g.prefix
-	next := func() string {
-		n := g.prefix + "$" + strconv.Itoa(g.shared.count[key])
-		g.shared.count[key]++
-		return n
-	}
-	la.get, la.getDesc = next(), "("+desc(d.Type)+")"+desc(t)
+	la.get, la.getDesc = g.nextLambdaName(), "("+desc(d.Type)+")"+desc(t)
 	if s.Set != nil {
-		la.set, la.setDesc = next(), "("+desc(d.Type)+desc(t)+")V"
+		la.set, la.setDesc = g.nextLambdaName(), "("+desc(d.Type)+desc(t)+")V"
 	}
 	g.localAccessor(s, la.get, la.getDesc, false)
 	if s.Set != nil {

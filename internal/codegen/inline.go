@@ -1985,6 +1985,7 @@ func (g *gen) inlineLambdaAs(l *syntax.Lambda, prims []string, ret string) {
 	g.libLine = 0
 	defer func() { g.libLine = savedLine }()
 	defer g.lambdaMarker(fn, l)()
+	defer g.inlinedScope(l)()
 	// The function's values on the stack, as sum in sum += f(x), go to
 	// locals meanwhile: see spillStack.
 	spilled, _ := g.spillStack()
@@ -2092,14 +2093,12 @@ func (g *gen) inlineReturn(x *syntax.Jump) {
 // captures it.
 func (in *inliner) copyLambdaMethod(l *inline.Body, h *cf.Handle) (cf.Handle, uint16) {
 	g := in.g
-	key := g.cls.Name + "." + g.prefix
-	name := g.prefix + "$" + strconv.Itoa(g.shared.count[key])
-	g.shared.count[key]++
+	name := g.nextLambdaName()
 	desc := in.desc(h.Desc)
 	if l.This {
 		desc = "(L" + in.cls(h.Owner) + ";" + desc[1:]
 	}
-	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: name,
+	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: name, lambdaScope: true,
 		lam: &lambdaCtx{slots: map[*types.VarSym]int{}}, noLines: g.noLines, lines: g.lines.inLambda(),
 		lambdaReified: g.reifiedSubst(), libLine: g.libLine, libFn: g.libFn, reified: in.reified, reifiedTypes: g.reifiedTypes}
 	access := uint16(cf.AccPrivate | cf.AccStatic | cf.AccFinal | cf.AccSynthetic)

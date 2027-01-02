@@ -192,6 +192,24 @@ type gen struct {
 	// serializers are the call's syntax.Call.Serializers.
 	serializers map[string]syntax.Expr
 	prefix      string // lambda methods are named prefix$0, prefix$1, ...
+	// lambdaPrefix, if set, is what the lambdas' methods are named after
+	// instead of prefix, which names the classes that copies of inline
+	// functions regenerate: an inlined lambda's name in its body, and an
+	// init block's lambda's and local function's without their _init_
+	// (see nextLambdaName).
+	lambdaPrefix string
+	// counter is the key of the count that numbers the lambdas of the
+	// scope being generated, if it isn't lambdaPrefix's: a local
+	// function's lambdas are numbered with the code around it.
+	counter string
+	// lambdaScope is set in the code of a lambda, inlined or not, and of
+	// the local functions in it, whose lambdas are named after it with
+	// no $lambda (see localFun).
+	lambdaScope bool
+	// initBlock is set in the code of an init block, whose lambdas'
+	// code and local functions' drop the _init_ of their names in the
+	// names they give theirs, as kotlinc's (see initScope).
+	initBlock bool
 	// noLines is positive in code without lines of its own, as the
 	// methods the compiler generates: line numbers aren't recorded.
 	noLines int
@@ -297,6 +315,15 @@ type fileState struct {
 	// objLambdas are the lambdas whose classes read their object's
 	// instance rather than capture it: see lambdaClass.
 	objLambdas map[*syntax.Lambda]bool
+	// preNamed are the names of the lambdas of default values, which
+	// are generated after the functions' bodies (see nameDefaults).
+	preNamed map[*syntax.Lambda]string
+	// inlineNames are the names of the inlined lambdas, which number
+	// with the others, and name those in them (see inlinedName).
+	inlineNames map[*syntax.Lambda]string
+	// indyDone are the methods of the lambdas whose invokedynamic call
+	// sites code generated more than once creates again (see indyLambda).
+	indyDone map[indyKey]indyMethod
 	// localAccessors are the accessors of local delegated properties:
 	// see localAccessors.
 	localAccessors map[*types.VarSym]*localAccessor
@@ -1628,6 +1655,9 @@ func (g *gen) external(fd *syntax.FunDecl, access uint16, d string) cf.MemberRef
 func (g *gen) functionBody(fd *syntax.FunDecl) {
 	sym := fd.Sym
 	g.prefix = funPrefix(fd) + "$lambda"
+	if !fd.Inline {
+		g.nameDefaults(fd.Params)
+	}
 	g.retType = types.JVMRet(sym)
 	g.plugin = fd.Plugin
 	g.loops, g.tries = nil, nil
@@ -2622,6 +2652,9 @@ func (g *gen) constructor(cd *syntax.ClassDecl) {
 		methodAdder(c.LastMethod())(exposedAnnotation(cls.Ctor.Exposed), false)
 	}
 	g.prefix = "_init_$lambda"
+	for _, p := range cd.CtorParams {
+		g.nameDefaults([]*syntax.Param{&p.Param})
+	}
 	g.retType = types.UnitType
 	g.loops = nil
 	g.code.AllocLocal("L" + cls.Name + ";")
@@ -2808,6 +2841,7 @@ func (g *gen) secondary(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 		methodAdder(g.cls.LastMethod())(exposedAnnotation(f.Exposed), false)
 	}
 	g.prefix = "_init_$lambda"
+	g.nameDefaults(sc.Params)
 	g.retType = types.UnitType
 	g.loops, g.tries = nil, nil
 	g.code.AllocLocal("L" + cls.Name + ";")
@@ -2890,6 +2924,7 @@ func (g *gen) initializers(cd *syntax.ClassDecl) {
 // class's body.
 func (g *gen) bodyInitializers(cd *syntax.ClassDecl) {
 	cls := cd.Sym
+	defer g.initializersScope()()
 	for _, m := range cd.Members {
 		switch m := m.(type) {
 		case *syntax.PropDecl:
@@ -2909,8 +2944,7 @@ func (g *gen) bodyInitializers(cd *syntax.ClassDecl) {
 			g.exprAs(m.Init, types.FieldType(m.Sym))
 			g.code.FieldInsn(cf.PUTFIELD, cls.Name, m.Sym.FieldName(), desc(types.FieldType(m.Sym)))
 		case *syntax.InitBlock:
-			g.prefix = "_init_$lambda"
-			g.block(m.Body, types.UnitType, false)
+			g.initBlockBody(m)
 		}
 	}
 }
@@ -2956,6 +2990,7 @@ func (g *gen) staticInits(od *syntax.ClassDecl) {
 	saved := g.owner
 	g.owner, g.objThis, g.companionInits = od.Sym, true, initsInOuter(od)
 	defer func() { g.owner, g.objThis, g.companionInits = saved, false, false }()
+	defer g.initializersScope()()
 	for _, m := range od.Members {
 		switch m := m.(type) {
 		case *syntax.PropDecl:
@@ -2985,8 +3020,7 @@ func (g *gen) staticInits(od *syntax.ClassDecl) {
 			g.exprAs(m.Init, types.FieldType(m.Sym))
 			g.staticField(cf.PUTSTATIC, m.Sym)
 		case *syntax.InitBlock:
-			g.prefix = "_init_$lambda"
-			g.block(m.Body, types.UnitType, false)
+			g.initBlockBody(m)
 		}
 	}
 }
@@ -3203,7 +3237,7 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 		g.privateInline = true
 		defer func() { g.privateInline = saved }()
 	}
-	g.prefix = f.Name + "$default$lambda"
+	g.prefix = funPrefix(fd) + "$lambda" // the function's: see nameDefaults
 	g.retType = f.Ret
 	g.loops, g.tries = nil, nil
 	if owner != nil {
@@ -3380,7 +3414,7 @@ func (g *gen) defaultConstructor(ctor *types.FunSym, params []*syntax.Param) {
 		access = cf.AccSynthetic // as kotlinc's: its package calls it
 	}
 	g.code = g.cls.NewMethod(access, "<init>", defaultsDesc(d, ctor.Params, len(ctor.Params), ctorMarker))
-	g.prefix = "_init_$default$lambda"
+	g.prefix = "_init_$lambda" // the constructors': see nameDefaults
 	g.retType = types.UnitType
 	g.loops, g.tries = nil, nil
 	g.code.AllocLocal("L" + cls.Name + ";")

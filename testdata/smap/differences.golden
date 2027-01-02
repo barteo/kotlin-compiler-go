@@ -2,11 +2,6 @@
 # what kotlinc writes and kc doesn't, "+ " what kc writes and kotlinc
 # doesn't.
 #
-# kc numbers the methods of a function's lambdas that invokedynamic
-# creates in the order it generates them, and kotlinc counts others too.
-- n/K.m$lambda$3 local $i$a$-let-K$m$s$1$1
-+ n/K.m$lambda$1 local $i$a$-let-K$m$s$1$1
-
 # Where a copy's body is a nested copy (twice's action { }, twiceLambda's
 # lambdaOf { }), kc maps the outer function's line after the nested copy
 # into the nested copy's range, which it widens, where kotlinc keeps the

@@ -602,6 +602,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `kotlinc` reads the capture. In inline and composable functions, and
   the code `kc` copies from them, local delegated properties' accessors
   are inlined where used.
+- Lambdas' methods are numbered as `kotlinc` numbers them, but for two
+  orders: in a class whose secondary constructor comes before an init
+  block, the init block's lambdas take the `_init_` numbers first; and
+  a lambda literal invoked where it is written, `{ 7 }()`, is a lambda
+  with a method of its own, where `kotlinc` inlines it.
 
 **Inlining**
 

@@ -13,8 +13,10 @@ import (
 //
 // As with kotlinc, a local function g declared in main is a private static
 // method of the class being generated, main$g, written where the
-// declaration is. A second g in main is main$g$0, and a function or lambda
-// declared in g is named after it: main$g$h, main$g$lambda$0. Like a
+// declaration is. A second g in main takes a number of main's lambdas,
+// main$g$2, and a function or lambda declared in g is named after it, the
+// lambda with a number of main's: main$g$h, main$g$lambda$1 (see
+// lambdanames.go). Like a
 // lambda's method, it takes the enclosing object if it uses this, then
 // what it captures, then its parameters; a call passes them along. A
 // local function with default values gets a static main$g$default method
@@ -42,14 +44,23 @@ func (g *gen) localDesc(lf *syntax.LocalFun) string {
 
 // localFun generates the method of a local function.
 func (g *gen) localFun(lf *syntax.LocalFun) {
-	base := strings.TrimSuffix(g.prefix, "$lambda") + "$" + lf.Decl.Name
-	key := g.cls.Name + ".fun." + base
-	name := base
-	if n := g.shared.count[key]; n > 0 {
-		name += "$" + strconv.Itoa(n-1)
+	// Named in its scope, whose count numbers it, as a lambda, if the
+	// scope has a function of its name already.
+	name := strings.TrimSuffix(g.lprefix(), "$lambda") + "$" + lf.Decl.Name
+	scope := g.counterKey()
+	if used := scope + ".fun." + name; g.shared.count[used] > 0 {
+		name += "$" + strconv.Itoa(g.shared.count[scope])
+		g.shared.count[scope]++
+	} else {
+		g.shared.count[used]++
 	}
-	g.shared.count[key]++
+	// Its lambdas number with the scope's, named after it.
+	lambdas := name + "$lambda"
+	if g.lambdaScope {
+		lambdas = name
+	}
 	lf.Method, lf.Owner = name, g.cls.Name // before the body, which may call it
+	names := localNames{g.bodyLambdaPrefix(lambdas), scope, g.lambdaScope}
 
 	fd := lf.Decl
 	f := fd.Sym
@@ -66,12 +77,13 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 		g.cls.AddAbstractMethod(access|cf.AccNative, name, d)
 		g.nameLocalFun(g.cls.LastMethod(), lf)
 		if hasDefaults(fd.Params) {
-			g.localDefaults(lf)
+			g.localDefaults(lf, names)
 		}
 		return
 	}
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, fun: true}
-	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: name + "$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
+	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: name + "$lambda", lambdaPrefix: names.lambdas, counter: names.scope,
+		lambdaScope: names.inLambda, lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, lambdaReified: g.reifiedSubst()} // copies of an inline function copy its lambdas
 	d := g.localDesc(lf)
 	lf.Desc, lf.This = d, g.thisClass()
@@ -79,6 +91,7 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 	g.signLocal(g.cls.LastMethod(), lf, d)
 	composableMark(g.cls.LastMethod(), f)
 	lg.retType = f.Ret
+	lg.nameDefaults(fd.Params)
 	for _, p := range f.Contexts {
 		g.setSlot(p, lg.code.AllocLocal(paramDesc(p.Type)))
 		lg.named(p)
@@ -134,13 +147,21 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 	lg.check()
 	if hasDefaults(fd.Params) && !f.Composable {
 		// A composable function takes the masks itself.
-		g.localDefaults(lf)
+		g.localDefaults(lf, names)
 	}
+}
+
+// localNames are what the lambdas of a local function's code are named
+// after, the key of the count that numbers them, and whether it is in a
+// lambda (see gen.lambdaPrefix, gen.counter and gen.lambdaScope).
+type localNames struct {
+	lambdas, scope string
+	inLambda       bool
 }
 
 // localDefaults generates a local function's name$default method, which
 // computes the omitted arguments' default values, then calls it.
-func (g *gen) localDefaults(lf *syntax.LocalFun) {
+func (g *gen) localDefaults(lf *syntax.LocalFun, n localNames) {
 	f := lf.Decl.Sym
 	d := g.localDesc(lf)
 	access := uint16(cf.AccStatic | cf.AccSynthetic)
@@ -148,7 +169,7 @@ func (g *gen) localDefaults(lf *syntax.LocalFun) {
 		access |= cf.AccPrivate // interface methods are public or private
 	}
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, fun: true}
-	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: lf.Method + "$default$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
+	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: lf.Method + "$lambda", lambdaPrefix: n.lambdas, counter: n.scope, lambdaScope: n.inLambda, lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, lambdaReified: g.reifiedSubst()} // copies of an inline function copy its lambdas
 	lg.code = g.cls.NewMethod(access, lf.Method+"$default", defaultsDesc(d, f.Params, types.DefaultBits(f), objMarker))
 	lg.retType = f.Ret

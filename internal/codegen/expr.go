@@ -354,7 +354,12 @@ func (g *gen) expr(x syntax.Expr) {
 			return
 		}
 		if x.Inline {
-			// Inlined where the function invokes it: the argument is unused.
+			// Inlined where the function invokes it: the argument is
+			// unused. It takes its name here, as kotlinc's lambdas, in
+			// the order of the code (see nameInlined).
+			if x.Ref == nil {
+				g.nameInlined(x)
+			}
 			g.code.Unused()
 			return
 		}

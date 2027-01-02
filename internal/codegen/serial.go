@@ -222,8 +222,7 @@ func (g *gen) serialCtor(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 			g.prefix = propLambdas(m.Name)
 			set(m, m.Sym, m.Init)
 		case *syntax.InitBlock:
-			g.prefix = "_init_$lambda"
-			g.block(m.Body, types.UnitType, false)
+			g.initBlockBody(m)
 		}
 	}
 	// The delegates of delegated interfaces, last, as the plugin's code

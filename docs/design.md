@@ -356,7 +356,14 @@ parts:
 - **Lambdas** that aren't inlined are private static methods created
   through `invokedynamic` and `LambdaMetafactory`, named as `kotlinc`
   names them (`main$lambda$0`, `x_delegate$lambda$0` in `x`'s delegate);
-  local functions are `main$g`. As `kotlinc`'s, a lambda's method takes
+  local functions are `main$g`. As in `kotlinc`, they are numbered in
+  scopes, a function, a property's initializer or the class's
+  constructors and init blocks (`_init_`), and each lambda's body,
+  inlined or not: `run { { 1 } }` in `f` is `f$lambda$0$0`, and a local
+  function's lambdas take its scope's numbers (`f$g$lambda$1`)
+  (`codegen/lambdanames.go`). A lambda in code generated twice, a body
+  an inline function invokes twice or a `finally` block, is one method.
+  As `kotlinc`'s, a lambda's method takes
   and returns the lambda's own types, which the call site's instantiated
   type boxes, and takes `this` among the captures where the body first
   uses it (`Lambda.ThisAt`); an object's lambdas read its instance

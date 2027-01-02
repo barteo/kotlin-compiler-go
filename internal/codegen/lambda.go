@@ -16,7 +16,8 @@ import (
 //
 // Each lambda's body becomes a private static method of the class being
 // generated, named after the function it appears in (main$lambda$0, and
-// main$lambda$0$0 for a lambda inside that one), as kotlinc names them.
+// main$lambda$0$0 for a lambda inside that one, inlined or not), as
+// kotlinc names them (see lambdanames.go).
 // The method takes the enclosing object if the lambda uses it, then the
 // captured variables, then the parameters of its function type's
 // interface (or, when SAM-converted, of the Java interface's method), with
@@ -557,49 +558,85 @@ func serialLambda(x *syntax.Lambda) bool {
 }
 
 func (g *gen) indyLambda(x *syntax.Lambda) {
-	key := g.cls.Name + "." + g.prefix
+	// Code generated more than once, the body of a lambda that an inline
+	// function invokes twice or a finally block, creates its lambdas with
+	// the methods it generated the first time, as kotlinc's, which names
+	// the lambdas before it inlines them.
+	memo := g.copyDeclaring(x) == nil && g.regen == nil && !x.Composable &&
+		!(x.SAM != nil && serializableSAM(x.T.NonNull().C))
+	ik := indyKey{g.cls.Name, x}
+	if m, ok := g.shared.indyDone[ik]; ok && memo {
+		g.indySite(x, m)
+		return
+	}
+	key := g.counterKey()
 	var name string
 	if f := refFunName(x); f != "" {
 		// A function reference's method is named after the function, as
 		// kotlinc names it: f$foo, then f$foo$N, of the lambdas' count,
 		// if that is taken.
-		name = strings.TrimSuffix(g.prefix, "$lambda") + "$" + f
+		name = strings.TrimSuffix(g.lprefix(), "$lambda") + "$" + f
 		used := "\x00ref:" + g.cls.Name + "." + name
 		if g.shared.count[used] > 0 {
 			name += "$" + strconv.Itoa(g.shared.count[key])
 			g.shared.count[key]++
 		}
 		g.shared.count[used]++
+	} else if n, ok := g.shared.preNamed[x]; ok {
+		name = n
+		delete(g.shared.preNamed, x)
 	} else {
-		name = g.prefix + "$" + strconv.Itoa(g.shared.count[key])
-		g.shared.count[key]++
+		name = g.nextLambdaName()
 	}
 	wrap := g.composeLambdaWrap(x)
-	method, samDesc, implDesc, instDesc := g.lambdaMethod(x, name)
+	m := indyMethod{name: name}
+	m.method, m.samDesc, m.implDesc, m.instDesc = g.lambdaMethod(x, name)
+	if memo {
+		if g.shared.indyDone == nil {
+			g.shared.indyDone = map[indyKey]indyMethod{}
+		}
+		g.shared.indyDone[ik] = m
+	}
+	g.indySite(x, m)
+	wrap()
+}
 
+// indyKey is a lambda of a class, whose method indyMethod describes.
+type indyKey struct {
+	cls string
+	x   *syntax.Lambda
+}
+
+// indyMethod is the method of a lambda that invokedynamic call sites
+// create: its name, the name and erased descriptor of the interface
+// method it implements, its descriptor, and the instantiated descriptor.
+type indyMethod struct{ name, method, samDesc, implDesc, instDesc string }
+
+// indySite creates lambda x with an invokedynamic call site that
+// implements it with method m.
+func (g *gen) indySite(x *syntax.Lambda, m indyMethod) {
 	g.loadFrameIn(x, true)
 	site := "(" + g.frameDescIn(x, true) + ")L" + x.T.C.Name + ";"
 	p := &g.cls.Pool
-	impl := p.Method(g.cls.Name, name, implDesc)
+	impl := p.Method(g.cls.Name, m.name, m.implDesc)
 	if g.inInterface() {
 		// A lambda in an interface's default method is a method of the
 		// interface.
-		impl = p.InterfaceMethod(g.cls.Name, name, implDesc)
+		impl = p.InterfaceMethod(g.cls.Name, m.name, m.implDesc)
 	}
 	var bsm uint16
 	if x.SAM != nil && serializableSAM(x.T.NonNull().C) {
-		bsm = g.serialBootstrap(samDesc, impl, instDesc)
-		g.addSerialSite(serialSite{iface: x.T.NonNull().C.Name, samName: method, samDesc: samDesc,
-			impl: name, implDesc: implDesc, captures: g.frameCaptures(x), bsm: bsm, line: g.lineOf(x.Pos())})
+		bsm = g.serialBootstrap(m.samDesc, impl, m.instDesc)
+		g.addSerialSite(serialSite{iface: x.T.NonNull().C.Name, samName: m.method, samDesc: m.samDesc,
+			impl: m.name, implDesc: m.implDesc, captures: g.frameCaptures(x), bsm: bsm, line: g.lineOf(x.Pos())})
 	} else {
 		bsm = p.Bootstrap(
 			p.MethodHandle(cf.RefInvokeStatic, p.Method("java/lang/invoke/LambdaMetafactory", "metafactory", metafactory)),
-			p.MethodType(samDesc),
+			p.MethodType(m.samDesc),
 			p.MethodHandle(cf.RefInvokeStatic, impl),
-			p.MethodType(instDesc))
+			p.MethodType(m.instDesc))
 	}
-	g.code.InvokeDynamic(bsm, method, site)
-	wrap()
+	g.code.InvokeDynamic(bsm, m.method, site)
 }
 
 // refFunName returns the name of the function that reference x calls,
@@ -765,8 +802,8 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 	// The enclosing object and the captured variables come first.
 	implDesc, instDesc = "("+g.frameDescIn(x, true)+sig[1:], inst
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: out, unit: unit}
-	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: name, lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
-		publicInline: g.publicInline, privateInline: g.privateInline, regen: g.regen, reifiedUse: g.reifiedUse, // copies of an inline function copy its lambdas
+	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: name, lambdaPrefix: g.bodyLambdaPrefix(name), lambdaScope: true,
+		lam: lc, noLines: g.noLines, lines: g.lines.inLambda(), publicInline: g.publicInline, privateInline: g.privateInline, regen: g.regen, reifiedUse: g.reifiedUse, // copies of an inline function copy its lambdas
 		lambdaReified: g.reifiedSubst(), inlineSingletons: g.inlineSingletons}
 	access := uint16(cf.AccPrivate | cf.AccStatic | cf.AccFinal) // not synthetic, as kotlinc's
 	if g.inInterface() {

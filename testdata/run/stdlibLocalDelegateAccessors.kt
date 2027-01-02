@@ -55,7 +55,7 @@ fun thrower(): String {
 }
 
 fun describe(c: Class<*>) {
-    val own = c.declaredMethods.filter { '$' in it.name && !it.name.startsWith("main") && !it.name.startsWith("describe") }
+    val own = c.declaredMethods.filter { '$' in it.name }
     for (m in own.sortedBy { it.name }) {
         val mods = java.lang.reflect.Modifier.toString(m.modifiers)
         println("  $mods ${m.name}(${m.genericParameterTypes.joinToString { it.typeName }}): ${m.genericReturnType.typeName}")

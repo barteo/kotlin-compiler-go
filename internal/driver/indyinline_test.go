@@ -367,12 +367,14 @@ func TestInlineIndyLambdas(t *testing.T) {
 		}
 	}
 	slices.Sort(copies)
-	// main$lambda$4 is later's lambda, kc's own, which the copy of
-	// main$lambda$5 invokes.
+	// The inlined lambdas take numbers, with no methods: main$lambda$3 is
+	// twice's. find's copy is in forEach's lambda, find$lambda$0, after
+	// twice's, find$lambda$0$0. main$lambda$5 is later's lambda, kc's
+	// own, which the copy main$lambda$6 invokes.
 	want := []string{
-		"find$lambda$0()V", "main$lambda$0()V", "main$lambda$1(Ljava/lang/String;)V", "main$lambda$2(I)Ljava/lang/Integer;",
-		"main$lambda$3()V", "main$lambda$5(Lkotlin/jvm/functions/Function0;)V", "main$lambda$6()V", "main$lambda$7()V",
-		"main$lambda$8(Ljava/lang/String;)Ljava/lang/String;", "main$lambda$9(Lilib/Box;)V",
+		"find$lambda$0$1()V", "main$lambda$0()V", "main$lambda$1(Ljava/lang/String;)V", "main$lambda$10(Lilib/Box;)V",
+		"main$lambda$2(I)Ljava/lang/Integer;", "main$lambda$4()V", "main$lambda$6(Lkotlin/jvm/functions/Function0;)V",
+		"main$lambda$7()V", "main$lambda$8()V", "main$lambda$9(Ljava/lang/String;)Ljava/lang/String;",
 	}
 	if !slices.Equal(copies, want) {
 		t.Errorf("copies of the lambdas' methods:\n got %v\nwant %v", copies, want)
