@@ -1063,6 +1063,11 @@ type InlineInfo struct {
 	Name    string // the method's name and descriptor
 	Desc    string
 	Private bool // inline-only: there is no method to call instead
+	// Reified is set on a Private function that has a public method,
+	// synthetic, which can't be called for its reified type parameters:
+	// unlike an inline-only function's, its copies keep its lines and
+	// marker, as kotlinc's.
+	Reified bool
 	// Crossinline and Noinline are the flags of each value parameter.
 	Crossinline, Noinline []bool
 	// Suspend is set on a suspend function, whose body for inlining is
@@ -1152,6 +1157,17 @@ func (f *FunSym) Overridable() bool {
 // JVM returns the name of the method on the JVM. The program's functions
 // that take or, as members, return values of value classes have mangled
 // names, as kotlinc gives them: see Mangle.
+// IRName returns f's name as kotlinc's IR names its receiver's local
+// after it: with the hash of the value classes it takes, but not its
+// @JvmName, an internal function's module suffix or a value class
+// member's -impl.
+func (f *FunSym) IRName() string {
+	if f.JVMName == "" && f.Desc == "" && f.Builtin == NotBuiltin && f.Name != "<init>" {
+		return strings.TrimSuffix(mangledName(f), "-impl")
+	}
+	return f.Name
+}
+
 func (f *FunSym) JVM() string {
 	if f.JVMName != "" {
 		return f.JVMName

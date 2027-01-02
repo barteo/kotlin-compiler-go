@@ -1,0 +1,2 @@
+# Classes whose receivers' locals differ from kotlinc's in
+# testdata/run/stdlibReceiverLocals.kt (see TestReceiverLocals), each with why.

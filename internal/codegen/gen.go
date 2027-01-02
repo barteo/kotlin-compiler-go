@@ -341,6 +341,9 @@ type fileState struct {
 	// lambdasIn are the lambdas of the inline functions the file copies,
 	// by function: see declaredInCopy.
 	lambdasIn map[*syntax.FunDecl]map[*syntax.Lambda]bool
+	// copyNames are the names of the lambdas of the inline functions that
+	// copies inline before their own code names them: see copyLambdaNames.
+	copyNames map[*syntax.FunDecl]map[*syntax.Lambda]string
 	// srcWebs are the webs of the inline functions the file copies, by
 	// function: see srcWeb.
 	srcWebs map[*syntax.FunDecl][]*srcWeb
@@ -1381,7 +1384,7 @@ func (g *gen) topProps(c *cf.Class, props []*syntax.PropDecl, methods uint16, fi
 func (g *gen) topFun(fd *syntax.FunDecl, acc uint16) {
 	g.function(fd, acc)
 	g.exposedFun(fd, acc)
-	if fd.Inline && fd.Sym.Suspend && !fd.Sym.Private {
+	if fd.Inline && fd.Sym.Suspend && !bodyForInline(fd) {
 		g.forInline(fd, cf.AccPrivate|acc&^cf.AccPublic)
 	}
 	if hasDefaults(fd.Params) && !fd.Sym.Composable {
@@ -1449,6 +1452,14 @@ func reifiedInline(fd *syntax.FunDecl) bool {
 		}
 	}
 	return false
+}
+
+// bodyForInline reports whether inline suspend function fd's own method
+// is its body for inlining, as a name$$forInline method's, without a
+// state machine or a twin, as kotlinc writes it: nothing calls a private,
+// a reified or an @InlineOnly one.
+func bodyForInline(fd *syntax.FunDecl) bool {
+	return fd.Inline && fd.Sym != nil && fd.Sym.Suspend && (fd.Sym.Private || reifiedInline(fd) || fd.Find("", "InlineOnly") != nil)
 }
 
 // inlineAccessor reports whether fd is an inline get or inline set, which
@@ -1591,7 +1602,10 @@ func (g *gen) function(fd *syntax.FunDecl, access uint16) cf.MemberRef {
 		g.objThis = true // a @JvmStatic member's
 		defer func() { g.objThis = false }()
 	}
-	if sym.Suspend {
+	if bodyForInline(fd) {
+		// Only copied: the body of a name$$forInline method.
+		g.resume = &resumeCall{forInline: true}
+	} else if sym.Suspend {
 		// The continuation calls the function to resume it.
 		facade, cls, name, d, implsThis, sd := g.cls.Name, g.owner, sym.JVM(), funDesc(sym), g.implsThis, d
 		g.resume = &resumeCall{this: access&cf.AccStatic == 0, public: objectForInline(g.owner, fd), call: func(g *gen) {
@@ -1667,7 +1681,7 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 	}
 	if r := fd.RecvSym; r != nil {
 		g.setSlot(r, g.code.AllocLocal(paramDesc(r.Type)))
-		g.named(r)
+		g.namedRecv(fd)
 	}
 	g.allocDefaulted(sym, sym.Params)
 	outer := g.compose // of a function this one's class is local to
@@ -2227,7 +2241,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		if !f.Abstract {
 			g.exposedFun(fd, access)
 		}
-		if fd.Inline && f.Suspend && !f.Abstract && !f.Static && !f.Private {
+		if fd.Inline && f.Suspend && !f.Abstract && !f.Static && !bodyForInline(fd) {
 			g.forInline(fd, cf.AccPrivate|access&cf.AccFinal)
 		}
 		if objectForInline(cls, fd) {
@@ -3240,8 +3254,14 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 	g.prefix = funPrefix(fd) + "$lambda" // the function's: see nameDefaults
 	g.retType = f.Ret
 	g.loops, g.tries = nil, nil
+	// An inline function's, which its copies copy, names its receivers
+	// as kotlinc's: see funRecvName.
+	nameRecv := fd.Inline && g.noLines == 0
 	if owner != nil {
-		g.code.AllocLocal(self)
+		k := g.code.AllocLocal(self)
+		if nameRecv {
+			g.code.NameLocal(k, "$this")
+		}
 	} else if g.owner != nil && g.owner.Object {
 		g.objThis = true // a @JvmStatic member's
 		defer func() { g.objThis = false }()
@@ -3252,7 +3272,9 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 	}
 	if r := fd.RecvSym; r != nil {
 		g.setSlot(r, g.code.AllocLocal(paramDesc(r.Type)))
-		g.named(r)
+		if nameRecv {
+			g.code.NameLocal(g.slot(r), funRecvName(fd, true))
+		}
 	}
 	var prologue func()
 	if o := g.owner; owner != nil && o != nil && (o.Anonymous || o.Inner || o.Local) && f.Owner == o {

@@ -1280,6 +1280,9 @@ func (t *classTable) kfun(f *kmeta.Function, owner *types.ClassSym, scope tscope
 		if ok && f.IsInline() {
 			// pkgFuns makes a top-level function callable by inlining it.
 			sym.Inline = inlineInfo(f, true)
+			// One whose method is public but synthetic, as one with
+			// reified type parameters, isn't inline-only.
+			_, sym.Inline.Reified = methods[jvm.Name+jvm.Desc]
 		}
 	}
 	if f.IsInline() {
@@ -3233,6 +3236,7 @@ func (t *classTable) pkgFun(pkg, name string, e *kfunEntry) *types.FunSym {
 		// One with reified type parameters must be: its method
 		// doesn't know them.
 		sym.Inline = inlineInfo(f, hasReified(sym))
+		sym.Inline.Reified = sym.Inline.Private
 	}
 	if in := sym.Inline; in != nil {
 		in.Class, in.Load = part.class, t.loadInline(part.class)

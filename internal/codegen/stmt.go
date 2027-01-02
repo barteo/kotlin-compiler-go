@@ -62,6 +62,29 @@ func (g *gen) named(v *types.VarSym) {
 	}
 }
 
+// namedRecv names the local of the receiver of fd, an extension, as
+// kotlinc's: after the function (see recvName), an accessor's after its
+// property.
+func (g *gen) namedRecv(fd *syntax.FunDecl) {
+	if g.noLines == 0 {
+		g.code.NameLocal(g.slot(fd.RecvSym), g.ivName(funRecvName(fd, false)))
+	}
+}
+
+// funRecvName returns the name of the local of the receiver of fd, an
+// extension, in its method or, if defaults, its $default method.
+func funRecvName(fd *syntax.FunDecl, defaults bool) string {
+	switch {
+	case fd.Property != "" || fd.Sym == nil:
+		return fd.RecvSym.Name
+	case defaults && fd.Sym.Owner != nil:
+		return "$receiver" // a member's, as kotlinc's
+	case defaults:
+		return recvName(fd.Sym.IRName() + "$default")
+	}
+	return recvName(fd.Sym.IRName())
+}
+
 // line records that the code from here on comes from the line of p: in
 // the copy of an inline function, the line its SMAP maps to it.
 func (g *gen) line(p syntax.Pos) {

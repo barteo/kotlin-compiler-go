@@ -447,8 +447,7 @@ Java classes directly for the rest. Also:
 - A lambda for a crossinline parameter of the program's inline function
   is copied into the nested lambdas, suspend lambdas and object
   expressions that invoke it, as `kotlinc` does, but is a function
-  object where a local function or class uses it, where it is passed on
-  to an operator, where a nested composable,
+  object where it is passed on to an operator, where a nested composable,
   `@JvmSerializableLambda` or reflected lambda or an object expression
   with classes of its own invokes it, or where it uses the `this` of a
   value class.
@@ -641,23 +640,23 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `kotlinc` regenerates it too. So is a crossinline suspend lambda that
   a suspend lambda captures (`Flow.transform`'s `flow { }`): a
   `SuspendLambda` passed to the copy of the template.
-- In a copy of a library's object or lambda class, `x as? T` of a reified
-  `T` calls a private synthetic method of the class (`safeAs$0`), where
-  `kotlinc` writes the check in place.
+- In a copy of a library's object or lambda class that creates classes
+  of its own, `x as? T` of a reified `T` calls a private synthetic method
+  of the class (`safeAs$0`), where `kotlinc` writes the check in place.
+- The accessors of the program's own inline properties are called, where
+  `kotlinc` copies them; those of a reified one are copied.
 
 **Debug information and metadata**
 
-- A template class that a library inline function's copy copies for its
-  reified type parameters, or in a public inline function's method,
-  keeps the library's SMAP and gets no `$i$a$` markers.
-- Where an inline function's body ends in a call of another
-  (`= action { }`), the caller's SMAP maps the outer function's line
-  after the nested copy into the nested copy's range, which it widens.
 - A copy keeps some locals that `kotlinc`'s doesn't, so state machines
   save them as well.
-- `kc` copies an inline function's objects and continuations as its own
-  classes (`wrapCause$default$1`, `lookAhead$1`) where `kotlinc` has
-  `$$inlined$` copies.
+- The parameters of a lambda's method or a local function that hold what
+  it captures (`$x`, a receiver's `$this_f`), and the receivers of
+  synthetic accessors (`access$f`'s `$this`), have no names in the
+  LocalVariableTable.
+- The continuation classes of a copied object's suspend members are
+  named after the member, `unsafeFlow$1$collect$1`, where `kotlinc`
+  numbers them, `unsafeFlow$1$1`.
 - The types of a local class or an object expression's class that use
   type parameters of the declarations around it, which the class doesn't
   declare, give them other ids than `kotlinc`'s, which numbers them as

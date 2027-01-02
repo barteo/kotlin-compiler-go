@@ -55,7 +55,7 @@ How each number is measured, and the full tables with CPU time, are in
 - **Incremental compilation, a Gradle plugin and IDE support.**
 - **Identical output.** The class files work the same, but differ in
   places. For example, `kc` shares the objects of inline functions where
-  `kotlinc` copies them. kotlinx-coroutines-core compiles to 874 classes
+  `kotlinc` copies them. kotlinx-coroutines-core compiles to 863 classes
   with `kc` and 850 with `kotlinc`.
   [Differences from kotlinc](docs/unsupported.md#differences-from-kotlinc)
   lists them.

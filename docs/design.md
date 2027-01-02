@@ -605,7 +605,15 @@ Copying a body (`codegen/inline.go`):
   As `kotlinc`'s reifier, a check against a nullable type argument
   (`is String?`) is true for null, and a cast to a non-null one
   (`as String`) throws for null: in a template, both are written in the
-  bytes of the marker and the operation. A template whose suspend member
+  bytes of the marker and the operation. An `as?`, whose check and branch
+  don't fit there, makes a template a `Template.SafeCasts`, regenerated
+  as the twins' below, with a singleton's `INSTANCE` too; a template that
+  takes a crossinline lambda is regenerated with it inlined, as a
+  library's lambda class is, its operations written for the copy's type
+  arguments. Either copy keeps its methods' parameter null checks and
+  the template's lines, and names its inlined lambdas' markers after it,
+  as `kotlinc`'s; every copy drops the `needClassReification` call of the
+  class's own static initializer. A template whose suspend member
   lacks reified operations of its `name$$forInline` twin, which
   `kotlinc` leaves out of the member (`f() as? T` of a crossinline
   lambda's result), has a `Template.Twins`, a `Regen` without lambdas:
@@ -684,7 +692,11 @@ traces name their lines:
   stratum. A class the function's own code creates has an SMAP of its
   file's lines alone (`keepSMAP`), as `kotlinc`'s.
   As `kotlinc`'s `SourceMapCopier`, a copy maps each of the body's lines
-  once, when it reaches it. An inline-only function's lines aren't kept.
+  once, when it reaches it, for the outermost copy and the copies
+  nested in it, so a line after a nested copy (`= action { }`) maps into
+  the outer copy's range. An inline-only function's lines aren't kept,
+  but a reified one's, whose method can't be called, are, with its
+  `$i$f$` marker and `$iv` locals, as `kotlinc`'s.
   An inlined lambda whose code starts on the line before it first gets
   a line of `kotlinc`'s `fake.kt`. `TestSMAP` compares the SMAPs with
   `kotlinc`'s. After a copy or an inlined lambda the caller's line is
@@ -702,6 +714,19 @@ traces name their lines:
   member's `this` is `this_$iv`, and a library body's locals are named
   from its `LocalVariableTable`. State machines zero the markers instead
   of saving them, as `kotlinc`'s do.
+- **Receivers.** An extension's receiver is `$this$` and the function's
+  name as `kotlinc`'s IR has it, with a value class hash but no
+  `@JvmName` (`mang-loMGqfo`), and a local function's is named after its
+  method; other characters than letters, digits and `_` are written `_u`
+  and their code, `$` as `_u24` and `-` as `_u2d` (`recvName`). An
+  inlined lambda's receiver is named after the lambda, whatever its
+  label: `$this$f_u24lambda_u240`, as the lambda's method would be named
+  (`lambdanames.go`), a nested one's after its lambda's,
+  `$this$f_u24lambda_u240_u240`. A copy that omits arguments copies
+  `name$default`, whose receivers are `$this`, a member extension's
+  `$receiver` and a top-level one's `$this$f_u24default`. The lambdas of
+  an inline function that a copy inlines before the function's own code
+  names them are numbered from its syntax (`copyLambdaNames`).
 
 **The operand stack is empty** where an inlined body or inlined lambda
 starts, as with `kotlinc` (`codegen/spill.go`): the values on it (a
@@ -726,7 +751,14 @@ branch in the test programs has values on the stack.
 
 A suspend function takes a `Continuation` last and returns an `Object`,
 its result or `COROUTINE_SUSPENDED`, as with `kotlinc`. One whose every
-suspension point is a tail call passes its continuation on. Any other is
+suspension point is a tail call passes its continuation on: also one of
+an inline suspend function's copy that returns its points' results,
+which in a `Unit` function must be `Unit` (the program's, or a library's
+whose `InlineMarker.mark(11)` or `mark(12)` says so), and one that
+ends the lambda of a library inline function's call in tail position,
+whose body returns the lambda's invoke as it is, outside any handler
+(`run`, `let`, `with`, but not `also` or `use`): `kotlinc` finds these
+after inlining, `kc` in the bytecode of the body. Any other is
 a state machine, built in the single pass of code generation, without
 transforming bytecode afterwards:
 
@@ -779,7 +811,9 @@ Continuation classes carry `@DebugMetadata`. A suspend lambda is its own continu
 caller's state machine; library inline suspend functions are copied from
 their `name$$forInline` methods, whose `InlineMarker` calls bracket each
 point, and the program's public inline suspend functions get such
-methods for `kotlinc`.
+methods for `kotlinc`. A private, reified or `@InlineOnly` one, which
+nothing calls, has none: its own method is that body
+(`bodyForInline`).
 
 `TestCoroutineShapes` compiles the coroutine test programs with both
 compilers and compares their continuation and lambda classes; the

@@ -98,7 +98,9 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 	}
 	if r := fd.RecvSym; r != nil {
 		g.setSlot(r, lg.code.AllocLocal(desc(r.Type)))
-		lg.named(r)
+		if lg.noLines == 0 {
+			lg.code.NameLocal(g.slot(r), lg.ivName(recvName(name))) // after the method, as kotlinc's
+		}
 	}
 	lg.allocFrame(lf.Frame, lc)
 	lg.allocDefaulted(f, f.Params)

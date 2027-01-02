@@ -11,13 +11,10 @@
 - StdlibCoroutinesTurbineKt.race wrap c=StdlibCoroutinesTurbineKt m=race f=stdlibCoroutinesTurbine.kt l=114 [value timeout]
 + StdlibSuspendSharedVarsKt.tail wrap c=StdlibSuspendSharedVarsKt m=tail f=stdlibSuspendSharedVars.kt l=72 []
 - StdlibSuspendSharedVarsKt.tail wrap c=StdlibSuspendSharedVarsKt m=tail f=stdlibSuspendSharedVars.kt l=69 []
++ StdlibSuspendTailInlineKt.parkIf wrap c=StdlibSuspendTailInlineKt m=parkIf f=stdlibSuspendTailInline.kt l=138 [t]
+- StdlibSuspendTailInlineKt.parkIf wrap c=StdlibSuspendTailInlineKt m=parkIf f=stdlibSuspendTailInline.kt l=134 [t]
 + tails/TailsKt.callsInline wrap c=tails.TailsKt m=callsInline f=tails.kt l=154 [a]
 - tails/TailsKt.callsInline wrap c=tails.TailsKt m=callsInline f=tails.kt l=153 [a]
-
-# An extension function's receiver: kotlinc's LocalVariableTable names it
-# $this$name, kc's doesn't name it.
-+ tails/TailsKt.extension wrap c=tails.TailsKt m=extension f=tails.kt l=52 [x a]
-- tails/TailsKt.extension wrap c=tails.TailsKt m=extension f=tails.kt l=52 [x $this$extension a]
 
 # Classes named or shaped otherwise (see testdata/coroutine-shapes.golden):
 # lambdas in the lambdas of inline functions' calls, and crossinline

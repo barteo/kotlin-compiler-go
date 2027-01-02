@@ -281,13 +281,16 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	callerLines := g.lines
 	lines, mapped := (*lineMap)(nil), false
 	if file, ok := g.inlineFile(d); ok && g.noLines == 0 {
-		depth, first := 1, 0
+		depth, first, seen := 1, 0, map[seenLine]int(nil)
 		if callerLines != nil {
-			depth, first = callerLines.depth+1, callerLines.first
+			depth, first, seen = callerLines.depth+1, callerLines.first, callerLines.seen
 		} else {
 			first = g.lineBeforeCopy(syntax.StartPos(x))
 		}
-		lines, mapped = &lineMap{file: file, call: g.callLine(x.Pos()), depth: depth, first: first}, true
+		if seen == nil {
+			seen = map[seenLine]int{}
+		}
+		lines, mapped = &lineMap{file: file, call: g.callLine(x.Pos()), depth: depth, first: first, seen: seen}, true
 	}
 	name := func(slot int, n string) {
 		if mapped && n != "" && n != "_" && !strings.HasPrefix(n, "<") {
@@ -300,6 +303,12 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	// The webs of the body kept as primitives (see srcWeb): their values
 	// that enter go to their locals as the primitives.
 	webs := g.keptWebs(x, d)
+	// A call that omits arguments copies the $default method, whose
+	// receivers kotlinc names otherwise (see funRecvName).
+	omitted, thisName := omitsArgs(x, f), "this_"
+	if omitted {
+		thisName = "$this"
+	}
 	storeRecv := func() {
 		if p, ok := webs.vars[d.RecvSym]; ok {
 			g.storeEntering(d.RecvSym, p)
@@ -307,19 +316,19 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 			g.setSlot(d.RecvSym, c.AllocLocal(desc(f.Recv)))
 			c.Local(storeOp(f.Recv), g.slot(d.RecvSym))
 		}
-		name(g.slot(d.RecvSym), "$this$"+d.Name)
+		name(g.slot(d.RecvSym), funRecvName(d, omitted))
 	}
 	self := -1
 	switch {
 	case f.Ext && f.Owner != nil:
 		self = g.storeSelf(f.Owner)
-		name(self, "this_")
+		name(self, thisName)
 		storeRecv()
 	case f.Ext:
 		storeRecv()
 	case f.Owner != nil:
 		self = g.storeSelf(f.Owner)
-		name(self, "this_")
+		name(self, thisName)
 	}
 	for i := len(f.Contexts) - 1; i >= 0; i-- {
 		p := f.Contexts[i]
@@ -1128,6 +1137,9 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 	}()
 	for _, p := range params[:len(x.Args)] {
 		g.named(p)
+		if p == l.Recv {
+			g.nameLambdaRecv(l)
+		}
 	}
 	if copied {
 		defer g.lambdaMarker(fn, l)()

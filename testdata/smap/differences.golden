@@ -1,28 +1,3 @@
 # kc's differences from kotlinc in TestSMAP (see smap_test.go): "- " is
 # what kotlinc writes and kc doesn't, "+ " what kc writes and kotlinc
 # doesn't.
-#
-# Where a copy's body is a nested copy (twice's action { }, twiceLambda's
-# lambdaOf { }), kc maps the outer function's line after the nested copy
-# into the nested copy's range, which it widens, where kotlinc keeps the
-# outer copy's own range; the lines after the copy move down.
-- c/K smap 16 10#2,3:29
-- c/K smap 17 14#2:32
-- c/K smap 18 7#2:33
-- c/K smap 19 16#2:34
-- c/K smap 20 17#2,3:35
-- c/K smap 31 11#1:29,3
-- c/K smap 32 12#1:32
-- c/K smap 33 12#1:33
-- c/K smap 34 13#1:34
-- c/K smap 35 14#1:35,3
-+ c/K smap 16 10#2,4:29
-+ c/K smap 17 14#2:33
-+ c/K smap 18 7#2,8:34
-+ c/K smap 19 16#2:42
-+ c/K smap 20 17#2,3:43
-+ c/K smap 31 11#1:29,4
-+ c/K smap 32 12#1:33
-+ c/K smap 33 12#1:34,8
-+ c/K smap 34 13#1:42
-+ c/K smap 35 14#1:43,3
