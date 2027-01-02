@@ -1,7 +1,6 @@
 package codegen
 
 import (
-	"strconv"
 	"strings"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -277,9 +276,7 @@ func (g *gen) samIndy(x *syntax.Checked) {
 	fn := desc(x.X.Type())
 	m := x.SAM
 	method, samDesc := m.JVM(), samMethodDesc(m)
-	key := g.cls.Name + "." + g.prefix
-	name := g.prefix + "$" + strconv.Itoa(g.shared.count[key])
-	g.shared.count[key]++
+	name := g.nextLambdaName()
 	implDesc := "(" + fn + samDesc[1:]
 
 	access := uint16(cf.AccPrivate | cf.AccStatic | cf.AccFinal) // as kotlinc's, not synthetic

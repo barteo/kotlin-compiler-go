@@ -1147,6 +1147,10 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 		flagScope = nil
 	}
 	back := g.inScope(flagScope)
+	endScope := func() {}
+	if !remote {
+		endScope = g.inlinedScope(l)
+	}
 	restore := g.composeInlineStart(lc, -1, flags, flagScope) // the copy's Composer is the caller's
 	if l.Ret.K == types.Unit {
 		g.block(l.Body, types.UnitType, false)
@@ -1156,6 +1160,7 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 	g.inlinedLambdaEnd(l)
 	g.composeInlineEnd(lc)
 	restore()
+	endScope()
 	back()
 	g.inl = g.inl[:len(g.inl)-1]
 	g.srcInl = saved

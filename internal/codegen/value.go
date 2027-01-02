@@ -406,7 +406,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 		// constructor-impl$default, for a call that omits the value,
 		// computes its default value.
 		g.code = c.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccSynthetic, "constructor-impl$default", defaultsDesc("("+ud+")"+ud, cls.Ctor.Params, 1, ctorMarker))
-		g.prefix = "constructor_impl$default$lambda"
+		g.prefix = "constructor_impl$lambda"
 		g.fillDefaults([]*syntax.Param{&cp.Param}, cls.Ctor.Params)
 		g.code.Local(loadOp(u.Type), g.slot(cls.Ctor.Params[0]))
 		g.code.Invoke(cf.INVOKESTATIC, cls.Name, "constructor-impl", "("+ud+")"+ud)
@@ -512,7 +512,7 @@ func (g *gen) valueSecondary(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 			access &^= cf.AccPublic
 		}
 		g.code = g.cls.NewMethod(access, "constructor-impl$default", defaultsDesc(d, f.Params, len(f.Params), ctorMarker))
-		g.prefix = "constructor_impl$default$lambda"
+		g.prefix = "constructor_impl$lambda"
 		g.fillDefaults(sc.Params, f.Params)
 		for _, p := range f.Params {
 			g.code.Local(loadOp(p.Type), g.slot(p))

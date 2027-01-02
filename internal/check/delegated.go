@@ -311,6 +311,7 @@ func (c *Checker) declRefs(d syntax.Decl, k *kprops) {
 	case *syntax.PropDecl:
 		refDelegate(d)
 		rereadDelegate(d)
+		rereadCaptures(d)
 		if d.RefDelegate != nil {
 			break // its accessors don't call getValue and setValue
 		}
@@ -571,5 +572,56 @@ func (c *Checker) delegateErrors(x *syntax.Call, n int) {
 		// K2 reports both: the operator's type arguments aren't
 		// inferred, and so it doesn't apply.
 		c.errorf(x.P, "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE", "property delegate's '%s' method doesn't apply: its type arguments aren't inferred", x.Fun.(*syntax.Member).Name)
+	}
+}
+
+// rereadCaptures keeps in fields the captures of the local class or
+// object expression whose property d's accessors evaluate its delegate,
+// a property reference or its receiver, again (see refDelegate and
+// rereadDelegate), as kotlinc reads them there.
+func rereadCaptures(d *syntax.PropDecl) {
+	if d.Sym == nil || d.Sym.Owner == nil || d.RefDelegate == nil && (d.Field == nil || d.Field.Reread == nil) {
+		return
+	}
+	cd, ok := d.Sym.Owner.Decl.(*syntax.ClassDecl)
+	if !ok || cd.Info == nil || cd.Info.FieldCaps == nil {
+		return
+	}
+	mark := func(v *types.VarSym) {
+		if v != nil && slices.Contains(cd.Captures, v) {
+			cd.Info.FieldCaps[v] = true
+		}
+	}
+	var visit func(n any) bool
+	visit = func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Ident:
+			mark(n.Sym)
+			if n.Member != nil {
+				syntax.Inspect(n.Member, visit) // x read on an implicit this
+			}
+		case *syntax.This:
+			mark(n.Recv)
+		case *syntax.Lambda:
+			for _, v := range n.Captures {
+				mark(v)
+			}
+			if n.Ref != nil && n.Ref.BoundExpr != nil {
+				syntax.Inspect(n.Ref.BoundExpr, visit)
+			}
+		}
+		return true
+	}
+	roots := []any{d.Init}
+	if d.RefDelegate != nil {
+		roots = append(roots, d.RefDelegate)
+	}
+	if f := d.Field; f != nil {
+		roots = append(roots, f.Init, f.Reread)
+	}
+	for _, r := range roots {
+		if r != nil {
+			syntax.Inspect(r, visit)
+		}
 	}
 }

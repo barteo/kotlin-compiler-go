@@ -50,7 +50,94 @@ func anonCtorDesc(cd *syntax.ClassDecl) string {
 	for _, v := range cd.Captures {
 		d += storageDesc(v)
 	}
+	for _, l := range cd.SuperLift() {
+		d += liftDesc(cd, l)
+	}
 	return d + ")V"
+}
+
+// liftDesc returns the descriptor of the constructor parameter of object
+// expression cd's class that takes l, an argument of its superclass's
+// constructor evaluated where the object is created (see
+// LocalInfo.SuperLift): of the argument's own type, as kotlinc's
+// $super_call_param$N.
+func liftDesc(cd *syntax.ClassDecl, l syntax.SuperLift) string {
+	if l.Vararg < 0 {
+		if t := l.X.Type(); t.K == types.Unit && !t.N {
+			return "Lkotlin/Unit;"
+		}
+		return desc(l.X.Type())
+	}
+	x := cd.SuperCall
+	d, _ := varargDesc(x, x.Sym.Params[l.Vararg], superParamDescs(x.Sym)[l.Vararg])
+	return d
+}
+
+// superParamDescs returns the descriptors of the value parameters of
+// constructor f, as valueArgs passes them.
+func superParamDescs(f *types.FunSym) []string {
+	jvm := cf.DescParams(funDesc(f))
+	if f.Impl {
+		jvm = jvm[1:]
+	}
+	jvm = jvm[len(f.Contexts):]
+	if f.Ext {
+		jvm = jvm[1:]
+	}
+	return jvm
+}
+
+// liftArgs evaluates, where object expression cd's object is created,
+// the arguments of its superclass's constructor that its constructor
+// takes (see LocalInfo.SuperLift), each to a local, as kotlinc does
+// before it creates the object, and returns the locals.
+func (g *gen) liftArgs(cd *syntax.ClassDecl) []int {
+	if len(cd.SuperLift()) == 0 {
+		return nil
+	}
+	if o := cd.Info.LiftOuter; o != nil {
+		saved := g.liftOuter
+		g.liftOuter = o
+		defer func() { g.liftOuter = saved }()
+	}
+	x := cd.SuperCall
+	slots := make([]int, len(cd.SuperLift()))
+	for i, l := range cd.SuperLift() {
+		d := liftDesc(cd, l)
+		if l.Vararg >= 0 {
+			var args []syntax.Expr
+			for k := range x.Args {
+				if x.ArgMap[k] == l.Vararg {
+					args = append(args, passedArg(x, k, true))
+				}
+			}
+			vd, elem := varargDesc(x, x.Sym.Params[l.Vararg], superParamDescs(x.Sym)[l.Vararg])
+			g.varargs(args, vd, superParamDescs(x.Sym)[l.Vararg], elem)
+		} else if t := l.X.Type(); t.K == types.Unit && !t.N {
+			g.exprAs(l.X, types.UnitType)
+			g.coerce(types.UnitType, types.AnyType)
+		} else {
+			g.expr(l.X)
+		}
+		slots[i] = g.code.AllocLocal(d)
+		g.code.Local(storeOpOf(d), slots[i])
+	}
+	return slots
+}
+
+// loadLifted loads argument x of an object expression's superclass's
+// constructor, if its creation evaluated it, from the parameter of the
+// object's constructor that took it, and reports whether it did.
+func (g *gen) loadLifted(x syntax.Expr) bool {
+	slot, ok := g.lifted[x]
+	if !ok {
+		return false
+	}
+	if t := x.Type(); t.K == types.Unit && !t.N {
+		return true // nothing on the stack, as a Unit expression
+	}
+	g.code.Local(loadOp(x.Type()), slot)
+	return true
 }
 
 // objectExpr creates an object expression's object, passing its class's
@@ -72,6 +159,9 @@ func (g *gen) objectExpr(x *syntax.ObjectExpr) {
 	if reified && g.reifiedUse != nil {
 		*g.reifiedUse = true // copies of the enclosing class create copies of this one
 	}
+	// The arguments the object's creation evaluates come first, before
+	// the copier's marker of the object's creation, as kotlinc's.
+	lifted := g.liftArgs(cd)
 	if reified && g.shared.opts.Stdlib {
 		g.code.Invoke(cf.INVOKESTATIC, intrinsics, "needClassReification", "()V")
 	}
@@ -90,6 +180,10 @@ func (g *gen) objectExpr(x *syntax.ObjectExpr) {
 		} else {
 			g.loadStorage(v)
 		}
+	}
+	for i, slot := range lifted {
+		g.code.Local(loadOpOf(liftDesc(cd, cd.Info.SuperLift[i])), slot)
+		g.code.Retire(slot)
 	}
 	g.code.Invoke(cf.INVOKESPECIAL, name, "<init>", anonCtorDesc(cd))
 }
@@ -128,10 +222,10 @@ type renamed struct {
 // call has reified type arguments, or if the object captures a
 // crossinline parameter that the call passes a lambda: the copies are
 // classes of their own, even if kc's, unlike kotlinc's, still take the
-// lambda as a function object. A lambda's class is regenerated where its
-// code uses the reified type arguments or captures such a parameter;
-// otherwise the copy creates an object of the function's own class (see
-// copyLambda). The classes of the objects and the lambdas in a copied
+// lambda as a function object. A lambda's class, a @JvmSerializableLambda's
+// too, is regenerated where its code uses the reified type arguments or
+// captures such a parameter; otherwise the copy creates an object of the
+// function's own class (see copyLambda and serialShared). The classes of the objects and the lambdas in a copied
 // class or lambda that it regenerates are named after it, Copy$1. The
 // classes are renamed until the copy ends (see restoreNames), so that its
 // code, from the locals that hold the objects, uses the copies. The copies
@@ -192,7 +286,7 @@ func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool,
 					copied(x.Decl, name+"$"+strconv.Itoa(n), false)
 				}
 			case *syntax.Lambda:
-				if regenerable(x) && (keepLambda(x) || object && x.This) {
+				if (regenerable(x) || serialLambda(x) && !x.Inline) && (keepLambda(x) || object && x.This) {
 					n++
 					copiedLambda(x, name+"$"+strconv.Itoa(n), false)
 					return false
@@ -238,7 +332,7 @@ func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool,
 			}
 			copied(x.Decl, next(), true)
 		case *syntax.Lambda:
-			if regenerable(x) && keepLambda(x) {
+			if (regenerable(x) || serialLambda(x) && !x.Inline) && keepLambda(x) {
 				copiedLambda(x, next(), true)
 				return false
 			}
@@ -381,6 +475,9 @@ func (g *gen) copyObject(cd *syntax.ClassDecl) bool {
 // their fields.
 func (g *gen) storeCaptures(cd *syntax.ClassDecl) {
 	for _, v := range cd.Captures {
+		if !hasField(cd, v) {
+			continue
+		}
 		g.code.Local(cf.ALOAD, 0)
 		g.code.Local(storageLoadOp(v), g.slot(v))
 		g.code.FieldInsn(cf.PUTFIELD, cd.Sym.Name, captureField(cd, v), storageDesc(v))
@@ -393,6 +490,9 @@ func (g *gen) storeCaptures(cd *syntax.ClassDecl) {
 // receiver.
 func (g *gen) loadCaptures(cd *syntax.ClassDecl, self int) {
 	for _, v := range cd.Captures {
+		if !hasField(cd, v) {
+			continue // only its constructor uses it
+		}
 		d := storageDesc(v)
 		slot := g.code.AllocLocal(d)
 		g.code.Local(cf.ALOAD, self)
@@ -426,6 +526,9 @@ func (g *gen) outerCaptures(cd *syntax.ClassDecl) {
 		return
 	}
 	for _, v := range od.Captures {
+		if !hasField(od, v) {
+			continue
+		}
 		d := storageDesc(v)
 		g.code.Local(cf.ALOAD, g.slot(cd.OuterThis))
 		for k := cd.Sym.Outer; k != o; k = k.Outer {
@@ -480,4 +583,20 @@ func (g *gen) copyMethod() string {
 		return "special"
 	}
 	return n
+}
+
+// hasField reports whether the class of local class or object expression
+// cd keeps its capture v in a field: see LocalInfo.FieldCaps.
+func hasField(cd *syntax.ClassDecl, v *types.VarSym) bool {
+	// (A class in an inline function keeps them all: its copies capture
+	// what the lambdas inlined into them use.)
+	return cd.Info == nil || cd.Info.FieldCaps == nil || cd.InlineFun != nil || cd.Info.FieldCaps[v]
+}
+
+// enclosingInit returns cd's LocalInfo.EnclosingInit.
+func enclosingInit(cd *syntax.ClassDecl) *syntax.ClassDecl {
+	if cd.Info == nil {
+		return nil
+	}
+	return cd.Info.EnclosingInit
 }

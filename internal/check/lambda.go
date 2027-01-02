@@ -900,6 +900,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	} else if x.SerialClass != "" {
 		c.lambdaClass, c.declName = x.SerialClass, ""
 	}
+	c.pushSite(x)
 	c.lambdas = append(c.lambdas[:len(c.lambdas):len(c.lambdas)], x)
 	c.scope = &scope{parent: saved.scope, depth: len(c.lambdas)}
 	for _, s := range syms {
@@ -1957,8 +1958,20 @@ func (c *Checker) capture(v *types.VarSym, depth int) {
 	if depth >= len(c.lambdas) {
 		return
 	}
-	for _, l := range c.lambdas[depth:] {
+	for k, l := range c.lambdas[depth:] {
+		if d := c.classFrames[l]; d != nil && d.Info != nil && d.Info.FieldCaps != nil && !slices.Contains(c.liftFrames, l) {
+			c.fieldCapture(d, v, depth+k)
+		}
 		switch {
+		case slices.Contains(c.liftFrames, l):
+			// An object's superclass's constructor's argument, evaluated
+			// where the object is created.
+			if v == l.Outer {
+				if c.liftedOuter == nil {
+					c.liftedOuter = map[*syntax.Lambda]bool{}
+				}
+				c.liftedOuter[l] = true // the enclosing code's this, see anonClass
+			}
 		case (!l.Inline || l.Copied) && !slices.Contains(l.Captures, v):
 			c.addCapture(l, v)
 		case l.Inline && c.jumps[l].suspends:
@@ -5180,6 +5193,15 @@ func (c *Checker) demandStubs(t types.Type) types.Type {
 // addLocalCall records lc, a call of a local function or a construction
 // of a local class, and propagates the captures.
 func (c *Checker) addLocalCall(lc localCall) {
+	lc.site = c.ctorSite()
+	for i, l := range lc.chain {
+		if slices.Contains(c.liftFrames, l) {
+			// The call is in an argument of an object's superclass's
+			// constructor, which the object doesn't capture what it uses
+			// for: a stand-in that passes on the enclosing class's this.
+			lc.chain[i] = &syntax.Lambda{Inline: true, Outer: l.Outer}
+		}
+	}
 	if c.localCalls == nil {
 		c.localCalls = new([]localCall)
 	}
@@ -6751,4 +6773,42 @@ func (c *Checker) needsParams(l *syntax.Lambda) bool {
 	}
 	r := resultLambda(l)
 	return r != nil && c.needsParams(r)
+}
+
+// ctorSite returns the class whose constructor's code is being checked:
+// its initializers, a constructor's body, or its superclass's
+// constructor's call; or nil.
+func (c *Checker) ctorSite() *types.ClassSym {
+	switch {
+	case c.superCtorCall != nil && c.fn == nil:
+		return c.lookupCls
+	case c.cls == nil || c.defaultsOf != nil:
+		return nil
+	case c.fn == nil || c.fn.Name == "<init>" && c.fn.Owner == c.cls:
+		return c.cls
+	}
+	return nil
+}
+
+// pushSite records where frame l, about to be pushed, is created: see
+// frameSites.
+func (c *Checker) pushSite(l *syntax.Lambda) {
+	if c.frameSites == nil {
+		c.frameSites = map[*syntax.Lambda]*types.ClassSym{}
+	}
+	c.frameSites[l] = c.ctorSite()
+}
+
+// fieldCapture records that local class or object expression d, whose
+// frame is c.lambdas[k], keeps v in a field, if the code that uses v is
+// outside its constructor's: that of the frame on top of it, where it is
+// created, or the code being checked.
+func (c *Checker) fieldCapture(d *syntax.ClassDecl, v *types.VarSym, k int) {
+	site := c.ctorSite()
+	if k+1 < len(c.lambdas) {
+		site = c.frameSites[c.lambdas[k+1]]
+	}
+	if site != d.Sym {
+		d.Info.FieldCaps[v] = true
+	}
 }

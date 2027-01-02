@@ -1,0 +1,8 @@
+plain | StdlibInlineSerializableLambdaKt$plain$1 | plain | StdlibInlineSerializableLambdaKt$plain$1
+cap a | StdlibInlineSerializableLambdaKt$capturing$1 | cap a | StdlibInlineSerializableLambdaKt$capturing$1
+reified Integer | StdlibInlineSerializableLambdaKt$main$$inlined$reified$1 | reified Integer | StdlibInlineSerializableLambdaKt$main$$inlined$reified$1
+reified String | StdlibInlineSerializableLambdaKt$main$$inlined$reified$2 | reified String | StdlibInlineSerializableLambdaKt$main$$inlined$reified$2
+unused 3 | StdlibInlineSerializableLambdaKt$unusedReified$1 | unused 3 | StdlibInlineSerializableLambdaKt$unusedReified$1
+plain | StdlibInlineSerializableLambdaKt$plain$1 | plain | StdlibInlineSerializableLambdaKt$plain$1
+cap m | StdlibInlineSerializableLambdaKt$capturing$1 | cap m | StdlibInlineSerializableLambdaKt$capturing$1
+reified Long | User$use$$inlined$reified$1 | reified Long | User$use$$inlined$reified$1
