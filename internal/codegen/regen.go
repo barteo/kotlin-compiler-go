@@ -154,7 +154,11 @@ func (in *inliner) regenerate(ru *regenUse) {
 		ru.name = key + "$" + strconv.Itoa(g.shared.count[key])
 	}
 	ru.made = true
-	in.regenClass(ru, nil)
+	var sigs map[string]string
+	if ru.r.Reifies() {
+		sigs = g.reifiedSigs() // see instantiate
+	}
+	in.regenClass(ru, sigs)
 }
 
 // regenClass generates the class of a template's copy, ru.name, whose
@@ -170,11 +174,12 @@ func (in *inliner) regenClass(ru *regenUse, sigs map[string]string) {
 	c.ParamNames = false // as kotlinc writes the classes it copies
 	c.Interfaces = slices.Clone(r.Info.Interfaces)
 	c.Signature = inline.SubstVars(r.Info.Sig, sigs)
+	self := func(d string) string { return strings.ReplaceAll(d, "L"+r.Name+";", "L"+ru.name+";") }
 	for _, f := range r.Info.Fields {
 		if r.LambdaField(f.Name) {
 			continue
 		}
-		c.AddField(f.Access, f.Name, f.Desc)
+		c.AddField(f.Access, f.Name, self(f.Desc))
 		if f.Sig != "" {
 			c.LastField().SetSignature(inline.SubstVars(f.Sig, sigs))
 		}
@@ -260,11 +265,25 @@ func (in *inliner) regenClass(ru *regenUse, sigs map[string]string) {
 			in.regenMethod(c, ru, m)
 		}
 	}
+	if r.Singleton {
+		// Its INSTANCE, as the template's static initializer creates it,
+		// last, as kotlinc's copy has it.
+		code := c.NewMethod(cf.AccStatic, "<clinit>", "()V")
+		code.New(ru.name)
+		code.Op(cf.DUP)
+		code.Invoke(cf.INVOKESPECIAL, ru.name, "<init>", "()V")
+		code.FieldInsn(cf.PUTSTATIC, ru.name, "INSTANCE", "L"+ru.name+";")
+		code.Op(cf.RETURN)
+		finishCode(code)
+	}
 	line := 0
 	if in.x != nil {
 		line = in.x.Pos().Line
 	}
 	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), line, kmeta.WriteSynthetic())
+	// Public, as kotlinc's copies of a template are.
+	c.InnerClasses[len(c.InnerClasses)-1].Access |= cf.AccPublic
+	g.cls.InnerClasses[len(g.cls.InnerClasses)-1].Access |= cf.AccPublic
 	if ru.line != 0 {
 		c.Line = 0 // the constructor's line is the template's
 	}
@@ -581,7 +600,9 @@ func (in *inliner) regenSuspendMethod(c *cf.Class, ru *regenUse, m inline.RegenM
 
 // copyClassPrefix returns the start of the names of the classes that the
 // copy makes, as kotlinc names them: Caller$method$$inlined$name, with
-// the method's JVM name, sort-impl in a value class.
+// the method's JVM name, sort-impl in a value class. In a copy of the
+// program's inline function, name is that function's, the outermost's,
+// as kotlinc regenerates the classes that its method made for it.
 func (in *inliner) copyClassPrefix() string {
 	g := in.g
 	method := strings.TrimSuffix(g.prefix, "$lambda")
@@ -589,5 +610,12 @@ func (in *inliner) copyClassPrefix() string {
 		method = n // mangled
 	}
 	// An inline suspend function's copy is of its m$$forInline twin.
-	return g.cls.Name + "$" + method + "$$inlined$" + strings.TrimSuffix(in.b.Name, "$$forInline")
+	name := strings.TrimSuffix(in.b.Name, "$$forInline")
+	for _, s := range g.srcInl {
+		if !s.defaults {
+			name = s.d.Name
+			break
+		}
+	}
+	return g.cls.Name + "$" + method + "$$inlined$" + name
 }

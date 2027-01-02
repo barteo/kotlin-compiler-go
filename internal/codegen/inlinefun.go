@@ -281,13 +281,16 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	callerLines := g.lines
 	lines, mapped := (*lineMap)(nil), false
 	if file, ok := g.inlineFile(d); ok && g.noLines == 0 {
-		depth, first := 1, 0
+		depth, first, seen := 1, 0, map[seenLine]int(nil)
 		if callerLines != nil {
-			depth, first = callerLines.depth+1, callerLines.first
+			depth, first, seen = callerLines.depth+1, callerLines.first, callerLines.seen
 		} else {
 			first = g.lineBeforeCopy(syntax.StartPos(x))
 		}
-		lines, mapped = &lineMap{file: file, call: g.callLine(x.Pos()), depth: depth, first: first}, true
+		if seen == nil {
+			seen = map[seenLine]int{}
+		}
+		lines, mapped = &lineMap{file: file, call: g.callLine(x.Pos()), depth: depth, first: first, seen: seen}, true
 	}
 	name := func(slot int, n string) {
 		if mapped && n != "" && n != "_" && !strings.HasPrefix(n, "<") {

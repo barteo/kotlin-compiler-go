@@ -52,6 +52,11 @@ type Template struct {
 	// collect and collect$$forInline do. The copy creates the copy of the
 	// class, which renaming its constants gives.
 	copied []int
+	// selfInit is the file offset of the needClassReification call
+	// before the static initializer's creation of the class's INSTANCE,
+	// or -1: every copy leaves it out, as kotlinc's regenerated static
+	// initializer doesn't have it.
+	selfInit int
 	// literals are the String constants, by index, that code loads other
 	// than as a marker's type parameter name.
 	literals map[int]bool
@@ -61,6 +66,11 @@ type Template struct {
 	// kotlinc's inliner does, with the twins' bodies in state machines of
 	// its own in place of the members (see twinRegen).
 	Twins *Regen
+	// SafeCasts is set on a template with a marked as?, whose check a
+	// copy writes in place, as kotlinc's does, where the template's bytes
+	// have no room for it: code generation regenerates its copies, as
+	// Twins' (see twinRegen), unless they keep the markers.
+	SafeCasts *Regen
 	// twinsLost is set on a template with Twins whose nested classes kc
 	// can't copy: a copy that keeps its markers, which copies the twins
 	// with the members, can't be made.
@@ -166,6 +176,10 @@ func loadTemplate(name string, read func(class string) ([]byte, error), path []s
 	}
 	path = append(path, name)
 	for _, c := range children {
+		if c.init {
+			t.selfInit = c.call
+			continue
+		}
 		if slices.Contains(path, c.class) || slices.ContainsFunc(t.nested, func(n nestedTemplate) bool { return n.t.Name == c.class }) {
 			t.copied = append(t.copied, c.call)
 			continue
@@ -194,12 +208,15 @@ func loadTemplate(name string, read func(class string) ([]byte, error), path []s
 type nestedRef struct {
 	call  int
 	class string
+	// init is set on the static initializer's call before the creation
+	// of the class itself.
+	init bool
 }
 
 // readTemplate reads the class file of a class to copy for each call, and
 // returns the templates its code creates.
 func readTemplate(name string, data []byte) (*Template, []nestedRef, error) {
-	t := &Template{Name: name, data: data}
+	t := &Template{Name: name, data: data, selfInit: -1}
 	if len(data) < 10 {
 		return nil, nil, fail("class %s is truncated", name)
 	}
@@ -286,7 +303,7 @@ func readTemplate(name string, data []byte) (*Template, []nestedRef, error) {
 				default:
 					return nil, nil, fail("class %s's needClassReification call doesn't precede an object's creation", name)
 				}
-				nested = append(nested, nestedRef{call: m.CodeOff + in.Off, class: class})
+				nested = append(nested, nestedRef{call: m.CodeOff + in.Off, class: class, init: m.Name == "<clinit>" && class == name})
 				continue
 			}
 			if in.Op != cf.INVOKESTATIC || in.Owner != "kotlin/jvm/internal/Intrinsics" || in.Name != "reifiedOperationMarker" {
@@ -344,6 +361,12 @@ func readTemplate(name string, data []byte) (*Template, []nestedRef, error) {
 				return nil, nil, fail("class %s's suspend method %s has a reified operation only in %s, which kc doesn't copy", name, member, twin.Name)
 			}
 		}
+	}
+	// The class itself, whose static initializer creates its INSTANCE
+	// after a needClassReification call, is no class of its own.
+	onlySelf := !slices.ContainsFunc(nested, func(r nestedRef) bool { return r.class != name })
+	if t.Twins == nil && onlySelf && slices.ContainsFunc(t.ops, func(o reifiedOp) bool { return o.kind == SafeAs }) {
+		t.SafeCasts = t.twinRegen(methods)
 	}
 	// A copy regenerated from the twins creates continuations of its own,
 	// and one that keeps the markers copies them (see Instantiate).
@@ -781,6 +804,7 @@ func (t *Template) instantiate1(name string, classes, sigs, names map[string]str
 			calls = append(calls, n.call)
 		}
 	}
+	calls = append(calls, t.selfInit)
 	for _, call := range calls {
 		if call < 0 {
 			continue // a nested class created without a call

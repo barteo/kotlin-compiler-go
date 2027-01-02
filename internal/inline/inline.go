@@ -71,6 +71,10 @@ type Body struct {
 	// before its call, AfterSuspend after it, where the call's result,
 	// possibly COROUTINE_SUSPENDED, is on the stack.
 	Suspends map[int]int
+	// CallKinds are the InlineMarker.mark calls that kotlinc 2.5 writes
+	// after a BeforeSuspend marker, by index: UnitCall if the suspension
+	// point returns Unit, GenericCall if a type parameter.
+	CallKinds map[int]int
 	// Finals are the InlineMarker.finallyStart and finallyEnd calls, by
 	// index, which a copy in an inline function's method has too.
 	Finals map[int]FinallyMark
@@ -138,6 +142,8 @@ const (
 	FakeContinuation       = 3
 	BeforeFakeContinuation = 4
 	AfterFakeContinuation  = 5
+	UnitCall               = 11
+	GenericCall            = 12
 )
 
 // Reified is an instruction that kotlinc marks, with a call of
@@ -653,6 +659,11 @@ func (b *Body) copiesClass(class string) bool {
 		}
 	}
 	for _, c := range b.anon {
+		if c == class {
+			return true
+		}
+	}
+	for _, c := range b.reify { // one with reified operations
 		if c == class {
 			return true
 		}
@@ -1222,6 +1233,12 @@ func (b *Body) markers() error {
 				}
 				b.Suspends[i] = k
 			}
+			if k := constInt(&b.Insns[i-1]); in.Name == "mark" && in.Desc == "(I)V" && (k == UnitCall || k == GenericCall) {
+				if b.CallKinds == nil {
+					b.CallKinds = map[int]int{}
+				}
+				b.CallKinds[i] = k
+			}
 			if k := constInt(&b.Insns[i-1]); in.Name == "mark" && in.Desc == "(I)V" && k == BeforeFakeContinuation {
 				// The creation of the continuation of a suspend member's
 				// twin, which tells kotlinc's inliner its class, and its
@@ -1304,6 +1321,17 @@ func (b *Body) nullChecks() {
 			name.Op == cf.LDC && name.Const == cf.ConstString && load.Op == cf.ALOAD && param && last < i-2 &&
 			b.Frames[name.Off] == nil && b.Frames[in.Off] == nil {
 			b.Drop[i], b.Drop[i-1], b.Drop[i-2] = true, true, true
+		}
+	}
+}
+
+// keepNullChecks keeps the null checks of parameters that nullChecks
+// marked: in a template's method, which its copy is, as kotlinc's
+// regenerated method, called from any code.
+func (b *Body) keepNullChecks() {
+	for i := 2; i < len(b.Insns); i++ {
+		if in := &b.Insns[i]; b.Drop[i] && in.Op == cf.INVOKESTATIC && in.Owner == "kotlin/jvm/internal/Intrinsics" && in.Name == "checkNotNullParameter" {
+			b.Drop[i], b.Drop[i-1], b.Drop[i-2] = false, false, false
 		}
 	}
 }
@@ -1630,6 +1658,25 @@ func (b *Body) flow(escaped map[int]string) error {
 		b.FrameParams[off] = ps
 	}
 	return nil
+}
+
+// ReturnsUnit reports whether each suspension point of a suspend
+// function's body returns Unit, as kotlinc's markers say: a Unit call, or
+// a generic one if generic is set, whose type argument is Unit. A caller
+// that returns Unit can then return its result, as kotlinc does.
+func (b *Body) ReturnsUnit(generic bool) bool {
+	if len(b.Suspends) == 0 {
+		return false
+	}
+	for i, k := range b.Suspends {
+		if k != BeforeSuspend {
+			continue
+		}
+		if c := b.CallKinds[i+2]; c != UnitCall && (c != GenericCall || !generic) {
+			return false
+		}
+	}
+	return true
 }
 
 // ReturnsSuspended reports whether a suspend function's body returns the

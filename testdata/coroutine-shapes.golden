@@ -87,7 +87,8 @@
 + StdlibSuspendMembersKt$take$1 field I$3 I 0x0
 
 # In the copies of the program's inline suspend functions
-# (stdlibSuspendInline.kt's twiceLater, repeatSuspending), kotlinc's
+# (stdlibSuspendInline.kt's twiceLater, repeatSuspending,
+# stdlibSuspendTailInline.kt's topPrivate), kotlinc's
 # @DebugMetadata numbers the lines of the suspension points and the next
 # lines otherwise than its line table does, 67 for 78 of its SMAP; kc's
 # are those of the line table, which are kotlinc's.
@@ -95,6 +96,10 @@
 + StdlibSuspendInlineKt$inlineSuspend$1 debug nl=42,44,45,84
 - StdlibSuspendInlineKt$inlineSuspend$1 debug l=67,69,73,45
 - StdlibSuspendInlineKt$inlineSuspend$1 debug nl=42,44,45,73
++ StdlibSuspendTailInlineKt$topCaller$1 debug l=143
++ StdlibSuspendTailInlineKt$topCaller$1 debug nl=147
+- StdlibSuspendTailInlineKt$topCaller$1 debug l=135
+- StdlibSuspendTailInlineKt$topCaller$1 debug nl=139
 
 # A function whose only suspend calls are of inline suspend functions
 # without suspension points in their bodies, as named() calls

@@ -1063,6 +1063,11 @@ type InlineInfo struct {
 	Name    string // the method's name and descriptor
 	Desc    string
 	Private bool // inline-only: there is no method to call instead
+	// Reified is set on a Private function that has a public method,
+	// synthetic, which can't be called for its reified type parameters:
+	// unlike an inline-only function's, its copies keep its lines and
+	// marker, as kotlinc's.
+	Reified bool
 	// Crossinline and Noinline are the flags of each value parameter.
 	Crossinline, Noinline []bool
 	// Suspend is set on a suspend function, whose body for inlining is

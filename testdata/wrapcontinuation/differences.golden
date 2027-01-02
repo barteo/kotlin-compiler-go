@@ -11,6 +11,8 @@
 - StdlibCoroutinesTurbineKt.race wrap c=StdlibCoroutinesTurbineKt m=race f=stdlibCoroutinesTurbine.kt l=114 [value timeout]
 + StdlibSuspendSharedVarsKt.tail wrap c=StdlibSuspendSharedVarsKt m=tail f=stdlibSuspendSharedVars.kt l=72 []
 - StdlibSuspendSharedVarsKt.tail wrap c=StdlibSuspendSharedVarsKt m=tail f=stdlibSuspendSharedVars.kt l=69 []
++ StdlibSuspendTailInlineKt.parkIf wrap c=StdlibSuspendTailInlineKt m=parkIf f=stdlibSuspendTailInline.kt l=138 [t]
+- StdlibSuspendTailInlineKt.parkIf wrap c=StdlibSuspendTailInlineKt m=parkIf f=stdlibSuspendTailInline.kt l=134 [t]
 + tails/TailsKt.callsInline wrap c=tails.TailsKt m=callsInline f=tails.kt l=154 [a]
 - tails/TailsKt.callsInline wrap c=tails.TailsKt m=callsInline f=tails.kt l=153 [a]
 

@@ -28,6 +28,18 @@ type lineMap struct {
 	// have it: the caller's line before the outermost call (see
 	// lineBeforeCopy).
 	first int
+	// seen are the lines the outermost copy mapped, shared by the copies
+	// nested in it: as kotlinc's SourceMapCopier, a copy maps a line the
+	// same each time it reaches it, also after a nested copy, whose range
+	// it doesn't widen. Nil where the code is in no copy (see inLambda).
+	seen map[seenLine]int
+}
+
+// seenLine is a line of a file that a copy mapped, in the SMAP of a class.
+type seenLine struct {
+	smap *cf.SMAP
+	file cf.SMAPFile
+	line int
 }
 
 // inLambda returns the map of the method of a lambda in the code m maps:
@@ -37,7 +49,7 @@ func (m *lineMap) inLambda() *lineMap {
 		return nil
 	}
 	l := *m
-	l.depth = 0
+	l.depth, l.seen = 0, nil
 	return &l
 }
 
@@ -185,7 +197,7 @@ func (r *regenSrc) callerLines(l *lineMap) *lineMap {
 		return &lineMap{file: r.caller}
 	}
 	m := *l
-	m.call, m.depth = 0, 0 // the class's code is in no copy
+	m.call, m.depth, m.seen = 0, 0, nil // the class's code is in no copy
 	return &m
 }
 
@@ -203,7 +215,18 @@ func (g *gen) mapLine(f cf.SMAPFile, line, call int) int {
 // one.
 func (g *gen) lineOf(p syntax.Pos) int {
 	if l := g.lines; l != nil {
-		return g.mapLine(l.file, p.Line, l.call)
+		if l.seen == nil || p.Line <= 0 || g.cls == nil || g.cls.SourceFile == "" || g.file == nil || g.file.Lines == 0 {
+			return g.mapLine(l.file, p.Line, l.call)
+		}
+		k := seenLine{g.smap(), l.file, p.Line}
+		if out, ok := l.seen[k]; ok {
+			return out
+		}
+		out := g.mapLine(l.file, p.Line, l.call)
+		if out > 0 {
+			l.seen[k] = out
+		}
+		return out
 	}
 	return p.Line
 }

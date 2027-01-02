@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strconv"
@@ -307,6 +308,21 @@ func (in *inliner) desc(d string) string {
 	return d
 }
 
+// reifiedSigs returns the generic signatures of the copy's type
+// arguments for reified type parameters, by name, that aren't reified type
+// parameters in turn, for the signatures of the classes it copies.
+func (g *gen) reifiedSigs() map[string]string {
+	sigs := map[string]string{}
+	for p, t := range g.reifiedTypes {
+		if !g.reifiedParam(t) {
+			var w sigWriter
+			w.typ(t, nil, declared)
+			sigs[p] = w.String()
+		}
+	}
+	return sigs
+}
+
 // instantiate generates the copy of template t that the body's
 // instruction creates, as kotlinc names it: Class$method$$inlined$f$N. It
 // reports whether the copy still operates on reified type parameters, of
@@ -337,20 +353,13 @@ func (in *inliner) instantiate(t *inline.Template) bool {
 			names[p] = kotlinName(typ)
 		}
 	}
-	sigs := map[string]string{}
-	for p, t := range g.reifiedTypes {
-		if !g.reifiedParam(t) {
-			var w sigWriter
-			w.typ(t, nil, declared)
-			sigs[p] = w.String()
-		}
-	}
+	sigs := g.reifiedSigs()
 	reifiable := t.Reifiable(reified)
-	if t.Twins != nil && !reifiable {
-		// A class regenerated from its suspend members' twins. One that
-		// keeps its markers is copied with its twins instead (see
-		// inline.Template.Instantiate).
-		in.regenClass(&regenUse{r: t.Twins, name: name, ctor: in.desc(t.Twins.Ctor), made: true}, sigs)
+	if r := cmp.Or(t.Twins, t.SafeCasts); r != nil && !reifiable {
+		// A class regenerated from its suspend members' twins, or with
+		// its as? checks in place. One that keeps its markers is copied
+		// instead (see inline.Template.Instantiate).
+		in.regenClass(&regenUse{r: r, name: name, ctor: in.desc(r.Ctor), made: true}, sigs)
 		if in.renamed == nil {
 			in.renamed = map[string]string{}
 		}
@@ -419,7 +428,7 @@ func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) 
 	defer func() { g.libLine, g.libFn = savedLine, savedFn }()
 	if x != nil {
 		g.libLine, g.libFn = g.callLine(x.Pos()), b.Name
-		if i := x.Sym.Inline; i != nil && i.Private {
+		if i := x.Sym.Inline; i != nil && i.Private && !i.Reified {
 			g.libLine = -1
 		}
 	}
@@ -1470,17 +1479,16 @@ func (in *inliner) insn(i int) {
 			}
 			c.Checkcast(cls)
 		case inline.SafeAs:
-			// x as? C: x if it is a C, else null.
-			ok, end := cf.NewLabel(), cf.NewJoin(refDesc(cls))
+			// x as? C: x if it is a C, else null, cast to C either way, as
+			// kotlinc's reifier writes it.
+			ok := cf.NewJoin("Ljava/lang/Object;")
 			c.Op(cf.DUP)
 			c.InstanceOf(cls)
 			c.Jump(cf.IFNE, ok)
 			c.Op(cf.POP)
 			c.Op(cf.ACONST_NULL)
-			c.Jump(cf.GOTO, end)
 			c.Place(ok)
 			c.Checkcast(cls)
-			c.Place(end)
 		case inline.Is:
 			if in.nullable(r) {
 				nullableInstanceOf(c, cls)

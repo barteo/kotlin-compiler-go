@@ -37,6 +37,9 @@ type Regen struct {
 	After  []cf.Insn
 	// CtorLine is the first line of the constructor's line table, or 0.
 	CtorLine int
+	// Singleton is set on a lambda or object without captures whose
+	// static initializer creates its INSTANCE, which a copy's does too.
+	Singleton bool
 	// Methods are the class's other methods, whose bodies have a field
 	// parameter for each of Fields.
 	Methods []RegenMethod
@@ -62,6 +65,10 @@ type RegenMethod struct {
 	Cont     string
 	ContSMAP *cf.SMAP
 }
+
+// Reifies reports whether the template's code operates on reified type
+// parameters, whose copies take the call's type arguments.
+func (r *Regen) Reifies() bool { return len(r.ops) > 0 }
 
 // LambdaField reports whether a field of the class is one that keeps a
 // lambda, which a regenerated class doesn't have.
@@ -101,6 +108,9 @@ func (b *Body) regens(read func(class string) ([]byte, error)) {
 	for _, c := range calls {
 		var r *Regen
 		t := b.Copies[c.new]
+		if t == nil {
+			t = b.Templates[c.new] // one with reified operations
+		}
 		name, ok := b.anon[c.new]
 		if !ok && t == nil {
 			// A class nested in the template whose method the body is, as
@@ -165,9 +175,10 @@ func (b *Body) regens(read func(class string) ([]byte, error)) {
 // instruction init calls with its parameters args, by the constructor's
 // parameters, or nil if kc can't regenerate it: its code must keep each
 // of them in a field that its methods only invoke, and it may create no
-// classes of its own nor operate on reified type parameters.
+// classes of its own. Its reified operations take the copy's type
+// arguments, as its methods' copies are inline bodies.
 func (b *Body) regen(t *Template, init int, args map[int]int, read func(class string) ([]byte, error)) *Regen {
-	if len(t.copied) > 0 || len(t.ops) > 0 {
+	if len(t.copied) > 0 || t.selfInit >= 0 {
 		return nil
 	}
 	// Its nested classes are those its methods create without reified
@@ -251,6 +262,7 @@ func (b *Body) regen(t *Template, init int, args map[int]int, read func(class st
 		if err != nil || len(mb.reify) > 0 || !twin && len(mb.Suspends) > 0 {
 			return nil
 		}
+		mb.keepNullChecks()
 		// The lambdas that it passes on to the classes nested in the
 		// template, which are regenerated with it (see Regen.Nested).
 		mb.regens(read)
@@ -441,18 +453,21 @@ func (t *Template) twinRegen(methods []*cf.Method) *Regen {
 		return nil
 	}
 	var ctor *cf.Method
+	singleton := false
 	for _, m := range methods {
 		switch {
 		case m.Name == "<init>" && ctor == nil:
 			ctor = m
+		case m.Name == "<clinit>" && !singleton && t.singleton(m):
+			singleton = true
 		case m.Name == "<init>" || m.Name == "<clinit>":
 			return nil
 		}
 	}
-	if ctor == nil {
+	if ctor == nil || singleton && ctor.Desc != "()V" {
 		return nil
 	}
-	r := &Regen{Template: t, Info: info, Init: -1, Ctor: ctor.Desc, Args: map[int]int{}, Fields: map[int]string{}}
+	r := &Regen{Template: t, Info: info, Init: -1, Ctor: ctor.Desc, Args: map[int]int{}, Fields: map[int]string{}, Singleton: singleton}
 	if !r.readCtor(ctor) {
 		return nil
 	}
@@ -460,7 +475,7 @@ func (t *Template) twinRegen(methods []*cf.Method) *Regen {
 		return slices.ContainsFunc(methods, func(f *cf.Method) bool { return f.Name == name && f.Desc == desc })
 	}
 	for _, m := range methods {
-		if m.Name == "<init>" {
+		if m.Name == "<init>" || m.Name == "<clinit>" {
 			continue
 		}
 		name, twin := strings.CutSuffix(m.Name, "$$forInline")
@@ -478,8 +493,29 @@ func (t *Template) twinRegen(methods []*cf.Method) *Regen {
 		if err != nil || len(mb.reify) > 0 || len(mb.copy) > 0 || !twin && len(mb.Suspends) > 0 {
 			return nil
 		}
+		mb.keepNullChecks()
 		r.Methods = append(r.Methods, RegenMethod{Member: info.Methods[mi], Body: mb, Suspend: twin, Cont: mb.twinCont(t.Name)})
 		r.Methods[len(r.Methods)-1].ContSMAP = t.nestedSMAP(r.Methods[len(r.Methods)-1].Cont)
 	}
 	return r
+}
+
+// singleton reports whether m, the template's static initializer, only
+// creates its INSTANCE, as kotlinc writes a lambda or object without
+// captures: new, dup, the constructor's call without arguments,
+// putstatic INSTANCE and return, after needClassReification if the
+// class has reified operations.
+func (t *Template) singleton(m *cf.Method) bool {
+	insns, err := m.Decode()
+	if err == nil && len(insns) == 6 && insns[0].Op == cf.INVOKESTATIC && insns[0].Owner == "kotlin/jvm/internal/Intrinsics" && insns[0].Name == "needClassReification" {
+		insns = insns[1:] // the marker of a class with reified operations
+	}
+	if err != nil || len(insns) != 5 {
+		return false
+	}
+	self := "L" + t.Name + ";"
+	return insns[0].Op == cf.NEW && insns[0].Class == t.Name && insns[1].Op == cf.DUP &&
+		insns[2].Op == cf.INVOKESPECIAL && insns[2].Owner == t.Name && insns[2].Name == "<init>" && insns[2].Desc == "()V" &&
+		insns[3].Op == cf.PUTSTATIC && insns[3].Owner == t.Name && insns[3].Name == "INSTANCE" && insns[3].Desc == self &&
+		insns[4].Op == cf.RETURN
 }

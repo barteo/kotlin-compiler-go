@@ -232,8 +232,9 @@ func (g *gen) calledSuspend(x *syntax.Call) {
 // without a state machine, whose suspension points are calls between
 // InlineMarker.mark(0) and mark(1). access are its flags: a member's, as
 // kotlinc's, is a private method of its class, final if fd is, which
-// other modules' inliners copy too. A private function has none: its
-// own method is the body to inline.
+// other modules' inliners copy too. A private, reified or @InlineOnly
+// function has none (see bodyForInline): its own method is the body to
+// inline.
 func (g *gen) forInline(fd *syntax.FunDecl, access uint16) {
 	g.lockInline()
 	defer g.unlockInline()
@@ -1970,10 +1971,23 @@ func returnable(x *syntax.Call, ret types.Type) bool {
 		return false
 	case ret.K == types.Unit:
 		// Also a call of a generic function whose T is Unit, as
-		// coroutineScope { ... }: the function returns Unit itself. Not
-		// an inline one's, as suspendCancellableCoroutine's, whose copy
-		// kotlinc gives a state machine.
-		return f.Ret.K == types.Unit && !f.Ret.N || x.T.K == types.Unit && !x.T.N && f.Inline == nil && syntax.SourceInline(f) == nil
+		// coroutineScope { ... }: the function returns Unit itself. An
+		// inline one's copy returns its suspension points' results, as
+		// kotlinc sees them after inlining: the program's
+		// suspendCancellableCoroutine's, and a library's whose markers say
+		// they return Unit, as suspendCoroutine's; a library's without,
+		// as a jar's suspendCancellableCoroutine's, kotlinc gives a state
+		// machine.
+		switch {
+		case f.Ret.K == types.Unit && !f.Ret.N:
+			return true
+		case x.T.K != types.Unit || x.T.N:
+			return false
+		case f.Inline != nil:
+			b := inlineBody(f, nil)
+			return b != nil && b.ReturnsUnit(f.Ret.IsParam())
+		}
+		return true
 	case types.Unboxed(ret) || types.Unboxed(f.Ret) || types.Unboxed(x.T):
 		return false
 	}
