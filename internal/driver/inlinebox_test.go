@@ -74,6 +74,39 @@ func TestInlineLocals(t *testing.T) {
 	compareShapes(t, []string{"../../testdata/run/stdlibInlineLocals.kt"}, "1.8", "inlinelocals.golden", func(string, classfile.Insn) string { return "" }, describeCopyLocals)
 }
 
+// TestReceiverLocals compiles testdata/run/stdlibReceiverLocals.kt with kotlinc
+// and kc and compares, in each method, the names of the locals of
+// receivers, $this and $this$name, which kotlinc's LocalVariableTable
+// names after the functions and lambdas, in copies too, as a debugger
+// shows them and wrapContinuation passes them.
+func TestReceiverLocals(t *testing.T) {
+	compareShapesIn(t, []string{"../../testdata/run/stdlibReceiverLocals.kt"}, "1.8", "receiverlocals.golden", func(string, classfile.Insn) string { return "" }, describeReceiverLocals, true)
+}
+
+// describeReceiverLocals describes the locals of receivers in each method
+// of a class, sorted: their names and types.
+func describeReceiverLocals(data []byte) string {
+	ms, err := classfile.ReadMethods(data)
+	if err != nil {
+		return err.Error()
+	}
+	var out []string
+	for _, m := range ms {
+		var vars []string
+		for _, v := range m.Vars {
+			if strings.HasPrefix(v.Name, "$this") || strings.HasPrefix(v.Name, "$receiver") {
+				vars = append(vars, v.Name+":"+v.Desc)
+			}
+		}
+		if len(vars) > 0 {
+			slices.Sort(vars)
+			out = append(out, m.Name+"("+strings.Join(slices.Compact(vars), " ")+")")
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, "; ")
+}
+
 // describeCopyLocals describes the locals of copies of inline functions in
 // each method of a class, sorted: their names, which end in $iv, and
 // types.

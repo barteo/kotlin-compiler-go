@@ -16,23 +16,6 @@
 + tails/TailsKt.callsInline wrap c=tails.TailsKt m=callsInline f=tails.kt l=154 [a]
 - tails/TailsKt.callsInline wrap c=tails.TailsKt m=callsInline f=tails.kt l=153 [a]
 
-# An extension function's receiver: kotlinc's LocalVariableTable names it
-# $this$name, kc's doesn't name it.
-+ tails/TailsKt.extension wrap c=tails.TailsKt m=extension f=tails.kt l=52 [x a]
-- tails/TailsKt.extension wrap c=tails.TailsKt m=extension f=tails.kt l=52 [x $this$extension a]
-
-# The receiver of a lambda inlined into a copy of a library's inline
-# function (run, with): kotlinc's LocalVariableTable names it
-# $this$fun$lambda$N, $ written _u24, kc's doesn't name it.
-- StdlibSuspendTailLambdaKt.nested wrap c=StdlibSuspendTailLambdaKt m=nested f=stdlibSuspendTailLambda.kt l=70 [it $this$nested_u24lambda_u240]
-- StdlibSuspendTailLambdaKt.unitRun wrap c=StdlibSuspendTailLambdaKt m=unitRun f=stdlibSuspendTailLambda.kt l=81 [$this$unitRun_u24lambda_u240]
-- StdlibSuspendTailLambdaKt.viaRun wrap c=StdlibSuspendTailLambdaKt m=viaRun f=stdlibSuspendTailLambda.kt l=41 [$this$viaRun_u24lambda_u240]
-- StdlibSuspendTailLambdaKt.viaWith wrap c=StdlibSuspendTailLambdaKt m=viaWith f=stdlibSuspendTailLambda.kt l=49 [$this$viaWith_u24lambda_u240]
-+ StdlibSuspendTailLambdaKt.nested wrap c=StdlibSuspendTailLambdaKt m=nested f=stdlibSuspendTailLambda.kt l=70 [it]
-+ StdlibSuspendTailLambdaKt.unitRun wrap c=StdlibSuspendTailLambdaKt m=unitRun f=stdlibSuspendTailLambda.kt l=81 []
-+ StdlibSuspendTailLambdaKt.viaRun wrap c=StdlibSuspendTailLambdaKt m=viaRun f=stdlibSuspendTailLambda.kt l=41 []
-+ StdlibSuspendTailLambdaKt.viaWith wrap c=StdlibSuspendTailLambdaKt m=viaWith f=stdlibSuspendTailLambda.kt l=49 []
-
 # Classes named or shaped otherwise (see testdata/coroutine-shapes.golden):
 # lambdas in the lambdas of inline functions' calls, and crossinline
 # suspend lambdas that kotlinc inlines into its copies of inline

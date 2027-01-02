@@ -283,6 +283,13 @@ func (g *gen) loopTries(loop int) int {
 func (g *gen) assertion(x *syntax.Call) {
 	exc := x.Sym.Facade
 	args, msg := syntax.AssertArgs(x)
+	// An inlined lazy message takes its number among the lambdas after
+	// the value's, where kotlinc's copy passes it (see nameInlined).
+	nameMsg := func() {
+		if l, ok := msg.(*syntax.Lambda); ok && l.Inline && l.Ref == nil {
+			g.nameInlined(l)
+		}
+	}
 	// throw pushes the exception's message and throws it.
 	throw := func(message string) {
 		if l, ok := msg.(*syntax.Lambda); ok && l.Inline {
@@ -316,6 +323,7 @@ func (g *gen) assertion(x *syntax.Call) {
 	case types.Require, types.Check:
 		ok := cf.NewLabel()
 		g.cond(args[0], ok, true)
+		nameMsg()
 		if x.Builtin == types.Require {
 			throw("Failed requirement.")
 		} else {
@@ -325,6 +333,7 @@ func (g *gen) assertion(x *syntax.Call) {
 	case types.RequireNotNull, types.CheckNotNull:
 		at := args[0].Type()
 		g.expr(args[0])
+		nameMsg()
 		if types.MayBeNull(at) {
 			ok := cf.NewLabel()
 			g.code.Op(cf.DUP)

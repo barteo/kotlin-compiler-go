@@ -303,6 +303,12 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	// The webs of the body kept as primitives (see srcWeb): their values
 	// that enter go to their locals as the primitives.
 	webs := g.keptWebs(x, d)
+	// A call that omits arguments copies the $default method, whose
+	// receivers kotlinc names otherwise (see funRecvName).
+	omitted, thisName := omitsArgs(x, f), "this_"
+	if omitted {
+		thisName = "$this"
+	}
 	storeRecv := func() {
 		if p, ok := webs.vars[d.RecvSym]; ok {
 			g.storeEntering(d.RecvSym, p)
@@ -310,19 +316,19 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 			g.setSlot(d.RecvSym, c.AllocLocal(desc(f.Recv)))
 			c.Local(storeOp(f.Recv), g.slot(d.RecvSym))
 		}
-		name(g.slot(d.RecvSym), "$this$"+d.Name)
+		name(g.slot(d.RecvSym), funRecvName(d, omitted))
 	}
 	self := -1
 	switch {
 	case f.Ext && f.Owner != nil:
 		self = g.storeSelf(f.Owner)
-		name(self, "this_")
+		name(self, thisName)
 		storeRecv()
 	case f.Ext:
 		storeRecv()
 	case f.Owner != nil:
 		self = g.storeSelf(f.Owner)
-		name(self, "this_")
+		name(self, thisName)
 	}
 	for i := len(f.Contexts) - 1; i >= 0; i-- {
 		p := f.Contexts[i]
@@ -1131,6 +1137,9 @@ func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, 
 	}()
 	for _, p := range params[:len(x.Args)] {
 		g.named(p)
+		if p == l.Recv {
+			g.nameLambdaRecv(l)
+		}
 	}
 	if copied {
 		defer g.lambdaMarker(fn, l)()

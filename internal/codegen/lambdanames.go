@@ -3,6 +3,7 @@ package codegen
 import (
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -157,4 +158,90 @@ func (g *gen) nameDefaults(params []*syntax.Param) {
 func (g *gen) indyCandidate(x *syntax.Lambda) bool {
 	return x.Class == "" && x.Ref == nil && !x.Suspend && !x.Composable && x.KProp == nil && x.KFun == nil &&
 		!varArity(x) && !serialLambda(x) && !samImpls(x) && !g.classLambda(x) && !g.samClassLambda(x) && !indyConflict(x)
+}
+
+// nameLambdaRecv names the local of the receiver of inlined lambda l as
+// kotlinc's: after the lambda's name (see recvName), whatever its label,
+// $iv for each copy it is in.
+func (g *gen) nameLambdaRecv(l *syntax.Lambda) {
+	name, ok := g.shared.inlineNames[l]
+	if !ok {
+		if s := g.copyDeclaring(l); s != nil {
+			name, ok = g.copyLambdaNames(s.d)[l]
+		}
+	}
+	if !ok || g.noLines > 0 {
+		return
+	}
+	g.code.NameLocal(g.slot(l.Recv), g.ivName(recvName(name)))
+}
+
+// recvName returns the name of the local of the receiver of the function
+// or lambda that kotlinc's IR names name, as its codegen names it: $this$
+// and name, whose characters but letters, digits and _ are written _u and
+// their code in hex, $ as _u24 and - as _u2d.
+func recvName(name string) string {
+	var b strings.Builder
+	b.WriteString("$this$")
+	for _, r := range name {
+		if r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		} else {
+			b.WriteString("_u" + strconv.FormatInt(int64(r), 16))
+		}
+	}
+	return b.String()
+}
+
+// copyLambdaNames returns the names of the lambdas of inline function d,
+// for its copies made before its own code names them, which a later
+// function, or another file, declares: in the order of the code, as
+// nameInlined gives them. It gives none unless all are inlined lambdas,
+// whose names nothing else's numbers change.
+func (g *gen) copyLambdaNames(d *syntax.FunDecl) map[*syntax.Lambda]string {
+	if names, ok := g.shared.copyNames[d]; ok {
+		return names
+	}
+	if g.shared.copyNames == nil {
+		g.shared.copyNames = map[*syntax.FunDecl]map[*syntax.Lambda]string{}
+	}
+	names := map[*syntax.Lambda]string{}
+	count := map[string]int{}
+	ok := true
+	var visit func(prefix string) func(any) bool
+	visit = func(prefix string) func(any) bool {
+		return func(n any) bool {
+			switch n := n.(type) {
+			case *syntax.Lambda:
+				if !n.Inline || n.Ref != nil {
+					ok = false
+					return false
+				}
+				name := prefix + "$" + strconv.Itoa(count[prefix])
+				count[prefix]++
+				names[n] = name
+				if n.Body != nil {
+					syntax.Inspect(n.Body, visit(name))
+				}
+				return false
+			case *syntax.ObjectExpr, *syntax.LocalFun, *syntax.ClassDecl:
+				ok = false
+				return false
+			}
+			return ok
+		}
+	}
+	for _, p := range d.Params {
+		if p.Default != nil {
+			ok = false // named in name$default's scope
+		}
+	}
+	if ok {
+		inspectFun(d, visit(funPrefix(d)+"$lambda"))
+	}
+	if !ok {
+		names = nil
+	}
+	g.shared.copyNames[d] = names
+	return names
 }

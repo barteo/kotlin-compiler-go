@@ -341,6 +341,9 @@ type fileState struct {
 	// lambdasIn are the lambdas of the inline functions the file copies,
 	// by function: see declaredInCopy.
 	lambdasIn map[*syntax.FunDecl]map[*syntax.Lambda]bool
+	// copyNames are the names of the lambdas of the inline functions that
+	// copies inline before their own code names them: see copyLambdaNames.
+	copyNames map[*syntax.FunDecl]map[*syntax.Lambda]string
 	// srcWebs are the webs of the inline functions the file copies, by
 	// function: see srcWeb.
 	srcWebs map[*syntax.FunDecl][]*srcWeb
@@ -1678,7 +1681,7 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 	}
 	if r := fd.RecvSym; r != nil {
 		g.setSlot(r, g.code.AllocLocal(paramDesc(r.Type)))
-		g.named(r)
+		g.namedRecv(fd)
 	}
 	g.allocDefaulted(sym, sym.Params)
 	outer := g.compose // of a function this one's class is local to
@@ -3251,8 +3254,14 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 	g.prefix = funPrefix(fd) + "$lambda" // the function's: see nameDefaults
 	g.retType = f.Ret
 	g.loops, g.tries = nil, nil
+	// An inline function's, which its copies copy, names its receivers
+	// as kotlinc's: see funRecvName.
+	nameRecv := fd.Inline && g.noLines == 0
 	if owner != nil {
-		g.code.AllocLocal(self)
+		k := g.code.AllocLocal(self)
+		if nameRecv {
+			g.code.NameLocal(k, "$this")
+		}
 	} else if g.owner != nil && g.owner.Object {
 		g.objThis = true // a @JvmStatic member's
 		defer func() { g.objThis = false }()
@@ -3263,7 +3272,9 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 	}
 	if r := fd.RecvSym; r != nil {
 		g.setSlot(r, g.code.AllocLocal(paramDesc(r.Type)))
-		g.named(r)
+		if nameRecv {
+			g.code.NameLocal(g.slot(r), funRecvName(fd, true))
+		}
 	}
 	var prologue func()
 	if o := g.owner; owner != nil && o != nil && (o.Anonymous || o.Inner || o.Local) && f.Owner == o {

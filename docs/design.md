@@ -714,6 +714,19 @@ traces name their lines:
   member's `this` is `this_$iv`, and a library body's locals are named
   from its `LocalVariableTable`. State machines zero the markers instead
   of saving them, as `kotlinc`'s do.
+- **Receivers.** An extension's receiver is `$this$` and the function's
+  name as `kotlinc`'s IR has it, with a value class hash but no
+  `@JvmName` (`mang-loMGqfo`), and a local function's is named after its
+  method; other characters than letters, digits and `_` are written `_u`
+  and their code, `$` as `_u24` and `-` as `_u2d` (`recvName`). An
+  inlined lambda's receiver is named after the lambda, whatever its
+  label: `$this$f_u24lambda_u240`, as the lambda's method would be named
+  (`lambdanames.go`), a nested one's after its lambda's,
+  `$this$f_u24lambda_u240_u240`. A copy that omits arguments copies
+  `name$default`, whose receivers are `$this`, a member extension's
+  `$receiver` and a top-level one's `$this$f_u24default`. The lambdas of
+  an inline function that a copy inlines before the function's own code
+  names them are numbered from its syntax (`copyLambdaNames`).
 
 **The operand stack is empty** where an inlined body or inlined lambda
 starts, as with `kotlinc` (`codegen/spill.go`): the values on it (a

@@ -1980,6 +1980,9 @@ func (g *gen) inlineLambdaAs(l *syntax.Lambda, prims []string, ret string) {
 		}
 		g.setSlot(p, c.AllocLocal(desc(p.Type)))
 		g.named(p)
+		if p == l.Recv {
+			g.nameLambdaRecv(l)
+		}
 		if n, ok := strings.CutPrefix(p.Name, "$p"); ok && l.Ref != nil && g.noLines == 0 {
 			// A callable reference's parameter, which kotlinc's inlined
 			// adapter names p0, p1, ...

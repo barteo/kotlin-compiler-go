@@ -643,11 +643,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - In a copy of a library's object or lambda class that creates classes
   of its own, `x as? T` of a reified `T` calls a private synthetic method
   of the class (`safeAs$0`), where `kotlinc` writes the check in place.
+- The accessors of the program's own inline properties are called, where
+  `kotlinc` copies them; those of a reified one are copied.
 
 **Debug information and metadata**
 
 - A copy keeps some locals that `kotlinc`'s doesn't, so state machines
   save them as well.
+- The parameters of a lambda's method or a local function that hold what
+  it captures (`$x`, a receiver's `$this_f`), and the receivers of
+  synthetic accessors (`access$f`'s `$this`), have no names in the
+  LocalVariableTable.
 - The continuation classes of a copied object's suspend members are
   named after the member, `unsafeFlow$1$collect$1`, where `kotlinc`
   numbers them, `unsafeFlow$1$1`.

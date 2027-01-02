@@ -1157,6 +1157,17 @@ func (f *FunSym) Overridable() bool {
 // JVM returns the name of the method on the JVM. The program's functions
 // that take or, as members, return values of value classes have mangled
 // names, as kotlinc gives them: see Mangle.
+// IRName returns f's name as kotlinc's IR names its receiver's local
+// after it: with the hash of the value classes it takes, but not its
+// @JvmName, an internal function's module suffix or a value class
+// member's -impl.
+func (f *FunSym) IRName() string {
+	if f.JVMName == "" && f.Desc == "" && f.Builtin == NotBuiltin && f.Name != "<init>" {
+		return strings.TrimSuffix(mangledName(f), "-impl")
+	}
+	return f.Name
+}
+
 func (f *FunSym) JVM() string {
 	if f.JVMName != "" {
 		return f.JVMName
