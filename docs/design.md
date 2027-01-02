@@ -749,7 +749,12 @@ table has `kotlinc`'s entries for the debugger (KT-48311, KT-51936): the
 function's line at the dispatch, at each return of
 `COROUTINE_SUSPENDED` and at the throw of an unknown label, and, where
 the code after a point goes on, the next line, moved there, or the
-point's. A point with no line since the one before gets that one's
+point's. A point's line is its call's, that of its name in a chain over
+several lines (an invoke's is the start of the expression it invokes),
+which `suspendStart` marks before the receiver and the arguments, an
+entry that one at the same offset follows (`Code.KeepLine`), and
+`continuationArg` again before the locals are saved. A point with no
+line since the one before gets that one's
 line, as `kotlinc`'s `addLineNumberForSuspensionPointsAtTheSameLine`
 gives it. `TestStateMachineLayout` compares these with `kotlinc`'s.
 Continuation classes carry `@DebugMetadata`. A suspend lambda is its own continuation, a

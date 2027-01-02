@@ -207,16 +207,19 @@ func (g *gen) argArray(x *syntax.Call, f *types.FunSym) {
 		g.argAs(a, f.Params[i].Type)
 		g.code.Op(cf.AASTORE)
 	}
+	point := false
 	if f.Suspend {
 		g.code.Op(cf.DUP)
 		g.code.Iconst(int32(len(x.Args)))
 		if sm := g.sm; sm != nil && len(sm.points) > 0 && sm.points[len(sm.points)-1].call == x {
 			sm.points[len(sm.points)-1].noWrap = true
 		}
-		g.continuationArg(x)
+		point = g.passesContinuation(x) // which marks the call's line
 		g.code.Op(cf.AASTORE)
 	}
-	g.line(x.Pos()) // the call, after arguments on other lines
+	if !point {
+		g.line(x.Pos()) // the call, after arguments on other lines
+	}
 }
 
 // varArity reports whether lambda x implements FunctionN, which

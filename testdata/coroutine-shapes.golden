@@ -74,8 +74,6 @@
 + StdlibCoroutinesChannelsKt$main$1$consumer$1 field I$4 I 0x0
 - StdlibCoroutinesChannelsKt$main$1$consumer$1 field L$1 Ljava/lang/Object; 0x0
 - StdlibCoroutinesChannelsKt$main$1$consumer$1 field L$2 Ljava/lang/Object; 0x0
-+ StdlibCoroutinesFlowKt$main$1 debug l=18,19,20,23,25,26,27,32,71
-- StdlibCoroutinesFlowKt$main$1 debug l=18,19,20,23,25,26,27,35,71
 - StdlibCoroutinesSyncKt$main$1$a$1 field L$0 Ljava/lang/Object; 0x0
 - StdlibCoroutinesSyncKt$main$1$b$1 field L$0 Ljava/lang/Object; 0x0
 - StdlibSequencesKt$primes$1 field L$2 Ljava/lang/Object; 0x0
@@ -402,10 +400,3 @@
 # twice and times): kc's main$1 saves a local of the inlined onEach call
 # across toList(), as above.
 + StdlibCoroutinesReferenceIdentityKt$main$1 field L$15 Ljava/lang/Object; 0x0
-
-# A suspend call that ends a call chain over several lines
-# (stdlibCoroutinesFlowInlined.kt's chain, f.onEach { }...toList()):
-# kotlinc's @DebugMetadata numbers the suspension point with the line of
-# the call's name, kc's with the last line the receiver's code marks.
-+ StdlibCoroutinesFlowInlinedKt$chain$1 debug l=42
-- StdlibCoroutinesFlowInlinedKt$chain$1 debug l=43

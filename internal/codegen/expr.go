@@ -1731,7 +1731,6 @@ func (g *gen) args(x *syntax.Call, f *types.FunSym) {
 	}
 	h.release(g)
 	g.continuationArg(x)
-	g.line(x.Pos()) // the call, after arguments on other lines
 }
 
 // javaMember reports whether f is a method or constructor of a Java
@@ -1923,7 +1922,6 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 	}
 	h.release(g)
 	g.continuationArg(x)
-	g.line(x.Pos())
 	return mask
 }
 

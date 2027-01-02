@@ -179,6 +179,30 @@ suspend fun wrapped(xs: List<Int>): Int {
     return f()
 }
 
+// Suspend calls in chains and calls over several lines: the point's line
+// is the call's, marked before its receiver and again after its
+// arguments, an invoke's the start of the expression it invokes.
+suspend fun Int.plusId(y: Int): Int = this + y
+
+suspend fun chains(xs: List<Int>, fs: List<suspend (Int) -> Int>): Int {
+    val a = xs.size
+        .coerceAtLeast(1)
+        .plusId(2)
+    val b = xs.size
+        .plusId(1)
+        .coerceAtLeast(2)
+    val c = xs.size.plusId(1)
+        .plusId(2)
+    val d = id(
+        xs.size
+    )
+    val e = id(xs.size
+        .coerceAtLeast(1))
+    val g = fs
+        .first()(3)
+    return a + b + c + d + e + g
+}
+
 fun main() {
     println(sameLine(listOf(1, 2)))
     println(condition(listOf(1, 2, 3)))
@@ -200,7 +224,7 @@ fun main() {
     println(tryReturn("q"))
     println(seq(listOf(1, 2)))
     var out = 0
-    suspend { wrapped(listOf(1, 2, 3)) + points(listOf(1, 2)) }.startCoroutine(object : Continuation<Int> {
+    suspend { wrapped(listOf(1, 2, 3)) + points(listOf(1, 2)) + chains(listOf(1, 2), listOf { it + 1 }) }.startCoroutine(object : Continuation<Int> {
         override val context: CoroutineContext = EmptyCoroutineContext
         override fun resumeWith(result: Result<Int>) {
             out = result.getOrThrow()
