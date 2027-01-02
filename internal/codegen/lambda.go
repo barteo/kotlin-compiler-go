@@ -259,6 +259,10 @@ func (g *gen) classCaptures(v *types.VarSym) bool {
 
 // loadStorage pushes what holds v: its value, or its array if boxed.
 func (g *gen) loadStorage(v *types.VarSym) {
+	if v == g.liftOuter && v != nil {
+		g.loadThis() // in an argument that an object's creation evaluates
+		return
+	}
 	if v.OuterOf != nil && !g.lamCaptures(v) && !g.classCaptures(v) {
 		g.loadStorage(v.OuterOf)
 		g.code.FieldInsn(cf.GETFIELD, v.OuterCls.Name, "this$0", desc(v.OuterCls.Outer.This()))
@@ -1556,6 +1560,10 @@ func samOwnTypes(x *syntax.Lambda, in []types.Type, out types.Type) ([]types.Typ
 // and that type names no type parameter and isn't a value class's.
 func refParam(x *syntax.Lambda, i int) (types.Type, bool) {
 	call := refCall(x)
+	if call != nil && call.Sym == nil && call.Builtin != 0 && x.Ref.Name == "plus" && x.Ref.Bound != nil && i == 0 &&
+		len(x.ParamSyms()) == 1 && refRecv(x).NonNull().K == types.String {
+		return types.AnyType.Nullable(), true // String's plus(Any?), which the compiler builds in
+	}
 	if call == nil || call.Sym == nil || call.Sym.ViewOf != nil || len(call.Sym.Contexts) > 0 || len(x.Ctx) > 0 ||
 		len(call.Sym.Params) != len(x.ParamSyms()) || i >= len(call.Sym.Params) {
 		return types.Type{}, false
@@ -1577,6 +1585,9 @@ func refParam(x *syntax.Lambda, i int) (types.Type, bool) {
 // refTakes reports whether the function that reference l calls takes its
 // i-th parameter, of type t, as it is: refParam's, of t's descriptor.
 func refTakes(l *syntax.Lambda, i int, t types.Type) bool {
+	if c := refCall(l); c != nil && c.Sym == nil {
+		return false // a built-in's, whose code takes the parameter's own type: see refParam
+	}
 	p, ok := refParam(l, i)
 	return ok && !t.IsPrimitive() && desc(p) == desc(t)
 }

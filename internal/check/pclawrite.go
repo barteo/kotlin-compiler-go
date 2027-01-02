@@ -66,7 +66,7 @@ var (
 var pclaRefs = map[string]bool{
 	"Jump.Lambda":             true,
 	"Jump.Loop":               true,
-	"ClassDecl.EnclosingInit": true,
+	"LocalInfo.EnclosingInit": true,
 	"Serial.Super":            true,
 }
 

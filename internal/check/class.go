@@ -2896,6 +2896,20 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 	c.lookupCls = d.Sym // its nested classes
 	c.superCtorCall = x
 	defer func() { c.lookupCls, c.superCtorCall = nil, nil }()
+	if d.Info != nil {
+		d.Info.SuperLift = nil
+	}
+	var frame *syntax.Lambda
+	if ctx := c.anon[d.Sym]; d.Sym.Anonymous && ctx != nil && len(ctx.lambdas) > 0 {
+		// The arguments that aren't constants or reads of locals are
+		// evaluated where the object is created, as kotlinc's
+		// AnonymousObjectSuperConstructorLowering moves them: what they
+		// use isn't the object's capture.
+		frame = ctx.lambdas[len(ctx.lambdas)-1]
+		n := len(c.liftFrames)
+		c.liftFrames = append(c.liftFrames, frame)
+		defer func() { c.liftFrames = c.liftFrames[:n] }()
+	}
 	cands := superCands(d.Sym)
 	if len(x.TypeArgs) > 0 && sc.OuterParams > 0 && !sc.External && len(x.TypeArgs) != len(sc.TypeParams)-sc.OuterParams {
 		// Type arguments of a typealias are for all of an inner class's
@@ -2958,6 +2972,10 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 	}
 	c.delegCall = x
 	c.resolve(x, cands, want, nil)
+	if frame != nil {
+		c.liftFrames = slices.DeleteFunc(c.liftFrames, func(l *syntax.Lambda) bool { return l == frame })
+		c.liftSuperArgs(d, frame)
+	}
 	if d.Sym.Object {
 		c.selfCalls(d.Sym, x, sc == d.Sym.Outer)
 	}

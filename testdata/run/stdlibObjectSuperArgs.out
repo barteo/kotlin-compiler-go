@@ -1,0 +1,16 @@
+obj a!6a33
+StdlibObjectSuperArgsKt$make$1(int, String, int, Function0) [$local]
+null
+Outer$m$1(String, int) [$name]
+c
+Outer$t$1(Outer) []
+StdlibObjectSuperArgsKt$inits$1(String, int) [p]
+StdlibObjectSuperArgsKt$varargs$1(int[]) []
+[1, 2, 9]
+StdlibObjectSuperArgsKt$empty$1(int[]) []
+StdlibObjectSuperArgsKt$named$1(String, int) []
+8 n4
+StdlibObjectSuperArgsKt$cast$1(Object) []
+StdlibObjectSuperArgsKt$check$1(Object) []
+true
+compute3 compute3 compute3 initx compute4

@@ -112,6 +112,7 @@ func (g *gen) stmt(s syntax.Stmt) {
 			}
 			g.exprAs(s.Delegate, d.Type)
 			g.code.Local(storeOp(d.Type), g.slot(d))
+			g.localAccessors(s)
 			break
 		}
 		if s.Unnamed && s.Init != nil {
@@ -816,6 +817,14 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 		switch sym.Kind {
 		case types.Local, types.Param:
 			if vs, ok := sym.Decl.(*syntax.VarStmt); ok && sym.Delegate != nil {
+				if la := g.localAccessorOf(sym); la != nil {
+					// Its accessors, which take the delegate.
+					return lvalue{t: t, prepare: func() { g.loadStorage(vs.DelegateSym) }, recv: 1, reread: true,
+						load: func() {
+							g.callLocalAccessor(la, la.get, la.getDesc)
+						},
+						store: func() { g.callLocalAccessor(la, la.set, la.setDesc) }}
+				}
 				// A local delegated var: its delegate's getValue and
 				// setValue, which takes the value from a hidden local.
 				return lvalue{t: t, prepare: func() {}, reread: true,

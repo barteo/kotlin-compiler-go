@@ -1,0 +1,8 @@
+ax ay
+[bridge f(String): String, f(Object): String]
+6
+[g(int): int]
+true
+[bridge p(String): boolean, p(Object): boolean]
+X
+[f(String): String]

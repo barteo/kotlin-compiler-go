@@ -41,11 +41,21 @@ type gen struct {
 	// preArgs are the value arguments of calls that explicitContextArgs
 	// evaluated, and the locals that hold them.
 	preArgs map[syntax.Expr]int
-	file    *syntax.File
-	cls     *cf.Class
-	code    *cf.Code
-	owner   *types.ClassSym // class whose members are being generated
-	retType types.Type
+	// lifted are, in an object expression's class's constructor, while it
+	// calls its superclass's, the arguments evaluated where the object is
+	// created, and the parameters that take them (see LocalInfo.SuperLift);
+	// liftedVarargs the arrays of vararg parameters', by parameter. They
+	// are set, if empty, for every object expression's class's call.
+	lifted        map[syntax.Expr]int
+	liftedVarargs map[int]int
+	// liftOuter is the enclosing class's this of the object expression
+	// whose lifted arguments are being evaluated: this (see LiftOuter).
+	liftOuter *types.VarSym
+	file      *syntax.File
+	cls       *cf.Class
+	code      *cf.Code
+	owner     *types.ClassSym // class whose members are being generated
+	retType   types.Type
 	// elements are, in a class that implements an annotation, those of
 	// its default values (see syntax.Call.Elements).
 	elements types.Elements
@@ -287,6 +297,9 @@ type fileState struct {
 	// objLambdas are the lambdas whose classes read their object's
 	// instance rather than capture it: see lambdaClass.
 	objLambdas map[*syntax.Lambda]bool
+	// localAccessors are the accessors of local delegated properties:
+	// see localAccessors.
+	localAccessors map[*types.VarSym]*localAccessor
 	// lambdaMethods are the methods of the lambdas' classes that hold
 	// their bodies, by class: the enclosing methods of the classes
 	// declared in them (see innerClasses).
@@ -842,7 +855,7 @@ func (g *gen) innerClasses() {
 		c.Enclosing = &cf.EnclosingMethod{Class: cd.EnclosingCls}
 		switch f := cd.EnclosingFun; {
 		case f == nil:
-			if od := cd.EnclosingInit; od != nil {
+			if od := enclosingInit(cd); od != nil {
 				c.Enclosing.Name, c.Enclosing.Desc = "<init>", ctorDesc(od)
 			}
 		case f.Decl == nil:
@@ -1847,6 +1860,9 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		g.assertionsField(c, classCode(cd))
 	}
 	for _, v := range cd.Captures {
+		if !hasField(cd, v) {
+			continue
+		}
 		c.AddField(cf.AccFinal|cf.AccSynthetic, captureField(cd, v), storageDesc(v))
 		// As kotlinc's, with the signature of a result of its type.
 		var w sigWriter
@@ -2627,6 +2643,24 @@ func (g *gen) constructor(cd *syntax.ClassDecl) {
 		g.setSlot(cp.Sym, g.code.AllocLocal(paramDesc(cp.Sym.Type)))
 		g.named(cp.Sym)
 	}
+	var lifted map[syntax.Expr]int
+	var liftedVarargs map[int]int
+	if cls.Anonymous {
+		// The superclass's constructor's arguments that the object's
+		// creation evaluated, as kotlinc's $super_call_param$N.
+		lifted, liftedVarargs = map[syntax.Expr]int{}, map[int]int{}
+		for i, l := range cd.SuperLift() {
+			slot := g.code.AllocLocal(liftDesc(cd, l))
+			if g.noLines == 0 {
+				g.code.NameLocal(slot, "$super_call_param$"+strconv.Itoa(i+1))
+			}
+			if l.Vararg >= 0 {
+				liftedVarargs[l.Vararg] = slot
+			} else {
+				lifted[l.X] = slot
+			}
+		}
+	}
 	if cls.Inner {
 		g.outerCaptures(cd)
 	}
@@ -2653,7 +2687,9 @@ func (g *gen) constructor(cd *syntax.ClassDecl) {
 		g.code.Local(cf.ILOAD, 2)
 		g.code.Invoke(cf.INVOKESPECIAL, "java/lang/Enum", "<init>", "(Ljava/lang/String;I)V")
 	} else if x := cd.SuperCall; x != nil {
+		g.lifted, g.liftedVarargs = lifted, liftedVarargs
 		g.ctorCall(x)
+		g.lifted, g.liftedVarargs = nil, nil
 	} else {
 		super := "java/lang/Object"
 		if cls.Super != nil {

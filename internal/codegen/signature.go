@@ -842,6 +842,13 @@ func (g *gen) signCtor(mr cf.MemberRef, cls *types.ClassSym, f *types.FunSym, pa
 		for _, v := range cd.Captures {
 			ps = append(ps, capturePart(v))
 		}
+		for _, l := range cd.SuperLift() {
+			if l.X != nil && (l.X.Type().K != types.Unit || l.X.Type().N) {
+				ps = append(ps, typedPart(l.X.Type(), nil))
+			} else {
+				ps = append(ps, sigPart{t: types.InvalidType})
+			}
+		}
 	case cls.Entries != nil || cd != nil && cd.EnumEntry:
 		skip = 2
 	}

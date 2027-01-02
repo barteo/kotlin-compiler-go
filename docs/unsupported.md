@@ -580,15 +580,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Classes and members**
 
-- With `-Xsam-conversions=class`, the method of a reference's class takes
-  the interface's instantiated types for a function the compiler builds
-  in, such as `s::plus` of a `String`, where `kotlinc`'s takes the
-  function's own.
-- An object expression's superclass-constructor arguments, but for
-  constants and reads of variables, are evaluated in its constructor,
-  where `kotlinc` evaluates them where the object is created and passes
-  the values to the constructor, so a lambda among them is created in
-  the constructor, which reflection's enclosing method shows.
 - Where `kc` inlines an inline function from source, a
   `@JvmSerializableLambda` lambda in it gets a class of the caller's,
   where `kotlinc` uses the function's own. A
@@ -608,11 +599,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   companion's boxed form. The metadata of a `@JvmSerializableLambda`'s
   class lists its strings in another order than `kotlinc`'s.
 - A local property delegated to a property reference keeps the
-  reference's object, where `kotlinc` reads the property again each time
-  in accessors it makes local functions (`f$lambda$0`). A delegate's
+  reference's object, which its accessors (`f$lambda$0`) take, where
+  `kotlinc`'s take the bound receiver and read the property. A delegate's
   receiver that a local class captures is kept in `x$receiver`, where
-  `kotlinc` reads the capture. A local delegated property's accessors are
-  inlined where used.
+  `kotlinc` reads the capture. In inline and composable functions, and
+  the code `kc` copies from them, local delegated properties' accessors
+  are inlined where used.
 
 **Inlining**
 

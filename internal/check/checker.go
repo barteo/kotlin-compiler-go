@@ -440,7 +440,11 @@ type flowVars struct {
 	// classes, with their declarations, and nullFrames whether such a
 	// class's code assigns null to a var it captures (see varStable).
 	classFrames map[*syntax.Lambda]*syntax.ClassDecl
-	nullFrames  map[varFrame]bool
+	// frameSites are, for each frame, the class whose constructor's code
+	// (its initializers, or a constructor's body or superclass's call)
+	// creates it, or nil: see fieldCapture.
+	frameSites map[*syntax.Lambda]*types.ClassSym
+	nullFrames map[varFrame]bool
 	// frameNodes are the local functions of their frames, and assignTypes
 	// the types of the values that the assignments of local vars checked
 	// so far assign (see frameAllows).
@@ -980,6 +984,13 @@ type checking struct {
 	// superCtorCall is a class's supertype's constructor call, B<X>(x) of
 	// class A : B<X>(x), while it is checked.
 	superCtorCall *syntax.Call
+	// liftFrames are the frames of the object expressions whose
+	// superclass's constructor call's arguments are being checked, which
+	// don't capture what those use: the arguments that kotlinc evaluates
+	// where the object is created (see liftSuperArgs). liftedOuter marks
+	// those whose arguments use the enclosing class's this.
+	liftFrames  []*syntax.Lambda
+	liftedOuter map[*syntax.Lambda]bool
 	// refLHS is set while the type on a callable reference's left side
 	// is resolved, where an inner class's type arguments may go on to
 	// its outer classes': Y<Int, Int>::foo for X<A>.Y<B>.

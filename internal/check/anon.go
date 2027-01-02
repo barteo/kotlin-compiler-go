@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/codegen"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -20,8 +21,11 @@ import (
 // class's this is a capture too, a local that this@Outer and the outer
 // class's members used without a receiver refer to; it and the enclosing
 // lambdas' receivers are implicit receivers that come after the object's
-// own members. The class's constructor takes the captures, and keeps them
-// in fields, as kotlinc does.
+// own members. The class's constructor takes the captures, and keeps in
+// fields those that code outside its constructors and initializers reads,
+// as kotlinc does (see fieldCapture). The arguments of its superclass's
+// constructor that aren't constants or reads of variables are evaluated
+// where the object is created instead (see liftSuperArgs).
 
 // anonCtx is the code around an object expression, which its members'
 // code sees.
@@ -196,7 +200,7 @@ func (c *Checker) localConstructed(cls *types.ClassSym) {
 		return
 	}
 	chain := slices.Clone(c.lambdas[min(lf.depth, len(c.lambdas)):])
-	c.addLocalCall(localCall{lf.frame, chain})
+	c.addLocalCall(localCall{frame: lf.frame, chain: chain})
 }
 
 // anonClass checks the class of an object expression or of a local class,
@@ -231,6 +235,17 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what string, name func() string
 		c.classFrames = map[*syntax.Lambda]*syntax.ClassDecl{}
 	}
 	c.classFrames[frame] = d
+	c.pushSite(frame)
+	d.LocalInfo().FieldCaps = map[*types.VarSym]bool{}
+	if fd := syntax.SourceInline(c.fn); fd != nil {
+		// As kotlinc's, an inline function's lambda parameters are kept
+		// in fields.
+		for _, p := range fd.Params {
+			if p.Sym != nil && !p.Noinline && p.Sym.Type.IsFunc() {
+				d.Info.FieldCaps[p.Sym] = true
+			}
+		}
+	}
 	depth := len(c.lambdas)
 	ctx := &anonCtx{scope: c.scope, lambdas: append(c.lambdas[:depth:depth], frame),
 		lrets: append(c.lrets[:len(c.lrets):len(c.lrets)], &lambdaResult{}), tparams: c.tparams, localCalls: c.localCalls,
@@ -366,7 +381,19 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what string, name func() string
 			c.captureThis() // the enclosing code's this
 		}
 	}
+	d.LocalInfo().LiftOuter = nil
+	if outer != nil && c.liftedOuter[frame] {
+		// Arguments of the superclass's constructor, evaluated where the
+		// object is created, use it.
+		d.Info.LiftOuter = outer
+		if d.OuterThis == nil {
+			c.captureThis()
+		}
+	}
 	d.Captures = frame.Captures
+	if d.Data {
+		d.Info.FieldCaps = nil // its copy() passes them on from its fields
+	}
 	c.serialLocalCaptures(d)
 	c.file.Anon = append(c.file.Anon, d)
 	return sym
@@ -479,7 +506,7 @@ func (c *Checker) enclosing(d *syntax.ClassDecl) {
 	}
 	d.EnclosingCls = c.cls.Name
 	if od, ok := c.cls.Decl.(*syntax.ClassDecl); ok && c.fn == nil && c.state.init && !c.cls.Object && od.Ctor != nil {
-		d.EnclosingInit = od
+		d.LocalInfo().EnclosingInit = od
 	}
 	o := c.cls
 	for o.Inner && !o.Anonymous && o.Outer != nil {
@@ -722,4 +749,109 @@ func getterKeepsAnon(d *syntax.PropDecl, cls *types.ClassSym) func() {
 	}
 	g.Visibility = d.Visibility
 	return func() { g.Visibility = syntax.Public }
+}
+
+// liftSuperArgs records in d.Info.SuperLift the arguments of the call of the
+// superclass's constructor of object expression d's class that are
+// evaluated where the object is created, as kotlinc's
+// AnonymousObjectSuperConstructorLowering moves them: all but constants
+// and reads of locals and receivers, and casts and type checks of those,
+// which the constructor evaluates from its captures, that the arguments
+// were checked without (see liftFrames) and frame, the class's, now
+// captures. A vararg parameter's arguments are one, their array. The
+// outer instance of an inner superclass, o.Inner(), comes first. Named
+// arguments out of the parameters' order are in the order written, the
+// arrays of vararg parameters without arguments last.
+func (c *Checker) liftSuperArgs(d *syntax.ClassDecl, frame *syntax.Lambda) {
+	x := d.SuperCall
+	d.LocalInfo()
+	keep := func(e syntax.Expr) {
+		v, ok := superArgKept(e)
+		if !ok {
+			d.Info.SuperLift = append(d.Info.SuperLift, syntax.SuperLift{X: e, Vararg: -1})
+			return
+		}
+		if v != nil && !slices.Contains(frame.Captures, v) {
+			c.addCapture(frame, v)
+		}
+	}
+	if x.Outer != nil {
+		keep(x.Outer)
+	}
+	f := x.Sym
+	if f == nil {
+		return
+	}
+	if x.ArgMap == nil {
+		for _, a := range x.Args {
+			keep(a)
+		}
+		return
+	}
+	packed := map[int]bool{}
+	pack := func(j int) {
+		if !packed[j] {
+			packed[j] = true
+			d.Info.SuperLift = append(d.Info.SuperLift, syntax.SuperLift{Vararg: j})
+		}
+	}
+	ordered := true
+	for i := 1; i < len(x.ArgMap); i++ {
+		ordered = ordered && x.ArgMap[i] >= x.ArgMap[i-1]
+	}
+	if !ordered {
+		for i, a := range x.Args {
+			if j := x.ArgMap[i]; f.Params[j].Vararg {
+				pack(j)
+			} else {
+				keep(a)
+			}
+		}
+	}
+	for j, p := range f.Params {
+		passed := false
+		for i, a := range x.Args {
+			if x.ArgMap[i] != j {
+				continue
+			}
+			passed = true
+			if ordered && !p.Vararg {
+				keep(a)
+			}
+		}
+		if p.Vararg && (passed || !p.Default) {
+			pack(j)
+		}
+	}
+}
+
+// superArgKept reports whether kotlinc evaluates argument e of an object
+// expression's superclass's constructor in the object's constructor (see
+// liftSuperArgs), and returns the local or receiver it reads there, if
+// any.
+func superArgKept(e syntax.Expr) (*types.VarSym, bool) {
+	switch e := e.(type) {
+	case *syntax.NullLit:
+		return nil, true
+	case *syntax.Ident:
+		if v := e.Sym; v != nil && e.Call == nil && e.Member == nil && e.Getter == nil && v.Delegate == nil && (v.Kind == types.Local || v.Kind == types.Param) {
+			return v, true
+		}
+	case *syntax.This:
+		if e.Recv != nil && e.Obj == nil {
+			return e.Recv, true
+		}
+	case *syntax.As:
+		return superArgKept(e.X)
+	case *syntax.Is:
+		return superArgKept(e.X)
+	case *syntax.Checked:
+		if e.SAM != nil && e.Delegate == nil {
+			if v, ok := superArgKept(e.X); ok && v != nil {
+				return v, true
+			}
+		}
+	}
+	_, ok := codegen.ConstValue(e)
+	return nil, ok
 }

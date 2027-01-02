@@ -328,9 +328,16 @@ parts:
 - **Anonymous, local and inner classes.** An object expression's class is
   declared and checked where the checker meets it, in a capture frame like
   a lambda's, so its captures (`this$0` included) are known; its
-  constructor stores them in fields, and each method copies them to the
-  locals the captured variables use. A local class is a named object
-  expression. An inner class takes its outer instance first.
+  constructor stores in fields those that code other than its
+  constructors and initializers reads (`LocalInfo.FieldCaps`), and each
+  method copies them to the locals the captured variables use. As
+  `kotlinc`'s `AnonymousObjectSuperConstructorLowering`, an object
+  expression's superclass-constructor arguments that aren't constants or
+  reads of variables, `this`, or casts of those are evaluated where the
+  object is created, after its captures, and passed to its constructor
+  as `$super_call_param$N` (`LocalInfo.SuperLift`). A local class is a
+  named object expression. An inner class takes its outer instance
+  first.
 - **Properties.** A backing field exists if an accessor is default, uses
   `field` or is `external`. Delegated properties are rewritten by the
   parser into `x$delegate` and accessors calling `getValue`/`setValue`
@@ -342,7 +349,10 @@ parts:
   delegate, as `kotlinc`'s: its accessors read and write `p` on the
   receiver, kept in `x$receiver` unless they can evaluate it again, and
   a static `getX$delegate`, which metadata names, makes the reference
-  for `KProperty.getDelegate`.
+  for `KProperty.getDelegate`. A local delegated property keeps its delegate
+  in a hidden local; its getter and setter are private static methods
+  numbered with the function's lambdas (`f$lambda$1`), which take it
+  (`codegen/localdelegate.go`).
 - **Lambdas** that aren't inlined are private static methods created
   through `invokedynamic` and `LambdaMetafactory`, named as `kotlinc`
   names them (`main$lambda$0`, `x_delegate$lambda$0` in `x`'s delegate);

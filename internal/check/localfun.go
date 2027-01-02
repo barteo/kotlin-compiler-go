@@ -14,6 +14,7 @@ import (
 type localCall struct {
 	frame *syntax.Lambda   // the callee's
 	chain []*syntax.Lambda // the frames the call is in, below the declaration
+	site  *types.ClassSym  // the class whose constructor's code the call is in: see ctorSite
 }
 
 // localFun checks a local function's declaration. Its body is checked
@@ -111,6 +112,7 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		c.frameNodes = map[*syntax.Lambda]any{}
 	}
 	c.frameNodes[frame] = s
+	c.pushSite(frame)
 	c.lambdas = append(c.lambdas[:len(c.lambdas):len(c.lambdas)], frame)
 	c.lrets = append(c.lrets[:len(c.lrets):len(c.lrets)], &lambdaResult{})
 	c.base = len(c.lambdas)
@@ -215,7 +217,7 @@ func (c *Checker) callLocal(x *syntax.Call, fs []*types.FunSym, depth int, want 
 	if x.Sym != nil {
 		if lf, ok := x.Sym.Decl.(*syntax.LocalFun); ok && c.localCalls != nil {
 			chain := slices.Clone(c.lambdas[min(depth, len(c.lambdas)):])
-			c.addLocalCall(localCall{lf.Frame, chain})
+			c.addLocalCall(localCall{frame: lf.Frame, chain: chain})
 		}
 	}
 	return t
@@ -237,8 +239,40 @@ func (c *Checker) propagateCaptures() {
 				if l.Outer != nil {
 					outer = l.Outer
 				}
+				if l == lc.frame {
+					if d := c.classFrames[l]; d != nil && d.Info != nil && d.Info.FieldCaps != nil {
+						// A local class constructed in its own code, outside
+						// its constructor, passes its captures from fields.
+						site := lc.site
+						if k := slices.Index(lc.chain, l); k+1 < len(lc.chain) {
+							site = c.frameSites[lc.chain[k+1]]
+						}
+						if site != d.Sym {
+							for _, v := range l.Captures {
+								d.Info.FieldCaps[v] = true
+							}
+						}
+					}
+				}
 				if l.Inline || l == lc.frame {
 					continue
+				}
+				if d := c.classFrames[l]; d != nil && d.Info != nil && d.Info.FieldCaps != nil {
+					// What a local class's code outside its constructor
+					// passes on is its fields', as a local class's own
+					// constructor call in its method passes its captures.
+					site := lc.site
+					if k := slices.Index(lc.chain, l); k+1 < len(lc.chain) {
+						site = c.frameSites[lc.chain[k+1]]
+					}
+					if site != d.Sym {
+						for _, v := range lc.frame.Captures {
+							d.Info.FieldCaps[v] = true
+						}
+						if lc.frame.This && outer != nil {
+							d.Info.FieldCaps[outer] = true
+						}
+					}
 				}
 				for i, v := range lc.frame.Captures {
 					if i == lc.frame.ThisAt && lc.frame.This && !l.This {
@@ -283,7 +317,7 @@ func (c *Checker) localExtCall(lf *syntax.LocalFun) {
 		return // in its own body, before its scope has it
 	}
 	chain := slices.Clone(c.lambdas[min(depth, len(c.lambdas)):])
-	c.addLocalCall(localCall{lf.Frame, chain})
+	c.addLocalCall(localCall{frame: lf.Frame, chain: chain})
 }
 
 // localExts returns the local extension functions named name in scope,

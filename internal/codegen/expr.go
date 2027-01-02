@@ -225,6 +225,11 @@ func (g *gen) uncastErased() (types.Type, bool) {
 
 // exprAs generates x and converts it to type t.
 func (g *gen) exprAs(x syntax.Expr, t types.Type) {
+	if g.loadLifted(x) {
+		g.checkPlatform(x, t)
+		g.coerce(x.Type(), t)
+		return
+	}
 	if x.Type().P && checked(t) && x != g.javaArg {
 		// A platform value used as a non-null type is checked in each
 		// branch, where it has its own text, as with kotlinc.
@@ -287,6 +292,9 @@ func (g *gen) ifValue(x *syntax.If, t types.Type) {
 // expr generates x, leaving a value of type x.Type() on the stack
 // (nothing for Unit and Nothing).
 func (g *gen) expr(x syntax.Expr) {
+	if g.lifted != nil && g.loadLifted(x) {
+		return
+	}
 	switch x := x.(type) {
 	case *syntax.Ident:
 		g.ident(x)
@@ -483,8 +491,16 @@ func (g *gen) ident(x *syntax.Ident) {
 		return
 	}
 	if sym.Delegate != nil {
-		// A local delegated property: its delegate's getValue.
-		get := sym.Decl.(*syntax.VarStmt).Get
+		// A local delegated property: its getter, or its delegate's
+		// getValue.
+		vs := sym.Decl.(*syntax.VarStmt)
+		if la := g.localAccessorOf(sym); la != nil {
+			g.loadStorage(vs.DelegateSym)
+			g.callLocalAccessor(la, la.get, la.getDesc)
+			g.coerce(sym.Type, x.T)
+			return
+		}
+		get := vs.Get
 		g.expr(get)
 		g.coerce(get.T, x.T)
 		return
@@ -1848,7 +1864,10 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 			delete(g.preArgs, a)
 		}
 	}
-	if !inOrder(x.ArgMap) {
+	if !inOrder(x.ArgMap) && g.lifted == nil {
+		// (An object expression's class's call of its superclass's
+		// constructor passes the values its creation evaluated, and
+		// reads of locals, in the parameters' order, as kotlinc's.)
 		for i, a := range x.Args {
 			if _, ok := stored[i]; ok {
 				continue
@@ -1888,7 +1907,9 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 				arg = i
 			}
 		}
-		switch {
+		switch slot, lifted := g.liftedVarargs[j]; {
+		case lifted:
+			g.code.Local(cf.ALOAD, slot)
 		case p.Vararg && len(args) > 0 && varargs >= 0:
 			g.code.Local(cf.ALOAD, varargs)
 			g.code.Retire(varargs)

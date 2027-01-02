@@ -1103,6 +1103,9 @@ type ClassDecl struct {
 	Anonymous bool
 	Captures  []*types.VarSym
 	OuterThis *types.VarSym
+	// Info, set by the checker on a local class or an object expression's
+	// class, is what rarely set fields it has.
+	Info *LocalInfo
 	// SAM is set on the class of the object that a lambda converted to a
 	// fun interface whose method is composable is (see the checker's
 	// composableSAM): in the method's body, this is what it is around
@@ -1129,11 +1132,6 @@ type ClassDecl struct {
 	// and local functions in it that aren't inlined: that lambda, whose
 	// class's method it is in.
 	EnclosingLambda *Lambda
-	// EnclosingInit is set by the checker on one declared in the
-	// constructor code of a class that isn't an object, outside a
-	// function: a property initializer or an init block. Its enclosing
-	// method is the class's primary constructor.
-	EnclosingInit *ClassDecl
 	// InlineFun is set by the checker on an object expression's class in
 	// an inline function, also in the members of another object
 	// expression there: the function, whose copies may copy the class.
@@ -2699,6 +2697,55 @@ func (l *Lambda) Singleton() bool {
 type NotNull struct {
 	exprBase
 	X Expr
+}
+
+// LocalInfo is what the checker sets on a local class or an object
+// expression's class (see ClassDecl.Info).
+type LocalInfo struct {
+	// SuperLift are, of an object expression's class, the arguments of
+	// its superclass's constructor call that are evaluated where the
+	// object is created and passed to its constructor after the
+	// captures, as kotlinc's $super_call_param$N: all but constants and
+	// reads of locals, this and casts and type checks of those. LiftOuter,
+	// if set, is the enclosing class's this, as they use it (see
+	// ClassDecl.OuterThis).
+	SuperLift []SuperLift
+	LiftOuter *types.VarSym
+	// FieldCaps are the captures its constructor keeps in fields: those
+	// that code outside its constructors and initializers uses, as kotlinc
+	// keeps them; the others are only the constructor's parameters. If
+	// nil, all are kept.
+	FieldCaps map[*types.VarSym]bool
+	// EnclosingInit is set on one declared in the constructor code of a
+	// class that isn't an object, outside a function: a property
+	// initializer or an init block. Its enclosing method is the class's
+	// primary constructor.
+	EnclosingInit *ClassDecl
+}
+
+// LocalInfo returns d's Info, which it sets if it has none.
+func (d *ClassDecl) LocalInfo() *LocalInfo {
+	if d.Info == nil {
+		d.Info = &LocalInfo{}
+	}
+	return d.Info
+}
+
+// SuperLift returns d's Info.SuperLift.
+func (d *ClassDecl) SuperLift() []SuperLift {
+	if d.Info == nil {
+		return nil
+	}
+	return d.Info.SuperLift
+}
+
+// SuperLift is an argument of an object expression's superclass's
+// constructor call that is evaluated where the object is created (see
+// LocalInfo.SuperLift): X, or, if Vararg is at least 0, the array of the
+// arguments of vararg parameter Vararg.
+type SuperLift struct {
+	X      Expr
+	Vararg int
 }
 
 // Spread is *xs, an array passed to a vararg parameter. It is only parsed
