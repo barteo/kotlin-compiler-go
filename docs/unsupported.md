@@ -650,10 +650,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   save them as well.
 - The continuation classes of a copied object's suspend members are
   named after the member, `unsafeFlow$1$collect$1`, where `kotlinc`
-  numbers them, `unsafeFlow$1$1`. A suspend function whose only
-  suspension point ends the lambda of a library's inline function in
-  tail position (`x.let { it.f() }`, `select`'s `run { doSelect() }`)
-  gets a state machine that `kotlinc` leaves out.
+  numbers them, `unsafeFlow$1$1`.
 - The types of a local class or an object expression's class that use
   type parameters of the declarations around it, which the class doesn't
   declare, give them other ids than `kotlinc`'s, which numbers them as

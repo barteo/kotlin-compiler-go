@@ -741,7 +741,11 @@ its result or `COROUTINE_SUSPENDED`, as with `kotlinc`. One whose every
 suspension point is a tail call passes its continuation on: also one of
 an inline suspend function's copy that returns its points' results,
 which in a `Unit` function must be `Unit` (the program's, or a library's
-whose `InlineMarker.mark(11)` or `mark(12)` says so). Any other is
+whose `InlineMarker.mark(11)` or `mark(12)` says so), and one that
+ends the lambda of a library inline function's call in tail position,
+whose body returns the lambda's invoke as it is, outside any handler
+(`run`, `let`, `with`, but not `also` or `use`): `kotlinc` finds these
+after inlining, `kc` in the bytecode of the body. Any other is
 a state machine, built in the single pass of code generation, without
 transforming bytecode afterwards:
 

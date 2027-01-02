@@ -1689,31 +1689,67 @@ func (b *Body) ReturnsSuspended() bool {
 		return false
 	}
 	for i, k := range b.Suspends {
-		if k != AfterSuspend {
-			continue
+		if k == AfterSuspend && !b.returns(i+1) {
+			return false
 		}
-		seen := map[int]bool{}
-		for j := i + 1; ; j++ {
-			if j >= len(b.Insns) || seen[j] {
-				return false
-			}
-			seen[j] = true
-			in := &b.Insns[j]
-			switch {
-			case b.Drop[j] || in.Op == cf.NOP:
-			case in.Op == cf.GOTO:
-				t, ok := b.Index[in.Target]
-				if !ok {
-					return false
-				}
-				j = t - 1
-			case in.Op == cf.ARETURN:
-				goto next
-			default:
-				return false
-			}
-		}
-	next:
 	}
 	return true
+}
+
+// ReturnsInvokes reports whether the body returns the result of each of
+// its invokes of parameter p, an inlinable lambda, as it is: after it, the
+// code only jumps to a return of it, and no handler protects it. A suspend
+// call in tail position of the lambda inlined there is then one of a
+// caller that returns the copy's result, as kotlinc sees it after
+// inlining (run { f() }, let { it.f() }).
+func (b *Body) ReturnsInvokes(p int) bool {
+	if !b.Unprotected(p) {
+		return false
+	}
+	for _, inv := range b.Params[p].Invokes {
+		if !b.returns(inv + 1) {
+			return false
+		}
+	}
+	return true
+}
+
+// Unprotected reports whether parameter p is an inlinable lambda whose
+// invokes no handler protects, as a try's or a synchronized block's: a
+// return from the lambda inlined there leaves the body at once.
+func (b *Body) Unprotected(p int) bool {
+	if p < 0 || p >= len(b.Params) || !b.Params[p].Inlinable || len(b.Params[p].Invokes) == 0 {
+		return false
+	}
+	for _, inv := range b.Params[p].Invokes {
+		off := b.Insns[inv].Off
+		if slices.ContainsFunc(b.Handlers, func(h cf.Handler) bool { return h.Start <= off && off < h.End }) {
+			return false
+		}
+	}
+	return true
+}
+
+// returns reports whether the code from instruction j only jumps to a
+// return of the value on the stack.
+func (b *Body) returns(j int) bool {
+	seen := map[int]bool{}
+	for ; j < len(b.Insns) && !seen[j]; j++ {
+		seen[j] = true
+		in := &b.Insns[j]
+		switch {
+		case b.Drop[j] || in.Op == cf.NOP:
+		case in.Op == cf.GOTO:
+			t, ok := b.Index[in.Target]
+			if !ok {
+				return false
+			}
+			j = t - 1
+		case in.Op == cf.ARETURN:
+			return true
+		default:
+			return false
+		}
+	}
+	return false
 }

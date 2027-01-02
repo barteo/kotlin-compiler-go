@@ -1610,7 +1610,7 @@ func (g *gen) suspendOperator(f *types.FunSym, rt types.Type, load func()) {
 // body of fd is lambda l's if it is a fun interface's method that l
 // implements: its value, and its returns, are the function's.
 func scanTail(fd *syntax.FunDecl, l *syntax.Lambda) (bool, map[*syntax.Call]bool) {
-	s := &tailScan{ret: fd.Sym.Ret, tails: map[*syntax.Call]bool{}, invokes: map[*syntax.Call]bool{}, walked: map[*syntax.Lambda]bool{}, tail: true}
+	s := &tailScan{ret: fd.Sym.Ret, tails: map[*syntax.Call]bool{}, invokes: map[*syntax.Call]bool{}, walked: map[*syntax.Lambda]bool{}, libTails: map[*syntax.Lambda]bool{}, libPlain: map[*syntax.Lambda]bool{}, tail: true}
 	if l != nil {
 		s.tailBlock(fd.Body, &tailCtx{}, s.ret)
 		s.walk(fd.Body, &tailCtx{}, true, l)
@@ -1627,7 +1627,12 @@ type tailScan struct {
 	tails   map[*syntax.Call]bool // the suspension points and copies in tail position
 	invokes map[*syntax.Call]bool // the invokes of inlined lambdas in tail position
 	walked  map[*syntax.Lambda]bool
-	tail    bool
+	// libTails are the lambdas of library inline functions' calls in tail
+	// position whose results the functions return (see libTail), and
+	// libPlain those whose returns leave the functions' bodies at once,
+	// of calls outside trys (see markLibPlain).
+	libTails, libPlain map[*syntax.Lambda]bool
+	tail               bool
 }
 
 // tailCtx is the code being scanned: the function's, or a copy's, whose
@@ -1677,6 +1682,10 @@ func (s *tailScan) tailExpr(x syntax.Expr, ctx *tailCtx, ret types.Type) {
 			s.invokes[x] = true
 			break
 		}
+		if x.Sym != nil && x.Sym.Inline != nil && !x.Sym.Suspend {
+			s.libTail(x, ctx, ret)
+			break
+		}
 		if x.Sym == nil || !returnable(x, ret) {
 			break
 		}
@@ -1701,12 +1710,83 @@ func (s *tailScan) tailExpr(x syntax.Expr, ctx *tailCtx, ret types.Type) {
 	}
 }
 
+// libTail scans the inlined lambdas of call x in tail position, of a
+// library's inline function, whose body returns their results as they
+// are (run, let, with): their calls in tail position are the function's,
+// as kotlinc sees them after inlining.
+func (s *tailScan) libTail(x *syntax.Call, ctx *tailCtx, ret types.Type) {
+	f := x.Sym
+	switch {
+	case x.T.K == types.Nothing && !x.T.N:
+		return
+	case ret.K == types.Unit && (x.T.K != types.Unit || x.T.N):
+		return
+	case types.Unboxed(ret) || types.Unboxed(x.T) || x.T.IsPrimitive():
+		// kotlinc's copy unboxes the lambda's result and boxes it again.
+		return
+	}
+	b, first := libInlineBody(x)
+	if b == nil {
+		return
+	}
+	for i := range f.Params {
+		l := inlinedArg(x, i)
+		if l == nil || l.Ret.IsPrimitive() || !b.ReturnsInvokes(first+i) {
+			continue
+		}
+		s.libTails[l] = true
+		lret := ret
+		if l.Ret.K == types.Unit {
+			lret = types.UnitType // its value, Unit, is the call's
+		}
+		s.tailBlock(l.Body, ctx, lret)
+	}
+}
+
+// markLibPlain records the inlined lambdas of call x of a library's inline
+// function whose returns leave its copy at once: no handler protects
+// their invokes. A return from the function there, in code outside trys,
+// is in tail form if its value is.
+func (s *tailScan) markLibPlain(x *syntax.Call) {
+	b, first := libInlineBody(x)
+	if b == nil {
+		return
+	}
+	for i := range x.Sym.Params {
+		if l := inlinedArg(x, i); l != nil && b.Unprotected(first+i) {
+			s.libPlain[l] = true
+		}
+	}
+}
+
+// libInlineBody returns the body of call x's function, a library's inline
+// function that isn't a suspend one, and the index of its first parameter
+// after the receivers.
+func libInlineBody(x *syntax.Call) (*inline.Body, int) {
+	f := x.Sym
+	if f == nil || f.Inline == nil || f.Suspend {
+		return nil, 0
+	}
+	b := inlineBody(f, nil)
+	if b == nil {
+		return nil, 0
+	}
+	first := 0
+	if f.Ext {
+		first = 1 // the receiver comes first on the JVM
+	}
+	if b.This || f.Impl {
+		first++ // after the dispatch receiver, or a value class's value
+	}
+	return b, first
+}
+
 // copy scans the copy of inline function d for call x in tail position.
 // The call is in tail form if the copy is.
 func (s *tailScan) copy(x *syntax.Call, d *syntax.FunDecl, ctx *tailCtx) {
 	ls := inlinedLambdas(x, d, ctx)
 	// The results returned in the copy are its own, which x's is.
-	sub := &tailScan{ret: d.Sym.Ret, tails: map[*syntax.Call]bool{}, invokes: map[*syntax.Call]bool{}, walked: s.walked, tail: true}
+	sub := &tailScan{ret: d.Sym.Ret, tails: map[*syntax.Call]bool{}, invokes: map[*syntax.Call]bool{}, walked: s.walked, libTails: s.libTails, libPlain: s.libPlain, tail: true}
 	sub.body(d, &tailCtx{lambdas: ls})
 	for _, il := range ls {
 		// One the copy doesn't invoke, but passes on to code that isn't
@@ -1767,7 +1847,12 @@ func (s *tailScan) walk(n any, ctx *tailCtx, plain bool, l *syntax.Lambda) {
 	syntax.Inspect(n, func(n any) bool {
 		switch n := n.(type) {
 		case *syntax.Lambda:
-			if n.Inline {
+			switch {
+			case n.Inline && plain && s.libTails[n]:
+				s.walk(n.Body, ctx, true, n) // see libTail
+			case n.Inline && plain && s.libPlain[n]:
+				s.walk(n.Body, ctx, true, nil) // its returns are the function's
+			case n.Inline:
 				s.walk(n.Body, ctx, false, nil)
 			}
 			return false
@@ -1798,6 +1883,9 @@ func (s *tailScan) walk(n any, ctx *tailCtx, plain bool, l *syntax.Lambda) {
 			}
 			if suspends(n) && !(plain && s.tails[n]) {
 				s.tail = false
+			}
+			if plain {
+				s.markLibPlain(n)
 			}
 			if plain && s.tails[n] && syntax.SourceInline(n.Sym) != nil {
 				// A copy whose lambdas were scanned with it.
