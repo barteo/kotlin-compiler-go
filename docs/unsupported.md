@@ -580,10 +580,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Classes and members**
 
-- Where `kc` inlines an inline function from source, a
-  `@JvmSerializableLambda` lambda in it gets a class of the caller's,
-  where `kotlinc` uses the function's own. A
-  serializable lambda converted to an interface that extends
+- A serializable lambda converted to an interface that extends
   `java.io.Serializable` is deserialized by its class's
   `$deserializeLambda$`, as `kotlinc`'s, but the line number `kc` gives
   that method is the first call site's, where `kotlinc`'s varies.

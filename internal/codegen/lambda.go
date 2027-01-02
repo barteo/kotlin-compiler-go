@@ -417,6 +417,9 @@ func (g *gen) newLambda(x *syntax.Lambda) {
 	if g.shared.regen[x] == "" && (regenerable(x) || funRef(x)) && g.copyDeclaring(x) != nil && g.copyLambda(x) {
 		return
 	}
+	if s := g.copyDeclaring(x); s != nil && g.shared.regen[x] == "" && serialShared(x, s.d) && g.copyLambda(x) {
+		return
+	}
 	if g.shared.regen[x] != "" {
 		g.lambdaClass(x)
 		return

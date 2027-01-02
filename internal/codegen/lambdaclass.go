@@ -3,6 +3,7 @@ package codegen
 import (
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+	"slices"
 )
 
 // With -Xlambdas=class (Options.LambdasClass), kotlinc compiles a lambda
@@ -111,8 +112,11 @@ func (g *gen) inlineScope() (in, public bool) {
 // receiver of an inline member is the enclosing object.
 func (g *gen) copyLambda(x *syntax.Lambda) bool {
 	name := g.shared.opts.Lambdas[x]
-	if x.KFunClass != "" {
+	switch {
+	case x.KFunClass != "":
 		name = x.KFunClass // a reference's
+	case x.SerialClass != "":
+		name = x.SerialClass // a @JvmSerializableLambda's: see serialShared
 	}
 	if name == "" {
 		return false
@@ -140,5 +144,23 @@ func (g *gen) copyLambda(x *syntax.Lambda) bool {
 	g.loadFrame(x)
 	g.code.Invoke(cf.INVOKESPECIAL, name, "<init>", "("+g.frameDesc(x)+")V")
 	g.code.Checkcast(iface)
+	return true
+}
+
+// serialShared reports whether lambda x, annotated @JvmSerializableLambda,
+// in the program's inline function d, is, in d's copies, an object of the
+// class of d's own code, as kotlinc's, whose $deserializeLambda$ then
+// serves it too: unless its code uses d's reified type parameters or
+// captures a parameter whose lambda the copy inlines, when kotlinc
+// regenerates it.
+func serialShared(x *syntax.Lambda, d *syntax.FunDecl) bool {
+	if !serialLambda(x) || x.Inline || usesReified(x, d) {
+		return false
+	}
+	for _, p := range d.Params {
+		if p.Sym != nil && !p.Noinline && p.Sym.Type.IsFunc() && slices.Contains(x.Captures, p.Sym) {
+			return false
+		}
+	}
 	return true
 }

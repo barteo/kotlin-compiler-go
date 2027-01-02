@@ -222,10 +222,10 @@ type renamed struct {
 // call has reified type arguments, or if the object captures a
 // crossinline parameter that the call passes a lambda: the copies are
 // classes of their own, even if kc's, unlike kotlinc's, still take the
-// lambda as a function object. A lambda's class is regenerated where its
-// code uses the reified type arguments or captures such a parameter;
-// otherwise the copy creates an object of the function's own class (see
-// copyLambda). The classes of the objects and the lambdas in a copied
+// lambda as a function object. A lambda's class, a @JvmSerializableLambda's
+// too, is regenerated where its code uses the reified type arguments or
+// captures such a parameter; otherwise the copy creates an object of the
+// function's own class (see copyLambda and serialShared). The classes of the objects and the lambdas in a copied
 // class or lambda that it regenerates are named after it, Copy$1. The
 // classes are renamed until the copy ends (see restoreNames), so that its
 // code, from the locals that hold the objects, uses the copies. The copies
@@ -286,7 +286,7 @@ func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool,
 					copied(x.Decl, name+"$"+strconv.Itoa(n), false)
 				}
 			case *syntax.Lambda:
-				if regenerable(x) && (keepLambda(x) || object && x.This) {
+				if (regenerable(x) || serialLambda(x) && !x.Inline) && (keepLambda(x) || object && x.This) {
 					n++
 					copiedLambda(x, name+"$"+strconv.Itoa(n), false)
 					return false
@@ -332,7 +332,7 @@ func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool,
 			}
 			copied(x.Decl, next(), true)
 		case *syntax.Lambda:
-			if regenerable(x) && keepLambda(x) {
+			if (regenerable(x) || serialLambda(x) && !x.Inline) && keepLambda(x) {
 				copiedLambda(x, next(), true)
 				return false
 			}
