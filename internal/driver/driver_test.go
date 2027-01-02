@@ -186,13 +186,21 @@ func checkLines(t *testing.T, dir string) {
 				continue
 			}
 			smap := m.SMAP()
+			// The state machine of a suspend member of a library
+			// template's copy, which has the template's file, has the
+			// line before the copy's call in the caller's file, which its
+			// SMAP doesn't map, as kotlinc's.
+			machine := -1
+			if smap != nil && smap.Files[0].Path != m.Class && strings.Contains(m.Class, "$$inlined$") && len(m.Lines) > 0 {
+				machine = m.Lines[0][1]
+			}
 			for _, l := range m.Lines {
 				if l[0] >= len(m.Code) || l[1] <= 0 {
 					t.Errorf("%s.%s%s: line entry %v", m.Class, m.Name, m.Desc, l)
 				}
 				// A line of inlined code, past the end of the file, is
 				// one the SMAP maps, for the line of a call in the file.
-				if smap != nil && l[1] > smap.Lines() && !smapCovers(smap, l[1]) {
+				if smap != nil && l[1] > smap.Lines() && !smapCovers(smap, l[1]) && l[1] != machine {
 					t.Errorf("%s.%s%s: line %d isn't in the SMAP", m.Class, m.Name, m.Desc, l[1])
 				}
 			}

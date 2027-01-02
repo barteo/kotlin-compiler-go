@@ -207,16 +207,19 @@ func (g *gen) argArray(x *syntax.Call, f *types.FunSym) {
 		g.argAs(a, f.Params[i].Type)
 		g.code.Op(cf.AASTORE)
 	}
+	point := false
 	if f.Suspend {
 		g.code.Op(cf.DUP)
 		g.code.Iconst(int32(len(x.Args)))
 		if sm := g.sm; sm != nil && len(sm.points) > 0 && sm.points[len(sm.points)-1].call == x {
 			sm.points[len(sm.points)-1].noWrap = true
 		}
-		g.continuationArg(x)
+		point = g.passesContinuation(x) // which marks the call's line
 		g.code.Op(cf.AASTORE)
 	}
-	g.line(x.Pos()) // the call, after arguments on other lines
+	if !point {
+		g.line(x.Pos()) // the call, after arguments on other lines
+	}
 }
 
 // varArity reports whether lambda x implements FunctionN, which
@@ -977,6 +980,33 @@ func boxedJVM(t types.Type) types.Type {
 // lambda of a function type with more than MaxArity parameters, which
 // extends kotlin.jvm.internal.Lambda for its arity, and whose invoke
 // takes the arguments in an array.
+// newLambdaName returns the name of a new class of a lambda of the code
+// being generated that the checker didn't name: Outer$1 in a lambda's
+// class, else Outer$method$1.
+func (g *gen) newLambdaName() string {
+	name := ""
+	if g.lam != nil && g.lam.class {
+		key := g.cls.Name + ".class"
+		for name == "" || g.lambdaNameUsed(name) {
+			g.shared.count[key]++
+			name = g.cls.Name + "$" + strconv.Itoa(g.shared.count[key])
+		}
+		return name
+	}
+	// A function's default values' lambdas are named after the
+	// function, as its body's are.
+	base := strings.TrimSuffix(strings.TrimSuffix(g.prefix, "$lambda"), "$default")
+	if p, ok := accessorProperty(base); ok {
+		base = p // as kotlinc, after the property
+	}
+	key := g.cls.Name + ".class." + base
+	for name == "" || g.file.Named[name] || g.lambdaNameUsed(name) {
+		g.shared.count[key]++
+		name = g.cls.Name + "$" + base + "$" + strconv.Itoa(g.shared.count[key])
+	}
+	return name
+}
+
 func (g *gen) lambdaClass(x *syntax.Lambda) {
 	var name string
 	serial := serialLambda(x) || g.classLambda(x)
@@ -988,24 +1018,8 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		name = x.SerialClass
 	} else if n := g.classLambdaName(x); n != "" {
 		name = n
-	} else if g.lam != nil && g.lam.class {
-		key := g.cls.Name + ".class"
-		for name == "" || g.lambdaNameUsed(name) {
-			g.shared.count[key]++
-			name = g.cls.Name + "$" + strconv.Itoa(g.shared.count[key])
-		}
 	} else {
-		// A function's default values' lambdas are named after the
-		// function, as its body's are.
-		base := strings.TrimSuffix(strings.TrimSuffix(g.prefix, "$lambda"), "$default")
-		if p, ok := accessorProperty(base); ok {
-			base = p // as kotlinc, after the property
-		}
-		key := g.cls.Name + ".class." + base
-		for name == "" || g.file.Named[name] || g.lambdaNameUsed(name) {
-			g.shared.count[key]++
-			name = g.cls.Name + "$" + base + "$" + strconv.Itoa(g.shared.count[key])
-		}
+		name = g.newLambdaName()
 	}
 	g.useLambdaName(name)
 	self := "L" + name + ";"

@@ -77,6 +77,15 @@ func (c *Code) LineAgain(n int) {
 	c.lines = append(c.lines, lineEntry{pc: pc, line: n})
 }
 
+// KeepLine keeps the entry of the line the code is at, if it starts at
+// this offset: a line marked next here follows it rather than replacing
+// it, as the line of kotlinc's suspend call before its receiver.
+func (c *Code) KeepLine() {
+	if k := len(c.lines); k > 0 && c.lines[k-1].pc == len(c.buf) {
+		c.lines[k-1].kept = true
+	}
+}
+
 // LineKept is LineAgain for kotlinc's inliner's line after an inlined
 // lambda, which it marks whatever follows: a line marked next at the same
 // offset, the inlined function's own, follows it in the table rather than

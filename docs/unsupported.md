@@ -640,17 +640,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`ComparisonsKt__ComparisonsKt$thenBy$1`, `sortedBy`'s and `Iterable { }`'s
   too), is inlined into a copy of that class that the call regenerates,
   `Caller$f$$inlined$thenBy$1`, as `kotlinc` does, if the class's code only
-  invokes it. The copy's source file is the caller's, whose SMAP maps the
-  template's lines; `kotlinc` keeps the template's. The lambda is an object
-  of the template's class where the template creates classes of its own,
-  where its constructor does more than store fields and call its
+  invokes it. The lambda is an object of the template's class where the
+  template creates classes of its own that it doesn't regenerate with
+  it, where its constructor does more than store fields and call its
   superclass's, and in a public inline function's method, where
   `kotlinc` regenerates it too. So is a crossinline suspend lambda that
-  an object captures (`Flow.map`): a `SuspendLambda` passed to the copy
-  of the template.
-- A copy of the program's inline function's suspend lambda
-  (`Caller$f$$inlined$susp$1`) is of the caller's source file, whose
-  SMAP maps the function's lines, where `kotlinc`'s is of the function's.
+  a suspend lambda captures (`Flow.transform`'s `flow { }`): a
+  `SuspendLambda` passed to the copy of the template.
 - In a copy of a library's object or lambda class, `x as? T` of a reified
   `T` calls a private synthetic method of the class (`safeAs$0`), where
   `kotlinc` writes the check in place.
@@ -663,8 +659,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - Where an inline function's body ends in a call of another
   (`= action { }`), the caller's SMAP maps the outer function's line
   after the nested copy into the nested copy's range, which it widens.
-- A copy keeps some locals that `kotlinc`'s doesn't, such as
-  `collectIndexed`'s `action$iv`, so state machines save them as well.
+- A copy keeps some locals that `kotlinc`'s doesn't, so state machines
+  save them as well.
 - `kc` copies an inline function's objects and continuations as its own
   classes (`wrapCause$default$1`, `lookAhead$1`) where `kotlinc` has
   `$$inlined$` copies.

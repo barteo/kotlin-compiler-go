@@ -35,6 +35,8 @@ type Regen struct {
 	Stores []CtorStore
 	Super  []cf.Insn
 	After  []cf.Insn
+	// CtorLine is the first line of the constructor's line table, or 0.
+	CtorLine int
 	// Methods are the class's other methods, whose bodies have a field
 	// parameter for each of Fields.
 	Methods []RegenMethod
@@ -55,6 +57,10 @@ type RegenMethod struct {
 	cf.Member
 	Body    *Body
 	Suspend bool
+	// Cont is the continuation class that a Suspend member's twin
+	// creates, or "", and ContSMAP its SMAP, which the copy's keeps.
+	Cont     string
+	ContSMAP *cf.SMAP
 }
 
 // LambdaField reports whether a field of the class is one that keeps a
@@ -95,13 +101,19 @@ func (b *Body) regens(read func(class string) ([]byte, error)) {
 	for _, c := range calls {
 		var r *Regen
 		t := b.Copies[c.new]
-		if name, ok := b.anon[c.new]; ok && c.init >= 0 {
+		name, ok := b.anon[c.new]
+		if !ok && t == nil {
+			// A class nested in the template whose method the body is, as
+			// the collector that map's Flow creates in collect.
+			name, ok = b.copy[c.new]
+		}
+		if ok && c.init >= 0 {
 			if a, err := loadTemplate(name, read, nil); err == nil && len(a.ops) == 0 {
 				t = a
 			}
 		}
 		if t != nil && c.init >= 0 {
-			r = b.regen(t, c.init, c.args)
+			r = b.regen(t, c.init, c.args, read)
 		}
 		if r == nil {
 			for _, pi := range c.args {
@@ -154,9 +166,17 @@ func (b *Body) regens(read func(class string) ([]byte, error)) {
 // parameters, or nil if kc can't regenerate it: its code must keep each
 // of them in a field that its methods only invoke, and it may create no
 // classes of its own nor operate on reified type parameters.
-func (b *Body) regen(t *Template, init int, args map[int]int) *Regen {
-	if len(t.nested) > 0 || len(t.drop) > 0 || len(t.copied) > 0 || len(t.ops) > 0 {
+func (b *Body) regen(t *Template, init int, args map[int]int, read func(class string) ([]byte, error)) *Regen {
+	if len(t.copied) > 0 || len(t.ops) > 0 {
 		return nil
+	}
+	// Its nested classes are those its methods create without reified
+	// operations (see Template.nested): the continuations of the suspend
+	// members, which the twins the copy copies don't create.
+	for _, n := range t.nested {
+		if n.call >= 0 {
+			return nil
+		}
 	}
 	// The class appears in the body only where it is created.
 	for i, in := range b.Insns {
@@ -206,29 +226,79 @@ func (b *Body) regen(t *Template, init int, args map[int]int) *Regen {
 	if err != nil {
 		return nil
 	}
+	has := func(name, desc string) bool {
+		return slices.ContainsFunc(methods, func(f *cf.Method) bool { return f.Name == name && f.Desc == desc })
+	}
 	for _, m := range methods {
 		if m.Name == "<init>" {
 			continue
 		}
-		mi := slices.IndexFunc(info.Methods, func(e cf.Member) bool { return e.Name == m.Name && e.Desc == m.Desc })
+		// A suspend member is regenerated from its m$$forInline twin, as
+		// kotlinc's inliner does: a state machine of its own whose body
+		// is the twin's, with the lambdas inlined (see RegenMethod).
+		name, twin := strings.CutSuffix(m.Name, "$$forInline")
+		if !twin && has(m.Name+"$$forInline", m.Desc) {
+			continue
+		}
+		if twin && !has(name, m.Desc) {
+			return nil
+		}
+		mi := slices.IndexFunc(info.Methods, func(e cf.Member) bool { return e.Name == name && e.Desc == m.Desc })
 		if mi < 0 {
 			return nil
 		}
 		mb, err := analyzeWith(m, reader.ReadMethod, 0, fields)
-		if err != nil || len(mb.reify) > 0 || len(mb.copy) > 0 || len(mb.Suspends) > 0 {
+		if err != nil || len(mb.reify) > 0 || !twin && len(mb.Suspends) > 0 {
 			return nil
 		}
+		// The lambdas that it passes on to the classes nested in the
+		// template, which are regenerated with it (see Regen.Nested).
+		mb.regens(read)
+		for i := range mb.copy {
+			if mb.Regens[i] == nil {
+				return nil
+			}
+		}
 		for _, p := range mb.Params {
-			if p.Field != "" && !p.Inlinable {
+			if p.Field != "" && !p.Inlinable && !p.IntoTemplate {
 				return nil
 			}
 		}
 		if usesFields(mb, t.Name, r) {
 			return nil
 		}
-		r.Methods = append(r.Methods, RegenMethod{Member: info.Methods[mi], Body: mb})
+		r.Methods = append(r.Methods, RegenMethod{Member: info.Methods[mi], Body: mb, Suspend: twin, Cont: mb.twinCont(t.Name)})
+		r.Methods[len(r.Methods)-1].ContSMAP = t.nestedSMAP(r.Methods[len(r.Methods)-1].Cont)
 	}
 	return r
+}
+
+// nestedSMAP returns the SMAP of the class nested in the template named
+// name, or nil.
+func (t *Template) nestedSMAP(name string) *cf.SMAP {
+	for _, n := range t.nested {
+		if n.t.Name != name {
+			continue
+		}
+		methods, err := cf.ReadMethods(n.t.data)
+		if err != nil || len(methods) == 0 {
+			return nil
+		}
+		return methods[0].SMAP()
+	}
+	return nil
+}
+
+// twinCont returns the continuation class, nested in template class,
+// that the body, a suspend member's twin, creates between the markers
+// that a copy leaves out, or "".
+func (b *Body) twinCont(class string) string {
+	for i, in := range b.Insns {
+		if in.Op == cf.NEW && b.Drop[i] && strings.HasPrefix(in.Class, class+"$") {
+			return in.Class
+		}
+	}
+	return ""
 }
 
 // usesFields reports whether the private methods that body b inlines,
@@ -261,6 +331,9 @@ func (r *Regen) readCtor(m *cf.Method) bool {
 	insns, err := m.Decode()
 	if err != nil || len(m.Handlers) > 0 {
 		return false
+	}
+	if len(m.Lines) > 0 {
+		r.CtorLine = m.Lines[0][1]
 	}
 	ds := cf.DescParams(m.Desc)
 	slots := make([]int, len(ds)) // the parameters' slots
@@ -405,7 +478,8 @@ func (t *Template) twinRegen(methods []*cf.Method) *Regen {
 		if err != nil || len(mb.reify) > 0 || len(mb.copy) > 0 || !twin && len(mb.Suspends) > 0 {
 			return nil
 		}
-		r.Methods = append(r.Methods, RegenMethod{Member: info.Methods[mi], Body: mb, Suspend: twin})
+		r.Methods = append(r.Methods, RegenMethod{Member: info.Methods[mi], Body: mb, Suspend: twin, Cont: mb.twinCont(t.Name)})
+		r.Methods[len(r.Methods)-1].ContSMAP = t.nestedSMAP(r.Methods[len(r.Methods)-1].Cont)
 	}
 	return r
 }

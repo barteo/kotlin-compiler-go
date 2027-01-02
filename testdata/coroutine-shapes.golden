@@ -1,62 +1,10 @@
 # Differences between the coroutine classes of kc and kotlinc, which
 # TestCoroutineShapes allows: - lines are kotlinc's, + lines kc's.
 
-# Captured vars in coroutines that kc doesn't nest as kotlinc does: the
-# Ref holders are the same, but in the classes of the outer lambdas (see
-# the crossinline lambdas below).
-
-# Crossinline suspend lambdas that inline functions capture in objects
-# (Flow.map, filter, onEach): kc passes them as SuspendLambda objects to
-# the inline functions' classes, which kotlinc copies with the lambdas
-# inlined into them.
-+ StdlibCoroutinesFlowKt$main$1$3 debug c=StdlibCoroutinesFlowKt$main$1$3
-+ StdlibCoroutinesFlowKt$main$1$3 debug f=stdlibCoroutinesFlow.kt
-+ StdlibCoroutinesFlowKt$main$1$3 debug i=
-+ StdlibCoroutinesFlowKt$main$1$3 debug l=
-+ StdlibCoroutinesFlowKt$main$1$3 debug m=invokeSuspend
-+ StdlibCoroutinesFlowKt$main$1$3 debug n=
-+ StdlibCoroutinesFlowKt$main$1$3 debug nl=
-+ StdlibCoroutinesFlowKt$main$1$3 debug s=
-+ StdlibCoroutinesFlowKt$main$1$3 debug v=2
-+ StdlibCoroutinesFlowKt$main$1$3 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesFlowKt$main$1$3 field I$0 I 0x1000
-+ StdlibCoroutinesFlowKt$main$1$3 field label I 0x0
-+ StdlibCoroutinesFlowKt$main$1$5 debug c=StdlibCoroutinesFlowKt$main$1$5
-+ StdlibCoroutinesFlowKt$main$1$5 debug f=stdlibCoroutinesFlow.kt
-+ StdlibCoroutinesFlowKt$main$1$5 debug i=
-+ StdlibCoroutinesFlowKt$main$1$5 debug l=
-+ StdlibCoroutinesFlowKt$main$1$5 debug m=invokeSuspend
-+ StdlibCoroutinesFlowKt$main$1$5 debug n=
-+ StdlibCoroutinesFlowKt$main$1$5 debug nl=
-+ StdlibCoroutinesFlowKt$main$1$5 debug s=
-+ StdlibCoroutinesFlowKt$main$1$5 debug v=2
-+ StdlibCoroutinesFlowKt$main$1$5 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesFlowKt$main$1$5 field I$0 I 0x1000
-+ StdlibCoroutinesFlowKt$main$1$5 field label I 0x0
-+ StdlibCoroutinesFlowKt$main$1$doubled$1 debug c=StdlibCoroutinesFlowKt$main$1$doubled$1
-+ StdlibCoroutinesFlowKt$main$1$doubled$1 debug f=stdlibCoroutinesFlow.kt
-+ StdlibCoroutinesFlowKt$main$1$doubled$1 debug i=
-+ StdlibCoroutinesFlowKt$main$1$doubled$1 debug l=
-+ StdlibCoroutinesFlowKt$main$1$doubled$1 debug m=invokeSuspend
-+ StdlibCoroutinesFlowKt$main$1$doubled$1 debug n=
-+ StdlibCoroutinesFlowKt$main$1$doubled$1 debug nl=
-+ StdlibCoroutinesFlowKt$main$1$doubled$1 debug s=
-+ StdlibCoroutinesFlowKt$main$1$doubled$1 debug v=2
-+ StdlibCoroutinesFlowKt$main$1$doubled$1 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesFlowKt$main$1$doubled$1 field I$0 I 0x1000
-+ StdlibCoroutinesFlowKt$main$1$doubled$1 field label I 0x0
-+ StdlibCoroutinesFlowKt$main$1$doubled$2 debug c=StdlibCoroutinesFlowKt$main$1$doubled$2
-+ StdlibCoroutinesFlowKt$main$1$doubled$2 debug f=stdlibCoroutinesFlow.kt
-+ StdlibCoroutinesFlowKt$main$1$doubled$2 debug i=
-+ StdlibCoroutinesFlowKt$main$1$doubled$2 debug l=
-+ StdlibCoroutinesFlowKt$main$1$doubled$2 debug m=invokeSuspend
-+ StdlibCoroutinesFlowKt$main$1$doubled$2 debug n=
-+ StdlibCoroutinesFlowKt$main$1$doubled$2 debug nl=
-+ StdlibCoroutinesFlowKt$main$1$doubled$2 debug s=
-+ StdlibCoroutinesFlowKt$main$1$doubled$2 debug v=2
-+ StdlibCoroutinesFlowKt$main$1$doubled$2 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesFlowKt$main$1$doubled$2 field I$0 I 0x1000
-+ StdlibCoroutinesFlowKt$main$1$doubled$2 field label I 0x0
+# Crossinline suspend lambdas that inline functions capture in suspend
+# lambdas (Flow.transform's flow { }): kc passes them as SuspendLambda
+# objects to the inline functions' lambdas, which kotlinc copies with the
+# lambdas inlined into them.
 + StdlibCoroutinesFlowKt$main$1$transformed$1 debug c=StdlibCoroutinesFlowKt$main$1$transformed$1
 + StdlibCoroutinesFlowKt$main$1$transformed$1 debug f=stdlibCoroutinesFlow.kt
 + StdlibCoroutinesFlowKt$main$1$transformed$1 debug i=0,0,1,1
@@ -72,138 +20,6 @@
 + StdlibCoroutinesFlowKt$main$1$transformed$1 field label I 0x0
 
 # Classes only kotlinc has, for the same reason.
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 debug c=StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 debug f=stdlibCoroutinesFlow.kt
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 debug i=0,0,0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 debug l=112
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 debug m=collect
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 debug n=collector,$completion,$this$unsafeTransform_u24lambda_u240
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 debug nl=116
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 debug s=L$0,L$1,L$2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 debug v=2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 field label I 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$1 field this$0 LStdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1; 0x1010
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 debug c=StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 debug f=stdlibCoroutinesFlow.kt
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 debug i=0,0,0,0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 debug l=219
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 debug m=emit
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 debug n=value,$completion,value,$this$filter_u24lambda_u240
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 debug nl=221
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 debug s=L$0,L$1,L$2,L$3
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 debug v=2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 field L$3 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 field label I 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2$1 field this$0 LStdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$filter$1$2; 0x1010
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 debug c=StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 debug f=stdlibCoroutinesFlow.kt
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 debug i=0,0,0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 debug l=112
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 debug m=collect
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 debug n=collector,$completion,$this$unsafeTransform_u24lambda_u240
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 debug nl=116
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 debug s=L$0,L$1,L$2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 debug v=2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 field label I 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$1 field this$0 LStdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1; 0x1010
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug c=StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug f=stdlibCoroutinesFlow.kt
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug i=0,0,0,0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug l=219
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug m=emit
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug n=value,$completion,value,$this$map_u24lambda_u245
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug nl=49
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug s=L$0,L$1,L$2,L$3
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug v=2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 field L$3 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 field label I 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2$1 field this$0 LStdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$1$2; 0x1010
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 debug c=StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 debug f=stdlibCoroutinesFlow.kt
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 debug i=0,0,0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 debug l=112
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 debug m=collect
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 debug n=collector,$completion,$this$unsafeTransform_u24lambda_u240
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 debug nl=116
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 debug s=L$0,L$1,L$2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 debug v=2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 field label I 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$1 field this$0 LStdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2; 0x1010
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug c=StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug f=stdlibCoroutinesFlow.kt
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug i=0,0,0,0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug l=219
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug m=emit
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug n=value,$completion,value,$this$map_u24lambda_u245
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug nl=49
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug s=L$0,L$1,L$2,L$3
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug v=2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 field L$3 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 field label I 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2$1 field this$0 LStdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$2$2; 0x1010
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 debug c=StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 debug f=stdlibCoroutinesFlow.kt
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 debug i=0,0,0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 debug l=112
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 debug m=collect
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 debug n=collector,$completion,$this$unsafeTransform_u24lambda_u240
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 debug nl=116
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 debug s=L$0,L$1,L$2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 debug v=2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 field label I 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$1 field this$0 LStdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3; 0x1010
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug c=StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug f=stdlibCoroutinesFlow.kt
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug i=0,0,0,0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug l=219
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug m=emit
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug n=value,$completion,value,$this$map_u24lambda_u245
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug nl=49
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug s=L$0,L$1,L$2,L$3
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug v=2
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 field L$3 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 field label I 0x0
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2$1 field this$0 LStdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$map$3$2; 0x1010
 - StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$transform$1 debug c=StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$transform$1
 - StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$transform$1 debug f=stdlibCoroutinesFlow.kt
 - StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$transform$1 debug i=0
@@ -234,141 +50,6 @@
 - StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$transform$1$1$1 field label I 0x0
 - StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$transform$1$1$1 field result Ljava/lang/Object; 0x1000
 - StdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$transform$1$1$1 field this$0 LStdlibCoroutinesFlowKt$main$1$invokeSuspend$$inlined$transform$1$1; 0x1010
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 debug c=StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 debug f=stdlibCoroutinesSuspendRefs.kt
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 debug i=0,0,0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 debug l=112
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 debug m=collect
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 debug n=collector,$completion,$this$unsafeTransform_u24lambda_u240
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 debug nl=116
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 debug s=L$0,L$1,L$2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 debug v=2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 field label I 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$1 field this$0 LStdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1; 0x1010
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug c=StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug f=stdlibCoroutinesSuspendRefs.kt
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug i=0,0,0,0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug l=219
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug m=emit
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug n=value,$completion,value,$this$map_u24lambda_u245
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug nl=49
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug s=L$0,L$1,L$2,L$3
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug v=2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 field L$3 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 field label I 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2$1 field this$0 LStdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$1$2; 0x1010
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 debug c=StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 debug f=stdlibCoroutinesSuspendRefs.kt
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 debug i=0,0,0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 debug l=112
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 debug m=collect
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 debug n=collector,$completion,$this$unsafeTransform_u24lambda_u240
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 debug nl=116
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 debug s=L$0,L$1,L$2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 debug v=2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 field label I 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$1 field this$0 LStdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2; 0x1010
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug c=StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug f=stdlibCoroutinesSuspendRefs.kt
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug i=0,0,0,0,0,0,1,1,1,1
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug l=220,219
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug m=emit
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug n=value,$completion,value,$this$map_u24lambda_u245,$completion,p0,value,$completion,value,$this$map_u24lambda_u245
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug nl=219,49
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug s=L$0,L$1,L$2,L$3,L$5,I$0,L$0,L$1,L$2,L$3
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 debug v=2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 field I$0 I 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 field L$3 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 field L$4 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 field L$5 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 field label I 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2$1 field this$0 LStdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$2$2; 0x1010
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 debug c=StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 debug f=stdlibCoroutinesSuspendRefs.kt
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 debug i=0,0,0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 debug l=112
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 debug m=collect
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 debug n=collector,$completion,$this$unsafeTransform_u24lambda_u240
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 debug nl=116
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 debug s=L$0,L$1,L$2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 debug v=2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 field label I 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$1 field this$0 LStdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3; 0x1010
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug c=StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug f=stdlibCoroutinesSuspendRefs.kt
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug i=0,0,0,0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug l=219
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug m=emit
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug n=value,$completion,value,$this$map_u24lambda_u245
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug nl=49
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug s=L$0,L$1,L$2,L$3
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 debug v=2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 field L$3 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 field label I 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2$1 field this$0 LStdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$3$2; 0x1010
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 debug c=StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 debug f=stdlibCoroutinesSuspendRefs.kt
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 debug i=0,0,0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 debug l=112
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 debug m=collect
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 debug n=collector,$completion,$this$unsafeTransform_u24lambda_u240
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 debug nl=116
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 debug s=L$0,L$1,L$2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 debug v=2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 field label I 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$1 field this$0 LStdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4; 0x1010
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 debug c=StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 debug f=stdlibCoroutinesSuspendRefs.kt
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 debug i=0,0,0,0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 debug l=219
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 debug m=emit
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 debug n=value,$completion,value,$this$map_u24lambda_u245
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 debug nl=49
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 debug s=L$0,L$1,L$2,L$3
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 debug v=2
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 field L$3 Ljava/lang/Object; 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 field label I 0x0
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2$1 field this$0 LStdlibCoroutinesSuspendRefsKt$main$1$invokeSuspend$$inlined$map$4$2; 0x1010
 - StdlibCoroutinesSyncKt$main$1$workers$1$1 field L$1 Ljava/lang/Object; 0x0
 - StdlibCoroutinesSyncKt$main$1$workers$1$1 field L$2 Ljava/lang/Object; 0x0
 
@@ -393,15 +74,6 @@
 + StdlibCoroutinesChannelsKt$main$1$consumer$1 field I$4 I 0x0
 - StdlibCoroutinesChannelsKt$main$1$consumer$1 field L$1 Ljava/lang/Object; 0x0
 - StdlibCoroutinesChannelsKt$main$1$consumer$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesFlowKt$main$1 debug i=3,3,4,4,5,5,6,6,7,7,7,8,8,8,8,8,8
-+ StdlibCoroutinesFlowKt$main$1 debug i=3,3,4,4,5,5,6,6,7,7,7,8,8,8,8,8,8,8
-+ StdlibCoroutinesFlowKt$main$1 debug l=18,19,20,23,25,26,27,32,71
-- StdlibCoroutinesFlowKt$main$1 debug l=18,19,20,23,25,26,27,35,71
-- StdlibCoroutinesFlowKt$main$1 debug n=doubled,seen,doubled,seen,doubled,seen,doubled,seen,doubled,seen,state,doubled,seen,state,transformed,last,$this$collectIndexed$iv
-+ StdlibCoroutinesFlowKt$main$1 debug n=doubled,seen,doubled,seen,doubled,seen,doubled,seen,doubled,seen,state,doubled,seen,state,transformed,last,action$iv,$this$collectIndexed$iv
-- StdlibCoroutinesFlowKt$main$1 debug s=L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$2,L$0,L$1,L$2,L$3,L$4,L$5
-+ StdlibCoroutinesFlowKt$main$1 debug s=L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1,L$2,L$0,L$1,L$2,L$3,L$4,L$5,L$6
-+ StdlibCoroutinesFlowKt$main$1 field L$6 Ljava/lang/Object; 0x0
 - StdlibCoroutinesSyncKt$main$1$a$1 field L$0 Ljava/lang/Object; 0x0
 - StdlibCoroutinesSyncKt$main$1$b$1 field L$0 Ljava/lang/Object; 0x0
 - StdlibSequencesKt$primes$1 field L$2 Ljava/lang/Object; 0x0
@@ -444,8 +116,8 @@
 # combine of more than five flows: kotlinc copies its Flow object with
 # the crossinline transform inlined, which gives collect a continuation
 # class ($1$1), so its copies of the lambdas collect creates are $1$2
-# and $1$3; kc keeps the transforms (and map's) objects, combine6$1 and
-# main$1$1 to $3, and its copies are $1$1 and $1$2. kc's main$1 also
+# and $1$3; kc keeps the transforms' objects, combine6$1, main$1$1 and
+# main$1$3, and its copies are $1$1 and $1$2. kc's main$1 also
 # saves the locals of the inlined combine calls across first().
 + StdlibCoroutinesCombineManyKt$combine6$$inlined$combine$1$3 debug f=Zip.kt
 + StdlibCoroutinesCombineManyKt$combine6$$inlined$combine$1$3 debug i=
@@ -478,18 +150,6 @@
 + StdlibCoroutinesCombineManyKt$main$1$1 extends kotlin/coroutines/jvm/internal/SuspendLambda
 + StdlibCoroutinesCombineManyKt$main$1$1 field L$0 Ljava/lang/Object; 0x1000
 + StdlibCoroutinesCombineManyKt$main$1$1 field label I 0x0
-+ StdlibCoroutinesCombineManyKt$main$1$2 debug c=StdlibCoroutinesCombineManyKt$main$1$2
-+ StdlibCoroutinesCombineManyKt$main$1$2 debug f=stdlibCoroutinesCombineMany.kt
-+ StdlibCoroutinesCombineManyKt$main$1$2 debug i=
-+ StdlibCoroutinesCombineManyKt$main$1$2 debug l=
-+ StdlibCoroutinesCombineManyKt$main$1$2 debug m=invokeSuspend
-+ StdlibCoroutinesCombineManyKt$main$1$2 debug n=
-+ StdlibCoroutinesCombineManyKt$main$1$2 debug nl=
-+ StdlibCoroutinesCombineManyKt$main$1$2 debug s=
-+ StdlibCoroutinesCombineManyKt$main$1$2 debug v=2
-+ StdlibCoroutinesCombineManyKt$main$1$2 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesCombineManyKt$main$1$2 field I$0 I 0x1000
-+ StdlibCoroutinesCombineManyKt$main$1$2 field label I 0x0
 + StdlibCoroutinesCombineManyKt$main$1$3 debug c=StdlibCoroutinesCombineManyKt$main$1$3
 + StdlibCoroutinesCombineManyKt$main$1$3 debug f=stdlibCoroutinesCombineMany.kt
 + StdlibCoroutinesCombineManyKt$main$1$3 debug i=
@@ -575,47 +235,13 @@
 - StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$combine$2$3 debug nl=-1
 - StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$combine$2$3 debug s=L$0,L$1
 - StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$combine$2$3 debug v=2
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 debug c=StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 debug f=stdlibCoroutinesCombineMany.kt
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 debug i=0,0,0
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 debug l=112
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 debug m=collect
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 debug n=collector,$completion,$this$unsafeTransform_u24lambda_u240
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 debug nl=116
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 debug s=L$0,L$1,L$2
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 debug v=2
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 field label I 0x0
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$1 field this$0 LStdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1; 0x1010
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug c=StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug f=stdlibCoroutinesCombineMany.kt
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug i=0,0,0,0
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug l=219
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug m=emit
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug n=value,$completion,value,$this$map_u24lambda_u245
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug nl=49
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug s=L$0,L$1,L$2,L$3
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 debug v=2
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 field L$3 Ljava/lang/Object; 0x0
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 field label I 0x0
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 field this$0 LStdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2; 0x1010
 
 # Builders whose types are inferred (stdlibCoroutinesBuilders.kt): kc
 # gives suspendCancellableCoroutine's suspension the line of the call,
 # where kotlinc's is the inlined body's; the next lines, the body's, are
 # as far apart.
 # It also saves the subject of when (val m = ...) at the emit after the
-# when, after its last use. Its map { } after transformLatest { } is a
-# crossinline suspend lambda in an object, as above: summaries$3.
+# when, after its last use.
 + Repository$optional$1 debug i=0,0,1,1,2,2,2,3,3
 + Repository$optional$1 debug n=$this$flow,m,$this$flow,m,$this$flow,r,m,$this$flow,e
 + Repository$optional$1 debug s=L$0,L$1,L$0,L$1,L$0,L$1,L$2,L$0,L$1
@@ -623,53 +249,8 @@
 - Repository$optional$1 debug i=0,0,1,1,2,2,3,3
 - Repository$optional$1 debug n=$this$flow,m,$this$flow,m,$this$flow,r,$this$flow,e
 - Repository$optional$1 debug s=L$0,L$1,L$0,L$1,L$0,L$1,L$0,L$1
-+ StdlibCoroutinesBuildersKt$summaries$3 debug c=StdlibCoroutinesBuildersKt$summaries$3
-+ StdlibCoroutinesBuildersKt$summaries$3 debug f=stdlibCoroutinesBuilders.kt
-+ StdlibCoroutinesBuildersKt$summaries$3 debug i=
-+ StdlibCoroutinesBuildersKt$summaries$3 debug l=
-+ StdlibCoroutinesBuildersKt$summaries$3 debug m=invokeSuspend
-+ StdlibCoroutinesBuildersKt$summaries$3 debug n=
-+ StdlibCoroutinesBuildersKt$summaries$3 debug nl=
-+ StdlibCoroutinesBuildersKt$summaries$3 debug s=
-+ StdlibCoroutinesBuildersKt$summaries$3 debug v=2
-+ StdlibCoroutinesBuildersKt$summaries$3 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesBuildersKt$summaries$3 field L$0 Ljava/lang/Object; 0x1000
-+ StdlibCoroutinesBuildersKt$summaries$3 field label I 0x0
 - Sources$update$1 debug l=203
 - Sources$update$1 debug nl=213
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 debug c=StdlibCoroutinesBuildersKt$summaries$$inlined$map$1
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 debug f=stdlibCoroutinesBuilders.kt
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 debug i=0,0,0
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 debug l=112
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 debug m=collect
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 debug n=collector,$completion,$this$unsafeTransform_u24lambda_u240
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 debug nl=116
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 debug s=L$0,L$1,L$2
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 debug v=2
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 field label I 0x0
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$1 field this$0 LStdlibCoroutinesBuildersKt$summaries$$inlined$map$1; 0x1010
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 debug c=StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 debug f=stdlibCoroutinesBuilders.kt
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 debug i=0,0,0,0
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 debug l=219
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 debug m=emit
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 debug n=value,$completion,value,$this$map_u24lambda_u245
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 debug nl=49
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 debug s=L$0,L$1,L$2,L$3
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 debug v=2
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 extends kotlin/coroutines/jvm/internal/ContinuationImpl
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 field L$0 Ljava/lang/Object; 0x0
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 field L$1 Ljava/lang/Object; 0x0
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 field L$2 Ljava/lang/Object; 0x0
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 field L$3 Ljava/lang/Object; 0x0
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 field label I 0x0
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 field result Ljava/lang/Object; 0x1000
-- StdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2$1 field this$0 LStdlibCoroutinesBuildersKt$summaries$$inlined$map$1$2; 0x1010
 
 # A crossinline lambda that an inline function invokes in the lambda of
 # suspendCoroutineUninterceptedOrReturn (stdlibSuspendSharedVars.kt's
@@ -819,17 +400,3 @@
 # twice and times): kc's main$1 saves a local of the inlined onEach call
 # across toList(), as above.
 + StdlibCoroutinesReferenceIdentityKt$main$1 field L$15 Ljava/lang/Object; 0x0
-+ StdlibCoroutinesFlowKt$main$1$8 debug c=StdlibCoroutinesFlowKt$main$1$8
-+ StdlibCoroutinesFlowKt$main$1$8 debug f=stdlibCoroutinesFlow.kt
-+ StdlibCoroutinesFlowKt$main$1$8 debug i=
-+ StdlibCoroutinesFlowKt$main$1$8 debug l=
-+ StdlibCoroutinesFlowKt$main$1$8 debug m=invokeSuspend
-+ StdlibCoroutinesFlowKt$main$1$8 debug n=
-+ StdlibCoroutinesFlowKt$main$1$8 debug nl=
-+ StdlibCoroutinesFlowKt$main$1$8 debug s=
-+ StdlibCoroutinesFlowKt$main$1$8 debug v=2
-+ StdlibCoroutinesFlowKt$main$1$8 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesFlowKt$main$1$8 field $last Lkotlin/jvm/internal/Ref$IntRef; 0x1010
-+ StdlibCoroutinesFlowKt$main$1$8 field I$0 I 0x1000
-+ StdlibCoroutinesFlowKt$main$1$8 field I$1 I 0x1000
-+ StdlibCoroutinesFlowKt$main$1$8 field label I 0x0

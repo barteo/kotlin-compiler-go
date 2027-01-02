@@ -62,6 +62,14 @@ func NewSMAP(file, path string, lines int) *SMAP {
 	}
 }
 
+// Clone returns a copy of the map, which mapping lines doesn't change.
+func (s *SMAP) Clone() *SMAP {
+	c := *s
+	c.Files = append([]SMAPFile(nil), s.Files...)
+	c.Ranges = append([]SMAPRange(nil), s.Ranges...)
+	return &c
+}
+
 // Inlined reports whether the map has lines of inlined code.
 func (s *SMAP) Inlined() bool { return s != nil && len(s.Ranges) > 1 }
 
@@ -146,6 +154,19 @@ func (s *SMAP) Resolve(out int) (SMAPFile, int) {
 		}
 	}
 	return s.Files[0], out
+}
+
+// ResolveCall returns the source file and line of a line of the class, as
+// Resolve, and the line of the call in the class's own file that its
+// range was inlined for, or 0.
+func (s *SMAP) ResolveCall(out int) (SMAPFile, int, int) {
+	for i := len(s.Ranges) - 1; i >= 0; i-- {
+		r := s.Ranges[i]
+		if out >= r.Out && out < r.Out+r.Count {
+			return s.Files[r.File], r.Src + out - r.Out, r.Call
+		}
+	}
+	return s.Files[0], out, 0
 }
 
 // Lines returns the number of lines of the class's own file.

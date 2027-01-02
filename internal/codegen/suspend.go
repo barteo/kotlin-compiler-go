@@ -945,8 +945,11 @@ func (g *gen) suspendStart(x *syntax.Call, f *types.FunSym) *suspendPoint {
 	}
 	if x != nil {
 		// As kotlinc's, the call's line before the values on the stack
-		// go to locals, and its arguments (KT-66413).
-		g.line(syntax.StartPos(x))
+		// go to locals, and its receiver and arguments (KT-66413).
+		g.line(suspendLine(x))
+		if g.noLines == 0 {
+			g.code.KeepLine() // the receiver's line, at the same offset, follows it
+		}
 	}
 	p := &suspendPoint{call: x, f: f}
 	switch {
@@ -976,26 +979,50 @@ func (g *gen) suspendEnd(p *suspendPoint) {
 	g.code.OnCall(nil) // in case the call was unreachable
 }
 
+// suspendLine returns the position of the line of suspend call x, which
+// kotlinc marks before its receiver and arguments and again before it
+// saves the locals: that of its name, .f() in a chain over several lines,
+// or an invoke's start, as the expression it invokes.
+func suspendLine(x *syntax.Call) syntax.Pos {
+	if x.Invoke {
+		return syntax.StartPos(x)
+	}
+	return x.Pos()
+}
+
 // continuationArg passes the continuation, after the other arguments, if
-// x is the call of the current suspension point.
+// x is the call of the current suspension point, and then marks the
+// call's line, as the callers do otherwise.
 func (g *gen) continuationArg(x *syntax.Call) {
+	if !g.passesContinuation(x) {
+		g.line(x.Pos()) // the call, after arguments on other lines
+	}
+}
+
+// passesContinuation is continuationArg but for the line where x isn't a
+// suspension point, which it reports.
+func (g *gen) passesContinuation(x *syntax.Call) bool {
 	sm := g.sm
 	if sm == nil || len(sm.points) == 0 {
-		return
+		return false
 	}
 	p := sm.points[len(sm.points)-1]
 	if p.call != x || p.armed {
-		return
+		return false
 	}
 	if x.Sym.Inline != nil {
 		// Copied, if its body can be: the suspension points are in the
 		// body (see inlineSuspend).
 		p.armed, p.inline = true, true
 		g.currentContinuation()
-		return
+		return false
 	}
+	// The point's line, @DebugMetadata's, is the call's, after the lines
+	// of its receiver and arguments.
+	g.line(suspendLine(x))
 	g.passContinuation(p)
 	g.code.OnCall(func() { g.suspended(p) })
+	return true
 }
 
 // passContinuation pushes the continuation, the last argument of the
